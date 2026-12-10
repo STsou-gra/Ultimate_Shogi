@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -20,9 +21,20 @@ using TMPro;
 //  ・デバッグ用の魔法（SkillDefinition.debugOnly。魔力の火花）は候補に出さない（Prototype の RETIRED_SKILLS）
 //  ・討伐任務の候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable）。戦闘型はボスの定義のもの（合戦将棋型）なので、戦闘型の選択は出さない
 // 選んだ魔法は枠の順（通常 3・必殺・超常。ランクの中は候補の並び順）に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す。
-// 部品（見出し・ランクの見出し・カードを並べるスクロール・ボタン）は OrganizationScene に置いてあり、カードの並べ方だけここで決める
+// 部品は OrganizationScene のヒエラルキーに置いてある：見出し・ボタンと、スクロール（LoadoutBoard）の Content の中のランクの欄（Section_Normal など）。
+// 欄は 見出し（Header）とカードの列（Cards。GridLayoutGroup）で、Content の VerticalLayoutGroup が上から並べる。カードの大きさ・間隔はシーンの GridLayoutGroup で決める。
+// カードの列には SkillOptionButton のプレハブを置いてあり（エディターで見た目を確かめる用）、実行時はそれに候補の魔法を入れる。足りなければプレハブから足し、余りは隠す
 public class DeckSelectController : MonoBehaviour
 {
+    // ランク 1 つ分の欄（シーンに置いた部品）
+    [Serializable]
+    private class RankSection
+    {
+        public GameObject root;            // 欄ごと（候補がないランクは隠す）
+        public TextMeshProUGUI header;     // 「◆ 通常魔法　3つ選ぶ（選択中 1 / 3）」
+        public RectTransform cardList;     // カードを並べる（GridLayoutGroup）
+    }
+
     [Header("Skill Database Reference")]
     [SerializeField] private SkillDatabase database;
 
@@ -33,9 +45,9 @@ public class DeckSelectController : MonoBehaviour
 
     [Header("カードを並べる場所")]
     [SerializeField] private ScrollRect board;                 // 縦にスクロール（カードが入りきらない画面の大きさのとき）
-    [SerializeField] private RectTransform boardContent;       // ランクの見出しとカードを入れる（ScrollRect の Content）
-    [SerializeField] private TextMeshProUGUI[] rankHeaders;    // ランクの見出し（SkillRanks.All の順に 3 つ）
-    [SerializeField] private GameObject skillButtonPrefab;     // カードのプレハブ（SkillOptionButton。SkillCardView 付き）
+    [SerializeField] private RectTransform boardContent;       // ランクの欄を入れる（ScrollRect の Content）
+    [SerializeField] private RankSection[] rankSections;       // ランクの欄（SkillRanks.All の順に 3 つ）
+    [SerializeField] private GameObject skillButtonPrefab;     // カードが足りないときに足すプレハブ（SkillOptionButton。SkillCardView 付き）
 
     [Header("Key Hint（操作の案内）")]
     [SerializeField] private TextMeshProUGUI keyHint;
@@ -52,13 +64,7 @@ public class DeckSelectController : MonoBehaviour
     [Header("Scene Manager Reference")]
     [SerializeField] private GameSceneManager sceneManager;
 
-    const float CardMaxWidth = SkillCardView.Width;   // 250
-    const float CardMinWidth = 200f;                   // これより細くなるなら折り返す
-    const float CardHeight = SkillCardView.Height;     // 160
-    const float CardGap = 14f;
-    const float HeaderHeight = 40f;
-    const float SectionGap = 22f;
-    const float BoardPadding = 12f;
+    const float ScrollMargin = 56f; // キーボードで選んだカードへスクロールするとき、上に残す幅（ランクの見出しが見えるように）
 
     // 1 人分のステップ
     class Seat
@@ -74,7 +80,6 @@ public class DeckSelectController : MonoBehaviour
     readonly Dictionary<SkillRank, List<SkillDefinition>> candidates = new Dictionary<SkillRank, List<SkillDefinition>>();
     readonly List<SkillCardView> cards = new List<SkillCardView>();
     readonly List<SkillRank> cardRank = new List<SkillRank>();
-    readonly List<int> cardRow = new List<int>();          // 画面の上から何段目か（ランクをまたいで通し）
     int focusIndex = -1;                                    // 0〜cards.Count-1：カード。FocusPlay・FocusBack：下のボタン
     const int FocusPlay = -2, FocusBack = -3;
     int openedFrame;
@@ -86,6 +91,7 @@ public class DeckSelectController : MonoBehaviour
         openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
         foreach (SkillRank rank in SkillRanks.All) candidates[rank] = Candidates(rank);
+        BuildCards();
         BuildSeats();
         if (rulesetPicker != null) rulesetPicker.SetCovered(false);
         if (playButton != null) playButton.onClick.AddListener(Next);
@@ -176,7 +182,6 @@ public class DeckSelectController : MonoBehaviour
         }
         if (stepText != null) stepText.text = MatchSetup.IsBossRaid ? "STEP 3 / 3" : $"STEP {step + 1} / {seats.Count}";
         if (guideText != null) guideText.text = GuideFor(seat);
-        BuildCards(seat);
         focusIndex = cards.Count > 0 ? 0 : FocusPlay;
         if (board != null) board.verticalNormalizedPosition = 1f;
         Refresh();
@@ -205,73 +210,52 @@ public class DeckSelectController : MonoBehaviour
     //  カードを並べる
     // ------------------------------------------------------------
 
-    void BuildCards(Seat seat)
+    // ランクの欄のカードに候補の魔法を入れる（候補はどの席でも同じなので最初に 1 回だけ）。位置と大きさはシーンのレイアウトの部品が決める
+    void BuildCards()
     {
-        foreach (SkillCardView c in cards) if (c != null) Destroy(c.gameObject);
         cards.Clear();
         cardRank.Clear();
-        cardRow.Clear();
-        if (boardContent == null || skillButtonPrefab == null)
+        if (rankSections == null || rankSections.Length < SkillRanks.All.Length)
         {
-            Debug.LogError("編成画面の部品（カードを並べる Content・カードのプレハブ）が設定されていません。");
+            Debug.LogError("編成画面のランクの欄（rankSections）が OrganizationScene に設定されていません。");
             return;
         }
-        Canvas.ForceUpdateCanvases();
-        float width = boardContent.rect.width > 0f ? boardContent.rect.width : 1800f;
-        float inner = width - BoardPadding * 2f;
-        float y = BoardPadding;
-        int row = 0;
         for (int r = 0; r < SkillRanks.All.Length; r++)
         {
             SkillRank rank = SkillRanks.All[r];
             List<SkillDefinition> list = candidates[rank];
-            TextMeshProUGUI header = rankHeaders != null && r < rankHeaders.Length ? rankHeaders[r] : null;
-            if (header != null) header.gameObject.SetActive(list.Count > 0);
-            if (list.Count == 0) continue;
+            RankSection section = rankSections[r];
+            if (section.root != null) section.root.SetActive(list.Count > 0);
+            if (section.cardList == null) continue;
 
-            if (header != null)
+            // 欄に置いてあるカードを順に使い、足りなければプレハブから足す。余ったカードは隠す
+            List<SkillCardView> placed = new List<SkillCardView>();
+            foreach (Transform child in section.cardList)
             {
-                RectTransform hr = header.rectTransform;
-                hr.anchorMin = hr.anchorMax = new Vector2(0f, 1f);
-                hr.pivot = new Vector2(0f, 1f);
-                hr.anchoredPosition = new Vector2(BoardPadding, -y);
-                hr.sizeDelta = new Vector2(inner, HeaderHeight);
+                SkillCardView view = child.GetComponent<SkillCardView>();
+                if (view != null) placed.Add(view);
             }
-            y += HeaderHeight + 4f;
-
-            // 1 列に並べる。細くなりすぎるなら折り返す（カードは 200〜250）
-            int n = list.Count;
-            int cols = n;
-            float cw = (inner - CardGap * (n - 1)) / n;
-            if (cw < CardMinWidth)
+            for (int i = 0; i < list.Count; i++)
             {
-                cols = Mathf.Max(1, Mathf.FloorToInt((inner + CardGap) / (CardMinWidth + CardGap)));
-                cw = (inner - CardGap * (cols - 1)) / cols;
-            }
-            cw = Mathf.Min(cw, CardMaxWidth);
-            for (int i = 0; i < n; i++)
-            {
-                SkillDefinition skill = list[i];
-                GameObject obj = Instantiate(skillButtonPrefab, boardContent);
-                SkillCardView card = SkillCardView.Decorate(obj, skill, OpenDetail, OnCardHover);
-                if (card == null) { Destroy(obj); continue; }
-                card.SetSize(cw, CardHeight);
-                RectTransform rt = (RectTransform)obj.transform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-                rt.pivot = new Vector2(0f, 1f);
-                int col = i % cols, line = i / cols;
-                rt.anchoredPosition = new Vector2(BoardPadding + col * (cw + CardGap), -(y + line * (CardHeight + CardGap)));
-                SkillRank cardRankValue = rank;
+                GameObject obj;
+                if (i < placed.Count) obj = placed[i].gameObject;
+                else if (skillButtonPrefab != null) obj = Instantiate(skillButtonPrefab, section.cardList);
+                else
+                {
+                    Debug.LogError("編成画面のカードが足りず、足すプレハブ（skillButtonPrefab）も設定されていません。");
+                    break;
+                }
+                obj.SetActive(true);
+                obj.name = $"Card_{list[i].Id}";
+                SkillCardView card = SkillCardView.Decorate(obj, list[i], OpenDetail, OnCardHover);
+                if (card == null) { obj.SetActive(false); continue; }
                 if (card.Button != null) card.Button.onClick.AddListener(() => ToggleCard(card));
                 cards.Add(card);
-                cardRank.Add(cardRankValue);
-                cardRow.Add(row + line);
+                cardRank.Add(rank);
             }
-            int lines = (n + cols - 1) / cols;
-            row += lines;
-            y += lines * CardHeight + (lines - 1) * CardGap + SectionGap;
+            for (int i = list.Count; i < placed.Count; i++) placed[i].gameObject.SetActive(false);
         }
-        boardContent.sizeDelta = new Vector2(boardContent.sizeDelta.x, y + BoardPadding - SectionGap);
+        if (boardContent != null) LayoutRebuilder.ForceRebuildLayoutImmediate(boardContent);
     }
 
     // ------------------------------------------------------------
@@ -370,7 +354,7 @@ public class DeckSelectController : MonoBehaviour
         Seat seat = Current;
         for (int r = 0; r < SkillRanks.All.Length; r++)
         {
-            TextMeshProUGUI header = rankHeaders != null && r < rankHeaders.Length ? rankHeaders[r] : null;
+            TextMeshProUGUI header = rankSections != null && r < rankSections.Length ? rankSections[r].header : null;
             if (header == null || seat == null) continue;
             SkillRank rank = SkillRanks.All[r];
             LoadoutSection sec = SectionOf(seat, rank);
@@ -442,17 +426,44 @@ public class DeckSelectController : MonoBehaviour
         return detailSources;
     }
 
-    // 上下の段のうち、今のカードに一番近いカード（なければ -1）
-    int NearestInRow(int targetRow)
+    // カードの上端・下端・中央の横の位置（Content の中の座標。並びはシーンのレイアウトの部品が決めるので、実際の位置から読む）
+    Vector3 CardTop(int index) => CardCorner(index, 1);
+    Vector3 CardBottom(int index) => CardCorner(index, 0);
+
+    Vector3 CardCorner(int index, int corner)
+    {
+        Vector3[] c = new Vector3[4];
+        ((RectTransform)cards[index].transform).GetWorldCorners(c); // 0：左下・1：左上・2：右上・3：右下
+        Vector3 p = corner == 1 ? (c[1] + c[2]) * 0.5f : (c[0] + c[3]) * 0.5f;
+        return boardContent != null ? boardContent.InverseTransformPoint(p) : p;
+    }
+
+    // カードの段（画面の上から何段目か。ランクをまたいで通し）。同じ高さのカードを 1 段とする
+    List<int> CardRows()
+    {
+        List<int> rows = new List<int>(cards.Count);
+        int row = -1;
+        float lastTop = float.MaxValue;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            float top = CardTop(i).y;
+            if (Mathf.Abs(top - lastTop) > 1f) { row++; lastTop = top; }
+            rows.Add(row);
+        }
+        return rows;
+    }
+
+    // 段 targetRow のうち、今のカードに一番近いカード（なければ -1）
+    int NearestInRow(List<int> rows, int targetRow)
     {
         if (focusIndex < 0 || focusIndex >= cards.Count) return -1;
-        float x = ((RectTransform)cards[focusIndex].transform).anchoredPosition.x;
+        float x = CardTop(focusIndex).x;
         int best = -1;
         float bestDist = float.MaxValue;
         for (int i = 0; i < cards.Count; i++)
         {
-            if (cardRow[i] != targetRow) continue;
-            float d = Mathf.Abs(((RectTransform)cards[i].transform).anchoredPosition.x - x);
+            if (rows[i] != targetRow) continue;
+            float d = Mathf.Abs(CardTop(i).x - x);
             if (d < bestDist) { bestDist = d; best = i; }
         }
         return best;
@@ -460,14 +471,15 @@ public class DeckSelectController : MonoBehaviour
 
     void MoveFocus(int dx, int dy)
     {
-        int lastRow = cards.Count > 0 ? cardRow[cards.Count - 1] : -1;
+        List<int> rows = CardRows();
+        int lastRow = cards.Count > 0 ? rows[cards.Count - 1] : -1;
         if (focusIndex == FocusPlay || focusIndex == FocusBack)
         {
             if (dx != 0 && CanGoBack) focusIndex = focusIndex == FocusPlay ? FocusBack : FocusPlay;
             else if (dy < 0 && cards.Count > 0)
             {
                 // 一番下の段の、ボタンに近い方の端へ
-                int first = cardRow.IndexOf(lastRow);
+                int first = rows.IndexOf(lastRow);
                 focusIndex = focusIndex == FocusBack ? first : cards.Count - 1;
             }
         }
@@ -477,11 +489,11 @@ public class DeckSelectController : MonoBehaviour
         }
         else if (dy != 0)
         {
-            int row = cardRow[focusIndex] + dy;
+            int row = rows[focusIndex] + dy;
             if (row > lastRow) focusIndex = FocusPlay;
             else
             {
-                int next = NearestInRow(row);
+                int next = NearestInRow(rows, row);
                 if (next >= 0) focusIndex = next;
             }
         }
@@ -496,8 +508,10 @@ public class DeckSelectController : MonoBehaviour
         RectTransform viewport = board.viewport != null ? board.viewport : (RectTransform)board.transform;
         float contentH = boardContent.rect.height, viewH = viewport.rect.height;
         if (contentH <= viewH) return;
-        RectTransform rt = (RectTransform)cards[focusIndex].transform;
-        float top = -rt.anchoredPosition.y - HeaderHeight - BoardPadding, bottom = -rt.anchoredPosition.y + CardHeight + BoardPadding;
+        // Content の上端からの距離
+        float contentTop = boardContent.rect.yMax;
+        float top = contentTop - CardTop(focusIndex).y - ScrollMargin;
+        float bottom = contentTop - CardBottom(focusIndex).y + ScrollMargin * 0.25f;
         float scroll = (1f - board.verticalNormalizedPosition) * (contentH - viewH);
         if (top < scroll) scroll = top;
         else if (bottom > scroll + viewH) scroll = bottom - viewH;
