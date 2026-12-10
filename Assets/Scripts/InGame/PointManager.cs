@@ -41,18 +41,25 @@ public class PointManager : MonoBehaviour
         CurrentPoint += amount;
     }
 
+    private Color _baseColor;
+    private bool _baseColorSaved;
+
     private void AnimateScore()
     {
         // 表示用テキストが未設定の場合は演出をスキップ
         if (scoreText == null) return;
 
-        // 1. スケール（大きさ）のアニメーション
-        // 一瞬1.2倍に膨らんでから元のサイズ(1.0)に戻る「パンチ」演出
-        scoreText.transform.DOPunchScale(new Vector3(0.2f, 0.2f, 0.2f), 0.3f);
+        // 続けて加算されても大きさと色が元に戻るよう、前の演出を止めてから始める
+        if (!_baseColorSaved) { _baseColor = scoreText.color; _baseColorSaved = true; }
+        scoreText.DOKill();
+        scoreText.transform.DOKill();
+        scoreText.transform.localScale = Vector3.one;
 
-        // 2. 色のアニメーション（例：一瞬黄色にしてから白に戻す）
-        scoreText.DOColor(Color.yellow, 0.1f).OnComplete(() => {
-            scoreText.DOColor(Color.white, 0.2f);
+        // 1. 一瞬1.2倍に膨らんでから元のサイズ(1.0)に戻る「パンチ」演出
+        // 2. 一瞬白く光らせてから、シーンで決めた色（黄色）に戻す
+        scoreText.transform.DOPunchScale(new Vector3(0.2f, 0.2f, 0.2f), 0.3f);
+        scoreText.DOColor(Color.white, 0.1f).OnComplete(() => {
+            scoreText.DOColor(_baseColor, 0.2f);
         });
     }
 }

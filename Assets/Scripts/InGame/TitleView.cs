@@ -10,21 +10,22 @@ using TMPro;
 //  ・討伐任務：ボスバトル → ボス選択の画面（BossSelect シーン）へ
 //  ・下のボタン：「ルール」（RulesOverlayView。Tab キーでも開く）・「棋譜を読み込んで再生」（ファイルを選んで、対局のシーンで最初から再生する）
 //  ・操作：マウス、またはキーボード（← → で選ぶ・Enter / Space で決定）。前回選んだモードにカーソルを合わせて開く
-// 画面の部品（ロゴ・火の粉・モードのカード・ボタン）はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ。
-// モードのカードの説明の行は、戦闘型（BattleRulesets）・ボス（BossDefs）の定義から作る（ボスや戦闘型を足すと自動で変わる）
+// 画面の部品（ロゴ・火の粉・モードのカード・ボタン）はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ（火の粉・ロゴの光は置かなくてもよい）。
+// モードの説明の行は、戦闘型（BattleRulesets）・ボス（BossDefs）の定義から作る（ボスや戦闘型を足すと自動で変わる）。
+// 選んでいるモードの説明は detail に出す（カードの中に行を置いたときはカードにも入れる）
 public class TitleView : MonoBehaviour
 {
     public const string SceneName = SceneNames.Title;
 
-    static readonly Color CardColor = RuntimeUi.Hex(0x150c1f);
-    static readonly Color CardFocusColor = RuntimeUi.Hex(0x1e1029);
+    const float FocusSlide = -36f; // 選んでいるカードを左へ少し出す
 
     [Header("References（シーンに置いた部品）")]
     [SerializeField] private CanvasGroup group;        // 開く演出（フェードイン）
     [SerializeField] private RectTransform logo;       // ロゴ（開く演出で少し大きいところから落ち着く）
     [SerializeField] private Image logoGlow;
     [SerializeField] private RectTransform embers;     // 火の粉（子の Image を立ちのぼらせる）
-    [SerializeField] private TitleModeCard[] cards;    // モードのカード（左から順に）
+    [SerializeField] private TitleModeCard[] cards;    // モードのカード（上（左）から順に）
+    [SerializeField] private TextMeshProUGUI detail;   // 選んでいるモードの説明の行
     [SerializeField] private Button rulesButton;
     [SerializeField] private Button kifuButton;
     [SerializeField] private TextMeshProUGUI message;  // 棋譜の再生の結果など
@@ -42,6 +43,7 @@ public class TitleView : MonoBehaviour
 
     readonly List<Ember> emberList = new List<Ember>();
     readonly List<Vector2> cardHome = new List<Vector2>();
+    readonly List<float> cardSlide = new List<float>();
     int focus;
     int openedFrame;
     float time;
@@ -57,6 +59,7 @@ public class TitleView : MonoBehaviour
             int index = i;
             TitleModeCard card = cards[i];
             cardHome.Add(card.Rect.anchoredPosition);
+            cardSlide.Add(0f);
             card.SetLines(ModeLines(card.ModeId));
             card.Button.onClick.AddListener(() => Choose(index));
             card.Entered = () =>
@@ -144,8 +147,9 @@ public class TitleView : MonoBehaviour
         Keyboard k = Keyboard.current;
         if (k == null || Time.frameCount == openedFrame || IsCovered || cards.Length == 0) return;
         int n = cards.Length;
-        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame) { focus = (focus + n - 1) % n; Refresh(); }
-        if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame) { focus = (focus + 1) % n; Refresh(); }
+        // カードは縦に並ぶので ↑ ↓ でも選べる（← → は今までどおり）
+        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame) { focus = (focus + n - 1) % n; Refresh(); }
+        if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame) { focus = (focus + 1) % n; Refresh(); }
         if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) Choose(focus);
     }
 
@@ -178,32 +182,22 @@ public class TitleView : MonoBehaviour
         {
             TitleModeCard card = cards[i];
             bool on = i == focus;
-            // 開く演出：カードが下から現れる。選んでいるカードは少し大きい。決定した瞬間は一度ふくらむ
+            // 開く演出：カードが右から滑り込む。選んでいるカードは左へ少し出て、少し大きい。決定した瞬間は一度ふくらむ
             float appear = Mathf.Clamp01((time - 0.15f - i * 0.1f) / 0.45f);
             float ease = 1f - (1f - appear) * (1f - appear);
-            card.Rect.anchoredPosition = cardHome[i] + new Vector2(0f, -70f * (1f - ease));
-            float target = on ? 1.035f : 1f;
+            cardSlide[i] = Mathf.Lerp(cardSlide[i], on ? FocusSlide : 0f, 1f - Mathf.Exp(-dt * 18f));
+            card.Rect.anchoredPosition = cardHome[i] + new Vector2(cardSlide[i] + 260f * (1f - ease), 0f);
+            float target = on ? 1.03f : 1f;
             if (on && chosenTime >= 0f) target += 0.07f * Mathf.Clamp01(1f - (time - chosenTime) / 0.25f);
             float scale = Mathf.MoveTowards(card.Rect.localScale.x, target, dt * 0.6f);
             card.Rect.localScale = new Vector3(scale, scale, 1f);
-            if (card.Glow != null)
-            {
-                Color glow = card.Color;
-                glow.a = on ? 0.3f + 0.15f * Mathf.Sin(time * 4f) : 0f;
-                card.Glow.color = glow;
-            }
         }
     }
 
     void Refresh()
     {
-        for (int i = 0; i < cards.Length; i++)
-        {
-            bool on = i == focus;
-            cards[i].Frame.color = on ? CardFocusColor : CardColor;
-            cards[i].Line.effectColor = on ? Color.white : RuntimeUi.WithAlpha(cards[i].Color, 0.8f);
-            cards[i].Line.effectDistance = on ? new Vector2(5f, -5f) : new Vector2(3f, -3f);
-        }
+        for (int i = 0; i < cards.Length; i++) cards[i].SetFocused(i == focus);
+        if (detail != null && focus < cards.Length) detail.text = string.Join("\n", ModeLines(cards[focus].ModeId));
         RuntimeUi.ClearUiSelection();
     }
 

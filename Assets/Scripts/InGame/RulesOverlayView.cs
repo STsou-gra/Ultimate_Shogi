@@ -64,8 +64,8 @@ public class RulesOverlayView : MonoBehaviour
         }
     }
 
-    private static readonly Color TabColor = Hex(0x37474f);
-    private static readonly Color TabSelectedColor = Hex(0x8e24aa);
+    private static readonly Color TabColor = RuntimeUi.ArcadeOff;
+    private static readonly Color TabSelectedColor = RuntimeUi.ArcadeRed;
     private const string HeadingColor = "#ffd54a";
     private const string BadgeColor = "#ff80ab";
     private const string BodyColor = "#f5f5f5";

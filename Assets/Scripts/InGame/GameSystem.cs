@@ -295,6 +295,9 @@ public partial class GameSystem : MonoBehaviour
         public UnityEngine.UI.Button button;
         public TextMeshProUGUI nameText;
         public TextMeshProUGUI costText;
+        public UnityEngine.UI.Image icon;   // 左の四角：スキルの画像があれば画像、なければ黄色の地に名前の 1 文字目
+        public TextMeshProUGUI iconText;
+        public UnityEngine.UI.Image costBadge; // コストの札（押せないときは薄くする）
     }
     [Header("Shared UI References")]
     [SerializeField] private SkillButtonUI[] skillSlotUIs; // 要素数5の共通UIスロット
@@ -308,6 +311,26 @@ public partial class GameSystem : MonoBehaviour
             foreach (var slot in skillSlotUIs) yield return slot.button;
         }
     }
+    // スキルボタンの左の四角と、押せないときに文字を薄くする
+    static void ShowSkillIcon(SkillButtonUI ui, SkillDefinition skill, bool usable)
+    {
+        float alpha = usable ? 1f : 0.45f;
+        if (ui.nameText != null) ui.nameText.alpha = alpha;
+        if (ui.costText != null) ui.costText.alpha = alpha;
+        if (ui.costBadge != null) ui.costBadge.color = new Color(ui.costBadge.color.r, ui.costBadge.color.g, ui.costBadge.color.b, usable ? 1f : 0.35f);
+        if (ui.icon != null)
+        {
+            ui.icon.sprite = skill.icon;
+            Color c = skill.icon != null ? Color.white : RuntimeUi.ArcadeYellow;
+            c.a = alpha;
+            ui.icon.color = c;
+        }
+        if (ui.iconText != null)
+        {
+            ui.iconText.text = skill.icon == null && !string.IsNullOrEmpty(skill.skillName) ? skill.skillName.Substring(0, 1) : "";
+        }
+    }
+
     public bool IsInTurn => currentState == GameState.Player1Turn || currentState == GameState.Player2Turn;
 
     // DOTween の同時に動かせる Tween・Sequence の数（既定は 200・50）。演出が重なって足りなくなると、対局中に配列を広げる処理と
@@ -3745,7 +3768,9 @@ public partial class GameSystem : MonoBehaviour
                     skillSlotUIs[i].costText.text = $"{skill.cost} Pt";
                     // エナジーが足りていて、今の盤面で効果の対象がある（盾をかけられる駒がある など）ときだけ押せる
                     // CPU の手番は、CPU の魔法を見せるだけで押せない
-                    skillSlotUIs[i].button.interactable = !IsCpuSide(activePlayer.PlayerType) && CanUseSkill(activePlayer.PlayerType, skill);
+                    bool usable = !IsCpuSide(activePlayer.PlayerType) && CanUseSkill(activePlayer.PlayerType, skill);
+                    skillSlotUIs[i].button.interactable = usable;
+                    ShowSkillIcon(skillSlotUIs[i], skill, usable);
                 }
                 else
                 {

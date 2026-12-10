@@ -15,9 +15,9 @@ public class SkillCardView : MonoBehaviour, IPointerEnterHandler
     public const float Width = 250f;
     public const float Height = 160f;
 
-    static readonly Color CardColor = RuntimeUi.Hex(0x241736);
-    static readonly Color SelectedColor = RuntimeUi.Hex(0x3a2a58);
-    static readonly Color FocusColor = RuntimeUi.Hex(0xffd54a);
+    static readonly Color CardColor = RuntimeUi.ArcadeOff;
+    static readonly Color SelectedColor = RuntimeUi.Hex(0x6b0f17);
+    static readonly Color FocusColor = RuntimeUi.ArcadeYellow;
 
     [Header("References（プレハブの部品）")]
     [SerializeField] private Button button;

@@ -56,8 +56,8 @@ public class ForgePanelView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI specialLabel;
 
     private static readonly Color PanelLineColor = Hex(0xff9100);
-    private static readonly Color SnipeButtonColor = Hex(0xc62828);
-    private static readonly Color CancelButtonColor = Hex(0x546e7a);
+    private static readonly Color SnipeButtonColor = RuntimeUi.ArcadeRed;
+    private static readonly Color CancelButtonColor = RuntimeUi.ArcadeOff;
 
     private class ForgeButton
     {
@@ -65,8 +65,11 @@ public class ForgePanelView : MonoBehaviour
         public Button button;
         public RectTransform rect;
         public TextMeshProUGUI label;
+        public TextMeshProUGUI cost;
+        public Image icon;
         public int index;
         public string shownKey;
+        public int shownUsable = -1; // 押せるか（-1 = まだ書いていない）
     }
 
     private readonly List<ForgeButton> forgeButtons = new List<ForgeButton>();
@@ -133,13 +136,23 @@ public class ForgePanelView : MonoBehaviour
         for (int i = 0; i < forgeButtons.Count; i++)
         {
             ForgeButton fb = forgeButtons[i];
-            fb.button.interactable = gameSystem.CanForge(fb.recipe);
+            bool usable = gameSystem.CanForge(fb.recipe);
+            fb.button.interactable = usable;
+            // 押せないときは文字と画像を薄くする（地の色はボタンの Disabled の色）
+            if (fb.shownUsable != (usable ? 1 : 0))
+            {
+                fb.shownUsable = usable ? 1 : 0;
+                float alpha = usable ? 1f : 0.45f;
+                if (fb.label != null) fb.label.alpha = alpha;
+                if (fb.cost != null) fb.cost.alpha = alpha;
+                if (fb.icon != null) fb.icon.color = new Color(1f, 1f, 1f, alpha);
+            }
             // 錬成のキーの表示（合戦将棋型は操作中の席のキー：先手 Z・X ／ 後手 N・M）
             string key = gameSystem.FocusForgeKeyLabel(fb.index);
             if (fb.label != null && key != fb.shownKey)
             {
                 fb.shownKey = key;
-                fb.label.text = $"{fb.recipe.label}を錬成" + (string.IsNullOrEmpty(key) ? "" : $"  [{key}]");
+                fb.label.text = ForgeLabel(fb.recipe, key);
             }
         }
 
@@ -283,7 +296,7 @@ public class ForgePanelView : MonoBehaviour
             ForgeSlot slot = slots[shown++];
             string key = GameSystem.ForgeKeyLabel(i);
             ShowSlot(slot, recipe, key, rowHeight, rowFontSize);
-            forgeButtons.Add(new ForgeButton { recipe = recipe, button = slot.button, rect = (RectTransform)slot.button.transform, label = slot.label, index = i, shownKey = key });
+            forgeButtons.Add(new ForgeButton { recipe = recipe, button = slot.button, rect = (RectTransform)slot.button.transform, label = slot.label, cost = slot.cost, icon = slot.icon, index = i, shownKey = key });
         }
         for (int i = shown; i < slots.Length; i++) slots[i].button.gameObject.SetActive(false);
         noRecipe.SetActive(forgeButtons.Count == 0);
@@ -303,12 +316,18 @@ public class ForgePanelView : MonoBehaviour
 
         // 中央：「火薬を錬成 [Z]」／右：コスト
         float left = recipe.icon != null ? iconSize + 18f : 14f;
-        string keyLabel = string.IsNullOrEmpty(key) ? "" : $"  [{key}]";
-        slot.label.text = $"{recipe.label}を錬成{keyLabel}";
+        slot.label.text = ForgeLabel(recipe, key);
         slot.label.fontSize = fontSize;
+        slot.label.fontSizeMax = fontSize; // 長い名前は自動で縮める（Board シーンで Auto Size にしてある）
         slot.label.rectTransform.offsetMin = new Vector2(left, 0f);
         slot.cost.text = $"{recipe.cost} Pt";
         slot.cost.fontSize = fontSize;
+    }
+
+    // 「火薬を錬成」の下の行に小さくキー（[Z]）。欄の幅が狭いので、名前の途中で折り返さないように行を分ける
+    static string ForgeLabel(ForgeRecipe recipe, string key)
+    {
+        return string.IsNullOrEmpty(key) ? $"{recipe.label}を錬成" : $"{recipe.label}を錬成\n<size=75%>[{key}]</size>";
     }
 
     static Color WithAlpha(Color c, float a)

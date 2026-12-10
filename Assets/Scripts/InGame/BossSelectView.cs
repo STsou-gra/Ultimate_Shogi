@@ -13,7 +13,7 @@ using TMPro;
 // 操作：マウス、またはキーボード（← → で選ぶ・Enter で決定・Esc で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 public class BossSelectView : MonoBehaviour
 {
-    static readonly Color Focus = RuntimeUi.Hex(0xffd54a);
+    static readonly Color Focus = RuntimeUi.ArcadeYellow;
 
     [Header("References（シーンに置いた部品）")]
     [SerializeField] private BossCardView[] cards;   // 左から順に
