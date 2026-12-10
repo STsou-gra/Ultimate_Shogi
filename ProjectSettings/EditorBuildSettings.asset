@@ -9,6 +9,18 @@ EditorBuildSettings:
     path: Assets/Scenes/GameTitle.unity
     guid: f6116d8f8624c467f864a4ca05d0a233
   - enabled: 1
+    path: Assets/Scenes/ModeSelect.unity
+    guid: 2aa8f4accd5fc4914a73b6bcb70004f9
+  - enabled: 1
+    path: Assets/Scenes/CpuSetup.unity
+    guid: 82c06cbca9f7b4798ac021538100b813
+  - enabled: 1
+    path: Assets/Scenes/BossSelect.unity
+    guid: 1ba395d07dd5447b0a79d32b1e884c1e
+  - enabled: 1
+    path: Assets/Scenes/Formation.unity
+    guid: 936049c34604743babbe0436ae2c1322
+  - enabled: 1
     path: Assets/Scenes/OrganizationScene.unity
     guid: 24617dfb069694b8bb8b4d1f1fa02a97
   - enabled: 1

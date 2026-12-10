@@ -12,14 +12,25 @@ using TMPro;
 //  ・画面の左上（合戦将棋型の HUD の後手の席の位置）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の耐久・攻撃の一覧）
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // 一瞬の演出（ダメージ・攻撃の瞬間）だけ GameSystem.BossEventRaised で受ける。
-// 討伐任務の対局で GameSystem が自動で追加する（シーンに置かなくてよい。絵は MagicSprites が実行時に作る）
+// Board シーンに置いてある。ボスのパネル（BossHudCanvas）はシーンの部品で、討伐任務の対局のときだけ出す。
+// 盤上の表示はボスや盤に合わせて実行時に作る（絵は MagicSprites が実行時に作る）
+// GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
+[DefaultExecutionOrder(100)]
 public class BossView : MonoBehaviour
 {
     [SerializeField] private GameSystem gameSystem;
     [SerializeField] private GameBoard gameBoard;
     [SerializeField] private SpriteRenderer boardImage; // 描画順の基準（未指定なら "BoardImage" を探す）
-    [SerializeField] private TMP_FontAsset font;         // 未指定なら NotoSansJP を Resources から読む
-    [SerializeField] private int hudSortingOrder = 56;   // 合戦将棋型の HUD（55）の上
+    [SerializeField] private TMP_FontAsset font;         // 盤上の文字。未指定なら NotoSansJP を Resources から読む
+
+    [Header("ボスのパネル（シーンの部品。BossHudCanvas の並び順 56：合戦将棋型の HUD（55）の上）")]
+    [SerializeField] private Canvas canvas;
+    [SerializeField] private TextMeshProUGUI headerText;
+    [SerializeField] private TextMeshProUGUI hpText;
+    [SerializeField] private Image hpFill;
+    [SerializeField] private TextMeshProUGUI stateText;
+    [SerializeField] private TextMeshProUGUI kingText;
+    [SerializeField] private TextMeshProUGUI listText;
 
     private static readonly Color WarnColor = RuntimeUi.Hex(0xff1744);      // 予告の範囲
     private static readonly Color StepColor = RuntimeUi.Hex(0xff9100);      // 暴れ回りの次の 1 歩
@@ -28,7 +39,6 @@ public class BossView : MonoBehaviour
     private static readonly Color AimTrackColor = RuntimeUi.Hex(0xffd600);  // 照準：駒を追っている
     private static readonly Color AimLockColor = RuntimeUi.Hex(0xff1744);   // 照準：固まった
     private static readonly Color GuardColor = RuntimeUi.Hex(0x4fc3f7);     // 守備のバリア
-    private static readonly Color PanelColor = new Color(0.10f, 0.03f, 0.04f, 0.82f);
 
     private Transform root;
     private int layer;
@@ -70,13 +80,6 @@ public class BossView : MonoBehaviour
     private readonly List<Popup> popups = new List<Popup>();
 
     // HUD
-    private Canvas canvas;
-    private TextMeshProUGUI headerText;
-    private TextMeshProUGUI hpText;
-    private Image hpFill;
-    private TextMeshProUGUI stateText;
-    private TextMeshProUGUI kingText;
-    private TextMeshProUGUI listText;
     private float nextHudRefresh;
 
     // RefreshHud の前回の値（同じなら文字列を作り直さない）。表示に使う値：
@@ -85,7 +88,7 @@ public class BossView : MonoBehaviour
     //  状態：def（名前）・hp が 0 以下か・残りの兵・時間停止中か・phase・attack（技）・残り秒
     //  王将：def（KingMaxHits）・raid.kingHits
     //  攻撃の一覧：def・今の攻撃（hp > 0 で予告・行動中のときの attack。それ以外は null）・残りの兵（MinionsOutliveBoss のときだけ出す）
-    private bool hudShown;            // 一度でも書いたか（BuildHud で false に戻す）
+    private bool hudShown;            // 一度でも書いたか（Build で false に戻す）
     private BossDef hudDef;
     private int hudHp, hudMaxHp;
     private bool hudDead, hudTimeStopped;
@@ -106,6 +109,7 @@ public class BossView : MonoBehaviour
             GameObject obj = GameObject.Find("BoardImage");
             if (obj != null) boardImage = obj.GetComponent<SpriteRenderer>();
         }
+        canvas.gameObject.SetActive(false);
         if (gameSystem != null) gameSystem.BossEventRaised += OnBossEvent;
     }
 
@@ -169,7 +173,7 @@ public class BossView : MonoBehaviour
         label.rectTransform.sizeDelta = new Vector2(6f, 1.2f);
         label.gameObject.SetActive(false);
 
-        BuildHud();
+        hudShown = false;
     }
 
     SpriteRenderer NewSprite(string name, Sprite sprite, int order)
@@ -181,65 +185,6 @@ public class BossView : MonoBehaviour
         sr.sortingLayerID = layer;
         sr.sortingOrder = order;
         return sr;
-    }
-
-    void BuildHud()
-    {
-        canvas = RuntimeUi.CreateCanvas("BossHudCanvas", transform, hudSortingOrder);
-        hudShown = false;
-        RectTransform rootRt = (RectTransform)canvas.transform;
-        Image panel = RuntimeUi.CreatePanel("BossPanel", rootRt, PanelColor, false);
-        panel.raycastTarget = false;
-        Outline line = panel.gameObject.AddComponent<Outline>();
-        line.effectColor = new Color(1f, 0.25f, 0.3f, 0.8f);
-        line.effectDistance = new Vector2(3f, -3f);
-        RectTransform rt = panel.rectTransform;
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(0f, 1f);
-        rt.pivot = new Vector2(0f, 1f);
-        rt.anchoredPosition = new Vector2(16f, -80f);
-        rt.sizeDelta = new Vector2(560f, 330f);
-
-        headerText = Text("Header", rt, 28f, new Color(1f, 0.75f, 0.72f, 1f), 14f, 8f, 36f);
-
-        // HP のバー
-        Image barBg = RuntimeUi.CreatePanel("HpBar", rt, new Color(0f, 0f, 0f, 0.6f), false);
-        barBg.raycastTarget = false;
-        Band(barBg.rectTransform, 14f, 50f, 30f);
-        Image fill = RuntimeUi.CreatePanel("Fill", barBg.rectTransform, RuntimeUi.Hex(0xff1744), false);
-        fill.raycastTarget = false;
-        fill.rectTransform.anchorMin = new Vector2(0f, 0f);
-        fill.rectTransform.anchorMax = new Vector2(1f, 1f);
-        fill.rectTransform.pivot = new Vector2(0f, 0.5f);
-        fill.rectTransform.offsetMin = new Vector2(2f, 2f);
-        fill.rectTransform.offsetMax = new Vector2(-2f, -2f);
-        hpFill = fill;
-        hpText = RuntimeUi.CreateText("HpText", barBg.rectTransform, "", 22f, Color.white, TextAlignmentOptions.Center, font);
-        RuntimeUi.Stretch(hpText.rectTransform, Vector2.zero, Vector2.zero);
-
-        stateText = Text("State", rt, 22f, new Color(1f, 0.92f, 0.7f, 1f), 14f, 88f, 30f);
-        kingText = Text("King", rt, 22f, new Color(0.75f, 0.9f, 1f, 1f), 14f, 120f, 30f);
-        listText = Text("Attacks", rt, 17f, new Color(0.92f, 0.92f, 0.95f, 1f), 14f, 156f, 168f);
-        listText.fontStyle = FontStyles.Normal;
-        listText.alignment = TextAlignmentOptions.TopLeft;
-    }
-
-    TextMeshProUGUI Text(string name, RectTransform parent, float size, Color color, float left, float top, float height)
-    {
-        TextMeshProUGUI t = RuntimeUi.CreateText(name, parent, "", size, color, TextAlignmentOptions.Left, font);
-        t.richText = true;
-        Band(t.rectTransform, left, top, height);
-        return t;
-    }
-
-    // 親の上端に沿った帯
-    static void Band(RectTransform rt, float margin, float top, float height)
-    {
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(1f, 1f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.offsetMin = new Vector2(margin, -top - height);
-        rt.offsetMax = new Vector2(-margin, -top);
     }
 
     // ------------------------------------------------------------

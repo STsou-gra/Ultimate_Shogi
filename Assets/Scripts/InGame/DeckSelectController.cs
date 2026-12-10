@@ -37,6 +37,13 @@ public class DeckSelectController : MonoBehaviour
     [SerializeField] private GameObject skillButtonPrefab; //生成する選択肢ボタンのプレハブ
     [SerializeField] private Button removeSkillButton; //スキルなしに設定するクリアボタン
 
+    [Header("Seat Labels（CPU・ボスの席で、枠の代わりに出す文。シーンに置いて隠しておく）")]
+    [SerializeField] private TextMeshProUGUI player1SeatLabel;
+    [SerializeField] private TextMeshProUGUI player2SeatLabel;
+
+    [Header("Key Hint（選択パネルの上の操作の案内）")]
+    [SerializeField] private TextMeshProUGUI keyHint;
+
     [Header("Start")]
     [SerializeField] private Button playButton; //「対局開始」ボタン（未設定なら "StartButton" を探す）。枠が埋まるまで押せない
 
@@ -74,10 +81,7 @@ public class DeckSelectController : MonoBehaviour
             GameObject start = GameObject.Find("StartButton");
             if (start != null) playButton = start.GetComponent<Button>();
         }
-        // 戦闘型（本将棋型・合戦将棋型）の選択（画面の右上。シーンに置かれていなければ自動で追加する）。
-        // CPU と対戦でも出す（合戦将棋型の CPU は RealtimeCpuPacer で一定の間隔ごとに動く。GameSystem.Cpu.cs）
-        // 討伐任務は戦闘型がボスで決まる（合戦将棋型）ので出さない
-        if (!MatchSetup.IsBossRaid && FindAnyObjectByType<BattleRulesetPicker>() == null) gameObject.AddComponent<BattleRulesetPicker>();
+        // 戦闘型（本将棋型・合戦将棋型）の選択は、画面の右上の BattleRulesetPicker（シーンに置いてある。討伐任務では隠れる）
         InitializeSelectionPanel();
         RegisterSlotButtons();
         AutoFillLockedRanks(player1SelectedSkills);
@@ -93,46 +97,26 @@ public class DeckSelectController : MonoBehaviour
         if (!MatchSetup.IsBossRaid) return;
         BossDef boss = MatchSetup.Boss;
         string name = boss != null ? boss.Name : "ボス";
-        ReplaceSlotsWithLabel(PlayerType.Player2, "BossSeatLabel",
+        ReplaceSlotsWithLabel(PlayerType.Player2,
             $"<size=120%>討伐任務：{name}</size>\n{BattleRulesets.ById(boss != null ? boss.RulesetId : null)?.Name ?? "合戦将棋型"}・プレイヤー 1 人（先手）\n" +
             "<size=80%>魔法は討伐任務で使えるものだけが並びます（超常魔法は最初から解放済み）</size>");
     }
 
-    // side の枠を隠して、その位置に文を出す
-    void ReplaceSlotsWithLabel(PlayerType side, string objectName, string message)
+    // side の枠を隠して、その位置に文を出す（文の部品はシーンに置いてある Player1SeatLabel・Player2SeatLabel）
+    void ReplaceSlotsWithLabel(PlayerType side, string message)
     {
         Button[] buttons = side == PlayerType.Player1 ? player1SlotButtons : player2SlotButtons;
-        Button first = null;
         if (buttons != null)
         {
             foreach (Button b in buttons)
             {
-                if (b == null) continue;
-                if (first == null) first = b;
-                b.gameObject.SetActive(false);
+                if (b != null) b.gameObject.SetActive(false);
             }
         }
-        if (first == null || first.transform.parent == null) return;
-
-        GameObject label = new GameObject(objectName, typeof(RectTransform));
-        label.transform.SetParent(first.transform.parent, false);
-        RectTransform src = (RectTransform)first.transform, dst = (RectTransform)label.transform;
-        dst.anchorMin = src.anchorMin;
-        dst.anchorMax = src.anchorMax;
-        dst.pivot = src.pivot;
-        dst.anchoredPosition = src.anchoredPosition;
-        dst.sizeDelta = new Vector2(Mathf.Max(src.sizeDelta.x, 360f), Mathf.Max(src.sizeDelta.y, 60f));
-        TextMeshProUGUI text = label.AddComponent<TextMeshProUGUI>();
-        TextMeshProUGUI like = first.GetComponentInChildren<TextMeshProUGUI>(true);
-        if (like != null)
-        {
-            text.font = like.font;
-            text.fontSize = like.fontSize;
-            text.color = like.color;
-        }
-        text.alignment = TextAlignmentOptions.Center;
-        text.richText = true;
-        text.text = message;
+        TextMeshProUGUI label = side == PlayerType.Player1 ? player1SeatLabel : player2SeatLabel;
+        if (label == null) return;
+        label.text = message;
+        label.gameObject.SetActive(true);
     }
 
     // CPU と対戦：CPU の分の魔法を選んで、CPU の枠を隠す（代わりに「CPU が自分で選びます」と出す）
@@ -143,7 +127,7 @@ public class DeckSelectController : MonoBehaviour
         SkillDefinition[] picked = CpuLoadout.Choose(database != null ? database.allSkills : null, GameRng.NewSeed());
         System.Array.Copy(picked, SlotsOf(cpu), SkillRanks.SlotCount);
         Debug.Log($"CPU（{(cpu == PlayerType.Player1 ? "先手" : "後手")}）の編成：{CpuLoadout.Describe(picked)}");
-        ReplaceSlotsWithLabel(cpu, "CpuLoadoutLabel", $"{MatchSetup.SideLabel(cpu)}\nCPU は魔法を自分で選びます");
+        ReplaceSlotsWithLabel(cpu, $"{MatchSetup.SideLabel(cpu)}\nCPU は魔法を自分で選びます");
     }
 
     // ------------------------------------------------------------
@@ -401,8 +385,8 @@ public class DeckSelectController : MonoBehaviour
     //  カード・「詳細」・キーボード
     // ------------------------------------------------------------
 
-    // 選択パネルをカードが並ぶ大きさにする（シーンの選択パネル・Content の GridLayoutGroup を実行時に直す）。
-    // 列の数は画面の幅に入るだけ（最大 3）。縦はスクロール
+    // 選択パネルをカードが並ぶ大きさにする（シーンの選択パネル・Content の GridLayoutGroup の列の数と大きさを、画面の幅に合わせる）。
+    // 列の数は画面の幅に入るだけ（最大 3）。縦はスクロール。案内の文・「なし」ボタンはパネルの上に置き直す
     void PrepareCardLayout()
     {
         if (selectionButtonsContainer == null) return;
@@ -428,33 +412,13 @@ public class DeckSelectController : MonoBehaviour
             grid.constraintCount = cardColumns;
             grid.childAlignment = TextAnchor.UpperLeft;
         }
-        ContentSizeFitter fitter = selectionButtonsContainer.GetComponent<ContentSizeFitter>();
-        if (fitter == null) fitter = selectionButtonsContainer.gameObject.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
         if (skillSelectionPanel == null) return;
         RectTransform panelRt = skillSelectionPanel.transform as RectTransform;
         if (panelRt != null) panelRt.sizeDelta = new Vector2(panelW, panelH);
-        ScrollRect scroll = skillSelectionPanel.GetComponentInChildren<ScrollRect>(true);
-        if (scroll != null)
-        {
-            scroll.horizontal = false;
-            if (scroll.horizontalScrollbar != null) scroll.horizontalScrollbar.gameObject.SetActive(false);
-            scroll.horizontalScrollbar = null;
-            scroll.scrollSensitivity = Mathf.Max(scroll.scrollSensitivity, 30f);
-        }
-
         // 操作の案内（パネルの上の左）と「なし」ボタン（パネルの上の右）
         if (panelRt != null)
         {
-            TextMeshProUGUI hint = RuntimeUi.CreateText("KeyHint", panelRt, "クリックで選ぶ・「詳細」で説明　｜　← → ↑ ↓：選ぶ　Enter：決定　I：詳細　Esc：閉じる",
-                15f, Color.white, TextAlignmentOptions.BottomLeft, RuntimeUi.LoadFont());
-            hint.enableAutoSizing = true;
-            hint.fontSizeMin = 10f;
-            hint.fontSizeMax = 15f;
-            hint.textWrappingMode = TextWrappingModes.NoWrap;
-            RuntimeUi.Place(hint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, -34f), new Vector2(panelW - 130f, 30f));
+            if (keyHint != null) keyHint.rectTransform.sizeDelta = new Vector2(panelW - 130f, keyHint.rectTransform.sizeDelta.y);
             if (removeSkillButton != null && removeSkillButton.transform.parent == panelRt.parent)
             {
                 RectTransform removeRt = (RectTransform)removeSkillButton.transform;
@@ -629,7 +593,7 @@ public class DeckSelectController : MonoBehaviour
         }
         else
         {
-            UnityEngine.SceneManagement.SceneManager.LoadScene("Board");
+            UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.Match);
         }
     }
 }

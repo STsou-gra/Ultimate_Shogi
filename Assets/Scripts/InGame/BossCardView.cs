@@ -1,0 +1,78 @@
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+
+// ボス選択の画面のカード（BossSelect シーンのヒエラルキーに置く）。BossSelectView が cards に並べて使う。
+//  ・bossId：BossDefs のボスの Id。comingSoon のカードは選べない（「coming soon！」）
+//  ・Bind で、ボスの定義（BossDefs）から名前・HP・説明などの文を入れる（定義を直すと表示も変わる）
+//  ・準備中のボス（BossDef.Implemented = false）は、絵の代わりに頭文字を出し、文を灰色にする
+public class BossCardView : MonoBehaviour
+{
+    static readonly Color ReadyColor = new Color(0x24 / 255f, 0x0a / 255f, 0x0c / 255f, 1f);
+    static readonly Color NotReadyColor = new Color(0.1f, 0.1f, 0.12f, 1f);
+
+    [SerializeField] private string bossId;
+    [SerializeField] private bool comingSoon;
+    [SerializeField] private Button button;
+    [SerializeField] private Outline line;
+    [SerializeField] private Image background;
+    [SerializeField] private Image band;
+    [SerializeField] private Image art;               // ボスの絵（盤上と同じ絵）
+    [SerializeField] private TextMeshProUGUI glyph;   // まだ遊べないボスの頭文字
+    [SerializeField] private TextMeshProUGUI nameText;
+    [SerializeField] private TextMeshProUGUI titleText;
+    [SerializeField] private TextMeshProUGUI infoText;
+    [SerializeField] private TextMeshProUGUI descriptionText;
+
+    public string BossId => bossId;
+    public bool ComingSoon => comingSoon;
+    public Button Button => button;
+    public Outline Line => line;
+    public RectTransform Rect => (RectTransform)transform;
+    public BossDef Def => comingSoon ? null : BossDefs.ById(bossId);
+
+    // 選べるか（定義があって、移植済み）
+    public bool Selectable => Def != null && Def.Implemented;
+
+    public void Bind()
+    {
+        BossDef def = Def;
+        if (comingSoon || def == null) return;
+        Color color = RuntimeUi.Hex(def.Color);
+        bool ready = def.Implemented;
+        if (background != null) background.color = ready ? ReadyColor : NotReadyColor;
+        if (band != null) band.color = RuntimeUi.WithAlpha(color, ready ? 0.3f : 0.12f);
+        if (art != null) art.gameObject.SetActive(ready);
+        if (glyph != null)
+        {
+            glyph.gameObject.SetActive(!ready);
+            glyph.text = def.Name.Substring(0, 1);
+            glyph.color = RuntimeUi.WithAlpha(color, 0.5f);
+        }
+
+        Color text = ready ? Color.white : new Color(0.62f, 0.62f, 0.62f, 1f);
+        if (nameText != null)
+        {
+            nameText.text = def.Name;
+            nameText.color = text;
+        }
+        if (titleText != null)
+        {
+            titleText.text = def.Title ?? "";
+            titleText.color = ready ? new Color(1f, 0.8f, 0.74f, 1f) : text;
+        }
+        if (infoText != null)
+        {
+            BattleRuleset r = BattleRulesets.ById(def.RulesetId);
+            infoText.text = ready
+                ? $"HP {def.Hp}　｜　{def.W}×{def.H} マス　｜　{(r != null ? r.Name : def.RulesetId)}\nチームコスト上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種"
+                : "<color=#FFD54A>準備中</color>（まだ選べません）";
+            infoText.color = text;
+        }
+        if (descriptionText != null)
+        {
+            descriptionText.text = def.Description;
+            descriptionText.color = ready ? new Color(0.88f, 0.88f, 0.88f, 1f) : text;
+        }
+    }
+}

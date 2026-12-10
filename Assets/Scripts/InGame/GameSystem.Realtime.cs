@@ -167,7 +167,10 @@ public partial class GameSystem
         HandUIManager.StatusFilter = FilterSeatStatus;
         if (HandUIManager.Instance != null) HandUIManager.Instance.SeatMode = true;
 
-        if (FindAnyObjectByType<RealtimeHudView>() == null) gameObject.AddComponent<RealtimeHudView>();
+        // 合戦将棋型の HUD（Board シーンに置いてある。ふだんは隠してある）を出す
+        RealtimeHudView hud = FindAnyObjectByType<RealtimeHudView>();
+        if (hud != null) hud.Begin();
+        else Debug.LogWarning("合戦将棋型の HUD（RealtimeHudView）がシーンにありません");
         if (IsRaid)
         {
             Debug.Log($"討伐任務（{Policy.Ruleset.Name}）：{RealtimeKeyHint(realtimeSeats[0].Keys)} で操作する");

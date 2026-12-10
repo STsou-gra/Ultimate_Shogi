@@ -17,23 +17,45 @@ using TMPro;
 // 討伐任務は錬成できる駒が多い（初期配置に置いた駒の種類 ＋ 錬成駒。最大 11 種）ので、6 種以上ならボタンを低く・文字を小さくして並べる
 // （キーは Z・X・C・V・B・N・M・,・.・/・;。SeatKeys.RaidSolo）。局面を読み込んで錬成できる駒が変わったら作り直す
 //
-// スキルボタンのパネル（5 枠）は埋まっているので、画面の右上に実行時にパネルを作って並べる。
-// シーンに置かなくても GameSystem が自動で追加する
+// スキルボタンのパネル（5 枠）は埋まっているので、画面の右上にパネルを置いて並べる。
+// 部品は Board シーンに置いてある（スキルボタンのある Canvas の ForgePanel。錬成ボタンは最大の 11 種ぶん置いてあり、レシピの数だけ出す）
+// GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
+[DefaultExecutionOrder(100)]
 public class ForgePanelView : MonoBehaviour
 {
     [Header("References (未指定ならシーンから探す)")]
     [SerializeField] private GameSystem gameSystem;
-    [SerializeField] private Canvas canvas;      // 未指定ならスキルボタンのある Canvas
-    [SerializeField] private TMP_FontAsset font; // 未指定なら NotoSansJP を Resources から読む
+    [SerializeField] private Canvas canvas;      // 「錬成！」の文字を出す Canvas（スキルボタンのある Canvas）
+    [SerializeField] private TMP_FontAsset font; // 「錬成！」の文字のフォント
 
     [Header("Layout (Canvas の基準解像度 1920×1080 でのピクセル)")]
-    [SerializeField] private Vector2 margin = new Vector2(20f, 20f); // 画面の右上からの距離
     [SerializeField] private float panelWidth = 320f;
     [SerializeField] private float buttonHeight = 84f;
 
-    private static readonly Color PanelColor = new Color(0.10f, 0.05f, 0.03f, 0.82f);
+    // 錬成ボタン 1 つ分の部品
+    [System.Serializable]
+    private class ForgeSlot
+    {
+        public Button button;
+        public LayoutElement layout;
+        public Image icon;
+        public TextMeshProUGUI label;
+        public TextMeshProUGUI cost;
+    }
+
+    [Header("シーンの部品")]
+    [SerializeField] private RectTransform panel;
+    [SerializeField] private VerticalLayoutGroup layout;
+    [SerializeField] private ForgeSlot[] slots;          // 上から順に（レシピの数だけ出す）
+    [SerializeField] private GameObject noRecipe;        // 「（錬成できる駒がありません）」
+    [SerializeField] private Button snipeButton;
+    [SerializeField] private Image snipeImage;
+    [SerializeField] private TextMeshProUGUI snipeLabel;
+    [SerializeField] private Button specialButton;
+    [SerializeField] private Image specialImage;
+    [SerializeField] private TextMeshProUGUI specialLabel;
+
     private static readonly Color PanelLineColor = Hex(0xff9100);
-    private static readonly Color ForgeButtonColor = Hex(0xbf360c);
     private static readonly Color SnipeButtonColor = Hex(0xc62828);
     private static readonly Color CancelButtonColor = Hex(0x546e7a);
 
@@ -48,15 +70,7 @@ public class ForgePanelView : MonoBehaviour
     }
 
     private readonly List<ForgeButton> forgeButtons = new List<ForgeButton>();
-    private RectTransform panel;
-    private float rowHeight;        // 錬成ボタン 1 つの高さ（駒の種類が多いときは低くする）
-    private float rowFontSize = 26f;
-    private Button snipeButton;
-    private Image snipeImage;
-    private TextMeshProUGUI snipeLabel;
-    private Button specialButton;
-    private Image specialImage;
-    private TextMeshProUGUI specialLabel;
+    private bool ready;
 
     // 狙撃・必殺技ボタンに今出している文言の元になった値（変わったときだけ文字列を作り直す。毎フレームの GC を避ける）
     //  狙撃   … aiming（対象選択中か）・キー名
@@ -74,11 +88,20 @@ public class ForgePanelView : MonoBehaviour
     void Start()
     {
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
-        if (font == null) font = Resources.Load<TMP_FontAsset>("Fonts & Materials/NotoSansJP-Regular SDF");
-        if (canvas == null) canvas = FindUICanvas();
-        if (gameSystem == null || canvas == null) return;
+        if (gameSystem == null || panel == null) return;
 
-        Build();
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int index = i;
+            slots[i].button.onClick.AddListener(() =>
+            {
+                if (index < forgeButtons.Count) gameSystem.Forge(forgeButtons[index].recipe);
+            });
+        }
+        snipeButton.onClick.AddListener(OnSnipeClicked);
+        specialButton.onClick.AddListener(OnSpecialClicked);
+        Setup();
+        ready = true;
         gameSystem.Forged += OnForged;
         gameSystem.StateImported += OnStateImported;
     }
@@ -92,23 +115,20 @@ public class ForgePanelView : MonoBehaviour
         }
     }
 
-    // 局面を読み込んだ：錬成できる駒が変わっていたら（討伐任務の編成が違う局面）作り直す
+    // 局面を読み込んだ：錬成できる駒が変わっていたら（討伐任務の編成が違う局面）並べ直す
     void OnStateImported()
     {
-        if (panel == null) return;
+        if (!ready) return;
         IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
         bool same = recipes.Count == forgeButtons.Count;
         for (int i = 0; same && i < recipes.Count; i++) same = forgeButtons[i].recipe == recipes[i];
         if (same) return;
-        Destroy(panel.gameObject);
-        panel = null;
-        forgeButtons.Clear();
-        Build();
+        Setup();
     }
 
     void Update()
     {
-        if (gameSystem == null || panel == null) return;
+        if (gameSystem == null || !ready) return;
 
         for (int i = 0; i < forgeButtons.Count; i++)
         {
@@ -236,194 +256,59 @@ public class ForgePanelView : MonoBehaviour
     }
 
     // ------------------------------------------------------------
-    //  UI を作る
+    //  レシピに合わせて錬成ボタンを出す
     // ------------------------------------------------------------
-    void Build()
+    void Setup()
     {
-        snipeShown = false;   // ボタンを作り直すので、次の Update で文言を必ず書く
+        snipeShown = false;   // 並べ直すので、次の Update で文言を必ず書く
         specialShown = false;
-        GameObject panelObj = new GameObject("ForgePanel", typeof(RectTransform));
-        panel = panelObj.GetComponent<RectTransform>();
-        panel.SetParent(canvas.transform, false);
-        panel.anchorMin = new Vector2(1f, 1f);
-        panel.anchorMax = new Vector2(1f, 1f);
-        panel.pivot = new Vector2(1f, 1f);
-        panel.anchoredPosition = new Vector2(-margin.x, -margin.y);
-        panel.sizeDelta = new Vector2(panelWidth, 0f);
-
-        Image bg = panelObj.AddComponent<Image>();
-        bg.color = PanelColor;
-        Outline line = panelObj.AddComponent<Outline>();
-        line.effectColor = WithAlpha(PanelLineColor, 0.7f);
-        line.effectDistance = new Vector2(3f, -3f);
+        forgeButtons.Clear();
 
         IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
         bool compact = recipes.Count > 5; // 討伐任務：駒の種類が多い
-        rowHeight = compact ? Mathf.Clamp(600f / recipes.Count, 46f, buttonHeight) : buttonHeight;
-        rowFontSize = compact ? 21f : 26f;
-
-        VerticalLayoutGroup layout = panelObj.AddComponent<VerticalLayoutGroup>();
-        layout.padding = new RectOffset(14, 14, 10, 14);
+        float rowHeight = compact ? Mathf.Clamp(600f / recipes.Count, 46f, buttonHeight) : buttonHeight;
+        float rowFontSize = compact ? 21f : 26f;
         layout.spacing = compact ? 6f : 10f;
-        layout.childAlignment = TextAnchor.UpperCenter;
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = false;
-        ContentSizeFitter fitter = panelObj.AddComponent<ContentSizeFitter>();
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        TextMeshProUGUI title = CreateText("Title", panel, "駒錬成", 30f, Hex(0xffd180), TextAlignmentOptions.Center);
-        AddLayout(title.gameObject, 40f);
-
+        int shown = 0;
         for (int i = 0; i < recipes.Count; i++)
         {
             ForgeRecipe recipe = recipes[i];
             if (recipe == null) continue;
-            ForgeButton fb = CreateForgeButton(recipe, GameSystem.ForgeKeyLabel(i));
-            fb.index = i;
-            fb.shownKey = GameSystem.ForgeKeyLabel(i);
-            forgeButtons.Add(fb);
+            if (shown >= slots.Length)
+            {
+                Debug.LogWarning($"錬成ボタンが足りません（レシピ {recipes.Count} 種・ボタン {slots.Length} 個）。Board シーンの ForgePanel にボタンを足してください");
+                break;
+            }
+            ForgeSlot slot = slots[shown++];
+            string key = GameSystem.ForgeKeyLabel(i);
+            ShowSlot(slot, recipe, key, rowHeight, rowFontSize);
+            forgeButtons.Add(new ForgeButton { recipe = recipe, button = slot.button, rect = (RectTransform)slot.button.transform, label = slot.label, index = i, shownKey = key });
         }
-        if (forgeButtons.Count == 0)
-        {
-            TextMeshProUGUI none = CreateText("NoRecipe", panel, "（錬成できる駒がありません）", 22f, Color.white, TextAlignmentOptions.Center);
-            AddLayout(none.gameObject, 40f);
-        }
-
-        // 狙撃ボタン（狙撃手を選んでいるときだけ出る）
-        Image image;
-        snipeButton = CreateButton("SnipeButton", panel, SnipeButtonColor, out image);
-        snipeImage = image;
-        AddLayout(snipeButton.gameObject, buttonHeight * 0.8f);
-        snipeLabel = CreateText("Label", snipeButton.transform, "狙撃  [G]", 30f, Color.white, TextAlignmentOptions.Center);
-        Stretch(snipeLabel.rectTransform, Vector2.zero, Vector2.zero);
-        snipeButton.onClick.AddListener(OnSnipeClicked);
-        snipeButton.gameObject.SetActive(false);
-
-        // 必殺技ボタン（オーラの出ている自分の駒を選んでいるときだけ出る）
-        specialButton = CreateButton("SpecialButton", panel, SpecialButtonColor(null), out image);
-        specialImage = image;
-        AddLayout(specialButton.gameObject, buttonHeight * 0.8f);
-        specialLabel = CreateText("Label", specialButton.transform, "必殺技  [E]", 28f, Color.white, TextAlignmentOptions.Center);
-        Stretch(specialLabel.rectTransform, Vector2.zero, Vector2.zero);
-        specialButton.onClick.AddListener(OnSpecialClicked);
-        specialButton.gameObject.SetActive(false);
+        for (int i = shown; i < slots.Length; i++) slots[i].button.gameObject.SetActive(false);
+        noRecipe.SetActive(forgeButtons.Count == 0);
     }
 
-    ForgeButton CreateForgeButton(ForgeRecipe recipe, string key)
+    void ShowSlot(ForgeSlot slot, ForgeRecipe recipe, string key, float rowHeight, float fontSize)
     {
-        Image image;
-        Button button = CreateButton($"Forge_{recipe.pieceType}", panel, ForgeButtonColor, out image);
-        AddLayout(button.gameObject, rowHeight);
-        RectTransform rt = button.GetComponent<RectTransform>();
+        slot.button.gameObject.SetActive(true);
+        slot.layout.minHeight = rowHeight;
+        slot.layout.preferredHeight = rowHeight;
 
         // 左：駒の画像
         float iconSize = rowHeight - (rowHeight < buttonHeight ? 8f : 16f);
-        if (recipe.icon != null)
-        {
-            GameObject iconObj = new GameObject("Icon", typeof(RectTransform));
-            RectTransform irt = iconObj.GetComponent<RectTransform>();
-            irt.SetParent(rt, false);
-            irt.anchorMin = new Vector2(0f, 0.5f);
-            irt.anchorMax = new Vector2(0f, 0.5f);
-            irt.pivot = new Vector2(0f, 0.5f);
-            irt.anchoredPosition = new Vector2(10f, 0f);
-            irt.sizeDelta = new Vector2(iconSize, iconSize);
-            Image icon = iconObj.AddComponent<Image>();
-            icon.sprite = recipe.icon;
-            icon.preserveAspect = true;
-            icon.raycastTarget = false;
-        }
+        slot.icon.gameObject.SetActive(recipe.icon != null);
+        slot.icon.sprite = recipe.icon;
+        slot.icon.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
 
         // 中央：「火薬を錬成 [Z]」／右：コスト
         float left = recipe.icon != null ? iconSize + 18f : 14f;
         string keyLabel = string.IsNullOrEmpty(key) ? "" : $"  [{key}]";
-        TextMeshProUGUI label = CreateText("Label", rt, $"{recipe.label}を錬成{keyLabel}", rowFontSize, Color.white, TextAlignmentOptions.Left);
-        Stretch(label.rectTransform, new Vector2(left, 0f), new Vector2(-84f, 0f));
-        TextMeshProUGUI cost = CreateText("Cost", rt, $"{recipe.cost} Pt", rowFontSize, Hex(0xffe082), TextAlignmentOptions.Right);
-        cost.rectTransform.anchorMin = new Vector2(1f, 0f);
-        cost.rectTransform.anchorMax = new Vector2(1f, 1f);
-        cost.rectTransform.pivot = new Vector2(1f, 0.5f);
-        cost.rectTransform.sizeDelta = new Vector2(80f, 0f);
-        cost.rectTransform.anchoredPosition = new Vector2(-12f, 0f);
-
-        button.onClick.AddListener(() => gameSystem.Forge(recipe));
-        return new ForgeButton { recipe = recipe, button = button, rect = rt, label = label };
-    }
-
-    Button CreateButton(string name, Transform parent, Color color, out Image image)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-        image = obj.AddComponent<Image>();
-        image.color = color;
-        Button button = obj.AddComponent<Button>();
-        button.targetGraphic = image;
-        ColorBlock colors = button.colors;
-        colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
-        colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
-        colors.disabledColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
-        button.colors = colors;
-        Outline outline = obj.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
-        outline.effectDistance = new Vector2(2f, -2f);
-        return button;
-    }
-
-    TextMeshProUGUI CreateText(string name, Transform parent, string text, float size, Color color, TextAlignmentOptions alignment)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-        TextMeshProUGUI tmp = obj.AddComponent<TextMeshProUGUI>();
-        if (font != null) tmp.font = font;
-        tmp.text = text;
-        tmp.fontSize = size;
-        tmp.fontStyle = FontStyles.Bold;
-        tmp.color = color;
-        tmp.alignment = alignment;
-        tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.overflowMode = TextOverflowModes.Overflow;
-        tmp.raycastTarget = false;
-        return tmp;
-    }
-
-    static void AddLayout(GameObject obj, float height)
-    {
-        LayoutElement le = obj.AddComponent<LayoutElement>();
-        le.minHeight = height;
-        le.preferredHeight = height;
-    }
-
-    // 親いっぱいに広げる（offsetMin = 左下の余白、offsetMax = 右上の余白（負の値で内側））
-    static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
-    {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.offsetMin = offsetMin;
-        rt.offsetMax = offsetMax;
-    }
-
-    // スキルボタンのある Canvas（なければシーンの Canvas）
-    Canvas FindUICanvas()
-    {
-        if (gameSystem != null)
-        {
-            foreach (Button button in gameSystem.SkillSlotButtons)
-            {
-                if (button == null) continue;
-                Canvas c = button.GetComponentInParent<Canvas>();
-                if (c != null) return c.rootCanvas;
-            }
-        }
-        if (HandUIManager.Instance != null)
-        {
-            Canvas c = HandUIManager.Instance.GetComponentInParent<Canvas>();
-            if (c != null) return c.rootCanvas;
-        }
-        return FindAnyObjectByType<Canvas>();
+        slot.label.text = $"{recipe.label}を錬成{keyLabel}";
+        slot.label.fontSize = fontSize;
+        slot.label.rectTransform.offsetMin = new Vector2(left, 0f);
+        slot.cost.text = $"{recipe.cost} Pt";
+        slot.cost.fontSize = fontSize;
     }
 
     static Color WithAlpha(Color c, float a)
