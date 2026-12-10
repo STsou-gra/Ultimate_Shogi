@@ -12,7 +12,9 @@ using TMPro;
 //  ・閉じる：K・Esc・Space・「閉じる」ボタン・枠の外をクリック。開いている間は対局の操作を受け付けない（IsBlockingInput）。
 //    棋譜の再生も、開いている間は止まる
 //  ・再生中は画面の上に「棋譜の再生中 N / M 手」と速さ・「再生を止める」ボタン。終わったら結果を数秒出す
-// 中身の処理は GameSystem.Kifu.cs。シーンに置かなくても GameSystem が自動で追加する
+// 中身の処理は GameSystem.Kifu.cs。部品は Board シーンに置いてある（KifuMenu の子）
+// GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
+[DefaultExecutionOrder(100)]
 public class KifuMenuView : MonoBehaviour
 {
     // 棋譜の戦闘型の注記（合戦将棋型なら「（合戦将棋型）」。本将棋型は ""）
@@ -31,14 +33,33 @@ public class KifuMenuView : MonoBehaviour
     [SerializeField] private GameSystem gameSystem;
     [SerializeField] private Key toggleKey = Key.K;
 
-    [Header("Layout (基準解像度 1920×1080 でのピクセル)")]
-    [SerializeField] private Vector2 buttonOffset = new Vector2(20f, 96f); // 左下からの距離（「ルール」ボタンの上）
-    [SerializeField] private Vector2 buttonSize = new Vector2(230f, 64f);
+    // シーンの部品（KifuButtonCanvas（並び順 60：カットインより奥）・KifuOverlayCanvas（1000：いちばん手前）・KifuHudCanvas（450））
+    [Header("「棋譜」ボタン")]
+    [SerializeField] private Button kifuButton;
+    [SerializeField] private TextMeshProUGUI kifuButtonLabel;
 
-    [Header("Sorting")]
-    [SerializeField] private int buttonSortingOrder = 60;    // カットイン（500）より奥
-    [SerializeField] private int hudSortingOrder = 450;
-    [SerializeField] private int overlaySortingOrder = 1000; // ほかの UI・カットインより手前
+    [Header("メニュー（開いている間だけ出す）")]
+    [SerializeField] private Canvas overlayCanvas;
+    [SerializeField] private CanvasGroup overlayGroup;
+    [SerializeField] private Button dimButton;        // 暗幕（クリックで閉じる）
+    [SerializeField] private TextMeshProUGUI infoText;
+    [SerializeField] private TextMeshProUGUI messageText;
+    [SerializeField] private Button saveButton;
+    [SerializeField] private Button replayButton;
+    [SerializeField] private Button fastButton;
+    [SerializeField] private TextMeshProUGUI fastLabel;
+    [SerializeField] private Button exportButton;
+    [SerializeField] private Button importButton;
+    [SerializeField] private Button closeButton;
+    [SerializeField] private TextMeshProUGUI closeLabel;
+
+    [Header("再生中の表示・結果")]
+    [SerializeField] private RectTransform replayBar;
+    [SerializeField] private TextMeshProUGUI replayText;
+    [SerializeField] private Button stopButton;
+    [SerializeField] private Button toastButton;
+    [SerializeField] private Image toastImage;
+    [SerializeField] private TextMeshProUGUI toastText;
 
     private static KifuMenuView active;
 
@@ -54,18 +75,6 @@ public class KifuMenuView : MonoBehaviour
 
     public static bool IsOpenAny => active != null && active.isOpen;
 
-    private TMP_FontAsset font;
-    private Canvas overlayCanvas;
-    private CanvasGroup overlayGroup;
-    private TextMeshProUGUI infoText;
-    private TextMeshProUGUI messageText;
-    private Button saveButton, replayButton, fastButton, exportButton, importButton;
-
-    private Canvas hudCanvas;
-    private RectTransform replayBar;
-    private TextMeshProUGUI replayText;
-    private RectTransform toast;
-    private TextMeshProUGUI toastText;
     private float toastUntil;
 
     private bool isOpen;
@@ -79,12 +88,30 @@ public class KifuMenuView : MonoBehaviour
     void Start()
     {
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
-        font = RuntimeUi.LoadFont();
         RuntimeUi.EnsureEventSystem();
-        BuildButton();
-        BuildOverlay();
-        BuildHud();
+
+        // ボタンの文言（キーと倍速は設定から）と押したとき
+        kifuButtonLabel.text = $"棋譜  [{toggleKey}]";
+        closeLabel.text = $"閉じる  [{toggleKey}]";
+        fastLabel.text = $"棋譜を読み込んで早送り再生（{GameSystem.ReplayFastSpeed:0}倍速）";
+        kifuButton.onClick.AddListener(Toggle);
+        dimButton.onClick.AddListener(Close);
+        closeButton.onClick.AddListener(Close);
+        saveButton.onClick.AddListener(OnSave);
+        replayButton.onClick.AddListener(() => OnReplay(1f));
+        fastButton.onClick.AddListener(() => OnReplay(GameSystem.ReplayFastSpeed));
+        exportButton.onClick.AddListener(OnExport);
+        importButton.onClick.AddListener(OnImport);
+        stopButton.onClick.AddListener(() =>
+        {
+            if (gameSystem != null) gameSystem.StopReplay();
+            RuntimeUi.ClearUiSelection();
+        });
+        toastButton.onClick.AddListener(() => { toastButton.gameObject.SetActive(false); RuntimeUi.ClearUiSelection(); });
+
         overlayCanvas.gameObject.SetActive(false);
+        replayBar.gameObject.SetActive(false);
+        toastButton.gameObject.SetActive(false);
         if (gameSystem != null)
         {
             gameSystem.ReplayEnded += OnReplayEnded;
@@ -204,7 +231,7 @@ public class KifuMenuView : MonoBehaviour
             string note = r.DebugEdited ? "<color=#ff8a80>デバッグキーで変えた棋譜（ずれることがある）</color>" : "<color=#bdbdbd>操作はできません</color>";
             replayText.text = $"棋譜の再生中　{r.Played} / {r.Total} 手{speed}　<size=75%>{note}</size>";
         }
-        if (toast != null && toast.gameObject.activeSelf && Time.unscaledTime > toastUntil) toast.gameObject.SetActive(false);
+        if (toastButton != null && toastButton.gameObject.activeSelf && Time.unscaledTime > toastUntil) toastButton.gameObject.SetActive(false);
     }
 
     void OnReplayEnded(GameSystem.ReplayResult result)
@@ -219,108 +246,11 @@ public class KifuMenuView : MonoBehaviour
 
     void ShowToast(string message, Color color)
     {
-        if (toast == null) return;
-        toast.GetComponent<Image>().color = RuntimeUi.WithAlpha(color, 0.95f);
+        if (toastButton == null) return;
+        toastImage.color = RuntimeUi.WithAlpha(color, 0.95f);
         toastText.text = message;
-        toast.gameObject.SetActive(true);
+        toastButton.gameObject.SetActive(true);
         toastUntil = Time.unscaledTime + 8f;
     }
 
-    // ------------------------------------------------------------
-    //  UI を作る
-    // ------------------------------------------------------------
-    void BuildButton()
-    {
-        Canvas canvas = RuntimeUi.CreateCanvas("KifuButtonCanvas", transform, buttonSortingOrder);
-        Button button = RuntimeUi.CreateButton("KifuButton", canvas.transform, RuntimeUi.GrayButton, $"棋譜  [{toggleKey}]", 28f, font, out _);
-        RuntimeUi.Place((RectTransform)button.transform, Vector2.zero, buttonOffset, buttonSize);
-        Outline line = button.gameObject.AddComponent<Outline>();
-        line.effectColor = RuntimeUi.WithAlpha(RuntimeUi.GoldColor, 0.8f);
-        line.effectDistance = new Vector2(2f, -2f);
-        button.onClick.AddListener(Toggle);
-    }
-
-    void BuildOverlay()
-    {
-        overlayCanvas = RuntimeUi.CreateCanvas("KifuOverlayCanvas", transform, overlaySortingOrder);
-        RectTransform root = (RectTransform)overlayCanvas.transform;
-        overlayGroup = overlayCanvas.gameObject.AddComponent<CanvasGroup>();
-
-        // 暗幕（クリックで閉じる）
-        Button dim = RuntimeUi.CreateButton("Dim", root, RuntimeUi.DimColor, "", 10f, font, out _);
-        RuntimeUi.Stretch((RectTransform)dim.transform, new Vector2(-10f, -10f), new Vector2(10f, 10f));
-        ColorBlock dc = dim.colors;
-        dc.highlightedColor = Color.white;
-        dc.pressedColor = Color.white;
-        dim.colors = dc;
-        dim.onClick.AddListener(Close);
-
-        // 枠（クリックしても閉じない）
-        const float boxW = 980f, boxH = 860f, pad = 34f, bw = 760f, bh = 70f, gapY = 16f;
-        Image box = RuntimeUi.CreatePanel("Box", root, RuntimeUi.BoxColor, true);
-        RuntimeUi.Place(box.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(boxW, boxH));
-
-        TextMeshProUGUI title = RuntimeUi.CreateText("Title", box.transform, "棋譜", 44f, RuntimeUi.GoldColor, TextAlignmentOptions.Center, font);
-        RuntimeUi.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, pad), new Vector2(boxW - pad * 2f, 56f));
-
-        infoText = RuntimeUi.CreateText("Info", box.transform, "", 25f, Hex(0xf5f5f5), TextAlignmentOptions.Center, font);
-        infoText.richText = true;
-        infoText.lineSpacing = 8f;
-        RuntimeUi.Place(infoText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, pad + 70f), new Vector2(boxW - pad * 2f, 170f));
-
-        float y = pad + 70f + 180f;
-        saveButton = AddMenuButton(box.transform, "この対局の棋譜を保存（.json）", Hex(0x2e7d32), ref y, bw, bh, gapY, OnSave);
-        replayButton = AddMenuButton(box.transform, "棋譜を読み込んで再生", Hex(0x1565c0), ref y, bw, bh, gapY, () => OnReplay(1f));
-        fastButton = AddMenuButton(box.transform, $"棋譜を読み込んで早送り再生（{GameSystem.ReplayFastSpeed:0}倍速）", Hex(0x1565c0), ref y, bw, bh, gapY, () => OnReplay(GameSystem.ReplayFastSpeed));
-        exportButton = AddMenuButton(box.transform, "今の局面を書き出す（.json）", Hex(0x6a1b9a), ref y, bw, bh, gapY, OnExport);
-        importButton = AddMenuButton(box.transform, "局面を読み込んで続きから指す", Hex(0x6a1b9a), ref y, bw, bh, gapY, OnImport);
-
-        messageText = RuntimeUi.CreateText("Message", box.transform, "", 24f, Hex(0xffe082), TextAlignmentOptions.Center, font);
-        RuntimeUi.Place(messageText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(boxW - pad * 2f, 60f));
-
-        Button close = RuntimeUi.CreateButton("Close", box.transform, Hex(0x546e7a), $"閉じる  [{toggleKey}]", 26f, font, out _);
-        RuntimeUi.Place((RectTransform)close.transform, new Vector2(0.5f, 0f), new Vector2(0f, pad), new Vector2(260f, 56f));
-        close.onClick.AddListener(Close);
-    }
-
-    Button AddMenuButton(Transform parent, string label, Color color, ref float y, float w, float h, float gap, UnityEngine.Events.UnityAction onClick)
-    {
-        Button b = RuntimeUi.CreateButton(label, parent, color, label, 28f, font, out _);
-        RuntimeUi.Place((RectTransform)b.transform, new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(w, h));
-        b.onClick.AddListener(onClick);
-        y += h + gap;
-        return b;
-    }
-
-    void BuildHud()
-    {
-        hudCanvas = RuntimeUi.CreateCanvas("KifuHudCanvas", transform, hudSortingOrder);
-
-        // 再生中：画面の上の中央
-        Image bar = RuntimeUi.CreatePanel("ReplayBar", hudCanvas.transform, new Color(0.05f, 0.08f, 0.2f, 0.88f), true);
-        replayBar = bar.rectTransform;
-        RuntimeUi.Place(replayBar, new Vector2(0.5f, 1f), new Vector2(0f, 110f), new Vector2(900f, 64f));
-        replayText = RuntimeUi.CreateText("Text", replayBar, "", 28f, Color.white, TextAlignmentOptions.Left, font);
-        replayText.richText = true;
-        RuntimeUi.Stretch(replayText.rectTransform, new Vector2(24f, 0f), new Vector2(-250f, 0f));
-        Button stop = RuntimeUi.CreateButton("Stop", replayBar, Hex(0xc62828), "再生を止める", 24f, font, out _);
-        RuntimeUi.Place((RectTransform)stop.transform, new Vector2(1f, 0.5f), new Vector2(10f, 0f), new Vector2(220f, 48f));
-        stop.onClick.AddListener(() =>
-        {
-            if (gameSystem != null) gameSystem.StopReplay();
-            RuntimeUi.ClearUiSelection();
-        });
-        replayBar.gameObject.SetActive(false);
-
-        // 結果（数秒で消える。クリックでも消える）
-        Button t = RuntimeUi.CreateButton("Toast", hudCanvas.transform, Hex(0x1b5e20), "", 26f, font, out toastText);
-        toast = (RectTransform)t.transform;
-        RuntimeUi.Place(toast, new Vector2(0.5f, 1f), new Vector2(0f, 184f), new Vector2(1300f, 80f));
-        toastText.enableAutoSizing = true;
-        toastText.fontSizeMin = 16f;
-        t.onClick.AddListener(() => { toast.gameObject.SetActive(false); RuntimeUi.ClearUiSelection(); });
-        toast.gameObject.SetActive(false);
-    }
-
-    static Color Hex(uint rgb) => RuntimeUi.Hex(rgb);
 }
