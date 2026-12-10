@@ -44,6 +44,9 @@ public class DeckSelectController : MonoBehaviour
     [Header("Key Hint（選択パネルの上の操作の案内）")]
     [SerializeField] private TextMeshProUGUI keyHint;
 
+    [Header("Battle Ruleset（右上の戦闘型の選択。スキルを選んでいる間は、パネルの上の案内と「なし」ボタンに重なるので隠す）")]
+    [SerializeField] private BattleRulesetPicker rulesetPicker;
+
     [Header("Start")]
     [SerializeField] private Button playButton; //「対局開始」ボタン（未設定なら "StartButton" を探す）。枠が埋まるまで押せない
 
@@ -323,6 +326,7 @@ public class DeckSelectController : MonoBehaviour
         {
             removeSkillButton.gameObject.SetActive(true);
         }
+        if (rulesetPicker != null) rulesetPicker.SetCovered(true);
     }
 
     public void OnSkillSelected(int skillIndex)
@@ -374,6 +378,7 @@ public class DeckSelectController : MonoBehaviour
         {
             removeSkillButton.gameObject.SetActive(false);
         }
+        if (rulesetPicker != null) rulesetPicker.SetCovered(false);
         visibleCards.Clear();
         focusIndex = -1;
         RuntimeUi.ClearUiSelection();

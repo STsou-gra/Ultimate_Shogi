@@ -5537,6 +5537,7 @@ MonoBehaviour:
   player1SeatLabel: {fileID: 217946841}
   player2SeatLabel: {fileID: 161120492}
   keyHint: {fileID: 1097597084}
+  rulesetPicker: {fileID: 1006042956}
   playButton: {fileID: 202253366}
   sceneManager: {fileID: 268403455}
 --- !u!4 &1401173431
