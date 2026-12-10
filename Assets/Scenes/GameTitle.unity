@@ -748,7 +748,7 @@ MonoBehaviour:
   rulesButton: {fileID: 319398200}
   kifuButton: {fileID: 66407167}
   message: {fileID: 1072963132}
-  rules: {fileID: 1564628344}
+  rules: {fileID: 1986203574}
 --- !u!114 &94061511
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7800,62 +7800,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1547652813}
   m_CullTransparentMesh: 1
---- !u!1 &1564628343
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1564628345}
-  - component: {fileID: 1564628344}
-  m_Layer: 0
-  m_Name: RulesOverlay
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1564628344
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1564628343}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 794872dbc36e49d8b2f1d7aaa865b93b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RulesOverlayView
-  gameSystem: {fileID: 0}
-  skillDatabase: {fileID: 0}
-  font: {fileID: 0}
-  toggleKey: 3
-  buttonAnchor: {x: 0, y: 0}
-  buttonOffset: {x: 20, y: 20}
-  buttonSize: {x: 230, y: 64}
-  boxSize: {x: 1500, y: 960}
-  bodyFontSize: 27
-  keyScrollSpeed: 900
-  buttonSortingOrder: 60
-  overlaySortingOrder: 1000
---- !u!4 &1564628345
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1564628343}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1602230020
 GameObject:
   m_ObjectHideFlags: 0
@@ -9738,6 +9682,74 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1976170566}
   m_CullTransparentMesh: 1
+--- !u!1001 &1986203573
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4094659527184180407, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6893841512598249946, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+      propertyPath: m_Name
+      value: RulesOverlay
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+--- !u!114 &1986203574 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4617172188291291149, guid: 38041470ea66f494bb48fa8011b46fca, type: 3}
+  m_PrefabInstance: {fileID: 1986203573}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 794872dbc36e49d8b2f1d7aaa865b93b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RulesOverlayView
 --- !u!1 &2003438645
 GameObject:
   m_ObjectHideFlags: 0
@@ -10431,4 +10443,4 @@ SceneRoots:
   - {fileID: 991516477}
   - {fileID: 827514172}
   - {fileID: 94061514}
-  - {fileID: 1564628345}
+  - {fileID: 1986203573}

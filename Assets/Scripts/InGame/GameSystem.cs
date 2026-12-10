@@ -404,13 +404,9 @@ public partial class GameSystem : MonoBehaviour
 
         // 次の表示はシーン（Board）に置いてある：陣地の色分け（GameBoard の子の BoardZones）・錬成と狙撃のボタン（ForgePanelView）・
         // 超常魔法の解放条件（TranscendentStatusView）・世界の終わりの「進行中」（WorldEndView）・
-        // 時間停止の残り回数と「解除」ボタン（TimeStopView）・棋譜メニュー（KifuMenuView）・合戦将棋型の HUD（RealtimeHudView）・ボスのパネル（BossView）
-
-        // ルール説明のオーバーレイ（「ルール」ボタン・Tab キー。シーンに置かれていなければ自動で追加する）
-        if (FindAnyObjectByType<RulesOverlayView>() == null)
-        {
-            gameObject.AddComponent<RulesOverlayView>();
-        }
+        // 時間停止の残り回数と「解除」ボタン（TimeStopView）・棋譜メニュー（KifuMenuView）・合戦将棋型の HUD（RealtimeHudView）・ボスのパネル（BossView）・
+        // ルール説明のオーバーレイ（RulesOverlayView。プレハブ RulesOverlay）
+        if (FindAnyObjectByType<RulesOverlayView>() == null) Debug.LogWarning("ルール説明（プレハブ RulesOverlay）がシーンにありません");
 
         // 対局の状態（ターン数・エナジー）
         // 乱数のシードは対局ごとに決める（棋譜に残す。棋譜の再生では、その値を使う。局面の読み込みは乱数の状態ごと戻す。GameSystem.Kifu.cs。
