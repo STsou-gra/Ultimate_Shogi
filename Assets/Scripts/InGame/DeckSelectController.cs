@@ -327,6 +327,10 @@ public class DeckSelectController : MonoBehaviour
             removeSkillButton.gameObject.SetActive(true);
         }
         if (rulesetPicker != null) rulesetPicker.SetCovered(true);
+        if (keyHint != null && skillSelectionPanel != null && skillSelectionPanel.transform is RectTransform panelRt)
+        {
+            PlaceKeyHint(panelRt.sizeDelta.x);
+        }
     }
 
     public void OnSkillSelected(int skillIndex)
@@ -423,7 +427,7 @@ public class DeckSelectController : MonoBehaviour
         // 操作の案内（パネルの上の左）と「なし」ボタン（パネルの上の右）
         if (panelRt != null)
         {
-            if (keyHint != null) keyHint.rectTransform.sizeDelta = new Vector2(panelW - 130f, keyHint.rectTransform.sizeDelta.y);
+            // 操作の案内は、パネルを開いたとき（OpenSelection）に置く（一度も出していない文字は、ここではまだ測れない）
             if (removeSkillButton != null && removeSkillButton.transform.parent == panelRt.parent)
             {
                 RectTransform removeRt = (RectTransform)removeSkillButton.transform;
@@ -432,6 +436,39 @@ public class DeckSelectController : MonoBehaviour
                 removeRt.sizeDelta = new Vector2(110f, 30f);
                 removeRt.anchoredPosition = panelRt.anchoredPosition + new Vector2(panelW * (1f - panelRt.pivot.x), panelH * (1f - panelRt.pivot.y) + 4f);
             }
+        }
+    }
+
+    // 操作の案内を置く。いつもの大きさで「なし」ボタンの左に 1 行で入るならそこに置き、
+    // 入らない（画面が狭くてパネルが細い）ときは、ボタンの列の上にパネルの幅いっぱいで置いて折り返す（文字は自動で縮む）
+    const float HintRowHeight = 30f;     // 「なし」ボタンと同じ高さ
+    const float HintWrapHeight = 40f;    // 折り返すときの高さ（2 行）
+    const float HintButtonSpace = 130f;  // 「なし」ボタン（110）と間の分
+    void PlaceKeyHint(float panelW)
+    {
+        RectTransform rt = keyHint.rectTransform;
+        bool autoSize = keyHint.enableAutoSizing;
+        float size = keyHint.fontSize;
+        keyHint.enableAutoSizing = false;
+        keyHint.fontSize = keyHint.fontSizeMax;
+        // まだフォントに読み込まれていない文字（日本語）を読み込んでから測る（読み込む前は幅に数えられない）
+        if (keyHint.font != null) keyHint.font.TryAddCharacters(keyHint.text);
+        float needW = keyHint.GetPreferredValues(keyHint.text, float.PositiveInfinity, float.PositiveInfinity).x;
+        keyHint.enableAutoSizing = autoSize;
+        keyHint.fontSize = size;
+
+        float besideW = panelW - HintButtonSpace;
+        if (needW <= besideW)
+        {
+            keyHint.textWrappingMode = TextWrappingModes.NoWrap;
+            rt.sizeDelta = new Vector2(besideW, HintRowHeight);
+            rt.anchoredPosition = new Vector2(0f, 4f + HintRowHeight);
+        }
+        else
+        {
+            keyHint.textWrappingMode = TextWrappingModes.Normal;
+            rt.sizeDelta = new Vector2(panelW, HintWrapHeight);
+            rt.anchoredPosition = new Vector2(0f, 4f + HintRowHeight + 4f + HintWrapHeight);
         }
     }
 
