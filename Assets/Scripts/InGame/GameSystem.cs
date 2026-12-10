@@ -366,12 +366,6 @@ public partial class GameSystem : MonoBehaviour
             gameObject.AddComponent<GameTickEffects>();
         }
 
-        // 陣地の色分けと境界線（シーンに置かれていなければ自動で追加する）
-        if (FindAnyObjectByType<BoardZoneView>() == null)
-        {
-            gameObject.AddComponent<BoardZoneView>();
-        }
-
         // マスの状態（破壊・炎上・落とし穴）の見た目と、動作確認用のデバッグキー（シーンに置かれていなければ自動で追加する）
         if (FindAnyObjectByType<BoardCellView>() == null)
         {
@@ -387,12 +381,8 @@ public partial class GameSystem : MonoBehaviour
             gameObject.AddComponent<ActionDebugTool>();
         }
 
-        // 駒錬成のレシピ、錬成・狙撃のボタン、爆発・狙撃の演出（シーンに置かれていなければ自動で追加する）
+        // 駒錬成のレシピと、爆発・狙撃の演出（シーンに置かれていなければ自動で追加する）。錬成・狙撃のボタン（ForgePanelView）はシーンに置いてある
         if (ForgeRecipes.Count == 0) Debug.LogWarning("駒錬成のレシピ（Resources/ForgeRecipeBook）が見つかりません");
-        if (FindAnyObjectByType<ForgePanelView>() == null)
-        {
-            gameObject.AddComponent<ForgePanelView>();
-        }
         if (FindAnyObjectByType<NewPieceFx>() == null)
         {
             gameObject.AddComponent<NewPieceFx>();
@@ -406,39 +396,17 @@ public partial class GameSystem : MonoBehaviour
         if (specialFx == null) specialFx = gameObject.AddComponent<SpecialMoveFx>();
         if (SpecialMoves == null) Debug.LogWarning("必殺技の一覧が読めません");
 
-        // 魔法スキルの演出・範囲の表示（シーンに置かれていなければ自動で追加する）
+        // 魔法スキルの演出（シーンに置かれていなければ自動で追加する）と範囲の表示（シーンに置いてある）
         magicFx = FindAnyObjectByType<MagicFx>();
         if (magicFx == null) magicFx = gameObject.AddComponent<MagicFx>();
         skillAreaView = FindAnyObjectByType<SkillAreaView>();
-        if (skillAreaView == null) skillAreaView = gameObject.AddComponent<SkillAreaView>();
+        if (skillAreaView == null) Debug.LogWarning("範囲の表示（SkillAreaView）がシーンにありません");
 
-        // 超常魔法の解放条件の表示と、世界の終わりの「進行中」表示（シーンに置かれていなければ自動で追加する）
-        if (FindAnyObjectByType<TranscendentStatusView>() == null)
-        {
-            gameObject.AddComponent<TranscendentStatusView>();
-        }
-        if (FindAnyObjectByType<WorldEndView>() == null)
-        {
-            gameObject.AddComponent<WorldEndView>();
-        }
-
-        // 時間停止（停止世界）の見た目：色の反転・予定の表示・残り回数と「解除」ボタン（シーンに置かれていなければ自動で追加する）
-        if (FindAnyObjectByType<TimeStopView>() == null)
-        {
-            gameObject.AddComponent<TimeStopView>();
-        }
-
-        // ルール説明のオーバーレイ（「ルール」ボタン・Tab キー。シーンに置かれていなければ自動で追加する）
-        if (FindAnyObjectByType<RulesOverlayView>() == null)
-        {
-            gameObject.AddComponent<RulesOverlayView>();
-        }
-
-        // 棋譜メニュー（「棋譜」ボタン・K キー：保存・読み込んで再生・局面の書き出しと読み込み）と再生中の表示（シーンに置かなくても自動で追加する）
-        if (FindAnyObjectByType<KifuMenuView>() == null)
-        {
-            gameObject.AddComponent<KifuMenuView>();
-        }
+        // 次の表示はシーン（Board）に置いてある：陣地の色分け（GameBoard の子の BoardZones）・錬成と狙撃のボタン（ForgePanelView）・
+        // 超常魔法の解放条件（TranscendentStatusView）・世界の終わりの「進行中」（WorldEndView）・
+        // 時間停止の残り回数と「解除」ボタン（TimeStopView）・棋譜メニュー（KifuMenuView）・合戦将棋型の HUD（RealtimeHudView）・ボスのパネル（BossView）・
+        // ルール説明のオーバーレイ（RulesOverlayView。プレハブ RulesOverlay）
+        if (FindAnyObjectByType<RulesOverlayView>() == null) Debug.LogWarning("ルール説明（プレハブ RulesOverlay）がシーンにありません");
 
         // 対局の状態（ターン数・エナジー）
         // 乱数のシードは対局ごとに決める（棋譜に残す。棋譜の再生では、その値を使う。局面の読み込みは乱数の状態ごと戻す。GameSystem.Kifu.cs。

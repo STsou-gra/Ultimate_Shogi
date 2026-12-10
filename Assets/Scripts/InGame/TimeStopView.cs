@@ -11,7 +11,10 @@ using TMPro;
 //  ・残り回数 … 画面の上に「時間停止中」・残り回数の円グラフと「残り N 回」・「解除 [Q]」ボタン（発動したプレイヤーが操作できるときだけ押せる）
 //  ・予定の駒 … 取られる予定・消える予定の駒は灰色にして、ほかの駒の下に残す（上に駒が重なっていれば少しずらす）。爆発する予定の火薬は色のまま
 //  ・予定の印 … 取（取り）・爆（爆発。範囲を枠で囲む）・消（消失）・成（成り）・穴／壁／壊／炎（マスの変化。マスを枠で囲む）のバッジ
-// 時間停止の決まりと処理は GameSystem.TimeStop.cs。シーンに置かなくても GameSystem が自動で追加する
+// 時間停止の決まりと処理は GameSystem.TimeStop.cs。残り回数の表示（TimeStopHud）は Board シーンのスキルボタンのある Canvas に置いてある。
+// 色の反転の板と予定の印は、盤や駒に合わせて実行時に作る
+// GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
+[DefaultExecutionOrder(100)]
 public class TimeStopView : MonoBehaviour
 {
     private const float PX = 1f / 66f; // プロトタイプの1マス(66px) = Unity の1マス
@@ -19,20 +22,20 @@ public class TimeStopView : MonoBehaviour
     [Header("References (未指定ならシーンから探す)")]
     [SerializeField] private GameSystem gameSystem;
     [SerializeField] private GameBoard gameBoard;
-    [SerializeField] private Canvas canvas;      // 未指定ならスキルボタンのある Canvas
-    [SerializeField] private TMP_FontAsset font; // 未指定なら NotoSansJP を Resources から読む
+    [SerializeField] private TMP_FontAsset font; // 予定の印の文字。未指定なら NotoSansJP を Resources から読む
+
+    [Header("残り回数と「解除」ボタン（シーンの部品。画面の上）")]
+    [SerializeField] private RectTransform hud;
+    [SerializeField] private Image pieFill;
+    [SerializeField] private TextMeshProUGUI countText;
+    [SerializeField] private Button releaseButton;
+    [SerializeField] private TextMeshProUGUI releaseLabel;
 
     [Header("Sorting")]
     [SerializeField] private int invertOrder = 430; // 文字(400)より手前（それより奥に描かれたものの色を反転する）。閃光・カットイン（Canvas）は反転しない
     [SerializeField] private int markOrder = 440;   // 予定の印（反転の手前に描くので、元の色のまま見える）
     [SerializeField] private int heldOrderOffset = -8; // 予定の駒をほかの駒(10)の下・盤(0)の上に置く
 
-    [Header("Layout (Canvas の基準解像度 1920×1080 でのピクセル)")]
-    [SerializeField] private float hudTop = 20f;
-
-    private static readonly Color HudColor = new Color(0.04f, 0.04f, 0.08f, 0.88f);
-    private static readonly Color AccentColor = Hex(0xffd54a);
-    private static readonly Color ReleaseColor = Hex(0x455a64);
     private static readonly Color FallbackTint = new Color(0.1f, 0.15f, 0.45f, 0.35f); // 反転のシェーダーが使えないときの代わり
 
     private Camera cam;
@@ -42,12 +45,7 @@ public class TimeStopView : MonoBehaviour
     private float invertAmount;
     private Tween invertTween;
 
-    private RectTransform hud;
-    private Image pieFill;
-    private TextMeshProUGUI countText;
-    private TextMeshProUGUI releaseLabel;
     private int shownSecLeft = -2;
-    private Button releaseButton;
     private int shownRemaining = -1;
 
     private Transform marksRoot;
@@ -68,12 +66,12 @@ public class TimeStopView : MonoBehaviour
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
         if (gameBoard == null) gameBoard = FindAnyObjectByType<GameBoard>();
         if (font == null) font = Resources.Load<TMP_FontAsset>("Fonts & Materials/NotoSansJP-Regular SDF");
-        if (canvas == null) canvas = FindUICanvas();
         cam = Camera.main;
+        hud.gameObject.SetActive(false);
         if (gameSystem == null || gameBoard == null) return;
 
         BuildInvert();
-        if (canvas != null) BuildHud();
+        releaseButton.onClick.AddListener(() => gameSystem.ReleaseTimeStop());
         marksRoot = new GameObject("TimeStopMarks").transform;
         marksRoot.SetParent(gameBoard.transform, false);
         marksRoot.localPosition = new Vector3(0f, 0f, -0.07f);
@@ -99,7 +97,6 @@ public class TimeStopView : MonoBehaviour
         }
         if (invert != null) Destroy(invert.gameObject);
         if (invertMaterial != null) Destroy(invertMaterial);
-        if (hud != null) Destroy(hud.gameObject);
     }
 
     // ------------------------------------------------------------
@@ -506,85 +503,6 @@ public class TimeStopView : MonoBehaviour
     // ------------------------------------------------------------
     //  残り回数と「解除」ボタン（画面の上）
     // ------------------------------------------------------------
-    void BuildHud()
-    {
-        GameObject panelObj = new GameObject("TimeStopHud", typeof(RectTransform));
-        hud = panelObj.GetComponent<RectTransform>();
-        hud.SetParent(canvas.transform, false);
-        hud.anchorMin = new Vector2(0.5f, 1f);
-        hud.anchorMax = new Vector2(0.5f, 1f);
-        hud.pivot = new Vector2(0.5f, 1f);
-        hud.anchoredPosition = new Vector2(0f, -hudTop);
-        hud.sizeDelta = new Vector2(600f, 76f);
-        Image bg = panelObj.AddComponent<Image>();
-        bg.color = HudColor;
-        bg.raycastTarget = false;
-        Outline line = panelObj.AddComponent<Outline>();
-        line.effectColor = WithAlpha(AccentColor, 0.8f);
-        line.effectDistance = new Vector2(3f, -3f);
-
-        // 左：「⏸ 時間停止中」
-        TextMeshProUGUI title = CreateText("Title", hud, "時間停止中", 30f, AccentColor, TextAlignmentOptions.Left);
-        Place(title.rectTransform, new Vector2(20f, 0f), new Vector2(190f, 60f));
-
-        // 残り回数の円グラフ
-        GameObject pieObj = new GameObject("Pie", typeof(RectTransform));
-        RectTransform pieRt = pieObj.GetComponent<RectTransform>();
-        pieRt.SetParent(hud, false);
-        Place(pieRt, new Vector2(215f, 0f), new Vector2(46f, 46f));
-        Image pieBg = pieObj.AddComponent<Image>();
-        pieBg.sprite = Disc;
-        pieBg.color = new Color(1f, 1f, 1f, 0.9f);
-        pieBg.raycastTarget = false;
-        GameObject fillObj = new GameObject("Fill", typeof(RectTransform));
-        RectTransform fillRt = fillObj.GetComponent<RectTransform>();
-        fillRt.SetParent(pieRt, false);
-        fillRt.anchorMin = Vector2.zero;
-        fillRt.anchorMax = Vector2.one;
-        fillRt.offsetMin = new Vector2(3f, 3f);
-        fillRt.offsetMax = new Vector2(-3f, -3f);
-        pieFill = fillObj.AddComponent<Image>();
-        pieFill.sprite = Disc;
-        pieFill.color = AccentColor;
-        pieFill.type = Image.Type.Filled;
-        pieFill.fillMethod = Image.FillMethod.Radial360;
-        pieFill.fillOrigin = (int)Image.Origin360.Top;
-        pieFill.fillClockwise = true;
-        pieFill.raycastTarget = false;
-
-        // 「残り N 回」
-        countText = CreateText("Count", hud, "", 34f, Color.white, TextAlignmentOptions.Center);
-        Place(countText.rectTransform, new Vector2(275f, 0f), new Vector2(170f, 60f));
-
-        // 「解除 [Q]」ボタン
-        GameObject buttonObj = new GameObject("ReleaseButton", typeof(RectTransform));
-        RectTransform brt = buttonObj.GetComponent<RectTransform>();
-        brt.SetParent(hud, false);
-        Place(brt, new Vector2(455f, 0f), new Vector2(130f, 52f));
-        Image bImage = buttonObj.AddComponent<Image>();
-        bImage.color = ReleaseColor;
-        releaseButton = buttonObj.AddComponent<Button>();
-        releaseButton.targetGraphic = bImage;
-        ColorBlock colors = releaseButton.colors;
-        colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-        colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
-        colors.disabledColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
-        releaseButton.colors = colors;
-        Outline bLine = buttonObj.AddComponent<Outline>();
-        bLine.effectColor = new Color(0f, 0f, 0f, 0.5f);
-        bLine.effectDistance = new Vector2(2f, -2f);
-        TextMeshProUGUI bLabel = CreateText("Label", brt, "解除  [Q]", 26f, Color.white, TextAlignmentOptions.Center);
-        releaseLabel = bLabel;
-        bLabel.rectTransform.anchorMin = Vector2.zero;
-        bLabel.rectTransform.anchorMax = Vector2.one;
-        bLabel.rectTransform.offsetMin = Vector2.zero;
-        bLabel.rectTransform.offsetMax = Vector2.zero;
-        releaseButton.onClick.AddListener(() => gameSystem.ReleaseTimeStop());
-
-        hud.gameObject.SetActive(false);
-    }
-
     // 残り回数の表示を更新する（bump なら数字を弾ませる）
     void RefreshHud(bool bump)
     {
@@ -610,53 +528,6 @@ public class TimeStopView : MonoBehaviour
             rt.localScale = Vector3.one * 1.5f;
             rt.DOScale(1f, 0.35f).SetEase(Ease.OutBack, 3f).SetLink(rt.gameObject);
         }
-    }
-
-    // 左端からの位置 left に、縦は中央に置く
-    static void Place(RectTransform rt, Vector2 left, Vector2 size)
-    {
-        rt.anchorMin = new Vector2(0f, 0.5f);
-        rt.anchorMax = new Vector2(0f, 0.5f);
-        rt.pivot = new Vector2(0f, 0.5f);
-        rt.anchoredPosition = left;
-        rt.sizeDelta = size;
-    }
-
-    TextMeshProUGUI CreateText(string name, Transform parent, string text, float size, Color color, TextAlignmentOptions alignment)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-        TextMeshProUGUI tmp = obj.AddComponent<TextMeshProUGUI>();
-        if (font != null) tmp.font = font;
-        tmp.text = text;
-        tmp.fontSize = size;
-        tmp.fontStyle = FontStyles.Bold;
-        tmp.color = color;
-        tmp.alignment = alignment;
-        tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.overflowMode = TextOverflowModes.Overflow;
-        tmp.raycastTarget = false;
-        return tmp;
-    }
-
-    // スキルボタンのある Canvas（なければシーンの Canvas）
-    Canvas FindUICanvas()
-    {
-        if (gameSystem != null)
-        {
-            foreach (Button button in gameSystem.SkillSlotButtons)
-            {
-                if (button == null) continue;
-                Canvas c = button.GetComponentInParent<Canvas>();
-                if (c != null) return c.rootCanvas;
-            }
-        }
-        if (HandUIManager.Instance != null)
-        {
-            Canvas c = HandUIManager.Instance.GetComponentInParent<Canvas>();
-            if (c != null) return c.rootCanvas;
-        }
-        return FindAnyObjectByType<Canvas>();
     }
 
     static Color WithAlpha(Color c, float a)

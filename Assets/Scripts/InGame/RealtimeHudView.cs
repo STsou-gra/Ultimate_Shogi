@@ -11,17 +11,34 @@ using TMPro;
 //    操作中の席（スキルボタン・錬成ボタンが指す席）は枠が明るくなる
 //  ・止めている間（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）は画面を暗くして理由を出す
 //  ・討伐任務は先手（プレイヤー）の席のパネルだけ（後手の席の位置には BossView がボスのパネルを出す）
-// 合戦将棋型の対局で GameSystem が自動で追加する（シーンに置かなくてよい）
+// 部品は Board シーンに置いてある（RealtimeHud の子の RealtimeHudCanvas。ふだんは隠してあり、合戦将棋型の対局で GameSystem が Begin で出す）
 public class RealtimeHudView : MonoBehaviour
 {
     [SerializeField] private GameSystem gameSystem;
-    [SerializeField] private TMP_FontAsset font; // 未指定なら NotoSansJP を Resources から読む
-    [SerializeField] private int sortingOrder = 55; // ルールのボタン（60）・カットイン（500）より奥
 
-    private static readonly Color PanelColor = new Color(0.06f, 0.05f, 0.10f, 0.78f);
+    // 席のパネルの部品
+    [System.Serializable]
+    private class SeatParts
+    {
+        public RectTransform rect;
+        public Outline line;
+        public TextMeshProUGUI header;
+        public TextMeshProUGUI body;
+        public TextMeshProUGUI status;
+    }
+
+    [Header("シーンの部品（RealtimeHudCanvas。並び順 55：ルールのボタン（60）・カットイン（500）より奥）")]
+    [SerializeField] private Canvas canvas;
+    [SerializeField] private TextMeshProUGUI clockText;
+    [SerializeField] private Button pauseButton;
+    [SerializeField] private TextMeshProUGUI pauseLabel;
+    [SerializeField] private SeatParts sentePanel;   // 先手（左下）
+    [SerializeField] private SeatParts gotePanel;    // 後手（左上）
+    [SerializeField] private GameObject pauseOverlay; // 止めている間の暗幕（クリックは通す）
+    [SerializeField] private TextMeshProUGUI pauseText;
+
     private static readonly Color SenteColor = new Color(0x2f / 255f, 0x7b / 255f, 1f, 1f);   // 陣営オーラと同じ青
     private static readonly Color GoteColor = new Color(1f, 0x2a / 255f, 0x4a / 255f, 1f);     // 陣営オーラと同じ赤
-    private static readonly Color PauseButtonColor = new Color(0.22f, 0.28f, 0.34f, 1f);
 
     // 本文の元になる値（文字列を作らずに前回と比べるため）
     private struct BodyInputs
@@ -66,29 +83,42 @@ public class RealtimeHudView : MonoBehaviour
         public string Guide;          // キー案内（キーごとに固定なので一度だけ作る）
     }
 
-    private Canvas canvas;
-    private TextMeshProUGUI clockText;
-    private TextMeshProUGUI pauseLabel;
-    private GameObject pauseOverlay;
-    private TextMeshProUGUI pauseText;
+    private bool begun;
     private readonly List<SeatPanel> panels = new List<SeatPanel>();
     private float nextRefresh = 0f;
     private readonly StringBuilder bodyBuilder = new StringBuilder();
     private string shownPauseReason; // 一時停止の理由（前回の表示）。null なら「Esc・再開」の文言
     private bool pauseTextShown;
 
-    void Start()
+    void Awake()
     {
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
-        if (font == null) font = Resources.Load<TMP_FontAsset>("Fonts & Materials/NotoSansJP-Regular SDF");
-        if (gameSystem == null || !gameSystem.IsRealtime) return;
-        Build();
-        Refresh();
+        canvas.gameObject.SetActive(false);
+    }
+
+    // 合戦将棋型の対局が始まった（GameSystem.StartRealtime から呼ぶ）：HUD を出す
+    public void Begin()
+    {
+        if (begun || gameSystem == null || !gameSystem.IsRealtime) return;
+        begun = true;
+        pauseButton.onClick.AddListener(() => gameSystem.TogglePause());
+        // 討伐任務：後手の席はボス（その位置には BossView がボスのパネルを出す）
+        gotePanel.rect.gameObject.SetActive(!gameSystem.IsRaid);
+        if (!gameSystem.IsRaid) panels.Add(NewSeat(PlayerType.Player2, gotePanel));
+        panels.Add(NewSeat(PlayerType.Player1, sentePanel));
+        pauseOverlay.SetActive(false);
+        canvas.gameObject.SetActive(true);
+        nextRefresh = 0f; // 中身は次の Update で書く（対局の準備の途中で呼ばれるので）
+    }
+
+    static SeatPanel NewSeat(PlayerType owner, SeatParts parts)
+    {
+        return new SeatPanel { Owner = owner, Rect = parts.rect, Line = parts.line, Header = parts.header, Body = parts.body, Status = parts.status };
     }
 
     void Update()
     {
-        if (canvas == null || gameSystem == null) return;
+        if (!begun || gameSystem == null) return;
 
         // マウスで押したボタンが選ばれたままだと、後手の決定（Enter）でもう一度押されるので外す
         if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null)
@@ -285,146 +315,6 @@ public class RealtimeHudView : MonoBehaviour
     static string OrEmpty(string text)
     {
         return string.IsNullOrEmpty(text) ? "" : text;
-    }
-
-    // ------------------------------------------------------------
-    //  UI を作る
-    // ------------------------------------------------------------
-    void Build()
-    {
-        GameObject obj = new GameObject("RealtimeHudCanvas", typeof(RectTransform));
-        obj.transform.SetParent(transform, false);
-        canvas = obj.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = sortingOrder;
-        CanvasScaler scaler = obj.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
-        obj.AddComponent<GraphicRaycaster>();
-        RectTransform root = (RectTransform)obj.transform;
-
-        // 上：経過時間と「一時停止」
-        RectTransform bar = CreatePanel("ClockBar", root, new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(620f, 58f));
-        clockText = CreateText("Clock", bar, "", 30f, Color.white, TextAlignmentOptions.Left);
-        Stretch(clockText.rectTransform, new Vector2(18f, 0f), new Vector2(-230f, 0f));
-        Button pause = CreateButton("PauseButton", bar, PauseButtonColor);
-        RectTransform prt = (RectTransform)pause.transform;
-        prt.anchorMin = new Vector2(1f, 0.5f);
-        prt.anchorMax = new Vector2(1f, 0.5f);
-        prt.pivot = new Vector2(1f, 0.5f);
-        prt.sizeDelta = new Vector2(210f, 44f);
-        prt.anchoredPosition = new Vector2(-8f, 0f);
-        pauseLabel = CreateText("Label", prt, "一時停止  [Esc]", 24f, Color.white, TextAlignmentOptions.Center);
-        Stretch(pauseLabel.rectTransform, Vector2.zero, Vector2.zero);
-        pause.onClick.AddListener(() => gameSystem.TogglePause());
-
-        // 左：後手（上）・先手（下）の席
-        // 討伐任務：後手の席はボス（その位置には BossView がボスのパネルを出す）
-        if (!gameSystem.IsRaid) panels.Add(CreateSeatPanel(PlayerType.Player2, root, new Vector2(0f, 1f), new Vector2(16f, -80f)));
-        panels.Add(CreateSeatPanel(PlayerType.Player1, root, new Vector2(0f, 0f), new Vector2(16f, 110f)));
-
-        // 止めている間の暗幕（クリックは通す：「再開」ボタンを押せるように、暗幕はボタンより奥）
-        pauseOverlay = new GameObject("PauseOverlay", typeof(RectTransform));
-        RectTransform ort = (RectTransform)pauseOverlay.transform;
-        ort.SetParent(root, false);
-        Stretch(ort, Vector2.zero, Vector2.zero);
-        Image dim = pauseOverlay.AddComponent<Image>();
-        dim.color = new Color(0f, 0f, 0f, 0.55f);
-        dim.raycastTarget = false;
-        pauseText = CreateText("PauseText", ort, "一時停止中", 96f, Color.white, TextAlignmentOptions.Center);
-        Stretch(pauseText.rectTransform, Vector2.zero, Vector2.zero);
-        pauseOverlay.transform.SetSiblingIndex(0);
-        pauseOverlay.SetActive(false);
-    }
-
-    SeatPanel CreateSeatPanel(PlayerType owner, RectTransform root, Vector2 anchor, Vector2 pos)
-    {
-        RectTransform rt = CreatePanel(owner == PlayerType.Player1 ? "SentePanel" : "GotePanel", root, anchor, pos, new Vector2(560f, 250f));
-        SeatPanel p = new SeatPanel { Owner = owner, Rect = rt, Line = rt.GetComponent<Outline>() };
-        p.Header = CreateText("Header", rt, "", 26f, owner == PlayerType.Player1 ? Color.Lerp(SenteColor, Color.white, 0.5f) : Color.Lerp(GoteColor, Color.white, 0.5f), TextAlignmentOptions.TopLeft);
-        TopBand(p.Header.rectTransform, 14f, 8f, -14f, 34f);
-        p.Body = CreateText("Body", rt, "", 20f, Color.white, TextAlignmentOptions.TopLeft);
-        p.Body.textWrappingMode = TextWrappingModes.Normal;
-        TopBand(p.Body.rectTransform, 14f, 44f, -14f, 130f);
-        p.Status = CreateText("Status", rt, "", 18f, new Color(1f, 0.92f, 0.7f, 1f), TextAlignmentOptions.TopLeft);
-        p.Status.textWrappingMode = TextWrappingModes.Normal;
-        p.Status.overflowMode = TextOverflowModes.Ellipsis;
-        p.Status.fontStyle = FontStyles.Normal;
-        TopBand(p.Status.rectTransform, 14f, 176f, -14f, 66f);
-        return p;
-    }
-
-    RectTransform CreatePanel(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        RectTransform rt = (RectTransform)obj.transform;
-        rt.SetParent(parent, false);
-        rt.anchorMin = anchor;
-        rt.anchorMax = anchor;
-        rt.pivot = anchor;
-        rt.anchoredPosition = pos;
-        rt.sizeDelta = size;
-        Image bg = obj.AddComponent<Image>();
-        bg.color = PanelColor;
-        bg.raycastTarget = false;
-        Outline line = obj.AddComponent<Outline>();
-        line.effectColor = new Color(1f, 1f, 1f, 0.3f);
-        line.effectDistance = new Vector2(2f, -2f);
-        return rt;
-    }
-
-    Button CreateButton(string name, Transform parent, Color color)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-        Image image = obj.AddComponent<Image>();
-        image.color = color;
-        Button button = obj.AddComponent<Button>();
-        button.targetGraphic = image;
-        // キーボードで UI の選択が動かないように（盤の操作と同じキーなので）
-        Navigation nav = button.navigation;
-        nav.mode = Navigation.Mode.None;
-        button.navigation = nav;
-        return button;
-    }
-
-    TextMeshProUGUI CreateText(string name, Transform parent, string text, float size, Color color, TextAlignmentOptions alignment)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-        TextMeshProUGUI tmp = obj.AddComponent<TextMeshProUGUI>();
-        if (font != null) tmp.font = font;
-        tmp.text = text;
-        tmp.fontSize = size;
-        tmp.fontStyle = FontStyles.Bold;
-        tmp.color = color;
-        tmp.alignment = alignment;
-        tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.overflowMode = TextOverflowModes.Overflow;
-        tmp.richText = true;
-        tmp.raycastTarget = false;
-        return tmp;
-    }
-
-    // 親の上端に沿った帯（left・right は左右の余白、top は上からの距離、height は高さ）
-    static void TopBand(RectTransform rt, float left, float top, float right, float height)
-    {
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(1f, 1f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.offsetMin = new Vector2(left, -top - height);
-        rt.offsetMax = new Vector2(right, -top);
-    }
-
-    static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
-    {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.offsetMin = offsetMin;
-        rt.offsetMax = offsetMax;
     }
 
     static Color WithAlpha(Color c, float a)

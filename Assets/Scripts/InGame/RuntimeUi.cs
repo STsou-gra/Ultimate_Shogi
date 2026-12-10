@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using TMPro;
 
-// 実行時に作る UI の部品（棋譜メニュー・結果画面の棋譜ボタンで使う。見た目は RulesOverlayView に合わせた）
+// UI の部品と色（対局中に実行時に作る UI（棋譜メニューなど）と、画面のシーンの部品を組んだときの見た目。RulesOverlayView に合わせた）
 public static class RuntimeUi
 {
     public static readonly Color DimColor = new Color(0f, 0f, 0f, 0.75f);

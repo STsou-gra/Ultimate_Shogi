@@ -7,9 +7,6 @@ public class GameResultDisplay : MonoBehaviour
 {
     void Start()
     {
-        // 棋譜の保存・読み込んで再生（画面の右下。KifuGameOverPanel）
-        KifuGameOverPanel.Ensure();
-
         TextMeshProUGUI resultText = GetComponent<TextMeshProUGUI>();
         // 討伐任務：討伐成功（クリアタイム）／討伐失敗
         RaidResultInfo raid = GameResult.Raid;

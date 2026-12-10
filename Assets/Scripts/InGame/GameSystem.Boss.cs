@@ -108,7 +108,7 @@ public partial class GameSystem
         raidRecipes = BuildRaidRecipes(formation);
         if (player2 != null) player2.SetSkillDeck(EmptyDeck("Boss Seat Deck"));
 
-        if (FindAnyObjectByType<BossView>() == null) gameObject.AddComponent<BossView>();
+        if (FindAnyObjectByType<BossView>() == null) Debug.LogWarning("ボスの見た目（BossView）がシーンにありません");
         Debug.Log($"討伐任務：{def.Name}（HP {def.Hp}）。編成 {formation.pieces.Count} 枚（コスト {RaidRules.FormationCost(formation.pieces)} / {def.CostLimit}）・" +
                   $"錬成できる駒 {raidRecipes.Count} 種。王将はボスの攻撃に {def.KingMaxHits - 1} 回まで耐える");
     }

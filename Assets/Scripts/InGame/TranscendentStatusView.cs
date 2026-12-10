@@ -13,15 +13,20 @@ using TMPro;
 // 解放されたとき（GameSystem.TranscendentUnlocked）は、ボタンが光って弾み、上に「解放！」が出る。
 //
 // スキルボタンの列（GridLayoutGroup）は画面の高さいっぱいに並んでいるので、下に表示を入れる分だけボタンの高さを少し詰めて上に寄せる。
-// シーンに置かなくても GameSystem が自動で追加する
+// 表示の部品（TranscendentStatus）は Board シーンのスキルボタンのある Canvas に置いてある。光と「解放！」の文字は演出なので実行時に作る
+// GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
+[DefaultExecutionOrder(100)]
 public class TranscendentStatusView : MonoBehaviour
 {
     [Header("References (未指定ならシーンから探す)")]
     [SerializeField] private GameSystem gameSystem;
-    [SerializeField] private TMP_FontAsset font; // 未指定なら NotoSansJP を Resources から読む
+    [SerializeField] private TMP_FontAsset font; // 「解放！」の文字のフォント
+
+    [Header("シーンの部品")]
+    [SerializeField] private RectTransform panel;      // 背景（文字の大きさに合わせる）
+    [SerializeField] private TextMeshProUGUI label;
 
     [Header("Layout (Canvas の基準解像度 1920×1080 でのピクセル)")]
-    [SerializeField] private float fontSize = 22f;
     [SerializeField] private float gap = 30f;           // ボタンの下端からの距離（スキル名の文字がボタンの下にはみ出している分）
     [SerializeField] private float reservedHeight = 72f; // ボタンの列の下に空ける高さ（2 行分）
     [SerializeField] private float maxWidth = 380f;
@@ -34,9 +39,8 @@ public class TranscendentStatusView : MonoBehaviour
     private RectTransform buttonRect;
     private Canvas canvas;
     private RectTransform canvasRect;
-    private RectTransform panel;      // 背景（文字の大きさに合わせる）
-    private TextMeshProUGUI label;
     private string shownText;
+    private bool ready;
     private readonly Vector3[] corners = new Vector3[4]; // ボタンの四隅（毎フレーム使い回す）
 
     // 今の表示の元になった値（変わったときだけ StatusText を作り直す。毎フレームの GC を避ける）
@@ -48,7 +52,7 @@ public class TranscendentStatusView : MonoBehaviour
     void Start()
     {
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
-        if (font == null) font = Resources.Load<TMP_FontAsset>("Fonts & Materials/NotoSansJP-Regular SDF");
+        panel.gameObject.SetActive(false);
         if (gameSystem == null) return;
 
         button = FindTranscendentButton();
@@ -60,7 +64,7 @@ public class TranscendentStatusView : MonoBehaviour
         canvasRect = canvas.GetComponent<RectTransform>();
 
         MakeRoomBelowButtons();
-        Build();
+        ready = true;
         gameSystem.TranscendentUnlocked += OnUnlocked;
     }
 
@@ -111,44 +115,9 @@ public class TranscendentStatusView : MonoBehaviour
         grid.childAlignment = TextAnchor.UpperCenter;
     }
 
-    void Build()
-    {
-        GameObject obj = new GameObject("TranscendentStatus", typeof(RectTransform));
-        panel = obj.GetComponent<RectTransform>();
-        panel.SetParent(canvas.transform, false);
-        panel.anchorMin = new Vector2(0.5f, 0.5f);
-        panel.anchorMax = new Vector2(0.5f, 0.5f);
-        panel.pivot = new Vector2(0.5f, 1f);
-        Image bg = obj.AddComponent<Image>();
-        bg.color = new Color(0.08f, 0.02f, 0.10f, 0.78f);
-        bg.raycastTarget = false;
-        Outline line = obj.AddComponent<Outline>();
-        line.effectColor = new Color(0xea / 255f, 0x80 / 255f, 0xfc / 255f, 0.6f);
-        line.effectDistance = new Vector2(2f, -2f);
-
-        GameObject textObj = new GameObject("Label", typeof(RectTransform));
-        RectTransform tr = textObj.GetComponent<RectTransform>();
-        tr.SetParent(panel, false);
-        tr.anchorMin = Vector2.zero;
-        tr.anchorMax = Vector2.one;
-        tr.offsetMin = new Vector2(8f, 4f);
-        tr.offsetMax = new Vector2(-8f, -4f);
-        label = textObj.AddComponent<TextMeshProUGUI>();
-        if (font != null) label.font = font;
-        label.fontSize = fontSize;
-        label.fontStyle = FontStyles.Bold;
-        label.color = Color.white;
-        label.alignment = TextAlignmentOptions.Center;
-        label.textWrappingMode = TextWrappingModes.Normal;
-        label.overflowMode = TextOverflowModes.Overflow;
-        label.richText = true;
-        label.raycastTarget = false;
-        obj.SetActive(false);
-    }
-
     void LateUpdate()
     {
-        if (panel == null || gameSystem == null) return;
+        if (!ready) return;
 
         Player current = gameSystem.CurrentPlayer;
         bool show = gameSystem.IsInTurn && current != null && button.gameObject.activeInHierarchy
