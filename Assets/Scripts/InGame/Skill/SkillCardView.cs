@@ -10,13 +10,10 @@ using TMPro;
 //  ・説明の全文と補足は「詳細」（onDetail）で SkillDetailPopup に出す。「詳細」を押してもカードの選択は切り替わらない
 //  ・選んでいる魔法は「● 選択中」、候補が選ぶ数以下で自動で選ばれている魔法は「● 自動で選択」（押しても変わらず、揺れる）
 //  ・キーボードで選んでいるカードは金色の枠（DeckSelectController が SetFocused で付ける）
-//  ・大きさは編成画面が SetSize で変える（ランクの候補の数に合わせて 1 列に並べるため。名前・説明の幅も合わせる）
+//  ・大きさは並べる親（編成画面のランクの欄の GridLayoutGroup）が決める。ランク・名前・説明は左右に伸びるように付けてある
 // 説明の文は RulesBook.MagicDescription（ルール説明の一覧と同じ文）
 public class SkillCardView : MonoBehaviour, IPointerEnterHandler
 {
-    public const float Width = 250f;
-    public const float Height = 160f;
-
     static readonly Color CardColor = RuntimeUi.ArcadeOff;
     static readonly Color SelectedColor = RuntimeUi.Hex(0x6b0f17);
     static readonly Color FocusColor = RuntimeUi.ArcadeYellow;
@@ -80,17 +77,6 @@ public class SkillCardView : MonoBehaviour, IPointerEnterHandler
         this.selected = selected;
         this.locked = locked;
         Redraw();
-    }
-
-    // カードの大きさを変える（部品はプレハブで左上・左下・右上・右下に付けてあるので、幅のある文だけ伸ばす）
-    public void SetSize(float width, float height)
-    {
-        RectTransform rt = (RectTransform)transform;
-        rt.sizeDelta = new Vector2(width, height);
-        float inner = Mathf.Max(40f, width - 24f);
-        if (nameText != null) nameText.rectTransform.sizeDelta = new Vector2(inner, nameText.rectTransform.sizeDelta.y);
-        if (descriptionText != null) descriptionText.rectTransform.sizeDelta = new Vector2(inner, descriptionText.rectTransform.sizeDelta.y);
-        if (rankText != null) rankText.rectTransform.sizeDelta = new Vector2(Mathf.Max(40f, width - 24f - 100f), rankText.rectTransform.sizeDelta.y);
     }
 
     // 選べないとき（枠がいっぱい・自動で選択）に左右に揺らす（Prototype の SkillCard.shake）
