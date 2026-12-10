@@ -2,139 +2,99 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using TMPro;
 
-// 魔法スキルの編成画面（Prototype の src/scenes/LoadoutScene.js）。対局の前に、各プレイヤーがランクごとに魔法を選ぶ。
-//  ・枠は 1 人 5 つ：0〜2 = 通常魔法（3 つ選ぶ）、3 = 必殺魔法（1 つ）、4 = 超常魔法（1 つ）（SkillRanks）
-//  ・枠を押すと、その枠のランクの魔法だけが選択肢に並ぶ（同じ魔法は 2 つの枠に入れられない）
-//  ・候補が選ぶ数以下のランクは、全部を選んだ状態で固定（枠は押せない）。候補がないランクの枠は「候補なし」
-//  ・すべての枠が埋まると「対局開始」を押せる
-//  ・選択肢はカード（SkillCardView。Prototype の SkillCard）：ランク・名前・説明の書き出し・コスト・「詳細」ボタン。
-//    「詳細」で説明の全文と補足を小さなポップアップ（SkillDetailPopup）で出す。「閉じる」・外側のクリック・Esc で閉じる。
-//    説明の文は SkillDefinition の description から取り、ルール説明（RulesBook）と同じ文を使う
-//  ・キーボード：選択パネルを開いている間、← → ↑ ↓（W A S D）でカードを選ぶ・Enter（F）で決定・I で「詳細」・Esc で閉じる
+// 魔法スキルの編成画面（Prototype の src/scenes/LoadoutScene.js）。対局の前に、1 人ずつ魔法を選ぶ。
+//  ・1 人分が 1 つのステップ：2人で対戦は「STEP 1 / 2」先手 →「STEP 2 / 2」後手。CPU と対戦は人の分だけ（CPU の分は CpuLoadout が選ぶ）。
+//    討伐任務はプレイヤー（先手）の分だけで「STEP 3 / 3」（ボス選択・駒の編成の次）
+//  ・ランク（通常 3 つ・必殺 1 つ・超常 1 つ）ごとに見出しと、そのランクの魔法を全部カード（SkillCardView）で並べる。
+//    カードを押すと選ぶ／外す（LoadoutPicks。1 つ選ぶランクは選び直し。選ぶ数に達していれば揺れて選べない）。
+//    候補が選ぶ数以下のランクは全部を選んだ状態で固定（「自動で選択」）。候補がないランクは出さない
+//  ・見出しの横に「3つ選ぶ（選択中 1 / 3）」。全部のランクが揃うと「決定」を押せる（後手の編成へ／対局開始）。
+//    後手のステップには「◀ 先手の編成に戻る」、討伐任務には「◀ 駒の編成に戻る」（Formation シーンへ）
+//  ・前の対局で選んだ魔法（DeckTransferManager）があれば、それを選んだ状態で開く（Prototype の prev）
+//  ・カード：ランク・名前・説明の書き出し・コスト・「詳細」（説明の全文と補足を SkillDetailPopup で出す。ルール説明と同じ文）
+//  ・キーボード：← → ↑ ↓（W A S D）でカードを選ぶ（金色の枠）・Enter（F）で選ぶ／外す・I で「詳細」・Esc で詳細を閉じる（後手なら先手へ戻る）。
+//    一番下の段から ↓ で「決定」「戻る」のボタンに移り、Enter で押す
 //  ・デバッグ用の魔法（SkillDefinition.debugOnly。魔力の火花）は候補に出さない（Prototype の RETIRED_SKILLS）
-// 選んだ魔法は枠の順に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す
-// CPU と対戦（MatchSetup.IsVsCpu）のときは、人の分の枠だけを出し、CPU の分は CpuLoadout が選ぶ（Prototype と同じ）
-// 討伐任務（MatchSetup.IsBossRaid）のときは、プレイヤー（先手）の分の枠だけを出し、候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable）。
-// 戦闘型はボスの定義のもの（合戦将棋型）なので、戦闘型の選択は出さない
+//  ・討伐任務の候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable）。戦闘型はボスの定義のもの（合戦将棋型）なので、戦闘型の選択は出さない
+// 選んだ魔法は枠の順（通常 3・必殺・超常。ランクの中は候補の並び順）に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す。
+// 部品（見出し・ランクの見出し・カードを並べるスクロール・ボタン）は OrganizationScene に置いてあり、カードの並べ方だけここで決める
 public class DeckSelectController : MonoBehaviour
 {
     [Header("Skill Database Reference")]
     [SerializeField] private SkillDatabase database;
 
-    [Header("Player1 UI Slot References")]
-    [SerializeField] private Button[] player1SlotButtons; //要素数5（通常・通常・通常・必殺・超常）
-    [SerializeField] private TextMeshProUGUI[] player1SlotTexts; //要素数5
+    [Header("見出し（シーンに置いた部品）")]
+    [SerializeField] private TextMeshProUGUI titleText;   // 「☗ 先手　魔法スキル編成」
+    [SerializeField] private TextMeshProUGUI stepText;    // 「STEP 1 / 2」
+    [SerializeField] private TextMeshProUGUI guideText;   // 何をいくつ選ぶか
 
-    [Header("Player2 UI Slot References")]
-    [SerializeField] private Button[] player2SlotButtons; //要素数5
-    [SerializeField] private TextMeshProUGUI[] player2SlotTexts; //要素数5
+    [Header("カードを並べる場所")]
+    [SerializeField] private ScrollRect board;                 // 縦にスクロール（カードが入りきらない画面の大きさのとき）
+    [SerializeField] private RectTransform boardContent;       // ランクの見出しとカードを入れる（ScrollRect の Content）
+    [SerializeField] private TextMeshProUGUI[] rankHeaders;    // ランクの見出し（SkillRanks.All の順に 3 つ）
+    [SerializeField] private GameObject skillButtonPrefab;     // カードのプレハブ（SkillOptionButton。SkillCardView 付き）
 
-    [Header("Selection Panel UI References")]
-    [SerializeField] private GameObject skillSelectionPanel; //スキル選択パネル
-    [SerializeField] private RectTransform selectionButtonsContainer; //生成したボタンを並べる親（ScrollViewのContent等）
-    [SerializeField] private GameObject skillButtonPrefab; //生成する選択肢ボタンのプレハブ
-    [SerializeField] private Button removeSkillButton; //スキルなしに設定するクリアボタン
-
-    [Header("Seat Labels（CPU・ボスの席で、枠の代わりに出す文。シーンに置いて隠しておく）")]
-    [SerializeField] private TextMeshProUGUI player1SeatLabel;
-    [SerializeField] private TextMeshProUGUI player2SeatLabel;
-
-    [Header("Key Hint（選択パネルの上の操作の案内）")]
+    [Header("Key Hint（操作の案内）")]
     [SerializeField] private TextMeshProUGUI keyHint;
 
-    [Header("Battle Ruleset（右上の戦闘型の選択。スキルを選んでいる間は、パネルの上の案内と「なし」ボタンに重なるので隠す）")]
+    [Header("Battle Ruleset（右上の戦闘型の選択。討伐任務では隠れる）")]
     [SerializeField] private BattleRulesetPicker rulesetPicker;
 
-    [Header("Start")]
-    [SerializeField] private Button playButton; //「対局開始」ボタン（未設定なら "StartButton" を探す）。枠が埋まるまで押せない
+    [Header("下のボタン")]
+    [SerializeField] private Button playButton;                // 「決定 ▶ 後手の編成へ」／「決定 ▶ 対局開始」。全部のランクが揃うまで押せない
+    [SerializeField] private TextMeshProUGUI playLabel;
+    [SerializeField] private Button backButton;                // 「◀ 先手の編成に戻る」（後手のステップ）／「◀ 駒の編成に戻る」（討伐任務）
+    [SerializeField] private TextMeshProUGUI backLabel;
 
     [Header("Scene Manager Reference")]
     [SerializeField] private GameSceneManager sceneManager;
 
-    // 現在の選択状態を保持する変数
-    private PlayerType currentSelectingPlayer;
-    private int currentSelectingSlotIndex;
+    const float CardMaxWidth = SkillCardView.Width;   // 250
+    const float CardMinWidth = 200f;                   // これより細くなるなら折り返す
+    const float CardHeight = SkillCardView.Height;     // 160
+    const float CardGap = 14f;
+    const float HeaderHeight = 40f;
+    const float SectionGap = 22f;
+    const float BoardPadding = 12f;
 
-    //プレイヤーが選んだスキルの仮リスト（枠の順）
-    private SkillDefinition[] player1SelectedSkills = new SkillDefinition[SkillRanks.SlotCount];
-    private SkillDefinition[] player2SelectedSkills = new SkillDefinition[SkillRanks.SlotCount];
+    // 1 人分のステップ
+    class Seat
+    {
+        public PlayerType player;
+        public List<LoadoutSection> sections = new List<LoadoutSection>();
+    }
 
-    //生成した選択肢ボタン（スキルごと）
-    private readonly List<GameObject> spawnedButtons = new List<GameObject>();
-    private readonly List<SkillDefinition> spawnedSkills = new List<SkillDefinition>();
-    private readonly List<SkillCardView> spawnedCards = new List<SkillCardView>();
+    readonly List<Seat> seats = new List<Seat>();
+    int step;
 
-    // 選択パネルに今並んでいるカード（押した枠のランクの魔法）と、キーボードで選んでいるカード
-    private readonly List<SkillCardView> visibleCards = new List<SkillCardView>();
-    private int focusIndex = -1;
-    private int cardColumns = 3;
-    private int selectionOpenedFrame = -1;
-    private RulesSources detailSources; // 「詳細」の補足を作るのに使う（ルール説明と同じ）
-
-    const float CardSpacing = 14f;
-    const float CardPadding = 10f;
-    const float ScrollbarWidth = 17f;
+    // 今のステップのカード（ランクごと）と、キーボードの位置
+    readonly Dictionary<SkillRank, List<SkillDefinition>> candidates = new Dictionary<SkillRank, List<SkillDefinition>>();
+    readonly List<SkillCardView> cards = new List<SkillCardView>();
+    readonly List<SkillRank> cardRank = new List<SkillRank>();
+    readonly List<int> cardRow = new List<int>();          // 画面の上から何段目か（ランクをまたいで通し）
+    int focusIndex = -1;                                    // 0〜cards.Count-1：カード。FocusPlay・FocusBack：下のボタン
+    const int FocusPlay = -2, FocusBack = -3;
+    int openedFrame;
+    bool leaving;
+    RulesSources detailSources;
 
     void Start()
     {
-        if (playButton == null)
-        {
-            GameObject start = GameObject.Find("StartButton");
-            if (start != null) playButton = start.GetComponent<Button>();
-        }
-        // 戦闘型（本将棋型・合戦将棋型）の選択は、画面の右上の BattleRulesetPicker（シーンに置いてある。討伐任務では隠れる）
-        InitializeSelectionPanel();
-        RegisterSlotButtons();
-        AutoFillLockedRanks(player1SelectedSkills);
-        if (!MatchSetup.IsBossRaid) AutoFillLockedRanks(player2SelectedSkills);
-        SetupCpuSlots();
-        SetupBossSlots();
-        UpdateSlotDisplays();
-    }
-
-    // 討伐任務：後手の席はボス（魔法を持たない）。後手の枠を隠して、ボスの名前を出す
-    void SetupBossSlots()
-    {
-        if (!MatchSetup.IsBossRaid) return;
-        BossDef boss = MatchSetup.Boss;
-        string name = boss != null ? boss.Name : "ボス";
-        ReplaceSlotsWithLabel(PlayerType.Player2,
-            $"<size=120%>討伐任務：{name}</size>\n{BattleRulesets.ById(boss != null ? boss.RulesetId : null)?.Name ?? "合戦将棋型"}・プレイヤー 1 人（先手）\n" +
-            "<size=80%>魔法は討伐任務で使えるものだけが並びます（超常魔法は最初から解放済み）</size>");
-    }
-
-    // side の枠を隠して、その位置に文を出す（文の部品はシーンに置いてある Player1SeatLabel・Player2SeatLabel）
-    void ReplaceSlotsWithLabel(PlayerType side, string message)
-    {
-        Button[] buttons = side == PlayerType.Player1 ? player1SlotButtons : player2SlotButtons;
-        if (buttons != null)
-        {
-            foreach (Button b in buttons)
-            {
-                if (b != null) b.gameObject.SetActive(false);
-            }
-        }
-        TextMeshProUGUI label = side == PlayerType.Player1 ? player1SeatLabel : player2SeatLabel;
-        if (label == null) return;
-        label.text = message;
-        label.gameObject.SetActive(true);
-    }
-
-    // CPU と対戦：CPU の分の魔法を選んで、CPU の枠を隠す（代わりに「CPU が自分で選びます」と出す）
-    void SetupCpuSlots()
-    {
-        if (!MatchSetup.IsVsCpu) return;
-        PlayerType cpu = MatchSetup.CpuSide;
-        SkillDefinition[] picked = CpuLoadout.Choose(database != null ? database.allSkills : null, GameRng.NewSeed());
-        System.Array.Copy(picked, SlotsOf(cpu), SkillRanks.SlotCount);
-        Debug.Log($"CPU（{(cpu == PlayerType.Player1 ? "先手" : "後手")}）の編成：{CpuLoadout.Describe(picked)}");
-        ReplaceSlotsWithLabel(cpu, $"{MatchSetup.SideLabel(cpu)}\nCPU は魔法を自分で選びます");
+        openedFrame = Time.frameCount;
+        RuntimeUi.EnsureEventSystem();
+        foreach (SkillRank rank in SkillRanks.All) candidates[rank] = Candidates(rank);
+        BuildSeats();
+        if (rulesetPicker != null) rulesetPicker.SetCovered(false);
+        if (playButton != null) playButton.onClick.AddListener(Next);
+        if (backButton != null) backButton.onClick.AddListener(Back);
+        ShowStep(0);
     }
 
     // ------------------------------------------------------------
-    //  候補（データベースの魔法をランクごとに分ける）
+    //  候補とステップ
     // ------------------------------------------------------------
 
     List<SkillDefinition> Candidates(SkillRank rank)
@@ -150,360 +110,325 @@ public class DeckSelectController : MonoBehaviour
         return result;
     }
 
-    // そのランクで選ぶ数（候補が少なければ候補の数）
-    int Need(SkillRank rank)
+    // 人が選ぶ席を順に並べる。CPU の分はここで CpuLoadout が選ぶ
+    void BuildSeats()
     {
-        return Mathf.Min(SkillRanks.Pick(rank), Candidates(rank).Count);
+        foreach (PlayerType p in new[] { PlayerType.Player1, PlayerType.Player2 })
+        {
+            if (MatchSetup.IsBossRaid && p != PlayerType.Player1) continue; // 討伐任務：後手の席はボス（魔法を持たない）
+            if (MatchSetup.IsCpu(p)) continue;
+            Seat seat = new Seat { player = p };
+            SkillDeck prev = p == PlayerType.Player1 ? DeckTransferManager.Player1SelectedDeck : DeckTransferManager.Player2SelectedDeck;
+            foreach (SkillRank rank in SkillRanks.All)
+            {
+                List<string> ids = candidates[rank].ConvertAll(s => s.Id);
+                List<string> before = new List<string>();
+                if (prev != null && prev.skills != null)
+                {
+                    foreach (SkillDefinition s in prev.skills) if (s != null && s.rank == rank) before.Add(s.Id);
+                }
+                seat.sections.Add(new LoadoutSection(SkillRanks.Pick(rank), ids, before));
+            }
+            seats.Add(seat);
+        }
     }
 
-    // 候補が選ぶ数以下のランクは、全部を選んだ状態で固定（Prototype の locked）
-    bool IsLocked(SkillRank rank)
-    {
-        return Candidates(rank).Count <= SkillRanks.Pick(rank);
-    }
+    Seat Current => step >= 0 && step < seats.Count ? seats[step] : null;
+    bool IsLastStep => step >= seats.Count - 1;
 
-    void AutoFillLockedRanks(SkillDefinition[] slots)
+    LoadoutSection SectionOf(Seat seat, SkillRank rank) => seat.sections[System.Array.IndexOf(SkillRanks.All, rank)];
+
+    SkillDefinition SkillById(SkillRank rank, string id) => candidates[rank].Find(s => s.Id == id);
+
+    // 席の選んだ魔法を、デッキの枠の順（SkillRanks の枠）に並べる。候補が足りないランクの枠は null
+    SkillDefinition[] SlotsOf(Seat seat)
     {
+        SkillDefinition[] slots = new SkillDefinition[SkillRanks.SlotCount];
         foreach (SkillRank rank in SkillRanks.All)
         {
-            if (!IsLocked(rank)) continue;
-            List<SkillDefinition> candidates = Candidates(rank);
+            List<string> ids = SectionOf(seat, rank).Ordered();
             int first = SkillRanks.FirstSlot(rank);
-            for (int i = 0; i < SkillRanks.Pick(rank); i++)
-            {
-                slots[first + i] = i < candidates.Count ? candidates[i] : null;
-            }
+            for (int i = 0; i < SkillRanks.Pick(rank) && i < ids.Count; i++) slots[first + i] = SkillById(rank, ids[i]);
         }
+        return slots;
     }
 
-    // ------------------------------------------------------------
-    //  画面の準備
-    // ------------------------------------------------------------
+    bool IsReady(Seat seat) => seat.sections.TrueForAll(s => s.Done);
 
-    //スロットボタンのクリックイベントを登録する（インスペクターの配列に入れるだけで動くようにする）
-    private void RegisterSlotButtons()
+    void ShowStep(int index)
     {
-        for (int i = 0; i < player1SlotButtons.Length; i++)
+        step = Mathf.Clamp(index, 0, Mathf.Max(0, seats.Count - 1));
+        SkillDetailPopup.CloseCurrent();
+        Seat seat = Current;
+        if (seat == null)
         {
-            int index = i; //ラムダ式のクロージャ用
-            if (player1SlotButtons[i] != null)
-            {
-                player1SlotButtons[i].onClick.AddListener(() => Player1OnSlotButtonClicked(index));
-            }
-        }
-        for (int i = 0; i < player2SlotButtons.Length; i++)
-        {
-            int index = i; //ラムダ式のクロージャ用
-            if (player2SlotButtons[i] != null)
-            {
-                player2SlotButtons[i].onClick.AddListener(() => Player2OnSlotButtonClicked(index));
-            }
-        }
-    }
-
-    private void InitializeSelectionPanel()
-    {
-        if (database == null || selectionButtonsContainer == null || skillButtonPrefab == null)
-        {
-            Debug.LogError("必要なコンポーネント（データベース、コンテナ、またはプレハブ）が設定されていません。");
+            // 人の席がない（ありえないが、そのときは CPU 同士の編成で始める）
+            if (stepText != null) stepText.text = "";
+            Refresh();
             return;
         }
-
-        //既存の生成済みボタンをクリア
-        foreach (var button in spawnedButtons)
+        string side = MatchSetup.SideLabel(seat.player);
+        if (titleText != null)
         {
-            if (button != null)
-            {
-                Destroy(button);
-            }
+            titleText.text = MatchSetup.IsBossRaid
+                ? $"討伐任務：{(MatchSetup.Boss != null ? MatchSetup.Boss.Name : "ボス")}　魔法スキル"
+                : $"{(seat.player == PlayerType.Player1 ? "☗" : "☖")} {side}　魔法スキル編成";
         }
-        spawnedButtons.Clear();
-        spawnedSkills.Clear();
-        spawnedCards.Clear();
-        PrepareCardLayout();
+        if (stepText != null) stepText.text = MatchSetup.IsBossRaid ? "STEP 3 / 3" : $"STEP {step + 1} / {seats.Count}";
+        if (guideText != null) guideText.text = GuideFor(seat);
+        BuildCards(seat);
+        focusIndex = cards.Count > 0 ? 0 : FocusPlay;
+        if (board != null) board.verticalNormalizedPosition = 1f;
+        Refresh();
+    }
 
-        //データベースに登録されている魔法の数だけボタンを生成（表示するのは、押した枠のランクの魔法だけ）
+    string GuideFor(Seat seat)
+    {
+        List<string> parts = new List<string>();
+        bool allLocked = true;
         foreach (SkillRank rank in SkillRanks.All)
         {
-            foreach (SkillDefinition skill in Candidates(rank))
-            {
-                //プレハブからボタンを生成してコンテナに入れる
-                GameObject buttonObject = Instantiate(skillButtonPrefab, selectionButtonsContainer);
-                spawnedButtons.Add(buttonObject);
-                spawnedSkills.Add(skill);
-                spawnedCards.Add(SkillCardView.Decorate(buttonObject, skill, OpenDetail, OnCardHover));
-
-                //クリックイベントの登録
-                Button buttonComponent = buttonObject.GetComponent<Button>();
-                if (buttonComponent != null)
-                {
-                    SkillDefinition picked = skill; //ラムダ式のクロージャ用
-                    buttonComponent.onClick.AddListener(() => OnSkillSelected(picked));
-                }
-                buttonObject.SetActive(false);
-            }
+            LoadoutSection sec = SectionOf(seat, rank);
+            if (sec.Ids.Count == 0) continue;
+            parts.Add($"{SkillRanks.Label(rank)}を{sec.Need}つ");
+            allLocked &= sec.Locked;
         }
-
-        //なしボタンのイベント設定
-        if (removeSkillButton != null)
-        {
-            removeSkillButton.onClick.RemoveAllListeners();
-            removeSkillButton.onClick.AddListener(OnClearSelected);
-            removeSkillButton.gameObject.SetActive(false); //「なし」ボタンは初期状態で非表示にする
-        }
-
-        //選択パネルは初期状態で非表示にする
-        if (skillSelectionPanel != null)
-        {
-            skillSelectionPanel.SetActive(false);
-        }
+        string text = allLocked
+            ? "候補が少ないため、すべて自動で選択されています。内容を確認して「決定」を押してください。"
+            : $"{string.Join("・", parts)}選んでください。対局中、エナジーを消費して発動できます。";
+        if (MatchSetup.IsVsCpu) text += $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
+        if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます（超常魔法は最初から解放済み）。</size>";
+        return text;
     }
 
     // ------------------------------------------------------------
-    //  枠を押す → 選択肢を選ぶ
+    //  カードを並べる
     // ------------------------------------------------------------
 
-    //Player1のスロットボタンが押された時（UIから呼び出す）
-    public void Player1OnSlotButtonClicked(int slotIndex)
+    void BuildCards(Seat seat)
     {
-        OpenSelection(PlayerType.Player1, slotIndex);
-    }
-
-    //Player2のスロットボタンが押された時（UIから呼び出す）
-    public void Player2OnSlotButtonClicked(int slotIndex)
-    {
-        OpenSelection(PlayerType.Player2, slotIndex);
-    }
-
-    void OpenSelection(PlayerType player, int slotIndex)
-    {
-        if (slotIndex < 0 || slotIndex >= SkillRanks.SlotCount) return;
-        if (MatchSetup.IsCpu(player)) return; // CPU の分は CPU が選ぶ
-        if (MatchSetup.IsBossRaid && player != PlayerType.Player1) return; // 討伐任務：後手の席はボス
-        SkillRank rank = SkillRanks.RankOfSlot(slotIndex);
-        if (IsLocked(rank)) return; // 候補が少ないランクは自動で選ばれていて、変えられない
-
-        currentSelectingSlotIndex = slotIndex;
-        currentSelectingPlayer = player;
-        SkillDefinition[] slots = SlotsOf(player);
-
-        // その枠のランクの魔法だけを並べる。同じプレイヤーのほかの枠に入っている魔法は選べない
-        SkillDetailPopup.CloseCurrent();
-        visibleCards.Clear();
-        focusIndex = -1;
-        for (int i = 0; i < spawnedButtons.Count; i++)
+        foreach (SkillCardView c in cards) if (c != null) Destroy(c.gameObject);
+        cards.Clear();
+        cardRank.Clear();
+        cardRow.Clear();
+        if (boardContent == null || skillButtonPrefab == null)
         {
-            GameObject buttonObject = spawnedButtons[i];
-            SkillDefinition skill = spawnedSkills[i];
-            if (buttonObject == null) continue;
-            bool sameRank = skill.rank == rank;
-            buttonObject.SetActive(sameRank);
-            if (!sameRank) continue;
+            Debug.LogError("編成画面の部品（カードを並べる Content・カードのプレハブ）が設定されていません。");
+            return;
+        }
+        Canvas.ForceUpdateCanvases();
+        float width = boardContent.rect.width > 0f ? boardContent.rect.width : 1800f;
+        float inner = width - BoardPadding * 2f;
+        float y = BoardPadding;
+        int row = 0;
+        for (int r = 0; r < SkillRanks.All.Length; r++)
+        {
+            SkillRank rank = SkillRanks.All[r];
+            List<SkillDefinition> list = candidates[rank];
+            TextMeshProUGUI header = rankHeaders != null && r < rankHeaders.Length ? rankHeaders[r] : null;
+            if (header != null) header.gameObject.SetActive(list.Count > 0);
+            if (list.Count == 0) continue;
 
-            bool usedElsewhere = false;
-            for (int s = 0; s < slots.Length; s++)
+            if (header != null)
             {
-                if (s != slotIndex && slots[s] == skill) usedElsewhere = true;
+                RectTransform hr = header.rectTransform;
+                hr.anchorMin = hr.anchorMax = new Vector2(0f, 1f);
+                hr.pivot = new Vector2(0f, 1f);
+                hr.anchoredPosition = new Vector2(BoardPadding, -y);
+                hr.sizeDelta = new Vector2(inner, HeaderHeight);
             }
-            SkillCardView card = spawnedCards[i];
-            card.SetState(slots[slotIndex] == skill, usedElsewhere);
-            card.SetFocused(false);
-            if (slots[slotIndex] == skill) focusIndex = visibleCards.Count;
-            visibleCards.Add(card);
-        }
-        if (focusIndex < 0) focusIndex = visibleCards.FindIndex(c => c.CanChoose);
-        if (focusIndex < 0 && visibleCards.Count > 0) focusIndex = 0;
-        SetFocus(focusIndex, true);
-        selectionOpenedFrame = Time.frameCount;
+            y += HeaderHeight + 4f;
 
-        //スキル選択パネルを表示
-        if (skillSelectionPanel != null)
-        {
-            skillSelectionPanel.SetActive(true);
-        }
-        //「なし」ボタンを表示する
-        if (removeSkillButton != null)
-        {
-            removeSkillButton.gameObject.SetActive(true);
-        }
-        if (rulesetPicker != null) rulesetPicker.SetCovered(true);
-        if (keyHint != null && skillSelectionPanel != null && skillSelectionPanel.transform is RectTransform panelRt)
-        {
-            PlaceKeyHint(panelRt.sizeDelta.x);
-        }
-    }
-
-    public void OnSkillSelected(int skillIndex)
-    {
-        if (skillIndex < 0 || skillIndex >= spawnedSkills.Count) return;
-        OnSkillSelected(spawnedSkills[skillIndex]);
-    }
-
-    void OnSkillSelected(SkillDefinition skill)
-    {
-        if (skill == null || skill.rank != SkillRanks.RankOfSlot(currentSelectingSlotIndex)) return;
-        AssignSkillToCurrentSlot(skill);
-    }
-
-    public void OnClearSelected()
-    {
-        AssignSkillToCurrentSlot(null);
-    }
-
-    private void AssignSkillToCurrentSlot(SkillDefinition skill)
-    {
-        SkillDefinition[] slots = SlotsOf(currentSelectingPlayer);
-        if (currentSelectingSlotIndex >= 0 && currentSelectingSlotIndex < slots.Length)
-        {
-            // 同じ魔法がほかの枠にあれば外す（選び直し）
-            if (skill != null)
+            // 1 列に並べる。細くなりすぎるなら折り返す（カードは 200〜250）
+            int n = list.Count;
+            int cols = n;
+            float cw = (inner - CardGap * (n - 1)) / n;
+            if (cw < CardMinWidth)
             {
-                for (int s = 0; s < slots.Length; s++)
-                {
-                    if (s != currentSelectingSlotIndex && slots[s] == skill) slots[s] = null;
-                }
+                cols = Mathf.Max(1, Mathf.FloorToInt((inner + CardGap) / (CardMinWidth + CardGap)));
+                cw = (inner - CardGap * (cols - 1)) / cols;
             }
-            slots[currentSelectingSlotIndex] = skill;
+            cw = Mathf.Min(cw, CardMaxWidth);
+            for (int i = 0; i < n; i++)
+            {
+                SkillDefinition skill = list[i];
+                GameObject obj = Instantiate(skillButtonPrefab, boardContent);
+                SkillCardView card = SkillCardView.Decorate(obj, skill, OpenDetail, OnCardHover);
+                if (card == null) { Destroy(obj); continue; }
+                card.SetSize(cw, CardHeight);
+                RectTransform rt = (RectTransform)obj.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+                rt.pivot = new Vector2(0f, 1f);
+                int col = i % cols, line = i / cols;
+                rt.anchoredPosition = new Vector2(BoardPadding + col * (cw + CardGap), -(y + line * (CardHeight + CardGap)));
+                SkillRank cardRankValue = rank;
+                if (card.Button != null) card.Button.onClick.AddListener(() => ToggleCard(card));
+                cards.Add(card);
+                cardRank.Add(cardRankValue);
+                cardRow.Add(row + line);
+            }
+            int lines = (n + cols - 1) / cols;
+            row += lines;
+            y += lines * CardHeight + (lines - 1) * CardGap + SectionGap;
         }
-
-        UpdateSlotDisplays();
-        CloseSelection();
+        boardContent.sizeDelta = new Vector2(boardContent.sizeDelta.x, y + BoardPadding - SectionGap);
     }
 
-    // 選択パネルを閉じる（枠の中身は変えない）
-    void CloseSelection()
+    // ------------------------------------------------------------
+    //  操作
+    // ------------------------------------------------------------
+
+    void ToggleCard(SkillCardView card)
     {
-        SkillDetailPopup.CloseCurrent();
-        if (skillSelectionPanel != null)
-        {
-            skillSelectionPanel.SetActive(false);
-        }
-        if (removeSkillButton != null)
-        {
-            removeSkillButton.gameObject.SetActive(false);
-        }
-        if (rulesetPicker != null) rulesetPicker.SetCovered(false);
-        visibleCards.Clear();
-        focusIndex = -1;
         RuntimeUi.ClearUiSelection();
+        Seat seat = Current;
+        int index = cards.IndexOf(card);
+        if (seat == null || index < 0 || leaving) return;
+        focusIndex = index;
+        LoadoutToggle result = SectionOf(seat, cardRank[index]).Toggle(card.Skill.Id);
+        if (result == LoadoutToggle.Full || result == LoadoutToggle.Locked) card.Shake();
+        Refresh();
     }
 
-    bool IsSelectionOpen => skillSelectionPanel != null && skillSelectionPanel.activeInHierarchy;
+    // 「決定」：次の人の編成へ／対局開始
+    void Next()
+    {
+        if (leaving) return;
+        RuntimeUi.ClearUiSelection();
+        Seat seat = Current;
+        if (seat != null && !IsReady(seat))
+        {
+            Debug.LogWarning("魔法の編成が終わっていません");
+            return;
+        }
+        if (!IsLastStep)
+        {
+            ShowStep(step + 1);
+            return;
+        }
+        StartMatch();
+    }
+
+    // 「戻る」：後手のステップなら先手へ。討伐任務なら駒の編成へ
+    void Back()
+    {
+        if (leaving) return;
+        RuntimeUi.ClearUiSelection();
+        if (step > 0)
+        {
+            ShowStep(step - 1);
+            return;
+        }
+        if (MatchSetup.IsBossRaid)
+        {
+            leaving = true;
+            SceneManager.LoadScene(SceneNames.Formation);
+        }
+    }
+
+    bool CanGoBack => step > 0 || MatchSetup.IsBossRaid;
+
+    void StartMatch()
+    {
+        SkillDefinition[] p1 = new SkillDefinition[SkillRanks.SlotCount];
+        SkillDefinition[] p2 = new SkillDefinition[SkillRanks.SlotCount];
+        foreach (Seat seat in seats)
+        {
+            if (!IsReady(seat)) return;
+            System.Array.Copy(SlotsOf(seat), seat.player == PlayerType.Player1 ? p1 : p2, SkillRanks.SlotCount);
+        }
+        // CPU と対戦：CPU の分の魔法を選ぶ（Prototype と同じく CPU が自分で選ぶ）
+        foreach (PlayerType p in new[] { PlayerType.Player1, PlayerType.Player2 })
+        {
+            if (!MatchSetup.IsCpu(p)) continue;
+            SkillDefinition[] picked = CpuLoadout.Choose(database != null ? database.allSkills : null, GameRng.NewSeed());
+            System.Array.Copy(picked, p == PlayerType.Player1 ? p1 : p2, SkillRanks.SlotCount);
+            Debug.Log($"CPU（{(p == PlayerType.Player1 ? "先手" : "後手")}）の編成：{CpuLoadout.Describe(picked)}");
+        }
+
+        SkillDeck deck1 = ScriptableObject.CreateInstance<SkillDeck>();
+        deck1.skills = new List<SkillDefinition>(p1);
+        SkillDeck deck2 = ScriptableObject.CreateInstance<SkillDeck>();
+        deck2.skills = new List<SkillDefinition>(p2);
+        DeckTransferManager.Player1SelectedDeck = deck1;
+        DeckTransferManager.Player2SelectedDeck = deck2;
+
+        leaving = true;
+        if (sceneManager != null) sceneManager.StartMatch();
+        else SceneManager.LoadScene(SceneNames.Match);
+    }
+
+    // ゲーム開始ボタン（古いシーンの OnClick から呼ばれても動くように残す）
+    public void OnPlayButtonClicked() => Next();
 
     // ------------------------------------------------------------
-    //  カード・「詳細」・キーボード
+    //  表示
     // ------------------------------------------------------------
 
-    // 選択パネルをカードが並ぶ大きさにする（シーンの選択パネル・Content の GridLayoutGroup の列の数と大きさを、画面の幅に合わせる）。
-    // 列の数は画面の幅に入るだけ（最大 3）。縦はスクロール。案内の文・「なし」ボタンはパネルの上に置き直す
-    void PrepareCardLayout()
+    void Refresh()
     {
-        if (selectionButtonsContainer == null) return;
-        RectTransform canvasRect = null;
-        Canvas canvas = selectionButtonsContainer.GetComponentInParent<Canvas>();
-        if (canvas != null) canvasRect = canvas.rootCanvas.transform as RectTransform;
-        float canvasW = canvasRect != null && canvasRect.rect.width > 0f ? canvasRect.rect.width : 1920f;
-        float canvasH = canvasRect != null && canvasRect.rect.height > 0f ? canvasRect.rect.height : 1080f;
-
-        float extra = CardPadding * 2f + ScrollbarWidth;
-        cardColumns = Mathf.Clamp(Mathf.FloorToInt((canvasW - 40f - extra + CardSpacing) / (SkillCardView.Width + CardSpacing)), 1, 3);
-        float panelW = cardColumns * SkillCardView.Width + (cardColumns - 1) * CardSpacing + extra;
-        float panelH = Mathf.Min(canvasH - 220f, 2.5f * (SkillCardView.Height + CardSpacing) + extra);
-        panelH = Mathf.Max(panelH, SkillCardView.Height + extra);
-
-        GridLayoutGroup grid = selectionButtonsContainer.GetComponent<GridLayoutGroup>();
-        if (grid != null)
+        Seat seat = Current;
+        for (int r = 0; r < SkillRanks.All.Length; r++)
         {
-            grid.cellSize = new Vector2(SkillCardView.Width, SkillCardView.Height);
-            grid.spacing = new Vector2(CardSpacing, CardSpacing);
-            grid.padding = new RectOffset((int)CardPadding, (int)CardPadding, (int)CardPadding, (int)CardPadding);
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = cardColumns;
-            grid.childAlignment = TextAnchor.UpperLeft;
+            TextMeshProUGUI header = rankHeaders != null && r < rankHeaders.Length ? rankHeaders[r] : null;
+            if (header == null || seat == null) continue;
+            SkillRank rank = SkillRanks.All[r];
+            LoadoutSection sec = SectionOf(seat, rank);
+            string color = ColorUtility.ToHtmlStringRGB(SkillRanks.ColorOf(rank));
+            string countColor = sec.Done ? "#69F0AE" : "#FFFFFF";
+            header.text = $"<color=#{color}>◆ {SkillRanks.Label(rank)}</color>　<size=75%><color={countColor}>{sec.CounterText()}</color></size>";
         }
-        if (skillSelectionPanel == null) return;
-        RectTransform panelRt = skillSelectionPanel.transform as RectTransform;
-        if (panelRt != null) panelRt.sizeDelta = new Vector2(panelW, panelH);
-        // 操作の案内（パネルの上の左）と「なし」ボタン（パネルの上の右）
-        if (panelRt != null)
+        for (int i = 0; i < cards.Count; i++)
         {
-            // 操作の案内は、パネルを開いたとき（OpenSelection）に置く（一度も出していない文字は、ここではまだ測れない）
-            if (removeSkillButton != null && removeSkillButton.transform.parent == panelRt.parent)
-            {
-                RectTransform removeRt = (RectTransform)removeSkillButton.transform;
-                removeRt.anchorMin = removeRt.anchorMax = panelRt.anchorMin;
-                removeRt.pivot = new Vector2(1f, 0f);
-                removeRt.sizeDelta = new Vector2(110f, 30f);
-                removeRt.anchoredPosition = panelRt.anchoredPosition + new Vector2(panelW * (1f - panelRt.pivot.x), panelH * (1f - panelRt.pivot.y) + 4f);
-            }
+            LoadoutSection sec = SectionOf(seat, cardRank[i]);
+            cards[i].SetState(sec.IsPicked(cards[i].Skill.Id), sec.Locked);
+            cards[i].SetFocused(i == focusIndex);
+        }
+        bool ready = seat == null || IsReady(seat);
+        if (playButton != null) playButton.interactable = ready;
+        if (playLabel != null) playLabel.text = IsLastStep ? "決定 ▶ 対局開始" : "決定 ▶ 後手の編成へ";
+        if (backButton != null) backButton.gameObject.SetActive(CanGoBack);
+        if (backLabel != null) backLabel.text = step > 0 ? "◀ 先手の編成に戻る" : "◀ 駒の編成に戻る";
+        PaintFocus(playButton, focusIndex == FocusPlay);
+        PaintFocus(backButton, focusIndex == FocusBack);
+        if (keyHint != null)
+        {
+            keyHint.text = "クリックで選ぶ／外す・「詳細」で説明　｜　← → ↑ ↓：選ぶ　Enter：選ぶ／外す・ボタンを押す　I：詳細" + (CanGoBack ? "　Esc：戻る" : "");
         }
     }
 
-    // 操作の案内を置く。いつもの大きさで「なし」ボタンの左に 1 行で入るならそこに置き、
-    // 入らない（画面が狭くてパネルが細い）ときは、ボタンの列の上にパネルの幅いっぱいで置いて折り返す（文字は自動で縮む）
-    const float HintRowHeight = 30f;     // 「なし」ボタンと同じ高さ
-    const float HintWrapHeight = 40f;    // 折り返すときの高さ（2 行）
-    const float HintButtonSpace = 130f;  // 「なし」ボタン（110）と間の分
-    void PlaceKeyHint(float panelW)
+    // キーボードで選んでいる下のボタンに、太い黄色の枠を付ける
+    static void PaintFocus(Button b, bool focused)
     {
-        RectTransform rt = keyHint.rectTransform;
-        bool autoSize = keyHint.enableAutoSizing;
-        float size = keyHint.fontSize;
-        keyHint.enableAutoSizing = false;
-        keyHint.fontSize = keyHint.fontSizeMax;
-        // まだフォントに読み込まれていない文字（日本語）を読み込んでから測る（読み込む前は幅に数えられない）
-        if (keyHint.font != null) keyHint.font.TryAddCharacters(keyHint.text);
-        float needW = keyHint.GetPreferredValues(keyHint.text, float.PositiveInfinity, float.PositiveInfinity).x;
-        keyHint.enableAutoSizing = autoSize;
-        keyHint.fontSize = size;
-
-        float besideW = panelW - HintButtonSpace;
-        if (needW <= besideW)
-        {
-            keyHint.textWrappingMode = TextWrappingModes.NoWrap;
-            rt.sizeDelta = new Vector2(besideW, HintRowHeight);
-            rt.anchoredPosition = new Vector2(0f, 4f + HintRowHeight);
-        }
-        else
-        {
-            keyHint.textWrappingMode = TextWrappingModes.Normal;
-            rt.sizeDelta = new Vector2(panelW, HintWrapHeight);
-            rt.anchoredPosition = new Vector2(0f, 4f + HintRowHeight + 4f + HintWrapHeight);
-        }
+        if (b == null) return;
+        Outline line = b.GetComponent<Outline>();
+        if (line == null) return;
+        line.effectColor = focused ? RuntimeUi.ArcadeYellow : RuntimeUi.WithAlpha(Color.white, 0.7f);
+        line.effectDistance = focused ? new Vector2(6f, -6f) : new Vector2(3f, -3f);
     }
+
+    // ------------------------------------------------------------
+    //  「詳細」・キーボード
+    // ------------------------------------------------------------
 
     void OnCardHover(SkillCardView card)
     {
         if (SkillDetailPopup.IsOpen) return;
-        int index = visibleCards.IndexOf(card);
-        if (index >= 0) SetFocus(index, false);
+        int index = cards.IndexOf(card);
+        if (index < 0 || index == focusIndex) return;
+        focusIndex = index;
+        Refresh();
     }
 
-    void SetFocus(int index, bool scrollTo)
-    {
-        if (visibleCards.Count == 0) { focusIndex = -1; return; }
-        focusIndex = Mathf.Clamp(index, 0, visibleCards.Count - 1);
-        for (int i = 0; i < visibleCards.Count; i++) visibleCards[i].SetFocused(i == focusIndex);
-        if (scrollTo) ScrollToFocus();
-    }
-
-    // キーボードで選んだカードが見えるように縦にスクロールする
-    void ScrollToFocus()
-    {
-        if (skillSelectionPanel == null || focusIndex < 0) return;
-        ScrollRect scroll = skillSelectionPanel.GetComponentInChildren<ScrollRect>(true);
-        if (scroll == null) return;
-        int rows = Mathf.CeilToInt(visibleCards.Count / (float)Mathf.Max(1, cardColumns));
-        int row = focusIndex / Mathf.Max(1, cardColumns);
-        scroll.verticalNormalizedPosition = rows <= 1 ? 1f : 1f - row / (float)(rows - 1);
-    }
-
-    // 「詳細」：説明の全文と補足をカードの近くにポップアップで出す（同時に 1 つだけ）
     void OpenDetail(SkillCardView card)
     {
         if (card == null || card.Skill == null) return;
-        int index = visibleCards.IndexOf(card);
-        if (index >= 0) SetFocus(index, false);
+        int index = cards.IndexOf(card);
+        if (index >= 0 && index != focusIndex)
+        {
+            focusIndex = index;
+            Refresh();
+        }
         SkillDetailPopup.Open(card.Skill, (RectTransform)card.transform, DetailSources());
     }
 
@@ -517,11 +442,72 @@ public class DeckSelectController : MonoBehaviour
         return detailSources;
     }
 
+    // 上下の段のうち、今のカードに一番近いカード（なければ -1）
+    int NearestInRow(int targetRow)
+    {
+        if (focusIndex < 0 || focusIndex >= cards.Count) return -1;
+        float x = ((RectTransform)cards[focusIndex].transform).anchoredPosition.x;
+        int best = -1;
+        float bestDist = float.MaxValue;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (cardRow[i] != targetRow) continue;
+            float d = Mathf.Abs(((RectTransform)cards[i].transform).anchoredPosition.x - x);
+            if (d < bestDist) { bestDist = d; best = i; }
+        }
+        return best;
+    }
+
+    void MoveFocus(int dx, int dy)
+    {
+        int lastRow = cards.Count > 0 ? cardRow[cards.Count - 1] : -1;
+        if (focusIndex == FocusPlay || focusIndex == FocusBack)
+        {
+            if (dx != 0 && CanGoBack) focusIndex = focusIndex == FocusPlay ? FocusBack : FocusPlay;
+            else if (dy < 0 && cards.Count > 0)
+            {
+                // 一番下の段の、ボタンに近い方の端へ
+                int first = cardRow.IndexOf(lastRow);
+                focusIndex = focusIndex == FocusBack ? first : cards.Count - 1;
+            }
+        }
+        else if (dx != 0)
+        {
+            focusIndex = Mathf.Clamp(focusIndex + dx, 0, cards.Count - 1);
+        }
+        else if (dy != 0)
+        {
+            int row = cardRow[focusIndex] + dy;
+            if (row > lastRow) focusIndex = FocusPlay;
+            else
+            {
+                int next = NearestInRow(row);
+                if (next >= 0) focusIndex = next;
+            }
+        }
+        ScrollToFocus();
+        Refresh();
+    }
+
+    // キーボードで選んだカードが見えるように縦にスクロールする
+    void ScrollToFocus()
+    {
+        if (board == null || boardContent == null || focusIndex < 0 || focusIndex >= cards.Count) return;
+        RectTransform viewport = board.viewport != null ? board.viewport : (RectTransform)board.transform;
+        float contentH = boardContent.rect.height, viewH = viewport.rect.height;
+        if (contentH <= viewH) return;
+        RectTransform rt = (RectTransform)cards[focusIndex].transform;
+        float top = -rt.anchoredPosition.y - HeaderHeight - BoardPadding, bottom = -rt.anchoredPosition.y + CardHeight + BoardPadding;
+        float scroll = (1f - board.verticalNormalizedPosition) * (contentH - viewH);
+        if (top < scroll) scroll = top;
+        else if (bottom > scroll + viewH) scroll = bottom - viewH;
+        board.verticalNormalizedPosition = 1f - Mathf.Clamp01(scroll / (contentH - viewH));
+    }
+
     void Update()
     {
-        if (!IsSelectionOpen) return;
         Keyboard k = Keyboard.current;
-        if (k == null || Time.frameCount == selectionOpenedFrame) return; // 枠を押した Enter を決定として読まない
+        if (k == null || leaving || Time.frameCount == openedFrame) return;
         bool esc = k.escapeKey.wasPressedThisFrame;
         bool info = k.iKey.wasPressedThisFrame;
         bool enter = k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame;
@@ -534,108 +520,24 @@ public class DeckSelectController : MonoBehaviour
         }
         if (RulesOverlayView.IsBlockingInput) return;
 
-        int cols = Mathf.Max(1, cardColumns);
-        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame) SetFocus(focusIndex - 1, true);
-        else if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame) SetFocus(focusIndex + 1, true);
-        else if (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame) SetFocus(focusIndex - cols < 0 ? focusIndex : focusIndex - cols, true);
-        else if (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame) SetFocus(focusIndex + cols >= visibleCards.Count ? focusIndex : focusIndex + cols, true);
+        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame) MoveFocus(-1, 0);
+        else if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame) MoveFocus(1, 0);
+        else if (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame) MoveFocus(0, -1);
+        else if (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame) MoveFocus(0, 1);
 
-        SkillCardView focused = focusIndex >= 0 && focusIndex < visibleCards.Count ? visibleCards[focusIndex] : null;
+        SkillCardView focused = focusIndex >= 0 && focusIndex < cards.Count ? cards[focusIndex] : null;
         if (info && focused != null) OpenDetail(focused);
-        else if (enter && focused != null && focused.CanChoose) OnSkillSelected(focused.Skill);
-        else if (esc) CloseSelection();
+        else if (enter)
+        {
+            if (focused != null) ToggleCard(focused);
+            else if (focusIndex == FocusPlay && playButton != null && playButton.interactable) Next();
+            else if (focusIndex == FocusBack && CanGoBack) Back();
+        }
+        else if (esc && CanGoBack) Back();
     }
 
     void OnDisable()
     {
         SkillDetailPopup.CloseCurrent();
-    }
-
-    SkillDefinition[] SlotsOf(PlayerType player)
-    {
-        return player == PlayerType.Player1 ? player1SelectedSkills : player2SelectedSkills;
-    }
-
-    // ------------------------------------------------------------
-    //  表示
-    // ------------------------------------------------------------
-
-    private void UpdateSlotDisplays()
-    {
-        if (!MatchSetup.IsCpu(PlayerType.Player1)) UpdateGroup(player1SelectedSkills, player1SlotButtons, player1SlotTexts);
-        if (!MatchSetup.IsCpu(PlayerType.Player2) && !MatchSetup.IsBossRaid) UpdateGroup(player2SelectedSkills, player2SlotButtons, player2SlotTexts);
-
-        if (playButton != null)
-        {
-            playButton.interactable = IsReady(player1SelectedSkills) && (MatchSetup.IsBossRaid || IsReady(player2SelectedSkills));
-        }
-    }
-
-    void UpdateGroup(SkillDefinition[] skills, Button[] buttons, TextMeshProUGUI[] texts)
-    {
-        for (int i = 0; i < SkillRanks.SlotCount; i++)
-        {
-            SkillRank rank = SkillRanks.RankOfSlot(i);
-            int indexInRank = i - SkillRanks.FirstSlot(rank);
-            bool exists = indexInRank < Candidates(rank).Count; // 候補が足りない枠は使わない
-            bool locked = IsLocked(rank);
-
-            if (buttons != null && i < buttons.Length && buttons[i] != null)
-            {
-                buttons[i].interactable = exists && !locked;
-            }
-            if (texts != null && i < texts.Length && texts[i] != null)
-            {
-                string label = SkillRanks.ShortLabel(rank);
-                SkillDefinition skill = skills[i];
-                if (!exists) texts[i].text = $"{label}：（候補なし）";
-                else if (skill == null) texts[i].text = $"{label}：未選択";
-                else texts[i].text = locked ? $"{label}：{skill.skillName}（固定）" : $"{label}：{skill.skillName}";
-            }
-        }
-    }
-
-    // ランクごとに選ぶ数がそろっているか
-    bool IsReady(SkillDefinition[] slots)
-    {
-        foreach (SkillRank rank in SkillRanks.All)
-        {
-            int first = SkillRanks.FirstSlot(rank);
-            int picked = 0;
-            for (int i = 0; i < SkillRanks.Pick(rank); i++)
-            {
-                if (slots[first + i] != null) picked++;
-            }
-            if (picked < Need(rank)) return false;
-        }
-        return true;
-    }
-
-    // ゲーム開始ボタンがクリックされたときに呼び出す
-    public void OnPlayButtonClicked()
-    {
-        if (!IsReady(player1SelectedSkills) || (!MatchSetup.IsBossRaid && !IsReady(player2SelectedSkills)))
-        {
-            Debug.LogWarning("魔法の編成が終わっていません（通常魔法を3つ選んでください）");
-            return;
-        }
-
-        SkillDeck deck1 = ScriptableObject.CreateInstance<SkillDeck>();
-        deck1.skills = new List<SkillDefinition>(player1SelectedSkills);
-
-        SkillDeck deck2 = ScriptableObject.CreateInstance<SkillDeck>();
-        deck2.skills = new List<SkillDefinition>(player2SelectedSkills);
-
-        DeckTransferManager.Player1SelectedDeck = deck1;
-        DeckTransferManager.Player2SelectedDeck = deck2;
-
-        if (sceneManager != null)
-        {
-            sceneManager.StartMatch();
-        }
-        else
-        {
-            UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.Match);
-        }
     }
 }

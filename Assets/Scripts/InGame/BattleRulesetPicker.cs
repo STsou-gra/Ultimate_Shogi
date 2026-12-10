@@ -10,7 +10,7 @@ using UnityEngine.UI;
 //  ・オンライン対戦は本将棋型だけ（GameSystem がオンラインなら本将棋型にする）
 //  ・CPU と対戦でも出す。合戦将棋型なら、CPU が動く間隔（BattleRuleset.CpuIntervalSec）も説明に出す
 //  ・討伐任務は戦闘型がボスで決まる（合戦将棋型）ので、パネルごと隠す
-//  ・魔法スキルの選択パネルを開いている間も隠す（DeckSelectController が SetCovered を呼ぶ。パネルの上の案内・「なし」ボタンと重なるため）
+//  ・SetCovered(true) で隠せる（編成画面は 1 人ずつのステップになったので、今は討伐任務のときだけ隠れる）
 public class BattleRulesetPicker : MonoBehaviour
 {
     private static readonly Color ButtonColor = RuntimeUi.ArcadeOff;

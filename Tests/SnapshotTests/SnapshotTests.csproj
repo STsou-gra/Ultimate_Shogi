@@ -45,6 +45,8 @@
     <Compile Include="../../Assets/Scripts/InGame/Match/BossDefs.cs" Link="Game/BossDefs.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BossState.cs" Link="Game/BossState.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/RaidRules.cs" Link="Game/RaidRules.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/Match/FormationEditor.cs" Link="Game/FormationEditor.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/Skill/LoadoutPicks.cs" Link="Game/LoadoutPicks.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BossEngine.cs" Link="Game/BossEngine.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.Boss.cs" Link="Game/BoardSimulator.Boss.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/GameRng.cs" Link="Game/GameRng.cs" />

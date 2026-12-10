@@ -59,6 +59,7 @@ static partial class SnapshotSuite
         ("Kassen", TestKassen),
         ("Boss", TestBoss),
         ("Daishogun", TestDaishogun),
+        ("EditorUi", TestEditorUi),
     };
 
     // 討伐任務の組（dotnet run で TEST_ONLY=boss のとき、これだけ動かす）
