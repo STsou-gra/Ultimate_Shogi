@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
@@ -16,9 +17,14 @@ using TMPro;
 // 検査は RaidRules.Validate（対局・棋譜・テストと同じ）。Formation シーンに置く。ボス選択の画面（BossSelectView）でボスを選ぶと、このシーンへ移る
 // （ボスは MatchSetup.LastBossId）。盤のマス・駒のボタン・錬成駒のカードなどの部品はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ。
 //
-// ① の操作：駒のボタンを押して選ぶ（もう一度押すと選択をやめる）→ 自陣のマスを押して置く（選んだままなので、続けて置ける。王将は 1 枚だけなので、
-//   置くと前の王将は外れる）。駒のあるマスを押すと、同じ駒を選んでいれば外し、違う駒を選んでいれば置き換える。何も選んでいないときは外す。
-//   キーボード：Enter で次へ・Esc で戻る
+// ① の操作は Prototype と同じ（FormationEditor）：「選ぶ」と「置く」を分ける。モードは 通常／まとめて置く／まとめて外す／範囲選択。
+//   通常：駒のボタン → 空きマスで 1 枚置く／マス → 駒のボタンで置く（置き換えも）・駒のあるマスを選んで「外す」
+//   まとめて置く：駒の選択が残り、空きマスを押すたびに置く／まとめて外す：駒のあるマスを押すたびに外す／
+//   範囲選択：盤の上をドラッグして長方形を選ぶ → 駒のボタンで範囲に置く・「外す」で範囲の駒を全部外す
+//   選んでいるマスは黄色、範囲は水色に光る。駒のボタンには置いている枚数（×n）を出す
+// ② 錬成駒は盤を隠し、全部の駒をカードで並べる（初期配置にある種類は「自動で錬成可」。選べる駒を押すと選ぶ／外す。枠がいっぱいなら揺れる）。
+//   下にオリジナル駒の説明（錬成のレシピの説明）
+//   キーボード：Enter で次へ・Esc で選択の解除（何も選んでいなければ戻る）
 public class FormationView : MonoBehaviour
 {
     static readonly Color CellOwn = new Color(0.16f, 0.26f, 0.42f, 1f);
@@ -27,6 +33,8 @@ public class FormationView : MonoBehaviour
     static readonly Color PieceColor = new Color(0.96f, 0.87f, 0.62f, 1f);
     static readonly Color ButtonOff = RuntimeUi.GrayButton;
     static readonly Color ButtonOn = RuntimeUi.ArcadeRed;
+    static readonly Color CellPicked = new Color(0.62f, 0.55f, 0.12f, 1f);   // 選んでいるマス（黄）
+    static readonly Color CellRange = new Color(0.12f, 0.5f, 0.58f, 1f);     // 範囲（水色）
 
     [Header("References（シーンに置いた部品）")]
     [SerializeField] private TextMeshProUGUI titleText;
@@ -43,11 +51,17 @@ public class FormationView : MonoBehaviour
     [SerializeField] private FormationPieceButton[] paletteButtons;
     [SerializeField] private Button autoButton;
     [SerializeField] private Button clearButton;
+    [SerializeField] private Button removeButton;               // 「外す」
+    [SerializeField] private Button placeManyButton;            // 「まとめて置く」
+    [SerializeField] private Button removeManyButton;           // 「まとめて外す」
+    [SerializeField] private Button rangeButton;                // 「範囲選択」
 
     [Header("② 錬成駒")]
     [SerializeField] private GameObject forgePage;
     [SerializeField] private FormationPieceButton[] forgeCards;
     [SerializeField] private TextMeshProUGUI forgeSummary;
+    [SerializeField] private TextMeshProUGUI forgeOpText;       // ② の操作の案内
+    [SerializeField] private TextMeshProUGUI forgeDescription;  // オリジナル駒の説明
 
     [Header("下のボタン")]
     [SerializeField] private Button backButton;
@@ -56,10 +70,11 @@ public class FormationView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI nextLabel;
 
     BossDef def;
-    List<RaidPlacement> formation = new List<RaidPlacement>();
+    FormationEditor editor = new FormationEditor(null);
     List<PieceType> picks = new List<PieceType>();
-    PieceType? selected;
     int page = 1;
+    Canvas canvas;
+    FormationSquare? dragFrom, dragTo;                           // 範囲選択のドラッグ中（押したマス・今のマス）
     string notice = "";
     int openedFrame;
     bool leaving;
@@ -88,10 +103,11 @@ public class FormationView : MonoBehaviour
         RaidFormation prev = MatchSetup.LastFormation(def.Id);
         if (prev != null)
         {
-            formation = prev.pieces;
-            picks = RaidRules.PrunedForgePicks(formation, prev.forgePicks);
+            editor = new FormationEditor(prev.pieces.ConvertAll(f => f.Clone()));
+            picks = RaidRules.PrunedForgePicks(editor.Formation, prev.forgePicks);
         }
-        else formation = RaidRules.AutoFormation(def);
+        else editor = new FormationEditor(RaidRules.AutoFormation(def));
+        canvas = GetComponentInParent<Canvas>();
 
         foreach (FormationCell cell in cells)
         {
@@ -104,7 +120,6 @@ public class FormationView : MonoBehaviour
         {
             PieceType type = b.Type;
             b.Button.onClick.AddListener(() => SelectPiece(type));
-            b.Label.text = $"<size=170%>{PieceNames.Short(type)}</size>\n<size=80%>コスト {RaidRules.TeamCost(type)}</size>";
         }
         foreach (FormationPieceButton b in forgeCards)
         {
@@ -113,6 +128,11 @@ public class FormationView : MonoBehaviour
         }
         autoButton.onClick.AddListener(AutoPlace);
         clearButton.onClick.AddListener(Clear);
+        if (removeButton != null) removeButton.onClick.AddListener(RemovePieces);
+        if (placeManyButton != null) placeManyButton.onClick.AddListener(() => ToggleMode(FormationMode.PlaceMany));
+        if (removeManyButton != null) removeManyButton.onClick.AddListener(() => ToggleMode(FormationMode.RemoveMany));
+        if (rangeButton != null) rangeButton.onClick.AddListener(() => ToggleMode(FormationMode.Range));
+        if (forgeDescription != null) forgeDescription.text = OriginalPieceNotes();
         backButton.onClick.AddListener(Back);
         nextButton.onClick.AddListener(Next);
         PlaceBossLabel();
@@ -139,11 +159,95 @@ public class FormationView : MonoBehaviour
 
     void Update()
     {
+        if (def == null || leaving) return;
+        UpdateRangeDrag();
+        PulseSelection();
         Keyboard k = Keyboard.current;
-        if (k == null || def == null || leaving || Time.frameCount == openedFrame) return;
+        if (k == null || Time.frameCount == openedFrame || RulesOverlayView.IsBlockingInput) return;
         if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) Next();
-        if (k.escapeKey.wasPressedThisFrame) Back();
+        if (k.escapeKey.wasPressedThisFrame)
+        {
+            if (page == 1 && (editor.Selected.HasValue || editor.SelectedCell.HasValue || editor.Range.HasValue))
+            {
+                editor.Deselect();
+                Refresh();
+            }
+            else Back();
+        }
     }
+
+    // 範囲選択：自陣のマスの上で押すと始まり、押している間は指しているマスまでの長方形が光り、離すと範囲を選ぶ（押して離すだけなら 1×1）
+    void UpdateRangeDrag()
+    {
+        Pointer p = Pointer.current;
+        if (p == null) return;
+        if (page != 1 || editor.Mode != FormationMode.Range)
+        {
+            dragFrom = dragTo = null;
+            return;
+        }
+        Vector2 pos = p.position.ReadValue();
+        if (p.press.wasPressedThisFrame && !RulesOverlayView.IsBlockingInput)
+        {
+            FormationCell c = CellAtScreen(pos);
+            if (c != null)
+            {
+                dragFrom = dragTo = new FormationSquare(c.X, c.Y);
+                Refresh();
+            }
+        }
+        else if (dragFrom.HasValue && p.press.isPressed)
+        {
+            FormationCell c = CellAtScreen(pos);
+            if (c != null && (c.X != dragTo.Value.x || c.Y != dragTo.Value.y))
+            {
+                dragTo = new FormationSquare(c.X, c.Y);
+                Refresh();
+            }
+        }
+        else if (dragFrom.HasValue)
+        {
+            FormationSquare a = dragFrom.Value, b = dragTo.Value;
+            dragFrom = dragTo = null;
+            editor.SelectRange(a.x, a.y, b.x, b.y);
+            Refresh();
+        }
+    }
+
+    // 画面の位置にある自陣のマス（なければ null）
+    FormationCell CellAtScreen(Vector2 screen)
+    {
+        Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        foreach (FormationCell c in cells)
+        {
+            if (!BoardZones.IsOwnZone(PlayerType.Player1, c.X)) continue;
+            if (RectTransformUtility.RectangleContainsScreenPoint(c.Rect, screen, cam)) return c;
+        }
+        return null;
+    }
+
+    // 選んでいるマス・範囲をゆっくり明滅させる（Prototype の cellSel）
+    void PulseSelection()
+    {
+        if (page != 1) return;
+        float t = 0.55f + 0.45f * Mathf.PingPong(Time.unscaledTime / 0.55f, 1f);
+        foreach (FormationCell cell in cells)
+        {
+            Color? lit = HighlightOf(cell.X, cell.Y);
+            if (lit.HasValue) cell.Image.color = Color.Lerp(CellOwn, lit.Value, t);
+        }
+    }
+
+    // そのマスの光る色（選んでいるマス・範囲・ドラッグ中の範囲。なければ null）
+    Color? HighlightOf(int x, int y)
+    {
+        FormationRange? r = dragFrom.HasValue ? new FormationRange(dragFrom.Value.x, dragFrom.Value.y, dragTo.Value.x, dragTo.Value.y) : editor.Range;
+        if (r.HasValue) return r.Value.Contains(x, y) ? CellRange : (Color?)null;
+        if (editor.SelectedCell.HasValue && editor.SelectedCell.Value.x == x && editor.SelectedCell.Value.y == y) return CellPicked;
+        return null;
+    }
+
+    List<RaidPlacement> formation => editor.Formation;
 
     RaidFormation CurrentSetup => new RaidFormation { pieces = formation, forgePicks = picks };
 
@@ -153,63 +257,71 @@ public class FormationView : MonoBehaviour
         return RaidRules.Validate(new RaidFormation { pieces = formation }, def, out cost);
     }
 
+    // オリジナル駒の説明（錬成のレシピの説明。Prototype の origDesc）
+    static string OriginalPieceNotes()
+    {
+        ForgeRecipeBook book = ForgeRecipeBook.LoadDefault();
+        if (book == null) return "";
+        StringBuilder sb = new StringBuilder();
+        foreach (ForgeRecipe r in book.recipes)
+        {
+            if (r == null || string.IsNullOrEmpty(r.description)) continue;
+            sb.Append(string.IsNullOrEmpty(r.label) ? PieceNames.Full(r.pieceType) : r.label).Append('：').Append(r.description).Append('\n');
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     // ------------------------------------------------------------
     //  操作
     // ------------------------------------------------------------
 
-    RaidPlacement At(int x, int y) => formation.Find(f => f.x == x && f.y == y);
-
     void SelectPiece(PieceType type)
     {
-        selected = selected.HasValue && selected.Value == type ? (PieceType?)null : type;
-        notice = "";
-        Refresh();
+        if (page != 1) return;
+        editor.Select(type);
+        AfterEdit();
     }
 
     void ClickCell(int x, int y)
     {
+        if (page != 1 || editor.Mode == FormationMode.Range) return; // 範囲選択は押して離したとき（UpdateRangeDrag）
+        editor.TapCell(x, y);
+        AfterEdit();
+    }
+
+    void ToggleMode(FormationMode mode)
+    {
         if (page != 1) return;
-        notice = "";
-        RaidPlacement here = At(x, y);
-        if (!selected.HasValue)
-        {
-            if (here != null) formation.Remove(here);
-            else notice = "先に、右の駒のボタンを押して置く駒を選んでください。";
-        }
-        else if (here != null && here.type == selected.Value)
-        {
-            formation.Remove(here);
-        }
-        else
-        {
-            PieceType type = selected.Value;
-            if (here != null) formation.Remove(here);
-            if (type == RaidRules.KingType)
-            {
-                // 王将は 1 枚だけ：前の王将を外して、ここへ置く
-                formation.RemoveAll(f => f.type == RaidRules.KingType);
-                selected = null;
-            }
-            formation.Add(new RaidPlacement(type, x, y));
-        }
-        picks = RaidRules.PrunedForgePicks(formation, picks);
-        Refresh();
+        editor.ToggleMode(mode);
+        dragFrom = dragTo = null;
+        AfterEdit();
+    }
+
+    void RemovePieces()
+    {
+        if (page != 1) return;
+        editor.Remove();
+        AfterEdit();
     }
 
     void AutoPlace()
     {
-        formation = RaidRules.AutoFormation(def);
-        picks = RaidRules.PrunedForgePicks(formation, picks);
-        selected = null;
-        notice = "おまかせ配置にしました（本将棋の初期配置から、コストの上限に入る駒）。";
-        Refresh();
+        editor.Replace(RaidRules.AutoFormation(def), "おまかせ配置にしました（本将棋の初期配置から、コストの上限に入る駒）。");
+        AfterEdit();
     }
 
     void Clear()
     {
-        formation = new List<RaidPlacement>();
-        selected = null;
-        notice = "すべての駒を外しました。";
+        editor.Replace(new List<RaidPlacement>(), "すべての駒を外しました。");
+        AfterEdit();
+    }
+
+    // 初期配置に入った種類は錬成駒から外す（枠を空ける）
+    void AfterEdit()
+    {
+        notice = "";
+        picks = RaidRules.PrunedForgePicks(formation, picks);
+        RuntimeUi.ClearUiSelection();
         Refresh();
     }
 
@@ -217,16 +329,25 @@ public class FormationView : MonoBehaviour
     {
         if (page != 2) return;
         notice = "";
+        bool refused = false;
         if (RaidRules.AutoForgeTypes(formation).Contains(type))
         {
-            notice = $"{PieceNames.Full(type)}は初期配置にあるので、選ばなくても錬成できます。";
+            notice = $"{PieceNames.Full(type)}は初期配置にあるので、選ばなくても自動で錬成できます。";
+            refused = true;
         }
         else if (picks.Contains(type)) picks.Remove(type);
         else if (picks.Count >= def.ForgeSlots)
         {
-            notice = $"錬成駒は {def.ForgeSlots} 種までです。入れ替えるときは、選んでいる駒を先に外してください。";
+            notice = $"錬成枠がいっぱいです（{def.ForgeSlots} 種まで）。選んでいる駒を押して外してから選んでください。";
+            refused = true;
         }
         else picks.Add(type);
+        if (refused)
+        {
+            FormationPieceButton card = System.Array.Find(forgeCards, c => c.Type == type);
+            if (card != null) ((RectTransform)card.transform).DOPunchAnchorPos(new Vector2(10f, 0f), 0.35f, 10, 0.5f).SetLink(card.gameObject);
+        }
+        RuntimeUi.ClearUiSelection();
         Refresh();
     }
 
@@ -243,7 +364,8 @@ public class FormationView : MonoBehaviour
                 return;
             }
             page = 2;
-            selected = null;
+            editor.Deselect();
+            dragFrom = dragTo = null;
             notice = "";
             Refresh();
             return;
@@ -287,71 +409,82 @@ public class FormationView : MonoBehaviour
         titleText.text = page == 1 ? $"討伐任務：{def.Name}　駒の編成と配置" : $"討伐任務：{def.Name}　錬成駒";
         stepText.text = page == 1 ? "STEP 2 / 3" : "STEP 2 / 3（錬成駒）";
         guideText.text = page == 1
-            ? $"自陣（手前 3 段）に駒を並べます。チームコストの合計が {def.CostLimit} 以下になるように。王将は必ず 1 枚。王将はボスの攻撃に {def.KingMaxHits - 1} 回まで耐えます。"
-            : $"対局中に錬成（エナジーを払って持ち駒を作る）できる駒を、{def.ForgeSlots} 種まで選びます。初期配置に置いた駒の種類は、選ばなくても錬成できます。";
+            ? $"駒ごとのコストの合計が {def.CostLimit} 以下になるように、自陣（手前 3 段）に駒を並べてください。王将は必ず 1 枚（コスト 0。ボスの攻撃に {def.KingMaxHits - 1} 回まで耐える）。火薬・狙撃手・鳥も置けます。"
+            : $"初期配置に置いた駒の種類（王将を除く）は、対局中にエナジーで自動で錬成できます。それ以外の駒の種類から、錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい。1 種につき枠 1 つ）。";
         placePage.SetActive(page == 1);
         forgePage.SetActive(page == 2);
 
-        // 盤
+        int cost;
+        List<string> errors = PlacementErrors(out cost);
+        if (page == 1) RefreshPlacePage(cost, errors);
+        else RefreshForgePage();
+
+        backLabel.text = page == 1 ? "◀ ボス選択に戻る" : "◀ 配置に戻る";
+        nextLabel.text = page == 1 ? "決定 ▶ 錬成駒へ" : "決定 ▶ 魔法スキルへ";
+        nextButton.interactable = errors.Count == 0;
+    }
+
+    void RefreshPlacePage(int cost, List<string> errors)
+    {
+        // 盤（選んでいるマス・範囲は PulseSelection が光らせる）
         foreach (FormationCell cell in cells)
         {
             int x = cell.X, y = cell.Y;
             bool own = BoardZones.IsOwnZone(PlayerType.Player1, x);
             bool boss = x >= def.StartX && x < def.StartX + def.H && y >= def.StartY && y < def.StartY + def.W;
-            RaidPlacement f = own ? At(x, y) : null;
-            cell.Image.color = boss ? CellBoss : own ? (f != null ? Color.Lerp(CellOwn, Color.white, 0.12f) : CellOwn) : CellOther;
+            RaidPlacement f = own ? editor.At(x, y) : null;
+            Color? lit = own ? HighlightOf(x, y) : null;
+            cell.Image.color = boss ? CellBoss : !own ? CellOther : lit.HasValue ? lit.Value : f != null ? Color.Lerp(CellOwn, Color.white, 0.12f) : CellOwn;
             cell.Label.text = f != null ? PieceNames.Short(f.type) : "";
             cell.Label.color = f != null && f.type == RaidRules.KingType ? RuntimeUi.Hex(0xffd54a) : PieceColor;
         }
 
-        // 駒のボタン
+        // 駒のボタン：選んでいる駒は赤。置いている枚数（×n）。範囲選択の間は王将を押せない
         foreach (FormationPieceButton b in paletteButtons)
         {
-            b.Image.color = selected.HasValue && selected.Value == b.Type ? ButtonOn : ButtonOff;
+            bool on = editor.Selected.HasValue && editor.Selected.Value == b.Type;
+            int n = editor.CountOf(b.Type);
+            b.Image.color = on ? ButtonOn : ButtonOff;
+            b.Button.interactable = editor.CanSelect(b.Type);
+            b.Label.text = $"<size=170%>{PieceNames.Short(b.Type)}</size>{(n > 0 ? $"<size=90%> ×{n}</size>" : "")}\n<size=80%>コスト {RaidRules.TeamCost(b.Type)}</size>";
         }
+        // モードのボタン（オンのものは黄色）・「外す」
+        RuntimeUi.PaintChoice(placeManyButton, editor.Mode == FormationMode.PlaceMany, false);
+        RuntimeUi.PaintChoice(removeManyButton, editor.Mode == FormationMode.RemoveMany, false);
+        RuntimeUi.PaintChoice(rangeButton, editor.Mode == FormationMode.Range, false);
+        if (removeButton != null) removeButton.interactable = editor.CanRemove;
 
-        int cost;
-        List<string> errors = PlacementErrors(out cost);
         bool over = cost > def.CostLimit;
         costText.text = $"チームコスト <color={(over ? "#FF5252" : "#FFFFFF")}>{cost}</color> / {def.CostLimit}　　駒 {formation.Count} 枚";
         StringBuilder sb = new StringBuilder();
         foreach (string e in errors) sb.Append("× ").Append(e).Append('\n');
         errorText.text = sb.ToString().TrimEnd();
+        opText.text = !string.IsNullOrEmpty(notice) ? notice : editor.GuideText();
+    }
 
-        if (page == 1)
+    void RefreshForgePage()
+    {
+        HashSet<PieceType> auto = RaidRules.AutoForgeTypes(formation);
+        foreach (FormationPieceButton card in forgeCards)
         {
-            opText.text = !string.IsNullOrEmpty(notice) ? notice
-                : selected.HasValue
-                    ? $"選択中：{PieceNames.Full(selected.Value)}（コスト {RaidRules.TeamCost(selected.Value)}）▶ 自陣のマスを押して置く（続けて置ける。同じ駒のマスを押すと外す）"
-                    : "駒のボタンを押して選び、自陣（青いマス）を押して置く。何も選ばずに駒のあるマスを押すと外す。";
+            RaidForgeOption? recipe = RaidRules.ForgeRecipeOf(card.Type);
+            if (!recipe.HasValue) continue;
+            RaidForgeOption o = recipe.Value;
+            bool isAuto = auto.Contains(card.Type);
+            bool on = picks.Contains(card.Type);
+            card.Image.color = isAuto ? new Color(0.14f, 0.2f, 0.16f, 1f) : on ? ButtonOn : ButtonOff;
+            card.Outline.effectColor = on ? RuntimeUi.ArcadeYellow : isAuto ? new Color(0.41f, 0.94f, 0.68f, 0.6f) : new Color(1f, 1f, 1f, 0.5f);
+            card.Outline.effectDistance = on ? new Vector2(4f, -4f) : new Vector2(2f, -2f);
+            string status = isAuto ? "<color=#69F0AE>初期配置にある：自動で錬成可</color>" : on ? "<color=#FFD54A>★ 選択中（枠 1 つ）</color>" : "<color=#9E9E9E>押して選ぶ</color>";
+            card.Label.text = $"<size=130%>{PieceNames.Full(card.Type)}</size>\n<color=#FFD54A>錬成 {o.Cost} エナジー</color>\n<size=80%>{status}</size>";
         }
-        else
-        {
-            HashSet<PieceType> auto = RaidRules.AutoForgeTypes(formation);
-            foreach (FormationPieceButton card in forgeCards)
-            {
-                RaidForgeOption? recipe = RaidRules.ForgeRecipeOf(card.Type);
-                if (!recipe.HasValue) continue;
-                RaidForgeOption o = recipe.Value;
-                bool isAuto = auto.Contains(card.Type);
-                bool on = picks.Contains(card.Type);
-                card.Image.color = isAuto ? new Color(0.14f, 0.2f, 0.16f, 1f) : on ? ButtonOn : ButtonOff;
-                card.Outline.effectColor = on ? RuntimeUi.ArcadeYellow : new Color(1f, 1f, 1f, 0.5f);
-                card.Outline.effectDistance = on ? new Vector2(4f, -4f) : new Vector2(2f, -2f);
-                string status = isAuto ? "<color=#A5D6A7>初期配置にある：自動で錬成可</color>" : on ? "<color=#FFD54A>★ 選択中</color>" : "押して選ぶ";
-                card.Label.text = $"<size=130%>{PieceNames.Full(card.Type)}</size>\n錬成 {o.Cost} エナジー\n<size=80%>{status}</size>";
-            }
-            List<string> names = new List<string>();
-            foreach (RaidForgeOption o in RaidRules.ForgeRecipes(CurrentSetup)) names.Add($"{PieceNames.Short(o.Type)}({o.Cost})");
-            forgeSummary.text = $"錬成枠 {picks.Count} / {def.ForgeSlots}\n対局中に錬成できる駒：{(names.Count > 0 ? string.Join("・", names) : "なし")}";
-            opText.text = !string.IsNullOrEmpty(notice) ? notice
-                : picks.Count < def.ForgeSlots ? $"あと {def.ForgeSlots - picks.Count} 種選べます（選ばなくても進めます）。"
-                : "錬成駒を選び終えました。「魔法スキルへ」で進みます。";
-        }
-
-        backLabel.text = page == 1 ? "◀ ボス選択へ" : "◀ 配置に戻る";
-        nextLabel.text = page == 1 ? "錬成駒へ ▶" : "魔法スキルへ ▶";
-        nextButton.interactable = errors.Count == 0;
-        RuntimeUi.ClearUiSelection();
+        List<string> names = new List<string>();
+        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(CurrentSetup)) names.Add($"{PieceNames.Full(o.Type)}（{o.Cost}）");
+        forgeSummary.text = $"錬成枠 {picks.Count} / {def.ForgeSlots}\n錬成できる駒：{(names.Count > 0 ? string.Join("・", names) : "なし")}";
+        string op = !string.IsNullOrEmpty(notice) ? notice
+            : picks.Count < def.ForgeSlots ? $"▶錬成したい駒を押して選んでください（あと {def.ForgeSlots - picks.Count} 種）。選んだ駒をもう一度押すと外せます。"
+            : "▶錬成枠はいっぱいです。選び直すときは、選んでいる駒を押して外してください。";
+        if (forgeOpText != null) forgeOpText.text = op;
+        else opText.text = op;
     }
 }
