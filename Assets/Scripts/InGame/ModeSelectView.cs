@@ -12,9 +12,6 @@ using UnityEngine.SceneManagement;
 // 操作：マウス、またはキーボード（← → で選ぶ・Enter で決定・Esc で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 public class ModeSelectView : MonoBehaviour
 {
-    public static readonly Color Normal = new Color(0.2f, 0.24f, 0.32f, 1f);
-    public static readonly Color Picked = new Color(0.13f, 0.5f, 0.9f, 1f);
-    public static readonly Color Focus = new Color(1f, 0.84f, 0.29f, 1f);
 
     [Header("References（シーンに置いた部品）")]
     [SerializeField] private Button twoPlayersButton;
@@ -76,17 +73,6 @@ public class ModeSelectView : MonoBehaviour
         RuntimeUi.ClearUiSelection();
     }
 
-    // 選択肢のボタンの見た目：picked（選んでいる）なら青、focused（キーボードのカーソル）なら金色の枠。CPU 対戦の設定の画面でも使う
-    public static void Paint(Button b, bool picked, bool focused)
-    {
-        if (b == null) return;
-        Image img = b.targetGraphic as Image;
-        if (img != null) img.color = picked ? Picked : Normal;
-        Outline outline = b.GetComponent<Outline>();
-        if (outline != null)
-        {
-            outline.effectColor = focused ? Focus : new Color(0f, 0f, 0f, 0.5f);
-            outline.effectDistance = focused ? new Vector2(4f, -4f) : new Vector2(2f, -2f);
-        }
-    }
+    // 選択肢のボタンの見た目：picked（選んでいる）なら黄色、focused（キーボードのカーソル）なら赤い太枠（RuntimeUi.PaintChoice）。CPU 対戦の設定の画面でも使う
+    public static void Paint(Button b, bool picked, bool focused) => RuntimeUi.PaintChoice(b, picked, focused);
 }

@@ -13,8 +13,8 @@ using UnityEngine.UI;
 //  ・魔法スキルの選択パネルを開いている間も隠す（DeckSelectController が SetCovered を呼ぶ。パネルの上の案内・「なし」ボタンと重なるため）
 public class BattleRulesetPicker : MonoBehaviour
 {
-    private static readonly Color ButtonColor = new Color(0.22f, 0.25f, 0.32f, 1f);
-    private static readonly Color SelectedColor = new Color(0.56f, 0.14f, 0.67f, 1f);
+    private static readonly Color ButtonColor = RuntimeUi.ArcadeOff;
+    private static readonly Color SelectedColor = RuntimeUi.ArcadeRed;
 
     [Serializable]
     private class Option

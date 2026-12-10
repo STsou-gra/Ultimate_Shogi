@@ -26,7 +26,7 @@ public class FormationView : MonoBehaviour
     static readonly Color CellBoss = new Color(0.45f, 0.1f, 0.12f, 1f);
     static readonly Color PieceColor = new Color(0.96f, 0.87f, 0.62f, 1f);
     static readonly Color ButtonOff = RuntimeUi.GrayButton;
-    static readonly Color ButtonOn = RuntimeUi.Hex(0x8e24aa);
+    static readonly Color ButtonOn = RuntimeUi.ArcadeRed;
 
     [Header("References（シーンに置いた部品）")]
     [SerializeField] private TextMeshProUGUI titleText;
@@ -336,7 +336,7 @@ public class FormationView : MonoBehaviour
                 bool isAuto = auto.Contains(card.Type);
                 bool on = picks.Contains(card.Type);
                 card.Image.color = isAuto ? new Color(0.14f, 0.2f, 0.16f, 1f) : on ? ButtonOn : ButtonOff;
-                card.Outline.effectColor = on ? RuntimeUi.Hex(0xffd54a) : new Color(0f, 0f, 0f, 0.5f);
+                card.Outline.effectColor = on ? RuntimeUi.ArcadeYellow : new Color(1f, 1f, 1f, 0.5f);
                 card.Outline.effectDistance = on ? new Vector2(4f, -4f) : new Vector2(2f, -2f);
                 string status = isAuto ? "<color=#A5D6A7>初期配置にある：自動で錬成可</color>" : on ? "<color=#FFD54A>★ 選択中</color>" : "押して選ぶ";
                 card.Label.text = $"<size=130%>{PieceNames.Full(card.Type)}</size>\n錬成 {o.Cost} エナジー\n<size=80%>{status}</size>";

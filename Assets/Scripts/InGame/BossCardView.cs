@@ -8,7 +8,7 @@ using TMPro;
 //  ・準備中のボス（BossDef.Implemented = false）は、絵の代わりに頭文字を出し、文を灰色にする
 public class BossCardView : MonoBehaviour
 {
-    static readonly Color ReadyColor = new Color(0x24 / 255f, 0x0a / 255f, 0x0c / 255f, 1f);
+    static readonly Color ReadyColor = RuntimeUi.ArcadeInk;
     static readonly Color NotReadyColor = new Color(0.1f, 0.1f, 0.12f, 1f);
 
     [SerializeField] private string bossId;

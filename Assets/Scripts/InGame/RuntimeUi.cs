@@ -4,17 +4,53 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using TMPro;
 
-// UI の部品と色（対局中に実行時に作る UI（棋譜メニューなど）と、画面のシーンの部品を組んだときの見た目。RulesOverlayView に合わせた）
+// UI の部品と色（対局中に実行時に作る UI（棋譜メニューなど）と、画面のシーンの部品を組んだときの見た目）。B テーマ（常識破りアーケード：黄・赤・墨）
 public static class RuntimeUi
 {
+    // B テーマ（常識破りアーケード）の色：黄・赤・墨。選んでいるものは黄色の地に黒い文字、ほかは墨の地に白い文字
+    public static readonly Color ArcadeYellow = Hex(0xffd400);
+    public static readonly Color ArcadeRed = Hex(0xe8212e);
+    public static readonly Color ArcadeInk = Hex(0x111116);
+    public static readonly Color ArcadeOff = Hex(0x26262e);
+
     public static readonly Color DimColor = new Color(0f, 0f, 0f, 0.75f);
-    public static readonly Color BoxColor = new Color(0x1a / 255f, 0x0f / 255f, 0x26 / 255f, 0.97f);
-    public static readonly Color GoldColor = Hex(0xffd54a);
-    public static readonly Color GrayButton = Hex(0x37474f);
+    public static readonly Color BoxColor = WithAlpha(ArcadeInk, 0.97f);
+    public static readonly Color GoldColor = ArcadeYellow;
+    public static readonly Color GrayButton = ArcadeOff;
 
     public static TMP_FontAsset LoadFont()
     {
         return Resources.Load<TMP_FontAsset>("Fonts & Materials/NotoSansJP-Regular SDF");
+    }
+
+    // 見出し・ボタン用の太い字（Dela Gothic One。なければ本文の字）
+    public static TMP_FontAsset LoadDisplayFont()
+    {
+        TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts & Materials/DelaGothicOne-Regular SDF");
+        return font != null ? font : LoadFont();
+    }
+
+    // 選択肢のボタンの見た目（B テーマ）：picked（選んでいる）なら黄色の地に黒い文字、ほかは墨の地に白い文字。
+    // focused（キーボードのカーソル）なら赤い太枠。ボタンの中の文字（TextMeshProUGUI）の色も合わせて変える
+    public static void PaintChoice(Button b, bool picked, bool focused)
+    {
+        if (b == null) return;
+        Image img = b.targetGraphic as Image;
+        if (img != null) img.color = picked ? ArcadeYellow : ArcadeOff;
+        foreach (TextMeshProUGUI t in b.GetComponentsInChildren<TextMeshProUGUI>(true)) t.color = picked ? Color.black : Color.white;
+        foreach (Shadow effect in b.GetComponents<Shadow>())
+        {
+            if (effect is Outline line)
+            {
+                line.effectColor = focused ? ArcadeRed : picked ? Color.black : WithAlpha(Color.white, 0.7f);
+                line.effectDistance = focused ? new Vector2(6f, -6f) : new Vector2(3f, -3f);
+            }
+            else
+            {
+                effect.effectColor = Color.black;
+                effect.effectDistance = focused ? new Vector2(10f, -10f) : new Vector2(6f, -6f);
+            }
+        }
     }
 
     public static Canvas CreateCanvas(string name, Transform parent, int order)
@@ -27,8 +63,8 @@ public static class RuntimeUi
         CanvasScaler scaler = obj.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
+        // 1920x1080 の範囲がどの画面比率でも必ず全部収まるようにする（16:9 以外の画面で端が切れないように）
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         obj.AddComponent<GraphicRaycaster>();
         return canvas;
     }
@@ -42,8 +78,11 @@ public static class RuntimeUi
         if (outline)
         {
             Outline line = obj.AddComponent<Outline>();
-            line.effectColor = WithAlpha(GoldColor, 0.9f);
+            line.effectColor = WithAlpha(Color.white, 0.9f);
             line.effectDistance = new Vector2(3f, -3f);
+            Shadow shadow = obj.AddComponent<Shadow>();
+            shadow.effectColor = ArcadeRed;
+            shadow.effectDistance = new Vector2(10f, -10f);
         }
         return image;
     }
@@ -69,10 +108,14 @@ public static class RuntimeUi
         nav.mode = Navigation.Mode.None;
         button.navigation = nav;
         Outline outline = obj.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
-        outline.effectDistance = new Vector2(2f, -2f);
+        outline.effectColor = WithAlpha(Color.white, 0.7f);
+        outline.effectDistance = new Vector2(3f, -3f);
+        Shadow shadow = obj.AddComponent<Shadow>();
+        shadow.effectColor = Color.black;
+        shadow.effectDistance = new Vector2(6f, -6f);
 
-        text = CreateText("Label", obj.transform, label, fontSize, Color.white, TextAlignmentOptions.Center, font);
+        text = CreateText("Label", obj.transform, label, fontSize, Color.white, TextAlignmentOptions.Center, LoadDisplayFont());
+        text.fontStyle = FontStyles.Normal;
         text.enableAutoSizing = true;
         text.fontSizeMin = fontSize * 0.6f;
         text.fontSizeMax = fontSize;
