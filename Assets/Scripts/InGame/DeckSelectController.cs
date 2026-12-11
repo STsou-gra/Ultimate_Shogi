@@ -521,10 +521,11 @@ public class DeckSelectController : MonoBehaviour
     void Update()
     {
         Keyboard k = Keyboard.current;
-        if (k == null || leaving || Time.frameCount == openedFrame) return;
-        bool esc = k.escapeKey.wasPressedThisFrame;
-        bool info = k.iKey.wasPressedThisFrame;
-        bool enter = k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame;
+        if (leaving || Time.frameCount == openedFrame) return;
+        // パッド：十字キー・左スティックで選んで A、Y で詳細、B で戻る
+        bool esc = (k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack;
+        bool info = (k != null && k.iKey.wasPressedThisFrame) || PadInput.Pressed(PadInput.Button.Y);
+        bool enter = (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame)) || PadInput.MenuOk;
 
         // 「詳細」を開いている間は、Esc（と I・Enter）で閉じるだけ
         if (SkillDetailPopup.IsOpen)
@@ -534,10 +535,10 @@ public class DeckSelectController : MonoBehaviour
         }
         if (RulesOverlayView.IsBlockingInput) return;
 
-        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame) MoveFocus(-1, 0);
-        else if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame) MoveFocus(1, 0);
-        else if (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame) MoveFocus(0, -1);
-        else if (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame) MoveFocus(0, 1);
+        if ((k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.Pressed(PadInput.Dir.Left)) MoveFocus(-1, 0);
+        else if ((k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.Pressed(PadInput.Dir.Right)) MoveFocus(1, 0);
+        else if ((k != null && (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame)) || PadInput.MenuUp) MoveFocus(0, -1);
+        else if ((k != null && (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame)) || PadInput.MenuDown) MoveFocus(0, 1);
 
         SkillCardView focused = focusIndex >= 0 && focusIndex < cards.Count ? cards[focusIndex] : null;
         if (info && focused != null) OpenDetail(focused);

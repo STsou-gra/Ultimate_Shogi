@@ -54,11 +54,13 @@ public class RealtimeHudView : MonoBehaviour
         public int AllyLevel;         // 人の席の味方の CPU の強さ（王将だけ操作。いなければ -1）
         public long SkillStates;      // 魔法ごとに 3 ビット：使えるか・超常魔法の使用済み・解放済み
         public bool Overflow;         // 魔法が多すぎて SkillStates に入りきらない（毎回作り直す）
+        public bool Pad;              // キーの名前をパッドのボタン名で出すか（SeatKeys.ShowsPad）
 
         public bool SameAs(in BodyInputs o)
         {
             return !Overflow && !o.Overflow && Keys == o.Keys && Deck == o.Deck && SkillCount == o.SkillCount && SkillsHash == o.SkillsHash
-                && Ctrl == o.Ctrl && CpuLevel == o.CpuLevel && CpuInterval == o.CpuInterval && Thinking == o.Thinking && AllyLevel == o.AllyLevel && SkillStates == o.SkillStates;
+                && Ctrl == o.Ctrl && CpuLevel == o.CpuLevel && CpuInterval == o.CpuInterval && Thinking == o.Thinking && AllyLevel == o.AllyLevel && SkillStates == o.SkillStates
+                && Pad == o.Pad;
         }
     }
 
@@ -79,7 +81,9 @@ public class RealtimeHudView : MonoBehaviour
         public BodyInputs BodyShown;      // 本文：前回の元の値
         public string StatusRaw;      // 案内文：LocalizeKeys に渡す前の文字列
         public SeatKeys StatusKeys;   // 案内文：LocalizeKeys に渡したキー
+        public bool StatusPad;        // 案内文：パッドのボタン名で出したか
         public SeatKeys GuideKeys;    // キー案内（移動・決定・錬成など）を作ったときのキー
+        public bool GuidePad;         // キー案内：パッドのボタン名で作ったか
         public string Guide;          // キー案内（キーごとに固定なので一度だけ作る）
     }
 
@@ -199,17 +203,18 @@ public class RealtimeHudView : MonoBehaviour
         }
 
         string status = gameSystem.SeatStatus(owner);
-        if (first || status != p.StatusRaw || k != p.StatusKeys)
+        if (first || status != p.StatusRaw || k != p.StatusKeys || k.ShowsPad != p.StatusPad)
         {
             p.StatusRaw = status;
             p.StatusKeys = k;
+            p.StatusPad = k.ShowsPad;
             p.Status.text = OrEmpty(GameSystem.LocalizeKeys(status, k));
         }
     }
 
     BodyInputs BodyInputsOf(PlayerType owner, SeatKeys k, IRealtimeSeatController ctrl, SkillDeck deck)
     {
-        BodyInputs v = new BodyInputs { Keys = k, Deck = deck, SkillsHash = 17, AllyLevel = -1 };
+        BodyInputs v = new BodyInputs { Keys = k, Deck = deck, SkillsHash = 17, AllyLevel = -1, Pad = k.ShowsPad };
         CpuPlayer ally = ctrl == null ? gameSystem.AllyCpuOf(owner) : null;
         if (ally != null) v.AllyLevel = ally.Level;
         if (ctrl is RealtimeCpuPacer pacer)
@@ -273,7 +278,7 @@ public class RealtimeHudView : MonoBehaviour
             {
                 SkillDefinition skill = deck.skills[i];
                 if (skill == null) continue;
-                string key = cpu ? "" : SeatKeys.Label(k.Skills, i);
+                string key = cpu ? "" : k.SkillLabel(i);
                 bool usable = gameSystem.CanUseSkill(owner, skill);
                 string color = usable ? "#FFFFFF" : "#7A7A86";
                 string used = skill.rank == SkillRank.Transcendent
@@ -289,26 +294,14 @@ public class RealtimeHudView : MonoBehaviour
     // キー案内（移動・決定・取消・持ち駒・必殺技・狙撃・向き・解除・錬成）。キーごとに固定なので、キーが変わったときだけ作る
     string KeyGuide(SeatPanel p, SeatKeys k)
     {
-        if (p.Guide != null && p.GuideKeys == k) return p.Guide;
-        // 錬成のキーが多い席（討伐任務）は「Z〜;（錬成パネルの順）」とまとめる
-        string forge;
-        if (k.Forge.Length > 4)
-        {
-            forge = $"{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)}（錬成パネルの順）";
-        }
-        else
-        {
-            StringBuilder f = new StringBuilder();
-            for (int i = 0; i < k.Forge.Length; i++)
-            {
-                if (i > 0) f.Append('・');
-                f.Append(SeatKeys.Label(k.Forge, i));
-            }
-            forge = f.ToString();
-        }
+        bool pad = k.ShowsPad;
+        if (p.Guide != null && p.GuideKeys == k && p.GuidePad == pad) return p.Guide;
+        // 錬成のキーが多い席（討伐任務）は「Z〜;（錬成パネルの順）」とまとめる。パッドは「LT+十字キーで選んで LT+A」
+        string forge = k.ForgeRangeLabel;
         p.GuideKeys = k;
-        p.Guide = $"<size=85%>移動 {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)}　決定 {SeatKeys.Label(k.Ok)}　取消 {SeatKeys.Label(k.Cancel)}　持ち駒 {SeatKeys.Label(k.Hand)}\n"
-            + $"必殺技 {SeatKeys.Label(k.Special)}　狙撃 {SeatKeys.Label(k.Snipe)}　向き {SeatKeys.Label(k.Orient)}　解除 {SeatKeys.Label(k.Release)}　錬成 {forge}</size>\n";
+        p.GuidePad = pad;
+        p.Guide = $"<size=85%>移動 {k.MoveLabel}　決定 {k.LabelOf(SeatAction.Ok)}　取消 {k.LabelOf(SeatAction.Cancel)}　持ち駒 {k.LabelOf(SeatAction.Hand)}\n"
+            + $"必殺技 {k.LabelOf(SeatAction.Special)}　狙撃 {k.LabelOf(SeatAction.Snipe)}　向き {k.LabelOf(SeatAction.Orient)}　解除 {k.LabelOf(SeatAction.Release)}　錬成 {forge}</size>\n";
         return p.Guide;
     }
 

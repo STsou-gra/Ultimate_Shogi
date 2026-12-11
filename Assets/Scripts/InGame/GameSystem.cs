@@ -498,6 +498,11 @@ public partial class GameSystem : MonoBehaviour
             SetupRealtime();
             SetupRealtimeControllers();
         }
+        else
+        {
+            // 本将棋型：パッドで操作しているときは、案内文のキーの名前をパッドのボタン名に読み替える
+            HandUIManager.StatusFilter = FilterSharedStatus;
+        }
     }
 
     // Update is called once per frame
@@ -579,8 +584,8 @@ public partial class GameSystem : MonoBehaviour
         // 成り確認ダイアログの応答待ち中のキー操作
         if (isWaitingForPromoteChoice)
         {
-            bool toggleChoice = SeatKeys.Pressed(keys.Left) || SeatKeys.Pressed(keys.Up) ||
-                                SeatKeys.Pressed(keys.Down) || SeatKeys.Pressed(keys.Right);
+            bool toggleChoice = keys.IsPressed(SeatAction.Left) || keys.IsPressed(SeatAction.Up) ||
+                                keys.IsPressed(SeatAction.Down) || keys.IsPressed(SeatAction.Right);
 
             if (toggleChoice)
             {
@@ -592,7 +597,7 @@ public partial class GameSystem : MonoBehaviour
             {
                 ResolvePromotionChoice(promoteChoice);
             }
-            else if (SeatKeys.Pressed(keys.NoPromote))
+            else if (keys.IsPressed(SeatAction.NoPromote))
             {
                 // J で「成らない」を選ぶ
                 ResolvePromotionChoice(false);
@@ -634,8 +639,8 @@ public partial class GameSystem : MonoBehaviour
         if (isSelectingHand)
         {
             // 持ち駒選択モード
-            bool selectPrev = SeatKeys.Pressed(keys.Left) || SeatKeys.Pressed(keys.Up);
-            bool selectNext = SeatKeys.Pressed(keys.Right) || SeatKeys.Pressed(keys.Down);
+            bool selectPrev = keys.IsPressed(SeatAction.Left) || keys.IsPressed(SeatAction.Up);
+            bool selectNext = keys.IsPressed(SeatAction.Right) || keys.IsPressed(SeatAction.Down);
 
             if (availableHandTypes.Count > 0)
             {
@@ -700,24 +705,24 @@ public partial class GameSystem : MonoBehaviour
         else
         {
             // 通常モード
-            int skillKey = PressedIndex(keys.Skills);
-            if (SeatKeys.Pressed(keys.Release) && CanReleaseTimeStop)
+            int skillKey = keys.SkillPressedIndex();
+            if (keys.IsPressed(SeatAction.Release) && CanReleaseTimeStop)
             {
                 // 時間停止の「解除」（Q キー・「解除」ボタン）
                 ReleaseTimeStop();
             }
             else if (skillKey >= 0)
             {
-                // 魔法のキー（合戦将棋型：先手 1〜5・後手 6〜0。本将棋型はスキルボタンをクリック）
+                // 魔法のキー（合戦将棋型：先手 1〜5・後手 6〜0。本将棋型はスキルボタンをクリック。パッドはどの型も RT ＋ A・B・X・Y・RB）
                 UseSkill(CurrentSide, skillKey);
                 UpdateActivePlayerSkillUI();
             }
-            else if (SeatKeys.Pressed(keys.Hand) && UsesAllyCpu)
+            else if (keys.IsPressed(SeatAction.Hand) && UsesAllyCpu)
             {
                 // 王将だけ操作（合戦将棋型の基本対戦）：持ち駒は味方の CPU が打つ
                 if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText("【持ち駒】 持ち駒は味方の CPU が打つ（あなたが動かせるのは王将だけ）");
             }
-            else if (SeatKeys.Pressed(keys.Hand))
+            else if (keys.IsPressed(SeatAction.Hand))
             {
                 UpdateHandList();
                 isSelectingHand = true;
@@ -731,11 +736,11 @@ public partial class GameSystem : MonoBehaviour
                 }
                 SetDarkOverlayActive(true);
             }
-            else if (SeatKeys.Pressed(keys.Snipe) && selectedPiece != null && PieceRules.IsSniper(selectedPiece.type))
+            else if (keys.IsPressed(SeatAction.Snipe) && selectedPiece != null && PieceRules.IsSniper(selectedPiece.type))
             {
                 BeginSnipe();
             }
-            else if (SeatKeys.Pressed(keys.Special) && selectedPiece != null)
+            else if (keys.IsPressed(SeatAction.Special) && selectedPiece != null)
             {
                 BeginSpecial();
             }
@@ -755,20 +760,11 @@ public partial class GameSystem : MonoBehaviour
         }
     }
 
-    // 今の席の決定・取消（本将棋型は今までどおり GameController の F・Space。合戦将棋型は席のキー）
-    bool OkPressed() => Seat.Keys.UsesGameController && gameController != null ? gameController.IsOkTrigger() : SeatKeys.Pressed(Seat.Keys.Ok);
-    bool CancelPressed() => Seat.Keys.UsesGameController && gameController != null ? gameController.IsCancelTrigger() : SeatKeys.Pressed(Seat.Keys.Cancel);
-
-    // keys のうちこのフレームに押されたものの番号（なければ -1）
-    static int PressedIndex(UnityEngine.InputSystem.Key[] keys)
-    {
-        if (keys == null) return -1;
-        for (int i = 0; i < keys.Length; i++)
-        {
-            if (SeatKeys.Pressed(keys[i])) return i;
-        }
-        return -1;
-    }
+    // 今の席の決定・取消（本将棋型は今までどおり GameController の F・Space。合戦将棋型は席のキー）。どちらもパッドの A・B でもよい
+    bool OkPressed() => (Seat.Keys.UsesGameController && gameController != null ? gameController.IsOkTrigger() : SeatKeys.Pressed(Seat.Keys.Ok))
+                        || Seat.Keys.PadPressed(SeatAction.Ok);
+    bool CancelPressed() => (Seat.Keys.UsesGameController && gameController != null ? gameController.IsCancelTrigger() : SeatKeys.Pressed(Seat.Keys.Cancel))
+                            || Seat.Keys.PadPressed(SeatAction.Cancel);
 
     void HandlePieceSelection()
     {
@@ -1823,26 +1819,63 @@ public partial class GameSystem : MonoBehaviour
         return index >= 0 && index < ForgeKeys.Length ? ForgeKeys[index].ToString() : "";
     }
 
-    // 今の席（合戦将棋型は操作している席）の錬成のキー（ボタンの表示用）
+    // 今の席（合戦将棋型は操作している席）の錬成のキー（ボタンの表示用）。
+    // パッドの案内のときは、LT ＋ 十字キーで選んでいるレシピにだけ「LT+A」と出す
     public string FocusForgeKeyLabel(int index)
     {
+        if (Seat.Keys.ShowsPad) return index == PadForgeSelection(ForgeRecipes, Seat.PadForgeIndex, 0) ? "LT+A" : "";
         return SeatKeys.Label(Seat.Keys.Forge ?? ForgeKeys, index);
     }
 
     void HandleForgeKeys(SeatKeys keys)
     {
         IReadOnlyList<ForgeRecipe> recipes = ForgeRecipes;
+
+        // パッド：LT を押しながら十字キーでレシピを選び、LT ＋ A で錬成する
+        int selected = PadForgeSelection(recipes, Seat.PadForgeIndex, keys.PadForgeStep());
+        if (selected >= 0)
+        {
+            Seat.PadForgeIndex = selected;
+            if (keys.PadForgeConfirm())
+            {
+                TryForgeByInput(recipes[selected]);
+                return;
+            }
+        }
+
         Key[] forgeKeys = keys.Forge ?? ForgeKeys;
         for (int i = 0; i < recipes.Count && i < forgeKeys.Length; i++)
         {
             if (SeatKeys.Pressed(forgeKeys[i]))
             {
-                if (!Forge(recipes[i]) && recipes[i] != null && CurrentPlayer != null && !CurrentPlayer.HasEnoughPoint(recipes[i].cost))
-                {
-                    Debug.Log($"「{recipes[i].label}」の錬成にはエナジーが {recipes[i].cost} 必要です");
-                }
+                TryForgeByInput(recipes[i]);
                 return;
             }
+        }
+    }
+
+    // パッドの錬成で選ぶレシピの番号：current から step（-1・0・+1）だけ進めた、空でないレシピ（なければ -1）。端は反対の端へ回る
+    static int PadForgeSelection(IReadOnlyList<ForgeRecipe> recipes, int current, int step)
+    {
+        int n = recipes != null ? recipes.Count : 0;
+        if (n == 0) return -1;
+        int dir = step < 0 ? -1 : 1;
+        int i = Mathf.Clamp(current, 0, n - 1);
+        if (step != 0) i = (i + dir + n) % n;
+        for (int tries = 0; tries < n; tries++)
+        {
+            if (recipes[i] != null) return i;
+            i = (i + dir + n) % n;
+        }
+        return -1;
+    }
+
+    // キー・パッドで錬成する（エナジーが足りなければログに出す）
+    void TryForgeByInput(ForgeRecipe recipe)
+    {
+        if (!Forge(recipe) && recipe != null && CurrentPlayer != null && !CurrentPlayer.HasEnoughPoint(recipe.cost))
+        {
+            Debug.Log($"「{recipe.label}」の錬成にはエナジーが {recipe.cost} 必要です");
         }
     }
 
@@ -3493,7 +3526,7 @@ public partial class GameSystem : MonoBehaviour
         TargetSelection selection = targetSelection;
         Vector2Int cursor = new Vector2Int(gameCursor.X, gameCursor.Y);
 
-        if (SeatKeys.Pressed(Seat.Keys.Orient))
+        if (Seat.Keys.IsPressed(SeatAction.Orient))
         {
             RotateTargetOrient();
         }
@@ -3763,7 +3796,7 @@ public partial class GameSystem : MonoBehaviour
                 if (skill != null)
                 {
                     skillSlotUIs[i].button.gameObject.SetActive(true);
-                    string key = SeatKeys.Label(Seat.Keys.Skills, i);
+                    string key = Seat.Keys.SkillLabel(i);
                     skillSlotUIs[i].nameText.text = string.IsNullOrEmpty(key) ? skill.skillName : $"{skill.skillName} [{key}]";
                     skillSlotUIs[i].costText.text = $"{skill.cost} Pt";
                     // エナジーが足りていて、今の盤面で効果の対象がある（盾をかけられる駒がある など）ときだけ押せる

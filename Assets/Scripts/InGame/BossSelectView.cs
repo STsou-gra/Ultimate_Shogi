@@ -56,12 +56,13 @@ public class BossSelectView : MonoBehaviour
         }
 
         Keyboard k = Keyboard.current;
-        if (k == null || leaving || Time.frameCount == openedFrame || cards.Length == 0) return; // 開いたキー（Enter）を決定として読まない
+        if (leaving || Time.frameCount == openedFrame || cards.Length == 0) return; // 開いたキー（Enter・A）を決定として読まない
         int n = cards.Length;
-        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame) { focus = (focus + n - 1) % n; Refresh(); }
-        if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame) { focus = (focus + 1) % n; Refresh(); }
-        if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) Choose(focus);
-        if (k.escapeKey.wasPressedThisFrame) Back();
+        // パッド：十字キー・左スティックの左右で選んで A、B で戻る
+        if ((k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft) { focus = (focus + n - 1) % n; Refresh(); }
+        if ((k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight) { focus = (focus + 1) % n; Refresh(); }
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) Choose(focus);
+        else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 
     // ------------------------------------------------------------

@@ -3,7 +3,7 @@ using UnityEngine;
 // 盤のカーソル。席（InputSeat）ごとに 1 つ。
 //  ・本将棋型：共通の席のカーソル 1 つ。手番が替わると盤が回るので、後手の手番は上下左右を逆にする
 //  ・合戦将棋型：先手・後手の席ごとに 1 つ（後手のカーソルは GameSystem が複製して色を変える）。盤は回らないので逆にしない
-// キーは席の割り当て（SeatKeys）を読む
+// キーは席の割り当て（SeatKeys）を読む（パッドの十字キー・左スティックも）
 public class GameCursor : MonoBehaviour
 {
     // 現在のカーソル位置（0〜8）
@@ -40,10 +40,10 @@ public class GameCursor : MonoBehaviour
         if (Seat.IsSelectingHand || Seat.IsWaitingForPromoteChoice) return;
 
         SeatKeys keys = Seat.Keys;
-        bool moveUp = SeatKeys.Pressed(keys.Up);
-        bool moveDown = SeatKeys.Pressed(keys.Down);
-        bool moveLeft = SeatKeys.Pressed(keys.Left);
-        bool moveRight = SeatKeys.Pressed(keys.Right);
+        bool moveUp = keys.IsPressed(SeatAction.Up);
+        bool moveDown = keys.IsPressed(SeatAction.Down);
+        bool moveLeft = keys.IsPressed(SeatAction.Left);
+        bool moveRight = keys.IsPressed(SeatAction.Right);
         if (!moveUp && !moveDown && !moveLeft && !moveRight) return;
 
         if (!gameSystem.IsCursorFlipped(Seat))

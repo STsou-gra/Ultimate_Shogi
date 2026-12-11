@@ -147,7 +147,7 @@ public class ForgePanelView : MonoBehaviour
                 if (fb.cost != null) fb.cost.alpha = alpha;
                 if (fb.icon != null) fb.icon.color = new Color(1f, 1f, 1f, alpha);
             }
-            // 錬成のキーの表示（合戦将棋型は操作中の席のキー：先手 Z・X ／ 後手 N・M）
+            // 錬成のキーの表示（合戦将棋型は操作中の席のキー：先手 Z・X ／ 後手 N・M。パッドは選んでいるレシピに LT+A）
             string key = gameSystem.FocusForgeKeyLabel(fb.index);
             if (fb.label != null && key != fb.shownKey)
             {
@@ -162,7 +162,7 @@ public class ForgePanelView : MonoBehaviour
         if (show)
         {
             SeatKeys keys = gameSystem.KeysOf(gameSystem.FocusSide); // 合戦将棋型は操作中の席のキー
-            string key = SeatKeys.Label(aiming ? keys.Cancel : keys.Snipe);
+            string key = keys.LabelOf(aiming ? SeatAction.Cancel : SeatAction.Snipe);
             if (!snipeShown || aiming != shownAiming || key != shownSnipeKey)
             {
                 snipeShown = true;
@@ -183,7 +183,7 @@ public class ForgePanelView : MonoBehaviour
             bool usable = choosing || gameSystem.CanUseSelectedSpecial;
             specialButton.interactable = usable;
             SeatKeys keys = gameSystem.KeysOf(gameSystem.FocusSide);
-            string key = SeatKeys.Label(choosing ? keys.Cancel : keys.Special);
+            string key = keys.LabelOf(choosing ? SeatAction.Cancel : SeatAction.Special);
             if (!specialShown || choosing != shownChoosing || usable != shownUsable || move != shownMove
                 || moveName != shownMoveName || key != shownSpecialKey)
             {

@@ -47,11 +47,12 @@ public class CpuSetupView : MonoBehaviour
     void Update()
     {
         Keyboard k = Keyboard.current;
-        if (k == null || leaving || Time.frameCount == openedFrame) return; // 開いたキー（Enter）を決定として読まない
-        bool left = k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame;
-        bool right = k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame;
-        if (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame) { row = (row + 2) % 3; Refresh(); }
-        if (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame) { row = (row + 1) % 3; Refresh(); }
+        if (leaving || Time.frameCount == openedFrame) return; // 開いたキー（Enter・A）を決定として読まない
+        // パッド：十字キー・左スティックの上下で行、左右で値を選び、A で開始、B で戻る
+        bool left = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft;
+        bool right = (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight;
+        if ((k != null && (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame)) || PadInput.MenuUp) { row = (row + 2) % 3; Refresh(); }
+        if ((k != null && (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame)) || PadInput.MenuDown) { row = (row + 1) % 3; Refresh(); }
         if (left || right)
         {
             int d = right ? 1 : -1;
@@ -59,8 +60,8 @@ public class CpuSetupView : MonoBehaviour
             else if (row == 1) level = CpuLevels.Clamp(level + d);
             Refresh();
         }
-        if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) StartMatch();
-        if (k.escapeKey.wasPressedThisFrame) Back();
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) StartMatch();
+        else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 
     void StartMatch()

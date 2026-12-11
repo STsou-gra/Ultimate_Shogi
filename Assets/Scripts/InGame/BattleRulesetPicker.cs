@@ -47,6 +47,29 @@ public class BattleRulesetPicker : MonoBehaviour
         Refresh();
     }
 
+    // パッド：LB・RB で戦闘型を前・次に切り替える（ボタンはマウスで押す作りなので）
+    void Update()
+    {
+        if (SkillDetailPopup.IsOpen || RulesOverlayView.IsBlockingInput) return;
+        int step = PadInput.Pressed(PadInput.Button.LB) ? -1 : PadInput.Pressed(PadInput.Button.RB) ? 1 : 0;
+        if (step == 0) return;
+
+        // 押せる（定義のある・出ている）選択肢だけを順に回す
+        System.Collections.Generic.List<BattleRuleset> list = new System.Collections.Generic.List<BattleRuleset>();
+        int currentIndex = -1;
+        BattleRuleset current = MatchSetup.Ruleset;
+        foreach (Option o in options)
+        {
+            BattleRuleset r = BattleRulesets.ById(o.rulesetId);
+            if (r == null || o.button == null || !o.button.gameObject.activeInHierarchy) continue;
+            if (current != null && r.Id == current.Id) currentIndex = list.Count;
+            list.Add(r);
+        }
+        if (list.Count == 0) return;
+        int next = currentIndex < 0 ? 0 : ((currentIndex + step) % list.Count + list.Count) % list.Count;
+        Select(list[next]);
+    }
+
     // ほかの UI（魔法スキルの選択パネル）が開いている間は隠す。討伐任務では隠したまま
     public void SetCovered(bool covered)
     {

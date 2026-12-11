@@ -28,6 +28,8 @@ public class KifuGameOverPanel : MonoBehaviour
     void Start()
     {
         RuntimeUi.EnsureEventSystem();
+        // パッド：十字キーで画面のボタンを選んで A で押す（この画面のボタンはどれもマウスで押す作り）
+        if (GetComponent<PadButtonNavigator>() == null) gameObject.AddComponent<PadButtonNavigator>();
 
         KifuFile k = KifuSession.Current;
         if (kifuTitle != null) kifuTitle.text = k != null ? $"棋譜：{k.Count} 手{KifuMenuView.KifuRulesetNote(k)}" : (KifuSession.NoKifuReason ?? "この対局は棋譜を記録していません");

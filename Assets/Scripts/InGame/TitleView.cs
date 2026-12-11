@@ -145,12 +145,16 @@ public class TitleView : MonoBehaviour
         Animate(dt);
 
         Keyboard k = Keyboard.current;
-        if (k == null || Time.frameCount == openedFrame || IsCovered || cards.Length == 0) return;
+        if (Time.frameCount == openedFrame || IsCovered || cards.Length == 0) return;
         int n = cards.Length;
-        // カードは縦に並ぶので ↑ ↓ でも選べる（← → は今までどおり）
-        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame) { focus = (focus + n - 1) % n; Refresh(); }
-        if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame) { focus = (focus + 1) % n; Refresh(); }
-        if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) Choose(focus);
+        // カードは縦に並ぶので ↑ ↓ でも選べる（← → は今までどおり）。パッドは十字キー・左スティックで選んで A
+        bool prev = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame))
+                    || PadInput.MenuLeft || PadInput.MenuUp;
+        bool next = (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame))
+                    || PadInput.MenuRight || PadInput.MenuDown;
+        if (prev) { focus = (focus + n - 1) % n; Refresh(); }
+        if (next) { focus = (focus + 1) % n; Refresh(); }
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)) || PadInput.MenuOk) Choose(focus);
     }
 
     // 火の粉・ロゴの光・選んでいるカードの光・開く演出
