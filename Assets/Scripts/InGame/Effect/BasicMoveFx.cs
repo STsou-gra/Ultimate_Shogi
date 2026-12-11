@@ -9,7 +9,7 @@ using DG.Tweening;
 //  王将を取った … 「王 討ち取り！」（王将が2枚以上あって対局が続くときも出る）
 //  手番     … 対局の最初に「対局開始」、2手目からは手番の始まりに「☗ 先手の番」「☖ 後手の番」
 //  打ち込み解禁 … 「敵陣への打ち込み 解禁！」
-//  エナジー … 増減のたびに、そのプレイヤーの側の盤の外に「+N エナジー」「-N エナジー」
+//  エナジー … 増減のたびに、そのプレイヤーの側の盤の縁（自陣の奥の辺）に「+N エナジー」「-N エナジー」
 // 必殺技・魔法の中の取りは SpecialMoveFx、狙撃は NewPieceFx が演出するので、ここでは扱わない。
 // シーンに置かなくても GameSystem が自動で追加する
 public class BasicMoveFx : MonoBehaviour
@@ -199,25 +199,35 @@ public class BasicMoveFx : MonoBehaviour
         DOVirtual.DelayedCall(1f, () => newPieceFx.PopText("敵陣への打ち込み 解禁！", ScreenCenter + ScreenUp * 1.2f, 40f, Color.white, Gold, Hex(0x2a1a00), 10f, 1.2f), false).SetLink(gameObject);
     }
 
-    // エナジーの増減：そのプレイヤーの側（自陣の奥の、盤の外）に出す
+    // エナジーの増減：そのプレイヤーの側の盤の縁（自陣の奥の辺の真ん中）に出す。CellWorld は (段, 筋) の順。
+    //  ふつうは盤の外（盤の上・下の余白）から縁へ寄せる
+    //  合戦将棋型で自陣が画面の上：盤の上の外は経過時間の帯（RealtimeHudView）に隠れるので、縁のすぐ内側から盤の内側へ沈ませる
+    // 盤の左右の外には出さない（左右の列の UI に隠れる）
     public void Energy(PlayerType player, int delta)
     {
         if (delta == 0) return;
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         if (newPieceFx == null) return;
-        int backRank = SpecialContext.Forward(player) > 0 ? -1 : 9;
-        Vector3 pos = CellWorld(4, backRank);
+        bool forward = SpecialContext.Forward(player) > 0;
+        Vector3 outside = CellWorld(forward ? -1 : 9, 4); // 自陣の奥の、盤の外の 1 マス
+        Vector3 inside = CellWorld(forward ? 0 : 8, 4);   // 自陣のいちばん奥の段
+        Vector3 edge = (outside + inside) * 0.5f;
+        float inward = Vector3.Dot(inside - outside, ScreenUp) >= 0f ? 1f : -1f; // 縁から盤が画面の上へ続くなら +1（自陣が画面の下）
+        bool underTopBar = inward < 0f && gameSystem != null && gameSystem.IsRealtime;
+        Vector3 pos = underTopBar ? edge + ScreenUp * (inward * 16f * PX)   // 縁のすぐ内側
+                                  : edge - ScreenUp * (inward * 22f * PX);  // 盤の外の余白（画面の端との間は 55px ほどしかない）
+        float rise = underTopBar ? 30f * inward : 16f * inward;             // 盤の内側の向きへ動かす
         Color color = player == PlayerType.Player1 ? Player1Color : Player2Color;
         if (delta > 0)
         {
-            newPieceFx.PopText($"+{delta} エナジー", pos, 26f, Color.white, color, Hex(0x0a0a1a), 30f, 0.9f);
+            newPieceFx.PopText($"+{delta} エナジー", pos, 26f, Color.white, color, Hex(0x0a0a1a), rise, 0.9f);
             PieceFx.BurstOptions burst = PieceFx.BurstOptions.Default;
             burst.count = 10; burst.colors = new[] { color, Color.white }; burst.speed = 120f * PX; burst.life = 0.5f; burst.size = 0.18f;
             if (fx != null) fx.Burst(pos, burst);
         }
         else
         {
-            newPieceFx.PopText($"-{-delta} エナジー", pos, 26f, Color.white, Hex(0xb388ff), Hex(0x0a0a1a), 30f, 0.9f);
+            newPieceFx.PopText($"-{-delta} エナジー", pos, 26f, Color.white, Hex(0xb388ff), Hex(0x0a0a1a), rise, 0.9f);
         }
     }
 
