@@ -6,14 +6,16 @@ using TMPro;
 
 // 討伐任務の HUD の左右の列（王将の直接操作。GameSystem.DirectKing.cs）。
 //  ・左の列：ボスのパネル（BossView）の下に「魔法スキル」の一覧、その下（左下）に魔法の説明欄
-//  ・右の列：「駒錬成」の一覧、その下にプレイヤーのパネル（RealtimeHudView が raidSeatSlot へ置き直す）、右下に錬成駒の説明欄
+//  ・右の列：「駒錬成」の一覧、その下に操作方法の欄（一覧の高さに合わせて置き直す）、プレイヤーのパネル（RealtimeHudView が raidSeatSlot へ置き直す）、
+//    右下に錬成駒の説明欄
 //  一覧の 1 行が、編成した魔法・錬成できる駒 1 つ（アイコン・名前・キーボードのキー・コスト）。
 //  今使える（エナジーが足りる・効果の対象がある など）行は地が赤、使えない行は黒。並びはコストの安い順（メニュー・選ぶ帯と同じ）。
 //  メニューで選んでいる行は黄色の枠。行をクリックしても使える（魔法：スキルボタンと同じ・錬成：置くマスの選択へ）
 //  説明欄は、そのメニュー（魔法：X・錬成：Y）を開いている間だけ出す（選んでいるものの名前・コスト・説明・今使えるか）。
 //  一覧・説明欄・ボスとプレイヤーのパネルは、列の中で上から順に重ならない位置に置いてある
 //  討伐任務の間は、ふつうの対局の部品（スキルボタン・錬成パネル・操作の説明など。hiddenInRaid）を隠す。討伐任務でなければ何も出さない
-// 部品は Board シーンの RaidHud（RaidHudCanvas）に置いてある。行は最大の数（魔法 5・錬成 11）だけ置いてあり、使う数だけ出す
+// 部品は Board シーンの RaidHud（RaidHudCanvas）に置いてある。行は最大の数（魔法 5・錬成 11）だけ置いてあり、使う数だけ出す。
+// RaidHudCanvas はシーンでは非表示にしてある（エディターでふつうの対局の部品と重ならないように）。討伐任務の始めに出す
 public class RaidLoadoutView : MonoBehaviour
 {
     // 行・選ぶ帯の地の色（使える：赤・使えない：黒）と、選んでいるものの枠の色
@@ -63,6 +65,13 @@ public class RaidLoadoutView : MonoBehaviour
     [SerializeField] private Row[] forgeRows;   // 右の列の上から
     [SerializeField] private InfoBox forgeInfo; // 右下
 
+    [Header("操作方法の欄（右の列。錬成の一覧のすぐ下から guideBottom まで）")]
+    [SerializeField] private RectTransform forgeList; // 錬成の一覧（行の数で高さが変わる）
+    [SerializeField] private RectTransform guide;
+    [SerializeField] private TextMeshProUGUI guideText;
+    [SerializeField] private float guideGap = 14f;     // 一覧の下（影の分を含む）との間
+    [SerializeField] private float guideBottom = 626f; // 欄の下端（Canvas の上からの距離。この下にプレイヤーのパネル）
+
     [Header("討伐任務の間は隠す（ふつうの対局の部品：錬成パネル・操作の説明・ポイント・スキルの見出し）")]
     [SerializeField] private GameObject[] hiddenInRaid;
 
@@ -82,6 +91,8 @@ public class RaidLoadoutView : MonoBehaviour
     private int shownMagicPick = -2;
     private int shownForgePick = -2;
     private float nextRefresh;
+    private SeatKeys guideKeys;
+    private bool guidePad;
     private SkillDefinition infoSkill;
     private string infoSkillState;
     private ForgeRecipe infoRecipe;
@@ -236,19 +247,56 @@ public class RaidLoadoutView : MonoBehaviour
             row.cost.text = CostText(recipe.cost);
         }
 
+        PlaceGuide();
         shownMagicPick = -2; // 枠は次の Update で付け直す
         shownForgePick = -2;
         nextRefresh = 0f;
+        guideKeys = null;
         infoSkill = null;
         infoRecipe = null;
         infoSkillState = null;
         infoRecipeState = null;
     }
 
+    // ------------------------------------------------------------
+    //  操作方法の欄
+    // ------------------------------------------------------------
+
+    // 錬成の一覧のすぐ下から guideBottom までに置く（一覧の行の数で高さが変わるので、並べ直すたびに置き直す）
+    void PlaceGuide()
+    {
+        if (forgeList == null || guide == null) return;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(forgeList);
+        float top = -forgeList.anchoredPosition.y + forgeList.rect.height + guideGap;
+        guide.anchoredPosition = new Vector2(guide.anchoredPosition.x, -top);
+        guide.sizeDelta = new Vector2(guide.sizeDelta.x, Mathf.Max(80f, guideBottom - top));
+    }
+
+    // 操作の説明（キーボード・パッドの、最後に触った方のキー名。変わったときだけ書き直す）
+    void WriteGuide(SeatKeys k)
+    {
+        if (guideText == null || k == null) return;
+        bool pad = k.ShowsPad;
+        if (k == guideKeys && pad == guidePad) return;
+        guideKeys = k;
+        guidePad = pad;
+        string prev = pad ? k.LabelOf(SeatAction.MenuPrev) : k.LabelOf(SeatAction.Left);
+        string next = pad ? k.LabelOf(SeatAction.MenuNext) : k.LabelOf(SeatAction.Right);
+        guideText.text =
+            $"王将の移動　{Key(k.KingMoveLabel)}<size=85%>（斜めも）</size>\n" +
+            $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n" +
+            $"<size=90%>選ぶ帯の中：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
+            $"時間停止の解除　{Key(k.LabelOf(SeatAction.Release))}" +
+            (pad ? "" : "\n<size=85%><color=#B0B0BC>一覧の [ ] のキーで、その錬成・魔法を直接選べる</color></size>");
+    }
+
+    static string Key(string label) => $"<color=#FFD400>{label}</color>";
+
     // 地の色（使える：赤・使えない：黒）と、キーの表示
     void RefreshRows(SkillDeck deck, IReadOnlyList<ForgeRecipe> recipes)
     {
         SeatKeys keys = gameSystem.KeysOf(PlayerType.Player1);
+        WriteGuide(keys);
         for (int r = 0; r < magicOrder.Count; r++)
         {
             int slot = magicOrder[r];

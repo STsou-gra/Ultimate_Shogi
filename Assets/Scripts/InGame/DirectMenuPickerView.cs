@@ -65,7 +65,7 @@ public class DirectMenuPickerView : MonoBehaviour
     {
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
         if (gameBoard == null) gameBoard = FindAnyObjectByType<GameBoard>();
-        Canvas c = panel.GetComponentInParent<Canvas>();
+        Canvas c = panel.GetComponentInParent<Canvas>(true); // RaidHudCanvas はシーンでは非表示（討伐任務の始めに出る）
         canvasRect = c != null ? (RectTransform)c.rootCanvas.transform : null;
         panel.gameObject.SetActive(false);
     }
