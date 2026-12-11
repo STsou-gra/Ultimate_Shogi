@@ -36,6 +36,9 @@ public class GameCursor : MonoBehaviour
         if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput) return;
         if (!gameSystem.CanSeatOperate(Seat)) return;
 
+        // 王将の直接操作（討伐任務）：カーソルは GameSystem が動かす（斜めも。GameSystem.DirectKing.cs）
+        if (gameSystem.DrivesCursor(Seat)) return;
+
         // 持ち駒の選択中、または成り選択中は盤面のカーソル移動を行わない
         if (Seat.IsSelectingHand || Seat.IsWaitingForPromoteChoice) return;
 
@@ -73,6 +76,23 @@ public class GameCursor : MonoBehaviour
         X = Mathf.Clamp(x, 0, 8);
         Y = Mathf.Clamp(y, 0, 8);
         UpdatePosition();
+    }
+
+    // カーソルの絵を出す・隠す（王将の直接操作では、マスを選ぶときだけ出す）。GameObject は動かしたままにする
+    private SpriteRenderer[] renderers;
+    private bool hidden;
+
+    public bool IsVisible => !hidden;
+
+    public void SetVisible(bool visible)
+    {
+        if (hidden == !visible) return;
+        hidden = !visible;
+        if (renderers == null) renderers = GetComponentsInChildren<SpriteRenderer>(true);
+        foreach (SpriteRenderer sr in renderers)
+        {
+            if (sr != null) sr.enabled = visible;
+        }
     }
 
     void Move(int dx, int dy)

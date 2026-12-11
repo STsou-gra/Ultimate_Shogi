@@ -25,6 +25,10 @@ public class GameModeDef
     // 盤上の駒の移動・必殺技（ボスへの攻撃を含む）ごとに得るエナジー（打つ・魔法・錬成・狙撃は対象外。Prototype の afterAction・CONFIG.RAID_MOVE_ENERGY）
     public int MoveEnergy;
 
+    // 王将だけ操作（MatchPolicy.PlayersControlKingOnly）のとき、錬成した駒をプレイヤーが自分で盤に置くか
+    // （持ち駒を打つ行動を、味方の CPU だけでなくプレイヤーも出せる。停止世界の間も打てる）。討伐任務：錬成メニューで駒とマスを選んで置く
+    public bool PlayerPlacesForgedPieces;
+
     // owner の席がプレイヤーの席か（討伐任務の後手の席はボス）
     public bool IsPlayerSeat(PlayerType owner)
     {
@@ -54,6 +58,7 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         TimeStopLimitsMoves = false,
         MoveEnergy = 2,
+        PlayerPlacesForgedPieces = true,
     };
 
     public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef> { Versus, BossRaid };

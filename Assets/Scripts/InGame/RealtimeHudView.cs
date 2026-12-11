@@ -300,7 +300,14 @@ public class RealtimeHudView : MonoBehaviour
         string forge = k.ForgeRangeLabel;
         p.GuideKeys = k;
         p.GuidePad = pad;
-        p.Guide = $"<size=85%>移動 {k.MoveLabel}　決定 {k.LabelOf(SeatAction.Ok)}　取消 {k.LabelOf(SeatAction.Cancel)}　持ち駒 {k.LabelOf(SeatAction.Hand)}\n"
+        if (k.DirectKing)
+        {
+            // 討伐任務：王将の直接操作（GameSystem.DirectKing.cs）
+            p.Guide = $"<size=85%>王将の移動 {k.KingMoveLabel}（斜めも）　錬成 {k.LabelOf(SeatAction.ForgeMenu)}　魔法 {k.LabelOf(SeatAction.MagicMenu)}　解除 {k.LabelOf(SeatAction.Release)}\n"
+                + $"メニューの中：{k.MenuCycleLabel} で選ぶ　{k.LabelOf(SeatAction.Ok)} で決定　{k.LabelOf(SeatAction.Cancel)} で戻る（開いたボタンをもう一度押すと閉じる）</size>\n";
+            return p.Guide;
+        }
+        p.Guide =$"<size=85%>移動 {k.MoveLabel}　決定 {k.LabelOf(SeatAction.Ok)}　取消 {k.LabelOf(SeatAction.Cancel)}　持ち駒 {k.LabelOf(SeatAction.Hand)}\n"
             + $"必殺技 {k.LabelOf(SeatAction.Special)}　狙撃 {k.LabelOf(SeatAction.Snipe)}　向き {k.LabelOf(SeatAction.Orient)}　解除 {k.LabelOf(SeatAction.Release)}　錬成 {forge}</size>\n";
         return p.Guide;
     }

@@ -207,7 +207,8 @@ public partial class GameSystem
             UseSeat(s.Owner.Value);
             s.Status = IsRaid
                 ? (Policy.IsPlayerSeat(s.Owner.Value)
-                    ? $"【討伐任務】 {(BossDefinition != null ? BossDefinition.Name : "ボス")}を倒せ！ 駒をボスのマスへ動かすと攻撃（駒は元のマスへ戻る）。赤く光るマスからは逃げよう（{RealtimeKeyHint(s.Keys)}）"
+                    ? $"【討伐任務】 {(BossDefinition != null ? BossDefinition.Name : "ボス")}を倒せ！ あなたが動かすのは王将だけ（ほかの駒は味方の CPU）。" +
+                      $"駒をボスのマスへ動かすと攻撃（駒は元のマスへ戻る）。赤く光るマスからは逃げよう（{RealtimeKeyHint(s.Keys)}）"
                     : "【ボス】")
                 : IsCpuSide(s.Owner.Value)
                 ? $"【CPU】 {CpuLevels.Label(MatchSetup.CpuLevel)}が {Policy.Ruleset.CpuIntervalSec[CpuLevels.Clamp(MatchSetup.CpuLevel)]:0.0} 秒ごとに動く"
@@ -223,6 +224,7 @@ public partial class GameSystem
     // 席のキーの短い案内（HUD・開始時の案内文）
     public static string RealtimeKeyHint(SeatKeys k)
     {
+        if (k.DirectKing) return DirectKeyHint(k); // 討伐任務：王将の直接操作（GameSystem.DirectKing.cs）
         if (k.ShowsPad)
         {
             return $"移動 {k.MoveLabel}・決定 {k.LabelOf(SeatAction.Ok)}・取消 {k.LabelOf(SeatAction.Cancel)}・" +
@@ -352,6 +354,7 @@ public partial class GameSystem
         realtimeAccMs = 0f;
         if (realtimeSeats == null) return;
         foreach (InputSeat s in realtimeSeats) ResetSeatSelection(s.Owner.Value);
+        ResetDirectMenus(); // 王将の直接操作のメニューも閉じる（GameSystem.DirectKing.cs）
         UseSeat(focusSide);
     }
 
@@ -381,7 +384,8 @@ public partial class GameSystem
             TogglePause();
         }
 
-        // 両方の席の入力（キーを押した席を操作中にする。対象選択中の席は、範囲の表示を更新するため毎フレーム見る）
+        // 両方の席の入力（キーを押した席を操作中にする。対象選択中の席は、範囲の表示を更新するため毎フレーム見る。
+        // 王将の直接操作の席（討伐任務）は、スティックを倒し続けている間も王将・カーソルを動かすので毎フレーム見る）
         if (keyboard != null && !IsRealtimePaused)
         {
             foreach (InputSeat s in realtimeSeats)
@@ -389,11 +393,12 @@ public partial class GameSystem
                 if (!IsInTurn) break;
                 if (!CanSeatOperate(s)) continue;
                 bool pressed = s.Keys.AnyPressed();
-                if (!pressed && s.TargetSelection == null) continue;
+                bool direct = UsesDirectKing(s);
+                if (!pressed && s.TargetSelection == null && !direct) continue;
                 if (pressed) FocusSeat(s.Owner.Value);
                 else UseSeat(s.Owner.Value);
                 HandleTurnUpdate();
-                selectionsDirty = true;
+                if (pressed || !direct) selectionsDirty = true; // 王将の直接操作は、表示が変わったときに自分で印を付ける
             }
             if (IsInTurn) UseSeat(focusSide);
         }
@@ -886,6 +891,10 @@ public partial class GameSystem
         {
             s.LastPreviewCursor = new Vector2Int(-1, -1); // 範囲の表示を作り直す
         }
+        else if (s.Menu == DirectMenu.ForgePlace)
+        {
+            RefreshDirectPlacement(s); // 王将の直接操作：錬成した駒を置けるマス（味方の CPU の行動などで消えた分も作り直す）
+        }
     }
 
     // 席 owner の選択をすべてやめる（対象選択・成りの確認・駒・持ち駒・狙撃）。選んでいる途中だったら、その席の案内文を notice にする
@@ -935,7 +944,7 @@ public partial class GameSystem
                 {
                     gameBoard.ActivePanel(GameHelper.CalcPanelNum(s.SelectedPiece.X, s.SelectedPiece.Y));
                 }
-                if (s.SelectedPiece != null || s.IsDroppingHand || s.IsSelectingSnipeTarget)
+                if (s.SelectedPiece != null || s.IsDroppingHand || s.IsSelectingSnipeTarget || s.Menu == DirectMenu.ForgePlace)
                 {
                     foreach (Vector2Int pos in s.MovablePositions) gameBoard.ActivePanel(GameHelper.CalcPanelNum(pos.x, pos.y));
                 }

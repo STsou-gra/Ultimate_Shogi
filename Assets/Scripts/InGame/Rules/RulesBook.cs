@@ -225,7 +225,11 @@ public static class RulesBook
 
         SeatKeys k = SeatKeys.RaidSolo("討伐任務");
         p.Heading("操作")
-         .Text($"キーボード全体を使う（CPU と対戦の合戦将棋型と同じ）。錬成のキーは {SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)}（画面右上の錬成パネルの順）。")
+         .Text("プレイヤーが動かすのは王将だけ。ほかの自分の駒は味方の CPU が動かす。")
+         .Text("王将はカーソルを使わず直接動かす：左スティック・十字キー（キーボードは WASD・矢印キー）を倒している向きへ 1 マスずつ進む。斜めにも動ける。", 1)
+         .Text("錬成：Y で錬成する駒を選ぶ（王将は止まる）。LB・RB で駒を選び、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。", 1)
+         .Text("魔法：X で魔法を選ぶ（王将は止まる）。LB・RB で魔法を選び、A で決定。マスを選ぶ魔法は、使える範囲のマスを選んで A で発動。マスを選ばない魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。", 1)
+         .Text($"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。メニューの中は {SeatKeys.Label(k.Left, 0)}・{SeatKeys.Label(k.Right, 0)} で選び、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で戻る。", 1)
          .Text("画面の左上にボスのパネル（HP・今の行動と残り秒数・王将の耐久・攻撃の一覧・大将軍は残りの兵の数）。")
          .Text("棋譜・局面：ボスと編成も記録する。棋譜を再生すると同じ戦いになる（行動ごとに盤面を照らし合わせる）。");
         return p;
@@ -290,7 +294,7 @@ public static class RulesBook
                 p.Text("プレイヤーが動かせるのは王将だけ（王将の移動・必殺技・狙撃）。王将以外の駒の移動・狙撃と、持ち駒を打つのは、それぞれの席の味方の CPU が一定の間隔ごとに行う（" + string.Join("。", allyIntervals) + "）。", 1)
                  .Text("味方の CPU は必殺技を使わない。魔法・錬成・時間停止の解除は王将（プレイヤー）だけが使える（味方の CPU はエナジーを使わない）。", 1)
                  .Text($"停止世界：{d.TimeStopSec:0} 秒のあいだ、発動した側の王将だけが何回でも動ける（魔法・錬成も使える）。味方の CPU も止まる。", 1)
-                 .Text("討伐任務では今までどおり全部の駒を動かせる。", 1);
+                 .Text("討伐任務も同じく王将だけを動かす（ほかの駒は味方の CPU）。錬成した駒は持ち駒にならず、プレイヤーがすぐ盤上のマスを選んで置く（停止世界の中でも置ける）。", 1);
             }
             p
              .Text($"エナジーは 1 秒ごとに +{r.EnergyPerSec}（取り・取られのエナジーは本将棋型と同じ）。動いた駒は {r.PieceCooldownSec:0.0} 秒だけ次の行動ができない。")

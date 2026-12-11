@@ -266,6 +266,41 @@ public static class PadInput
 
     static float VerticalOf(int dir) => dir == (int)Dir.Up ? 1f : dir == (int)Dir.Down ? -1f : 0f;
 
+    // 十字キー・左スティックを今倒している方向（斜めを含む 8 方向。x = 右 +1・左 -1、y = 上 +1・下 -1。倒していなければ (0, 0)）。
+    // 繰り返しはしない（押し続けている間ずっと返す）。討伐任務の王将の直接操作・カーソルに使う。
+    // 十字キーは押しているボタンをそのまま合わせ、スティックは 45° ごとの 8 つの向きに丸める（slot = -1 はどれか 1 つのパッド）
+    public static Vector2Int HeldDir8(int slot = -1)
+    {
+        if (slot >= 0) return Dir8Of(PadAt(slot));
+        var all = Gamepad.all;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Vector2Int d = Dir8Of(all[i]);
+            if (d != Vector2Int.zero) return d;
+        }
+        return Vector2Int.zero;
+    }
+
+    static Vector2Int Dir8Of(Gamepad pad)
+    {
+        if (pad == null) return Vector2Int.zero;
+        int x = (pad.dpad.right.isPressed ? 1 : 0) - (pad.dpad.left.isPressed ? 1 : 0);
+        int y = (pad.dpad.up.isPressed ? 1 : 0) - (pad.dpad.down.isPressed ? 1 : 0);
+        if (x != 0 || y != 0) return new Vector2Int(x, y);
+        Vector2 v = pad.leftStick.ReadValue();
+        if (v.sqrMagnitude < StickThreshold * StickThreshold) return Vector2Int.zero;
+        // 45° ごとの向き（0 = 右、1 = 右上、2 = 上 …）
+        int sector = Mathf.RoundToInt(Mathf.Atan2(v.y, v.x) / (Mathf.PI / 4f));
+        sector = ((sector % 8) + 8) % 8;
+        return Dir8Table[sector];
+    }
+
+    static readonly Vector2Int[] Dir8Table =
+    {
+        new Vector2Int(1, 0), new Vector2Int(1, 1), new Vector2Int(0, 1), new Vector2Int(-1, 1),
+        new Vector2Int(-1, 0), new Vector2Int(-1, -1), new Vector2Int(0, -1), new Vector2Int(1, -1),
+    };
+
     static float DeadZone(float v) => Mathf.Abs(v) < 0.25f ? 0f : v;
 
     // ------------------------------------------------------------

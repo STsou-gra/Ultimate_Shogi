@@ -581,6 +581,13 @@ public partial class GameSystem : MonoBehaviour
         // CPU の手番は人の操作を受け付けない（CPU は CpuPlayer が DispatchFromCpu で指す）
         if (IsCpuTurn) return;
 
+        // 王将の直接操作（討伐任務）：左スティックで王将・Y で錬成・X で魔法（GameSystem.DirectKing.cs）
+        if (UsesDirectKing(Seat))
+        {
+            HandleDirectKingInput();
+            return;
+        }
+
         // 成り確認ダイアログの応答待ち中のキー操作
         if (isWaitingForPromoteChoice)
         {
@@ -1772,10 +1779,16 @@ public partial class GameSystem : MonoBehaviour
         return FindRecipe(recipe.pieceType) == recipe && !IsForgeBlocked(CurrentSide, recipe);
     }
 
-    // 錬成する（錬成ボタン・Z・X キー）：「錬成」行動を Dispatch。できたら true
+    // 錬成する（錬成ボタン・Z・X キー）：「錬成」行動を Dispatch。できたら true。
+    // 王将の直接操作（討伐任務）は、錬成した駒を自分で置くので、その駒を置くマスの選択を始める（GameSystem.DirectKing.cs）
     public bool Forge(ForgeRecipe recipe)
     {
         if (!CanForge(recipe)) return false;
+        if (UsesDirectKing(Seat))
+        {
+            BeginForgePlacement(Seat, recipe);
+            return true;
+        }
         return Dispatch(MatchAction.Forge(recipe.pieceType));
     }
 
@@ -1797,8 +1810,9 @@ public partial class GameSystem : MonoBehaviour
             UpdateHandList();
             UpdateSelectingHandUI();
         }
-        else if (!isDroppingHand && selectedPiece == null && HandUIManager.Instance != null)
+        else if (!isDroppingHand && selectedPiece == null && HandUIManager.Instance != null && !UsesDirectKing(Seat))
         {
+            // （王将の直接操作は、錬成した駒をすぐ置くので出さない。置いたときの案内文を残す）
             HandUIManager.Instance.SetStatusText($"【錬成】 {recipe.label}を持ち駒に加えた（エナジー -{recipe.cost}）" +
                 (string.IsNullOrEmpty(IdleStatusText) ? "" : "\n" + IdleStatusText));
         }
@@ -1820,12 +1834,33 @@ public partial class GameSystem : MonoBehaviour
     }
 
     // 今の席（合戦将棋型は操作している席）の錬成のキー（ボタンの表示用）。
-    // パッドの案内のときは、LT ＋ 十字キーで選んでいるレシピにだけ「LT+A」と出す
+    // パッドの案内のときは、LT ＋ 十字キーで選んでいるレシピにだけ「LT+A」と出す。
+    // 王将の直接操作（討伐任務）は、錬成メニューで選んでいるレシピに「A で決定」（置く場所を選んでいる間は「置く場所を選択中」）
     public string FocusForgeKeyLabel(int index)
     {
+        if (UsesDirectKing(Seat))
+        {
+            if (index == FocusForgeMenuIndex)
+            {
+                if (Seat.Menu == DirectMenu.ForgePlace) return "置く場所を選択中";
+                string ok = Seat.Keys.LabelOf(SeatAction.Ok);
+                if (ok != forgeDecideKey)
+                {
+                    forgeDecideKey = ok;
+                    forgeDecideLabel = $"{ok} で決定";
+                }
+                return forgeDecideLabel;
+            }
+            if (Seat.Keys.ShowsPad) return "";
+            return SeatKeys.Label(Seat.Keys.Forge ?? ForgeKeys, index);
+        }
         if (Seat.Keys.ShowsPad) return index == PadForgeSelection(ForgeRecipes, Seat.PadForgeIndex, 0) ? "LT+A" : "";
         return SeatKeys.Label(Seat.Keys.Forge ?? ForgeKeys, index);
     }
+
+    // 「A で決定」の文字列（錬成パネルが毎フレーム読むので、キーが変わったときだけ作る）
+    private string forgeDecideKey;
+    private string forgeDecideLabel;
 
     void HandleForgeKeys(SeatKeys keys)
     {
@@ -1931,6 +1966,12 @@ public partial class GameSystem : MonoBehaviour
         if (moveAnimator == null)
         {
             piece.MoveTo(location);
+            return;
+        }
+        // 王将の直接操作（討伐任務）：1 マスを連打の間隔の秒数で等速に滑らせる（倒し続けると途切れずに進む。着地の演出は出さない）
+        if (GlidesKing(piece))
+        {
+            moveAnimator.PlayMove(piece, location, PieceMoveStyle.Dash, 0, KingGlideSec);
             return;
         }
         // 成る前の状態で動き方を決める（成っていない桂馬は跳ぶ）
@@ -2584,7 +2625,8 @@ public partial class GameSystem : MonoBehaviour
         if (HandUIManager.Instance != null)
         {
             HandUIManager.Instance.UpdateActiveHandDisplay(owner, hand);
-            HandUIManager.Instance.SetStatusText("");
+            // 王将の直接操作（討伐任務）は、錬成した駒を置いたときの案内文（「○○を置いた」）を残す
+            if (!UsesDirectKing(Seat)) HandUIManager.Instance.SetStatusText("");
             HandUIManager.Instance.HidePanel();
         }
 
@@ -3508,7 +3550,10 @@ public partial class GameSystem : MonoBehaviour
             orient = $"\n向き: {(string.IsNullOrEmpty(label) ? (selection.Orient + 1).ToString() : label)}（R で切り替え）";
         }
         string blocked = preview != null && preview.IsBlocked ? $"\n× {selection.BlockedText}" : "";
-        HandUIManager.Instance.SetStatusText($"【{selection.Title}】 {prompt} (決定: F / 取消: Space){orient}{blocked}");
+        // 王将の直接操作（討伐任務）：魔法のボタン（X）で魔法メニューごと閉じる。範囲の向きは LB・RB
+        string close = UsesDirectKing(Seat) && selection.Caster == null ? $" / 閉じる: {Seat.Keys.LabelOf(SeatAction.MagicMenu)}" : "";
+        if (close.Length > 0 && orient.Length > 0 && Seat.Keys.ShowsPad) orient =orient.Replace("（R で切り替え）", $"（{Seat.Keys.MenuCycleLabel} で切り替え）");
+        HandUIManager.Instance.SetStatusText($"【{selection.Title}】 {prompt} (決定: F / 取消: Space{close}){orient}{blocked}");
     }
 
     // 範囲の向きを次へ（R キー）。向きが1つしかなければ何もしない
@@ -3788,16 +3833,21 @@ public partial class GameSystem : MonoBehaviour
 
         if (activeDeck == null || skillSlotUIs == null) return;
 
+        // 王将の直接操作（討伐任務）：魔法メニューで選んでいる枠は、名前を黄色にして少し大きくし、キーは「決定」のボタン
+        int menuPick = FocusSkillMenuIndex;
         for (int i = 0; i < skillSlotUIs.Length; i++)
         {
+            bool picked = i == menuPick;
+            if (skillSlotUIs[i].button != null) skillSlotUIs[i].button.transform.localScale = picked ? Vector3.one * 1.1f : Vector3.one;
             if (i < activeDeck.skills.Count)
             {
                 SkillDefinition skill = activeDeck.skills[i];
                 if (skill != null)
                 {
                     skillSlotUIs[i].button.gameObject.SetActive(true);
-                    string key = Seat.Keys.SkillLabel(i);
-                    skillSlotUIs[i].nameText.text = string.IsNullOrEmpty(key) ? skill.skillName : $"{skill.skillName} [{key}]";
+                    string key = picked ? Seat.Keys.LabelOf(SeatAction.Ok) : Seat.Keys.SkillLabel(i);
+                    string name = picked ? $"<color=#FFE14D>{skill.skillName}</color>" : skill.skillName;
+                    skillSlotUIs[i].nameText.text = string.IsNullOrEmpty(key) ? name : $"{name} [{key}]";
                     skillSlotUIs[i].costText.text = $"{skill.cost} Pt";
                     // エナジーが足りていて、今の盤面で効果の対象がある（盾をかけられる駒がある など）ときだけ押せる
                     // CPU の手番は、CPU の魔法を見せるだけで押せない

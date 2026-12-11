@@ -70,7 +70,10 @@ public class ForgePanelView : MonoBehaviour
         public int index;
         public string shownKey;
         public int shownUsable = -1; // 押せるか（-1 = まだ書いていない）
+        public Outline pickOutline;  // 錬成メニューで選んでいる印（王将の直接操作。GameSystem.FocusForgeMenuIndex）
     }
+
+    private static readonly Color PickOutlineColor = new Color(1f, 0.88f, 0.3f, 1f);
 
     private readonly List<ForgeButton> forgeButtons = new List<ForgeButton>();
     private bool ready;
@@ -133,9 +136,14 @@ public class ForgePanelView : MonoBehaviour
     {
         if (gameSystem == null || !ready) return;
 
+        // 王将の直接操作（討伐任務）：錬成メニューで選んでいるレシピ（なければ -1）。そのボタンを黄色の枠で囲む（パッドの Y → LB・RB）
+        int menuPick = gameSystem.FocusForgeMenuIndex;
         for (int i = 0; i < forgeButtons.Count; i++)
         {
             ForgeButton fb = forgeButtons[i];
+            bool picked = fb.index == menuPick;
+            if (picked && fb.pickOutline == null) fb.pickOutline = PickOutlineOf(fb.button);
+            if (fb.pickOutline != null && fb.pickOutline.enabled != picked) fb.pickOutline.enabled = picked;
             bool usable = gameSystem.CanForge(fb.recipe);
             fb.button.interactable = usable;
             // 押せないときは文字と画像を薄くする（地の色はボタンの Disabled の色）
@@ -198,6 +206,20 @@ public class ForgePanelView : MonoBehaviour
                 specialImage.color = choosing ? CancelButtonColor : SpecialButtonColor(move);
             }
         }
+    }
+
+    // ボタンに付ける「選んでいる」印の枠（ボタンごとに 1 つ。並べ直しても使い回す）
+    private readonly Dictionary<Button, Outline> pickOutlines = new Dictionary<Button, Outline>();
+
+    Outline PickOutlineOf(Button button)
+    {
+        if (pickOutlines.TryGetValue(button, out Outline outline) && outline != null) return outline;
+        outline = button.gameObject.AddComponent<Outline>();
+        outline.effectColor = PickOutlineColor;
+        outline.effectDistance = new Vector2(5f, -5f);
+        outline.enabled = false;
+        pickOutlines[button] = outline;
+        return outline;
     }
 
     // 必殺技ボタンの色（技の色を少し暗くして、白い文字を読みやすくする）
@@ -276,6 +298,10 @@ public class ForgePanelView : MonoBehaviour
         snipeShown = false;   // 並べ直すので、次の Update で文言を必ず書く
         specialShown = false;
         forgeButtons.Clear();
+        foreach (Outline o in pickOutlines.Values)
+        {
+            if (o != null) o.enabled = false; // 選んでいる印は次の Update で付け直す
+        }
 
         IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
         bool compact = recipes.Count > 5; // 討伐任務：駒の種類が多い

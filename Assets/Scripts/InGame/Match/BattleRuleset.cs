@@ -27,7 +27,7 @@ public class BattleRuleset
 
     // 人が動かせるのは王将だけにするか（王将以外の駒の移動・狙撃と持ち駒を打つのは、席ごとの味方の CPU が行う。味方の CPU は必殺技を使わない。
     // 魔法・錬成・停止世界の解除は王将（人）だけが行う。停止世界は TimeStopSec 秒だけで、その間は王将だけが動ける）。
-    // 基本対戦だけ（討伐任務には使わない。MatchPolicy.PlayersControlKingOnly）
+    // 基本対戦・討伐任務の両方（MatchPolicy.PlayersControlKingOnly）。討伐任務は錬成した駒をプレイヤーが自分で置く（GameModeDef.PlayerPlacesForgedPieces）
     public bool KingOnlyControl;
     // 味方の CPU の強さ（行動の間隔は CpuIntervalSec）。CPU と対戦では相手の CPU と同じ強さにする
     public int AllyCpuLevel = 1;
