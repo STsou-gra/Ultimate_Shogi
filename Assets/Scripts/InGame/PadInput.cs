@@ -37,6 +37,9 @@ public static class PadInput
     // 画面のキーの案内をパッドのボタンの名前にするか（最後に触ったのがパッド。パッドが外れたら戻す）
     public static bool ShowPadLabels { get; private set; }
 
+    // このフレームにパッドのボタンか方向を入れたか（PadInputUpdater が UI の選択を外すのに使う）
+    public static bool UsedThisFrame { get; private set; }
+
     // つないでいるパッドの数
     public static int Count => Gamepad.all.Count;
 
@@ -90,6 +93,7 @@ public static class PadInput
             if (st.Fired >= 0 || AnyButtonPressed(pad)) padUsed = true;
         }
 
+        UsedThisFrame = padUsed;
         if (padUsed) ShowPadLabels = true;
         else if (ShowPadLabels && (all.Count == 0 || KeyboardOrMouseUsed())) ShowPadLabels = false;
     }
