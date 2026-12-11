@@ -302,6 +302,9 @@ public partial class GameSystem : MonoBehaviour
     [Header("Shared UI References")]
     [SerializeField] private SkillButtonUI[] skillSlotUIs; // 要素数5の共通UIスロット
 
+    // ふつうのスキルボタンを隠すか（討伐任務は魔法を左の列の一覧に出す。RaidLoadoutView が対局の始めに設定する）
+    public bool HidesSkillSlots { get; set; }
+
     // 毎フレーム演出（GameTickEffects）用
     public IEnumerable<UnityEngine.UI.Button> SkillSlotButtons
     {
@@ -3832,6 +3835,16 @@ public partial class GameSystem : MonoBehaviour
         PointManager activePointManager = activePlayer.PointManager;
 
         if (activeDeck == null || skillSlotUIs == null) return;
+
+        // 討伐任務：魔法は左の列の一覧（RaidLoadoutView）に出すので、ふつうのスキルボタンは隠す
+        if (HidesSkillSlots)
+        {
+            foreach (SkillButtonUI ui in skillSlotUIs)
+            {
+                if (ui.button != null && ui.button.gameObject.activeSelf) ui.button.gameObject.SetActive(false);
+            }
+            return;
+        }
 
         // 王将の直接操作（討伐任務）：魔法メニューで選んでいる枠は、名前を黄色にして少し大きくし、キーは「決定」のボタン
         int menuPick = FocusSkillMenuIndex;

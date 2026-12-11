@@ -375,6 +375,15 @@ public class GameBoard : MonoBehaviour
         }
     }
 
+    // 駒の種類の絵（成っていないときの見た目。プレハブの最初の SpriteRenderer の絵。なければ null）。
+    // 討伐任務の錬成駒の一覧・選ぶ帯のアイコンに使う（通常の駒の錬成のレシピには絵がないので）
+    public Sprite PieceIcon(PieceType type)
+    {
+        GameObject prefab = GetPrefabByType(type);
+        SpriteRenderer sr = prefab != null ? prefab.GetComponentInChildren<SpriteRenderer>(true) : null;
+        return sr != null ? sr.sprite : null;
+    }
+
     private GameObject GetPrefabByType(PieceType type)
     {
         foreach (var map in pieceMapList)

@@ -227,10 +227,11 @@ public static class RulesBook
         p.Heading("操作")
          .Text("プレイヤーが動かすのは王将だけ。ほかの自分の駒は味方の CPU が動かす。")
          .Text("王将はカーソルを使わず直接動かす：左スティック・十字キー（キーボードは WASD・矢印キー）を倒している向きへ 1 マスずつ進む。斜めにも動ける。", 1)
-         .Text("錬成：Y で錬成する駒を選ぶ（王将は止まる）。LB・RB で駒を選び、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。", 1)
-         .Text("魔法：X で魔法を選ぶ（王将は止まる）。LB・RB で魔法を選び、A で決定。マスを選ぶ魔法は、使える範囲のマスを選んで A で発動。マスを選ばない魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。", 1)
+         .Text("錬成：Y で王将の上に錬成する駒を選ぶ帯が出る（王将は止まる）。帯はコストの安い順で、開いたときはいちばん安い駒が真ん中。LB で左（安い方）・RB で右（高い方）へ動かし、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。選んでいる駒の説明は右下に出る。", 1)
+         .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。マスを選ぶ魔法は、使える範囲のマスを選んで A で発動。マスを選ばない魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
          .Text($"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。メニューの中は {SeatKeys.Label(k.Left, 0)}・{SeatKeys.Label(k.Right, 0)} で選び、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で戻る。", 1)
          .Text("画面の左上にボスのパネル（HP・今の行動と残り秒数・王将の耐久・攻撃の一覧・大将軍は残りの兵の数）。")
+         .Text("画面の左に魔法スキル、右に錬成駒の一覧（編成で選んだもの。アイコンとコスト、コストの安い順）。今使えるものは地が赤、使えないものは黒。右の列の中ほどにプレイヤーのパネル（エナジー・操作・今の状況）。")
          .Text("棋譜・局面：ボスと編成も記録する。棋譜を再生すると同じ戦いになる（行動ごとに盤面を照らし合わせる）。");
         return p;
     }
@@ -554,6 +555,22 @@ public static class RulesBook
     public static string MagicTurnLabel(SkillDefinition s)
     {
         return s != null && s.EndsTurn ? "手番を使う" : "手番を使わない";
+    }
+
+    // 錬成する駒 1 つ分の説明（討伐任務の錬成駒の説明欄）。通常の駒は動き方、オリジナル駒（火薬・狙撃手・鳥・巨人）はレシピの説明
+    public static string PieceDescription(PieceType type, ForgeRecipe recipe)
+    {
+        switch (type)
+        {
+            case PieceType.Pawn: return "前に 1 マス進む。";
+            case PieceType.Lance: return "前へまっすぐ、何マスでも進める（駒は飛び越えない）。";
+            case PieceType.Knight: return "2 マス前の左右どちらかへ跳ぶ（間の駒を飛び越える）。";
+            case PieceType.SilverGeneral: return "前・斜め前・斜め後ろの 5 方向へ 1 マス。";
+            case PieceType.GoldGeneral: return "前・斜め前・横・後ろの 6 方向へ 1 マス（斜め後ろには動けない）。";
+            case PieceType.Bishop: return "斜めに何マスでも進める（駒は飛び越えない）。";
+            case PieceType.Rook: return "縦・横に何マスでも進める（駒は飛び越えない）。";
+        }
+        return recipe != null ? Clean(recipe.description) : "";
     }
 
     // 「詳細」の上に出す印：ランク・手番（超常魔法は「1対局1回」も）
