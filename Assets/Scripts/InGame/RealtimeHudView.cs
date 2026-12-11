@@ -301,7 +301,7 @@ public class RealtimeHudView : MonoBehaviour
         }
         else if (!cpu)
         {
-            sb.Append(KeyGuide(p, k));
+            if (!gameSystem.IsRaid) sb.Append(KeyGuide(p, k)); // 討伐任務の操作は右の列の操作方法の欄（RaidLoadoutView）に出す
             CpuPlayer ally = gameSystem.AllyCpuOf(owner);
             if (ally != null)
             {
