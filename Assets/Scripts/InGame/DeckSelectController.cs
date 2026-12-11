@@ -84,6 +84,7 @@ public class DeckSelectController : MonoBehaviour
     const int FocusPlay = -2, FocusBack = -3;
     int openedFrame;
     bool leaving;
+    bool hintForPad;                                        // 操作の案内をパッド用にしているか
     RulesSources detailSources;
 
     void Start()
@@ -375,19 +376,35 @@ public class DeckSelectController : MonoBehaviour
         if (backLabel != null) backLabel.text = step > 0 ? "◀ 先手の編成に戻る" : "◀ 駒の編成に戻る";
         PaintFocus(playButton, focusIndex == FocusPlay);
         PaintFocus(backButton, focusIndex == FocusBack);
-        if (keyHint != null)
-        {
-            keyHint.text = "クリックで選ぶ／外す・「詳細」で説明　｜　← → ↑ ↓：選ぶ　Enter：選ぶ／外す・ボタンを押す　I：詳細" + (CanGoBack ? "　Esc：戻る" : "");
-        }
+        RefreshKeyHint();
     }
 
-    // キーボードで選んでいる下のボタンに、太い黄色の枠を付ける
+    // 操作の案内：最後に触ったのがパッドならパッドのボタンで出す
+    void RefreshKeyHint()
+    {
+        if (keyHint == null) return;
+        hintForPad = PadInput.ShowPadLabels;
+        keyHint.text = hintForPad
+            ? "十字キー：選ぶ　A：選ぶ／外す・ボタンを押す　Y：詳細" + (CanGoBack ? "　B：戻る" : "") + "　（一番下の段から↓で「決定」）"
+            : "クリックで選ぶ／外す・「詳細」で説明　｜　← → ↑ ↓：選ぶ　Enter：選ぶ／外す・ボタンを押す　I：詳細" + (CanGoBack ? "　Esc：戻る" : "");
+    }
+
+    // target が from から見て左（-1）か右（+1）か
+    static int SideOf(Button target, Button from)
+    {
+        if (target == null || from == null) return 0;
+        return target.transform.position.x < from.transform.position.x ? -1 : 1;
+    }
+
+    // キーボード・パッドで選んでいる下のボタンに、太い白い枠を付けて少し大きくする。
+    // （ボタンが黄色なので、黄色の枠では見えない。選んでいないボタンの枠は目立たない色にする）
     static void PaintFocus(Button b, bool focused)
     {
         if (b == null) return;
+        b.transform.localScale = focused ? new Vector3(1.06f, 1.06f, 1f) : Vector3.one;
         Outline line = b.GetComponent<Outline>();
         if (line == null) return;
-        line.effectColor = focused ? RuntimeUi.ArcadeYellow : RuntimeUi.WithAlpha(Color.white, 0.7f);
+        line.effectColor = focused ? Color.white : RuntimeUi.WithAlpha(RuntimeUi.ArcadeInk, 0.8f);
         line.effectDistance = focused ? new Vector2(6f, -6f) : new Vector2(3f, -3f);
     }
 
@@ -475,7 +492,13 @@ public class DeckSelectController : MonoBehaviour
         int lastRow = cards.Count > 0 ? rows[cards.Count - 1] : -1;
         if (focusIndex == FocusPlay || focusIndex == FocusBack)
         {
-            if (dx != 0 && CanGoBack) focusIndex = focusIndex == FocusPlay ? FocusBack : FocusPlay;
+            // 左右は画面の並びのとおり（「戻る」が左・「決定」が右）。端からさらに外へは動かない
+            // （前は ← でも → でも反対のボタンへ移ったので、「決定」で → を押すと「戻る」になっていた）
+            if (dx != 0)
+            {
+                if (CanGoBack && focusIndex == FocusPlay && dx == SideOf(backButton, playButton)) focusIndex = FocusBack;
+                else if (focusIndex == FocusBack && dx == SideOf(playButton, backButton)) focusIndex = FocusPlay;
+            }
             else if (dy < 0 && cards.Count > 0)
             {
                 // 一番下の段の、ボタンに近い方の端へ
@@ -522,6 +545,7 @@ public class DeckSelectController : MonoBehaviour
     {
         Keyboard k = Keyboard.current;
         if (leaving || Time.frameCount == openedFrame) return;
+        if (hintForPad != PadInput.ShowPadLabels) RefreshKeyHint();
         // パッド：十字キー・左スティックで選んで A、Y で詳細、B で戻る
         bool esc = (k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack;
         bool info = (k != null && k.iKey.wasPressedThisFrame) || PadInput.Pressed(PadInput.Button.Y);
