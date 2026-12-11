@@ -10,7 +10,8 @@ using TMPro;
 //  ・画面の左：先手（下）・後手（上）の席のパネル。キーの割り当て・エナジー・魔法（キーとコスト。今使えない魔法は暗い）・その席の最後の案内文。
 //    操作中の席（スキルボタン・錬成ボタンが指す席）は枠が明るくなる
 //  ・止めている間（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）は画面を暗くして理由を出す
-//  ・討伐任務は先手（プレイヤー）の席のパネルだけ（後手の席の位置には BossView がボスのパネルを出す）
+//  ・討伐任務は先手（プレイヤー）の席のパネルだけ。右の列の錬成駒の一覧の下（raidSeatSlot）へ移し、魔法は並べない
+//    （左の列はボスのパネル（BossView）・魔法の一覧と説明欄（RaidLoadoutView））
 // 部品は Board シーンに置いてある（RealtimeHud の子の RealtimeHudCanvas。ふだんは隠してあり、合戦将棋型の対局で GameSystem が Begin で出す）
 public class RealtimeHudView : MonoBehaviour
 {
@@ -36,6 +37,9 @@ public class RealtimeHudView : MonoBehaviour
     [SerializeField] private SeatParts gotePanel;    // 後手（左上）
     [SerializeField] private GameObject pauseOverlay; // 止めている間の暗幕（クリックは通す）
     [SerializeField] private TextMeshProUGUI pauseText;
+
+    [Header("討伐任務：先手（プレイヤー）の席のパネルの置き場所（右の列の錬成駒の一覧の下。RaidHud の RaidSeatSlot）")]
+    [SerializeField] private RectTransform raidSeatSlot;
 
     private static readonly Color SenteColor = new Color(0x2f / 255f, 0x7b / 255f, 1f, 1f);   // 陣営オーラと同じ青
     private static readonly Color GoteColor = new Color(1f, 0x2a / 255f, 0x4a / 255f, 1f);     // 陣営オーラと同じ赤
@@ -109,10 +113,43 @@ public class RealtimeHudView : MonoBehaviour
         // 討伐任務：後手の席はボス（その位置には BossView がボスのパネルを出す）
         gotePanel.rect.gameObject.SetActive(!gameSystem.IsRaid);
         if (!gameSystem.IsRaid) panels.Add(NewSeat(PlayerType.Player2, gotePanel));
+        if (gameSystem.IsRaid && raidSeatSlot != null) PlaceForRaid(sentePanel, raidSeatSlot);
         panels.Add(NewSeat(PlayerType.Player1, sentePanel));
         pauseOverlay.SetActive(false);
         canvas.gameObject.SetActive(true);
         nextRefresh = 0f; // 中身は次の Update で書く（対局の準備の途中で呼ばれるので）
+    }
+
+    // 討伐任務：席のパネルを slot（右の列の錬成駒の一覧と錬成駒の説明欄の間）に置き、狭い幅に合わせて中の文字を詰める。
+    // 左の列はボスのパネル・魔法の一覧・魔法の説明欄で埋まっているので、重ならないように右の列へ移す
+    static void PlaceForRaid(SeatParts parts, RectTransform slot)
+    {
+        RectTransform rt = parts.rect;
+        rt.anchorMin = slot.anchorMin;
+        rt.anchorMax = slot.anchorMax;
+        rt.pivot = slot.pivot;
+        rt.anchoredPosition = slot.anchoredPosition;
+        rt.sizeDelta = slot.sizeDelta;
+        float h = slot.sizeDelta.y;
+        const float statusHeight = 92f; // メニューの案内（選んでいるもの＋操作の 1 行）が 4 行まで入る
+        PlaceTop(parts.header.rectTransform, 8f, 30f);
+        PlaceTop(parts.body.rectTransform, 42f, h - 42f - statusHeight - 10f);
+        PlaceTop(parts.status.rectTransform, h - statusHeight - 8f, statusHeight);
+        parts.header.enableAutoSizing = true; // 「☗ プレイヤー（操作中）　エナジー 12」が 1 行に入るように縮める
+        parts.header.fontSizeMin = 15f;
+        parts.header.fontSizeMax = 22f;
+        parts.body.fontSize = 17f;
+        parts.status.enableAutoSizing = true; // 長い案内は「…」で切らずに縮める
+        parts.status.fontSizeMin = 12f;
+        parts.status.fontSizeMax = 16f;
+        parts.status.fontSize = 16f;
+    }
+
+    // 上の辺から top の位置に高さ height で置く（左右は親いっぱいのまま）
+    static void PlaceTop(RectTransform t, float top, float height)
+    {
+        t.anchoredPosition = new Vector2(t.anchoredPosition.x, -top);
+        t.sizeDelta = new Vector2(t.sizeDelta.x, height);
     }
 
     static SeatPanel NewSeat(PlayerType owner, SeatParts parts)
@@ -268,11 +305,14 @@ public class RealtimeHudView : MonoBehaviour
             CpuPlayer ally = gameSystem.AllyCpuOf(owner);
             if (ally != null)
             {
-                // 王将だけ操作：王将以外の駒・持ち駒は味方の CPU が動かす
-                sb.Append($"<size=85%>王将だけ操作：ほかの駒・持ち駒は味方の CPU（必殺技なし・{CpuLevels.Label(ally.Level)}・{MatchPolicy.TicksToSec(gameSystem.Policy.CpuIntervalTicks(ally.Level)):0.0} 秒ごと）が動かす</size>\n");
+                // 王将だけ操作：王将以外の駒・持ち駒は味方の CPU が動かす（討伐任務は右の列の幅に合わせて短く）
+                float sec = MatchPolicy.TicksToSec(gameSystem.Policy.CpuIntervalTicks(ally.Level));
+                if (gameSystem.IsRaid) sb.Append($"<size=85%>王将以外は味方の CPU（{CpuLevels.Label(ally.Level)}・{sec:0.0} 秒ごと）が動かす</size>\n");
+                else sb.Append($"<size=85%>王将だけ操作：ほかの駒・持ち駒は味方の CPU（必殺技なし・{CpuLevels.Label(ally.Level)}・{sec:0.0} 秒ごと）が動かす</size>\n");
             }
         }
-        if (deck != null && deck.skills != null)
+        // 討伐任務の魔法は左の列の一覧（RaidLoadoutView）に出すので、ここには並べない
+        if (!gameSystem.IsRaid && deck != null && deck.skills != null)
         {
             for (int i = 0; i < deck.skills.Count; i++)
             {
@@ -302,9 +342,9 @@ public class RealtimeHudView : MonoBehaviour
         p.GuidePad = pad;
         if (k.DirectKing)
         {
-            // 討伐任務：王将の直接操作（GameSystem.DirectKing.cs）
-            p.Guide = $"<size=85%>王将の移動 {k.KingMoveLabel}（斜めも）　錬成 {k.LabelOf(SeatAction.ForgeMenu)}　魔法 {k.LabelOf(SeatAction.MagicMenu)}　解除 {k.LabelOf(SeatAction.Release)}\n"
-                + $"メニューの中：{k.MenuCycleLabel} で選ぶ　{k.LabelOf(SeatAction.Ok)} で決定　{k.LabelOf(SeatAction.Cancel)} で戻る（開いたボタンをもう一度押すと閉じる）</size>\n";
+            // 討伐任務：王将の直接操作（GameSystem.DirectKing.cs）。メニューの中の操作は王将の上の選ぶ帯（DirectMenuPickerView）に出る
+            p.Guide = $"<size=85%>王将の移動 {k.KingMoveLabel}（斜めも）\n"
+                + $"錬成 {k.LabelOf(SeatAction.ForgeMenu)}　魔法 {k.LabelOf(SeatAction.MagicMenu)}　解除 {k.LabelOf(SeatAction.Release)}</size>\n";
             return p.Guide;
         }
         p.Guide =$"<size=85%>移動 {k.MoveLabel}　決定 {k.LabelOf(SeatAction.Ok)}　取消 {k.LabelOf(SeatAction.Cancel)}　持ち駒 {k.LabelOf(SeatAction.Hand)}\n"

@@ -9,7 +9,8 @@ using TMPro;
 //    駒に当てない出陣命令は青）と「技の名前 ＋ 残り秒数」・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
 //    手下（小赤鬼・軍歩兵）の次の行き先の矢印（動く 1 秒前から）・弓と軍銃兵の照準（駒を追う間は黄・固まったら赤）・
 //    守備のバリア（青い輪）・ダメージの数字・攻撃が当たった瞬間の光
-//  ・画面の左上（合戦将棋型の HUD の後手の席の位置）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の耐久・攻撃の一覧）
+//  ・画面の左上（左の列の上。下に魔法の一覧 RaidLoadoutView が続く）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の耐久・
+//    攻撃の名前の一覧（予告・行動中の攻撃はその範囲も））
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // 一瞬の演出（ダメージ・攻撃の瞬間）だけ GameSystem.BossEventRaised で受ける。
 // Board シーンに置いてある。ボスのパネル（BossHudCanvas）はシーンの部品で、討伐任務の対局のときだけ出す。
@@ -672,14 +673,26 @@ public class BossView : MonoBehaviour
             sb.Clear();
             if (def != null)
             {
+                // 左の列の幅に収まるように、攻撃の名前を続けて並べる。予告・行動中の攻撃は「▶」を付けて赤くし、次の行にその範囲と予告の秒数
+                // （ほかの攻撃の範囲はルール説明の「討伐任務」のページにある）
+                BossAttackDef currentAtk = null;
+                bool firstName = true;
+                sb.Append("<color=#B0B0BC>攻撃：</color>");
                 foreach (BossAttackEntry entry in def.Attacks)
                 {
                     BossAttackDef a = BossAttacks.ById(entry.Id);
                     if (a == null) continue;
                     bool isCurrent = current != null && current == a.Id;
-                    string head = isCurrent ? "<color=#FF8A80>▶ " : "<color=#E0E0E8>・";
-                    string tele = a.TelegraphSec > 0f ? $"予告 {a.TelegraphSec:0} 秒" : "予告なし";
-                    sb.Append($"{head}<b>{a.Name}</b></color>　<color=#B0B0BC>{a.Summary}（{tele}）</color>\n");
+                    if (isCurrent) currentAtk = a;
+                    if (!firstName) sb.Append("<color=#6A6A78>・</color>");
+                    firstName = false;
+                    sb.Append(isCurrent ? $"<color=#FF8A80><b>▶{a.Name}</b></color>" : $"<color=#E0E0E8>{a.Name}</color>");
+                }
+                sb.Append('\n');
+                if (currentAtk != null)
+                {
+                    string tele = currentAtk.TelegraphSec > 0f ? $"予告 {currentAtk.TelegraphSec:0} 秒" : "予告なし";
+                    sb.Append($"<color=#FF8A80>{currentAtk.Summary}（{tele}）</color>\n");
                 }
                 if (def.MinionsOutliveBoss) sb.Append($"<color=#FFD54A>勝ち：HP 0 ＋ 兵の全滅（残り {soldiers} 体。防壁は残ってよい）</color>\n");
             }

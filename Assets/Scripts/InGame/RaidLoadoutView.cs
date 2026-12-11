@@ -1,0 +1,452 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using DG.Tweening;
+using TMPro;
+
+// 討伐任務の HUD の左右の列（王将の直接操作。GameSystem.DirectKing.cs）。
+//  ・左の列：ボスのパネル（BossView）の下に「魔法スキル」の一覧、その下（左下）に魔法の説明欄
+//  ・右の列：「駒錬成」の一覧、その下にプレイヤーのパネル（RealtimeHudView が raidSeatSlot へ置き直す）、右下に錬成駒の説明欄
+//  一覧の 1 行が、編成した魔法・錬成できる駒 1 つ（アイコン・名前・キーボードのキー・コスト）。
+//  今使える（エナジーが足りる・効果の対象がある など）行は地が赤、使えない行は黒。並びはコストの安い順（メニュー・選ぶ帯と同じ）。
+//  メニューで選んでいる行は黄色の枠。行をクリックしても使える（魔法：スキルボタンと同じ・錬成：置くマスの選択へ）
+//  説明欄は、そのメニュー（魔法：X・錬成：Y）を開いている間だけ出す（選んでいるものの名前・コスト・説明・今使えるか）。
+//  一覧・説明欄・ボスとプレイヤーのパネルは、列の中で上から順に重ならない位置に置いてある
+//  討伐任務の間は、ふつうの対局の部品（スキルボタン・錬成パネル・操作の説明など。hiddenInRaid）を隠す。討伐任務でなければ何も出さない
+// 部品は Board シーンの RaidHud（RaidHudCanvas）に置いてある。行は最大の数（魔法 5・錬成 11）だけ置いてあり、使う数だけ出す
+public class RaidLoadoutView : MonoBehaviour
+{
+    // 行・選ぶ帯の地の色（使える：赤・使えない：黒）と、選んでいるものの枠の色
+    public static readonly Color UsableColor = RuntimeUi.ArcadeRed;
+    public static readonly Color UnusableColor = RuntimeUi.Hex(0x0e0e12);
+    public static readonly Color PickColor = RuntimeUi.ArcadeYellow;
+    static readonly Color FrameColor = new Color(1f, 1f, 1f, 0.22f);
+    static readonly Color UsableCostColor = RuntimeUi.ArcadeYellow;
+    static readonly Color UnusableCostColor = RuntimeUi.Hex(0x8a8a96);
+    static readonly Color ForgeBarColor = RuntimeUi.Hex(0xff9100);
+    const string OkColor = "#FFE14D";
+    const string NgColor = "#FF8A80";
+
+    [Header("References（未指定ならシーンから探す）")]
+    [SerializeField] private GameSystem gameSystem;
+    [SerializeField] private GameBoard gameBoard;
+
+    // 一覧の 1 行の部品
+    [System.Serializable]
+    private class Row
+    {
+        public Button button;
+        public Image background;
+        public Outline frame;
+        public Image icon;
+        public TextMeshProUGUI glyph;  // 絵のない魔法：名前の 1 文字目（黄色の四角の上）
+        public TextMeshProUGUI label;  // 名前（＋ 小さくキー・ランク）
+        public TextMeshProUGUI cost;
+    }
+
+    // 説明欄の部品
+    [System.Serializable]
+    private class InfoBox
+    {
+        public GameObject root;
+        public Image bar;              // 上の帯（魔法の色・錬成の色）
+        public TextMeshProUGUI title;  // 名前
+        public TextMeshProUGUI cost;   // コスト
+        public TextMeshProUGUI body;   // 説明（長ければ小さくして欄に収める）
+        public TextMeshProUGUI state;  // 今使えるか（使えなければ理由）
+    }
+
+    [Header("シーンの部品（RaidHudCanvas）")]
+    [SerializeField] private Canvas canvas;
+    [SerializeField] private Row[] magicRows;   // 左の列の上から（コストの安い順に使う）
+    [SerializeField] private InfoBox magicInfo; // 左下
+    [SerializeField] private Row[] forgeRows;   // 右の列の上から
+    [SerializeField] private InfoBox forgeInfo; // 右下
+
+    [Header("討伐任務の間は隠す（ふつうの対局の部品：錬成パネル・操作の説明・ポイント・スキルの見出し）")]
+    [SerializeField] private GameObject[] hiddenInRaid;
+
+    private bool begun;
+    private readonly List<int> magicOrder = new List<int>(); // 行 i に出す魔法の枠の番号
+    private readonly List<int> forgeOrder = new List<int>(); // 行 i に出すレシピの番号
+    private SkillDeck shownDeck;
+    private int shownDeckHash;
+    private IReadOnlyList<ForgeRecipe> shownRecipes;
+    private int shownRecipeCount;
+
+    // 前回の表示（変わったときだけ書き直す）
+    private int[] magicUsable; // -1 = まだ書いていない・0 = 使えない・1 = 使える
+    private int[] forgeUsable;
+    private string[] magicKeys;
+    private string[] forgeKeys;
+    private int shownMagicPick = -2;
+    private int shownForgePick = -2;
+    private float nextRefresh;
+    private SkillDefinition infoSkill;
+    private string infoSkillState;
+    private ForgeRecipe infoRecipe;
+    private string infoRecipeState;
+
+    void Start()
+    {
+        if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
+        if (gameBoard == null) gameBoard = FindAnyObjectByType<GameBoard>();
+        canvas.gameObject.SetActive(false);
+        for (int i = 0; i < magicRows.Length; i++)
+        {
+            int row = i;
+            magicRows[i].button.onClick.AddListener(() => OnMagicRowClicked(row));
+        }
+        for (int i = 0; i < forgeRows.Length; i++)
+        {
+            int row = i;
+            forgeRows[i].button.onClick.AddListener(() => OnForgeRowClicked(row));
+        }
+        magicUsable = new int[magicRows.Length];
+        forgeUsable = new int[forgeRows.Length];
+        magicKeys = new string[magicRows.Length];
+        forgeKeys = new string[forgeRows.Length];
+    }
+
+    void OnDestroy()
+    {
+        if (gameSystem != null)
+        {
+            gameSystem.Forged -= OnForged;
+            gameSystem.StateImported -= OnStateImported;
+        }
+    }
+
+    // 討伐任務の対局が始まった（対局の準備のあと、最初の Update）：ふつうの部品を隠して一覧を出す
+    void Begin()
+    {
+        begun = true;
+        gameSystem.HidesSkillSlots = true;
+        gameSystem.UpdateActivePlayerSkillUI();
+        foreach (GameObject obj in hiddenInRaid)
+        {
+            if (obj != null) obj.SetActive(false);
+        }
+        canvas.gameObject.SetActive(true);
+        magicInfo.root.SetActive(false);
+        forgeInfo.root.SetActive(false);
+        gameSystem.Forged += OnForged;
+        gameSystem.StateImported += OnStateImported;
+        Rebuild();
+    }
+
+    void OnStateImported()
+    {
+        if (begun) Rebuild(); // 局面を読み込んだ：錬成できる駒・編成が変わっていれば並べ直す
+    }
+
+    void Update()
+    {
+        if (gameSystem == null) return;
+        if (!begun)
+        {
+            if (!gameSystem.IsRaid) return;
+            Begin();
+        }
+
+        // 編成・錬成できる駒が変わった（棋譜の再生の準備など）：並べ直す
+        SkillDeck deck = gameSystem.GetSkillDeck(PlayerType.Player1);
+        IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
+        if (deck != shownDeck || DeckHash(deck) != shownDeckHash || recipes != shownRecipes || recipes.Count != shownRecipeCount) Rebuild();
+
+        // メニューで選んでいる行の枠（メニューの操作にすぐ合わせる）
+        int magicPick = gameSystem.FocusSkillMenuIndex;
+        int forgePick = gameSystem.FocusForgeMenuIndex;
+        if (magicPick != shownMagicPick)
+        {
+            shownMagicPick = magicPick;
+            for (int r = 0; r < magicOrder.Count; r++) PaintFrame(magicRows[r], magicOrder[r] == magicPick);
+        }
+        if (forgePick != shownForgePick)
+        {
+            shownForgePick = forgePick;
+            for (int r = 0; r < forgeOrder.Count; r++) PaintFrame(forgeRows[r], forgeOrder[r] == forgePick);
+        }
+
+        // 使えるか（地の色）・キーの表示は 0.1 秒ごと（魔法の効果の対象を調べるので毎フレームは調べない）
+        bool refresh = Time.unscaledTime >= nextRefresh;
+        if (refresh)
+        {
+            nextRefresh = Time.unscaledTime + 0.1f;
+            RefreshRows(deck, recipes);
+        }
+
+        // 説明欄：魔法メニュー（X）を開いている間は左下、錬成メニュー（Y）を開いている間は右下
+        DirectMenu menu = gameSystem.FocusDirectMenu;
+        SkillDefinition skill = menu == DirectMenu.Magic && magicPick >= 0 ? deck.skills[magicPick] : null;
+        ForgeRecipe recipe = (menu == DirectMenu.Forge || menu == DirectMenu.ForgePlace) && forgePick >= 0 ? recipes[forgePick] : null;
+        ShowMagicInfo(skill, refresh);
+        ShowForgeInfo(recipe, refresh);
+    }
+
+    // ------------------------------------------------------------
+    //  一覧
+    // ------------------------------------------------------------
+
+    // 行を並べ直す（コストの安い順）。行の中身（名前・アイコン・コスト）はここで書き、色・枠は次の Update で書く
+    void Rebuild()
+    {
+        SkillDeck deck = gameSystem.GetSkillDeck(PlayerType.Player1);
+        IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
+        shownDeck = deck;
+        shownDeckHash = DeckHash(deck);
+        shownRecipes = recipes;
+        shownRecipeCount = recipes.Count;
+
+        gameSystem.GetSkillMenuOrder(PlayerType.Player1, magicOrder);
+        if (magicOrder.Count > magicRows.Length)
+        {
+            Debug.LogWarning($"魔法の一覧の行が足りません（魔法 {magicOrder.Count}・行 {magicRows.Length}）。Board シーンの RaidHud に行を足してください");
+            magicOrder.RemoveRange(magicRows.Length, magicOrder.Count - magicRows.Length);
+        }
+        for (int r = 0; r < magicRows.Length; r++)
+        {
+            Row row = magicRows[r];
+            bool used = r < magicOrder.Count;
+            row.button.gameObject.SetActive(used);
+            magicUsable[r] = -1;
+            magicKeys[r] = null;
+            if (!used) continue;
+            SkillDefinition skill = deck.skills[magicOrder[r]];
+            SetSkillIcon(row.icon, row.glyph, skill);
+            row.cost.text = CostText(skill.cost);
+        }
+
+        gameSystem.GetForgeMenuOrder(forgeOrder);
+        if (forgeOrder.Count > forgeRows.Length)
+        {
+            Debug.LogWarning($"錬成の一覧の行が足りません（駒 {forgeOrder.Count} 種・行 {forgeRows.Length}）。Board シーンの RaidHud に行を足してください");
+            forgeOrder.RemoveRange(forgeRows.Length, forgeOrder.Count - forgeRows.Length);
+        }
+        for (int r = 0; r < forgeRows.Length; r++)
+        {
+            Row row = forgeRows[r];
+            bool used = r < forgeOrder.Count;
+            row.button.gameObject.SetActive(used);
+            forgeUsable[r] = -1;
+            forgeKeys[r] = null;
+            if (!used) continue;
+            ForgeRecipe recipe = recipes[forgeOrder[r]];
+            SetPieceIcon(row.icon, row.glyph, recipe, gameBoard);
+            row.cost.text = CostText(recipe.cost);
+        }
+
+        shownMagicPick = -2; // 枠は次の Update で付け直す
+        shownForgePick = -2;
+        nextRefresh = 0f;
+        infoSkill = null;
+        infoRecipe = null;
+        infoSkillState = null;
+        infoRecipeState = null;
+    }
+
+    // 地の色（使える：赤・使えない：黒）と、キーの表示
+    void RefreshRows(SkillDeck deck, IReadOnlyList<ForgeRecipe> recipes)
+    {
+        SeatKeys keys = gameSystem.KeysOf(PlayerType.Player1);
+        for (int r = 0; r < magicOrder.Count; r++)
+        {
+            int slot = magicOrder[r];
+            SkillDefinition skill = deck.skills[slot];
+            int usable = gameSystem.IsSkillUsable(skill) ? 1 : 0;
+            if (usable != magicUsable[r])
+            {
+                magicUsable[r] = usable;
+                PaintBase(magicRows[r], usable == 1);
+            }
+            string key = keys != null ? keys.SkillLabel(slot) : "";
+            string note = TranscendentNote(skill);
+            string sub = key.Length > 0 ? $"[{key}]" + note : note;
+            if (sub != magicKeys[r])
+            {
+                magicKeys[r] = sub;
+                magicRows[r].label.text = sub.Length > 0 ? $"{skill.skillName}\n<size=62%><color=#C8C8D2>{sub}</color></size>" : skill.skillName;
+            }
+        }
+        for (int r = 0; r < forgeOrder.Count; r++)
+        {
+            int index = forgeOrder[r];
+            ForgeRecipe recipe = recipes[index];
+            int usable = gameSystem.IsForgeUsable(recipe) ? 1 : 0;
+            if (usable != forgeUsable[r])
+            {
+                forgeUsable[r] = usable;
+                PaintBase(forgeRows[r], usable == 1);
+            }
+            string key = gameSystem.ForgeHotkeyLabel(index);
+            if (key != forgeKeys[r])
+            {
+                forgeKeys[r] = key;
+                forgeRows[r].label.text = key.Length > 0 ? $"{recipe.label} <size=62%><color=#C8C8D2>[{key}]</color></size>" : recipe.label;
+            }
+        }
+    }
+
+    // 超常魔法の状態（使用済み・未解放。それ以外は ""）
+    string TranscendentNote(SkillDefinition skill)
+    {
+        if (skill.rank != SkillRank.Transcendent) return "";
+        if (gameSystem.IsTranscendentUsed(PlayerType.Player1)) return "（使用済み）";
+        return gameSystem.IsTranscendentUnlocked(PlayerType.Player1) ? "" : "（未解放）";
+    }
+
+    static void PaintBase(Row row, bool usable)
+    {
+        row.background.color = usable ? UsableColor : UnusableColor;
+        row.cost.color = usable ? UsableCostColor : UnusableCostColor;
+        row.label.alpha = usable ? 1f : 0.6f;
+        if (row.icon != null) row.icon.color = WithAlpha(row.icon.color, usable ? 1f : 0.55f);
+    }
+
+    static void PaintFrame(Row row, bool picked)
+    {
+        // Outline は値を書くたびに頂点を作り直すので、変わったときだけ呼ぶ（呼び出し側で比べている）
+        row.frame.effectColor = picked ? PickColor : FrameColor;
+        row.frame.effectDistance = picked ? new Vector2(4f, -4f) : new Vector2(2f, -2f);
+    }
+
+    void OnMagicRowClicked(int row)
+    {
+        RuntimeUi.ClearUiSelection();
+        if (row < magicOrder.Count) gameSystem.OnSkillSlotClicked(magicOrder[row]);
+    }
+
+    void OnForgeRowClicked(int row)
+    {
+        RuntimeUi.ClearUiSelection();
+        if (row < forgeOrder.Count) gameSystem.Forge(gameSystem.ForgeRecipes[forgeOrder[row]]);
+    }
+
+    // 錬成した：その行が弾む
+    void OnForged(PlayerType owner, ForgeRecipe recipe)
+    {
+        for (int r = 0; r < forgeOrder.Count; r++)
+        {
+            if (gameSystem.ForgeRecipes[forgeOrder[r]] != recipe) continue;
+            RectTransform rt = (RectTransform)forgeRows[r].button.transform;
+            rt.DOKill(true);
+            rt.localScale = Vector3.one;
+            rt.DOPunchScale(Vector3.one * 0.1f, 0.35f, 8, 0.6f).SetLink(rt.gameObject);
+        }
+    }
+
+    static int DeckHash(SkillDeck deck)
+    {
+        if (deck == null || deck.skills == null) return 0;
+        int h = 17;
+        foreach (SkillDefinition s in deck.skills) h = h * 31 + (s != null ? s.GetInstanceID() : 0);
+        return h;
+    }
+
+    // ------------------------------------------------------------
+    //  説明欄
+    // ------------------------------------------------------------
+
+    void ShowMagicInfo(SkillDefinition skill, bool refresh)
+    {
+        bool show = skill != null;
+        if (magicInfo.root.activeSelf != show) magicInfo.root.SetActive(show);
+        if (!show)
+        {
+            infoSkill = null;
+            return;
+        }
+        bool changed = skill != infoSkill;
+        if (changed)
+        {
+            infoSkill = skill;
+            magicInfo.bar.color = skill.color;
+            magicInfo.title.text = $"<size=70%><color=#{ColorUtility.ToHtmlStringRGB(SkillRanks.ColorOf(skill.rank))}>{SkillRanks.Label(skill.rank)}</color></size>  {skill.skillName}";
+            magicInfo.cost.text = CostText(skill.cost);
+            string how = skill.effect != null && skill.effect.TargetCount > 0 ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
+            magicInfo.body.text = $"{RulesBook.MagicDescription(skill)}\n<color=#B0B0BC><size=90%>{how}</size></color>";
+        }
+        if (changed || refresh)
+        {
+            string reason = gameSystem.SkillBlockReasonOf(skill);
+            string state = reason == null ? $"<color={OkColor}>○ 今使える</color>" : $"<color={NgColor}>× {reason}</color>";
+            if (state != infoSkillState)
+            {
+                infoSkillState = state;
+                magicInfo.state.text = state;
+            }
+        }
+    }
+
+    void ShowForgeInfo(ForgeRecipe recipe, bool refresh)
+    {
+        bool show = recipe != null;
+        if (forgeInfo.root.activeSelf != show) forgeInfo.root.SetActive(show);
+        if (!show)
+        {
+            infoRecipe = null;
+            return;
+        }
+        bool changed = recipe != infoRecipe;
+        if (changed)
+        {
+            infoRecipe = recipe;
+            forgeInfo.bar.color = ForgeBarColor;
+            forgeInfo.title.text = $"<size=70%><color=#FFB74D>錬成駒</color></size>  {PieceNames.Full(recipe.pieceType)}";
+            forgeInfo.cost.text = CostText(recipe.cost);
+            int damage = RaidRules.PieceBossDamage(recipe.pieceType, false);
+            forgeInfo.body.text = $"{RulesBook.PieceDescription(recipe.pieceType, recipe)}\n" +
+                                  $"<color=#B0B0BC><size=90%>ボスへの攻撃 {damage} ダメージ・決定のあと、置くマスを選ぶ</size></color>";
+        }
+        if (changed || refresh)
+        {
+            string reason = gameSystem.ForgeBlockReasonOf(recipe);
+            string state = reason == null ? $"<color={OkColor}>○ 今錬成できる</color>" : $"<color={NgColor}>× {reason}</color>";
+            if (state != infoRecipeState)
+            {
+                infoRecipeState = state;
+                forgeInfo.state.text = state;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------
+    //  見た目の部品（選ぶ帯 DirectMenuPickerView と共通）
+    // ------------------------------------------------------------
+
+    public static string CostText(int cost) => $"{cost}<size=60%> Pt</size>";
+
+    // 魔法のアイコン：絵があれば絵、なければ黄色の四角に名前の 1 文字目（スキルボタンと同じ）
+    public static void SetSkillIcon(Image icon, TextMeshProUGUI glyph, SkillDefinition skill)
+    {
+        bool hasArt = skill.icon != null;
+        icon.sprite = skill.icon;
+        icon.preserveAspect = true;
+        icon.color = hasArt ? Color.white : RuntimeUi.ArcadeYellow;
+        if (glyph != null)
+        {
+            glyph.gameObject.SetActive(!hasArt);
+            glyph.text = !hasArt && !string.IsNullOrEmpty(skill.skillName) ? skill.skillName.Substring(0, 1) : "";
+        }
+    }
+
+    // 錬成駒のアイコン：レシピの絵（オリジナル駒）、なければ盤の駒の絵（通常の駒）
+    public static void SetPieceIcon(Image icon, TextMeshProUGUI glyph, ForgeRecipe recipe, GameBoard board)
+    {
+        Sprite art = recipe.icon != null ? recipe.icon : board != null ? board.PieceIcon(recipe.pieceType) : null;
+        icon.sprite = art;
+        icon.preserveAspect = true;
+        icon.color = art != null ? Color.white : RuntimeUi.ArcadeYellow;
+        if (glyph != null)
+        {
+            glyph.gameObject.SetActive(art == null);
+            glyph.text = art == null ? PieceNames.Short(recipe.pieceType).Substring(0, 1) : "";
+        }
+    }
+
+    static Color WithAlpha(Color c, float a)
+    {
+        c.a = a;
+        return c;
+    }
+}
