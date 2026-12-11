@@ -2355,6 +2355,7 @@ MonoBehaviour:
   backLabel: {fileID: 1104771563}
   nextButton: {fileID: 1720437435}
   nextLabel: {fileID: 409825654}
+  keyHint: {fileID: 2080513892}
 --- !u!114 &142107509
 MonoBehaviour:
   m_ObjectHideFlags: 0

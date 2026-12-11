@@ -25,6 +25,8 @@ using TMPro;
 // ② 錬成駒は盤を隠し、全部の駒をカードで並べる（初期配置にある種類は「自動で錬成可」。選べる駒を押すと選ぶ／外す。枠がいっぱいなら揺れる）。
 //   下にオリジナル駒の説明（錬成のレシピの説明）
 //   キーボード：Enter で次へ・Esc で選択の解除（何も選んでいなければ戻る）
+//   パッド：十字キー・左スティックで画面のボタン（盤のマス・駒のボタン・錬成駒のカード・下のボタン）を選び、A で押す（PadButtonNavigator。白い枠）。
+//           B で選択の解除（何も選んでいなければ戻る）。範囲選択は、マスで A → 十字キーで広げる → A で決める（ドラッグの代わり）
 public class FormationView : MonoBehaviour
 {
     static readonly Color CellOwn = new Color(0.16f, 0.26f, 0.42f, 1f);
@@ -69,12 +71,18 @@ public class FormationView : MonoBehaviour
     [SerializeField] private Button nextButton;
     [SerializeField] private TextMeshProUGUI nextLabel;
 
+    [Header("操作の案内（キーボード／パッドで出し分ける）")]
+    [SerializeField] private TextMeshProUGUI keyHint;
+
     BossDef def;
     FormationEditor editor = new FormationEditor(null);
     List<PieceType> picks = new List<PieceType>();
     int page = 1;
     Canvas canvas;
     FormationSquare? dragFrom, dragTo;                           // 範囲選択のドラッグ中（押したマス・今のマス）
+    bool padRange;                                               // パッドで範囲選択中（dragFrom から、パッドで選んでいるマスまで）
+    PadButtonNavigator pad;
+    bool? hintForPad;                                            // 操作の案内をパッド用にしているか（null = まだ出していない）
     string notice = "";
     int openedFrame;
     bool leaving;
@@ -135,6 +143,10 @@ public class FormationView : MonoBehaviour
         if (forgeDescription != null) forgeDescription.text = OriginalPieceNotes();
         backButton.onClick.AddListener(Back);
         nextButton.onClick.AddListener(Next);
+        pad = gameObject.AddComponent<PadButtonNavigator>();
+        pad.UseFrame = true;
+        pad.FirstFocus = PadFirstFocus;
+        pad.OnPress = PadPress;
         PlaceBossLabel();
         Refresh();
     }
@@ -162,13 +174,21 @@ public class FormationView : MonoBehaviour
         if (def == null || leaving) return;
         UpdateRangeDrag();
         PulseSelection();
+        RefreshKeyHint();
         Keyboard k = Keyboard.current;
         if (Time.frameCount == openedFrame || RulesOverlayView.IsBlockingInput) return;
-        // パッド：A で次へ、B で選択をやめる・戻る（駒の配置はマウスで行う）
-        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) Next();
+        // パッドの A は PadButtonNavigator が選んでいるボタンを押す（「決定」も十字キーで選んで A）。B で選択をやめる・戻る
+        if (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) Next();
         else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack)
         {
-            if (page == 1 && (editor.Selected.HasValue || editor.SelectedCell.HasValue || editor.Range.HasValue))
+            if (page == 1 && padRange)
+            {
+                // パッドの範囲選択をやめる
+                padRange = false;
+                dragFrom = dragTo = null;
+                Refresh();
+            }
+            else if (page == 1 && (editor.Selected.HasValue || editor.SelectedCell.HasValue || editor.Range.HasValue))
             {
                 editor.Deselect();
                 Refresh();
@@ -177,16 +197,75 @@ public class FormationView : MonoBehaviour
         }
     }
 
+    // 操作の案内：最後に触ったのがパッドならパッドのボタンで出す
+    void RefreshKeyHint()
+    {
+        if (keyHint == null) return;
+        bool forPad = PadInput.ShowPadLabels;
+        if (hintForPad == forPad) return;
+        hintForPad = forPad;
+        keyHint.text = forPad
+            ? "十字キー：選ぶ　　A：押す　　B：選択解除／戻る"
+            : "Enter：決定　　Esc：選択解除／戻る";
+    }
+
+    // パッドで最初に選ぶボタン：① は駒のボタン、② は錬成駒のカード（押せるものの先頭）。なければ「決定」
+    Button PadFirstFocus()
+    {
+        FormationPieceButton[] list = page == 1 ? paletteButtons : forgeCards;
+        foreach (FormationPieceButton b in list)
+        {
+            if (b != null && b.Button != null && b.Button.interactable && b.gameObject.activeInHierarchy) return b.Button;
+        }
+        return nextButton;
+    }
+
+    // パッドの A。範囲選択のモードでマスを押したときだけ、ドラッグの代わりをする（1 回目で始まり、2 回目で決める）
+    bool PadPress(Button b)
+    {
+        if (page != 1 || editor.Mode != FormationMode.Range) return false;
+        FormationCell cell = System.Array.Find(cells, c => c.Button == b);
+        if (cell == null) return false;
+        FormationSquare sq = new FormationSquare(cell.X, cell.Y);
+        if (!padRange)
+        {
+            padRange = true;
+            dragFrom = dragTo = sq;
+        }
+        else
+        {
+            FormationSquare a = dragFrom.Value;
+            padRange = false;
+            dragFrom = dragTo = null;
+            editor.SelectRange(a.x, a.y, sq.x, sq.y);
+        }
+        RuntimeUi.ClearUiSelection();
+        Refresh();
+        return true;
+    }
+
     // 範囲選択：自陣のマスの上で押すと始まり、押している間は指しているマスまでの長方形が光り、離すと範囲を選ぶ（押して離すだけなら 1×1）
     void UpdateRangeDrag()
     {
-        Pointer p = Pointer.current;
-        if (p == null) return;
         if (page != 1 || editor.Mode != FormationMode.Range)
         {
             dragFrom = dragTo = null;
+            padRange = false;
             return;
         }
+        if (padRange && dragFrom.HasValue)
+        {
+            // パッドの範囲選択中：パッドで選んでいるマスまでを光らせる（マス以外を選んでいる間はそのまま）
+            FormationCell c = pad != null && pad.Focused != null ? System.Array.Find(cells, x => x.Button == pad.Focused) : null;
+            if (c != null && (c.X != dragTo.Value.x || c.Y != dragTo.Value.y))
+            {
+                dragTo = new FormationSquare(c.X, c.Y);
+                Refresh();
+            }
+            return;
+        }
+        Pointer p = Pointer.current;
+        if (p == null) return;
         Vector2 pos = p.position.ReadValue();
         if (p.press.wasPressedThisFrame && !RulesOverlayView.IsBlockingInput)
         {
@@ -295,6 +374,7 @@ public class FormationView : MonoBehaviour
         if (page != 1) return;
         editor.ToggleMode(mode);
         dragFrom = dragTo = null;
+        padRange = false;
         AfterEdit();
     }
 
@@ -367,8 +447,10 @@ public class FormationView : MonoBehaviour
             page = 2;
             editor.Deselect();
             dragFrom = dragTo = null;
+            padRange = false;
             notice = "";
             Refresh();
+            RefocusPad();
             return;
         }
         RaidFormation setup = CurrentSetup;
@@ -393,12 +475,20 @@ public class FormationView : MonoBehaviour
             page = 1;
             notice = "";
             Refresh();
+            RefocusPad();
             return;
         }
         // 途中の編成も覚えておく（正しい編成のときだけ。ボス選択から戻ってきたときに続きから）
         if (RaidRules.IsValid(CurrentSetup, def)) MatchSetup.RememberFormation(def.Id, CurrentSetup);
         leaving = true;
         SceneManager.LoadScene(SceneNames.BossSelect);
+    }
+
+    // ページを切り替えたとき、パッドで操作していれば、新しいページの最初のボタンを選び直す
+    // （「決定」を A で押したあとに選んだままだと、続けて A を押しただけで先へ進んでしまうので）
+    void RefocusPad()
+    {
+        if (pad != null && pad.Focused != null) pad.Focus(PadFirstFocus());
     }
 
     // ------------------------------------------------------------
