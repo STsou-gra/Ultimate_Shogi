@@ -8,6 +8,14 @@ public enum MatchMode
     BossRaid,   // 討伐任務（ボスバトル。プレイヤーは先手の 1 人。戦闘型は合戦将棋型だけ。Prototype の src/defs/modes/bossRaid.js）
 }
 
+// 討伐任務の最終確認から直しに行くもの（MatchSetup.RaidEdit）
+public enum RaidEditTarget
+{
+    None,       // 直しに来たのではない（ボス選択からふつうに来た）
+    Placement,  // 初期配置（駒の編成と配置）
+    Forge,      // 錬成駒
+}
+
 public static class MatchSetup
 {
     public static MatchMode Mode = MatchMode.TwoPlayers;
@@ -54,6 +62,12 @@ public static class MatchSetup
     {
         if (!string.IsNullOrEmpty(id) && formation != null) lastFormations[id] = formation.Clone();
     }
+
+    // 討伐任務の最終確認（RaidReviewView）から、初期配置・錬成駒を直しに駒の編成の画面（Formation）へ行くときの、直すもの。
+    // FormationView が開いたときに受け取って None に戻す
+    public static RaidEditTarget RaidEdit { get; set; } = RaidEditTarget.None;
+    // 駒の編成の画面から最終確認へ戻るとき true。魔法スキルの編成の画面（DeckSelectController）が開いたときに受け取って false に戻す
+    public static bool RaidReturnToReview { get; set; }
 
     // 討伐任務にする：ボスと編成を決める（戦闘型はボスの定義のもの＝合戦将棋型。プレイヤーは先手）
     public static void SetBossRaid(string bossId, RaidFormation formation)

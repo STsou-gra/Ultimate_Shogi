@@ -14,6 +14,8 @@ using TMPro;
 //  ② 錬成駒           … 対局中に錬成できる駒を、初期配置に置いていない駒の種類からボスの ForgeSlots 種まで選ぶ
 //                        （火薬・狙撃手・鳥・巨人と、通常の駒。初期配置に置いた駒の種類は選ばなくても錬成できる）
 // 決めると MatchSetup.SetBossRaid でボスと編成を入れ（前回の編成としてボスごとに覚える）、魔法スキルの編成の画面（OrganizationScene）へ進む。
+// 最終確認（RaidReviewView）から直しに来たとき（MatchSetup.RaidEdit）は、直すページ（① 初期配置／② 錬成駒）だけを開き、
+// 「決定」で編成を入れて最終確認へ戻る（間の画面はとばす）。「戻る」は変えずに最終確認へ戻る。
 // 検査は RaidRules.Validate（対局・棋譜・テストと同じ）。Formation シーンに置く。ボス選択の画面（BossSelectView）でボスを選ぶと、このシーンへ移る
 // （ボスは MatchSetup.LastBossId）。盤のマス・駒のボタン・錬成駒のカードなどの部品はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ。
 //
@@ -86,12 +88,17 @@ public class FormationView : MonoBehaviour
     string notice = "";
     int openedFrame;
     bool leaving;
+    RaidEditTarget editing;                                      // 最終確認から直しに来たもの（None：ふつうにボス選択から来た）
     readonly Dictionary<int, FormationCell> cellAt = new Dictionary<int, FormationCell>();
 
     void Awake()
     {
         openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
+        // 最終確認から直しに来たか（受け取ったら戻す）
+        editing = MatchSetup.RaidEdit;
+        MatchSetup.RaidEdit = RaidEditTarget.None;
+        if (editing == RaidEditTarget.Forge) page = 2;
         // ボス選択で選んだボス（なければ最初の遊べるボス）
         def = BossDefs.ById(MatchSetup.LastBossId);
         if (def == null || !def.Implemented)
@@ -444,6 +451,12 @@ public class FormationView : MonoBehaviour
                 Refresh();
                 return;
             }
+            if (editing == RaidEditTarget.Placement)
+            {
+                // 最終確認から初期配置を直しに来た：錬成駒のページはとばして、最終確認へ戻る
+                Commit();
+                return;
+            }
             page = 2;
             editor.Deselect();
             dragFrom = dragTo = null;
@@ -453,6 +466,12 @@ public class FormationView : MonoBehaviour
             RefocusPad();
             return;
         }
+        Commit();
+    }
+
+    // 編成を決めて、魔法スキルの編成の画面へ（最終確認から直しに来たときは最終確認へ）
+    void Commit()
+    {
         RaidFormation setup = CurrentSetup;
         List<string> errors = RaidRules.Validate(setup, def, out _);
         if (errors.Count > 0)
@@ -462,6 +481,7 @@ public class FormationView : MonoBehaviour
             return;
         }
         MatchSetup.SetBossRaid(def.Id, setup);
+        MatchSetup.RaidReturnToReview = editing != RaidEditTarget.None;
         leaving = true;
         SceneManager.LoadScene(SceneNames.Organization);
     }
@@ -470,6 +490,14 @@ public class FormationView : MonoBehaviour
     {
         if (leaving) return;
         RuntimeUi.ClearUiSelection();
+        if (editing != RaidEditTarget.None)
+        {
+            // 最終確認から直しに来た：変えずに最終確認へ戻る（前に決めた編成は MatchSetup に入ったまま）
+            MatchSetup.RaidReturnToReview = true;
+            leaving = true;
+            SceneManager.LoadScene(SceneNames.Organization);
+            return;
+        }
         if (page == 2)
         {
             page = 1;
@@ -498,7 +526,7 @@ public class FormationView : MonoBehaviour
     void Refresh()
     {
         titleText.text = page == 1 ? $"討伐任務：{def.Name}　駒の編成と配置" : $"討伐任務：{def.Name}　錬成駒";
-        stepText.text = page == 1 ? "STEP 2 / 3" : "STEP 2 / 3（錬成駒）";
+        stepText.text = editing != RaidEditTarget.None ? "最終確認から変更" : page == 1 ? "STEP 2 / 3" : "STEP 2 / 3（錬成駒）";
         guideText.text = page == 1
             ? $"駒ごとのコストの合計が {def.CostLimit} 以下になるように、自陣（手前 3 段）に駒を並べてください。王将は必ず 1 枚（コスト 0。ボスの攻撃に {def.KingMaxHits - 1} 回まで耐える）。火薬・狙撃手・鳥も置けます。"
             : $"初期配置に置いた駒の種類（王将を除く）は、対局中にエナジーで自動で錬成できます。それ以外の駒の種類から、錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい。1 種につき枠 1 つ）。";
@@ -510,8 +538,16 @@ public class FormationView : MonoBehaviour
         if (page == 1) RefreshPlacePage(cost, errors);
         else RefreshForgePage();
 
-        backLabel.text = page == 1 ? "◀ ボス選択に戻る" : "◀ 配置に戻る";
-        nextLabel.text = page == 1 ? "決定 ▶ 錬成駒へ" : "決定 ▶ 魔法スキルへ";
+        if (editing != RaidEditTarget.None)
+        {
+            backLabel.text = "◀ 変更せずに最終確認へ";
+            nextLabel.text = "決定 ▶ 最終確認へ";
+        }
+        else
+        {
+            backLabel.text = page == 1 ? "◀ ボス選択に戻る" : "◀ 配置に戻る";
+            nextLabel.text = page == 1 ? "決定 ▶ 錬成駒へ" : "決定 ▶ 魔法スキルへ";
+        }
         nextButton.interactable = errors.Count == 0;
     }
 
