@@ -163,9 +163,10 @@ public class FormationView : MonoBehaviour
         UpdateRangeDrag();
         PulseSelection();
         Keyboard k = Keyboard.current;
-        if (k == null || Time.frameCount == openedFrame || RulesOverlayView.IsBlockingInput) return;
-        if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) Next();
-        if (k.escapeKey.wasPressedThisFrame)
+        if (Time.frameCount == openedFrame || RulesOverlayView.IsBlockingInput) return;
+        // パッド：A で次へ、B で選択をやめる・戻る（駒の配置はマウスで行う）
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) Next();
+        else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack)
         {
             if (page == 1 && (editor.Selected.HasValue || editor.SelectedCell.HasValue || editor.Range.HasValue))
             {

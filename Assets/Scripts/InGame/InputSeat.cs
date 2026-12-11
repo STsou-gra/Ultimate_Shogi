@@ -42,6 +42,9 @@ public class InputSeat
     // この席で最後に出した案内文（合戦将棋型の HUD に席ごとに出す）
     public string Status = "";
 
+    // パッドの錬成で選んでいるレシピの番号（LT を押しながら十字キーで選び、LT ＋ A で錬成する）
+    public int PadForgeIndex;
+
     public InputSeat(PlayerType? owner, SeatKeys keys)
     {
         Owner = owner;
@@ -53,7 +56,18 @@ public class InputSeat
         SelectedPiece != null || IsSelectingHand || IsDroppingHand || IsWaitingForPromoteChoice || TargetSelection != null || IsSelectingSnipeTarget;
 }
 
-// 席のキーの割り当て
+// 席の操作（キーボードのキーとパッドのボタンの両方に割り当てる）
+public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Snipe, Release, Orient, NoPromote }
+
+// 席のキーの割り当て（キーボード）と、パッドの割り当て。
+//
+// パッド（Xbox のコントローラーの名前。どの席も同じ割り当て）：
+//   十字キー・左スティック：カーソル　A 決定　B 取消　X 持ち駒　Y 必殺技　RB 狙撃　LB 範囲の向き　View 時間停止の解除
+//   RT を押しながら A・B・X・Y・RB：魔法 1〜5（編成の枠の順）
+//   LT を押しながら十字キー：錬成するレシピを選ぶ　LT を押しながら A：錬成
+//   （LT・RT を押している間は、ほかのボタンと十字キーはふだんの操作にならない）
+//   Menu はルール説明（RulesOverlayView）。成らないの J に当たるボタンはない（十字キーで「成らない」を選んで A）
+// どのパッドを読むかは PadSlot（合戦将棋型の 2 人対戦は先手 0・後手 1。ほかは -1 = どのパッドでも）
 public class SeatKeys
 {
     public string Name;
@@ -65,6 +79,9 @@ public class SeatKeys
 
     // 決定・取消を GameController（F・Space の押下の検出）で読むか（本将棋型の今までの操作）
     public bool UsesGameController;
+
+    // 読むパッドの番号（-1 = どのパッドでも。合戦将棋型の 2 人対戦は先手 0・後手 1）
+    public int PadSlot = -1;
 
     static Key[] K(params Key[] keys) => keys;
 
@@ -89,6 +106,7 @@ public class SeatKeys
         Hand = K(Key.H), Special = K(Key.E), Snipe = K(Key.G), Release = K(Key.Q), Orient = K(Key.R), NoPromote = K(),
         Forge = K(Key.Z, Key.X),
         Skills = K(Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5),
+        PadSlot = 0, // 1 つ目のパッド
     };
 
     // 合戦将棋型・後手（キーボードの右側）：矢印でカーソル、Enter 決定、Backspace（右 Shift）取消、K 持ち駒、O 必殺技、L 狙撃、U 解除、P 向き、N・M 錬成、6〜0 魔法
@@ -100,6 +118,7 @@ public class SeatKeys
         Hand = K(Key.K), Special = K(Key.O), Snipe = K(Key.L), Release = K(Key.U), Orient = K(Key.P), NoPromote = K(),
         Forge = K(Key.N, Key.M),
         Skills = K(Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0),
+        PadSlot = 1, // 2 つ目のパッド
     };
 
     // 合戦将棋型の CPU と対戦：人の席は 1 つなので、キーボード全体を使う（name は「先手」「後手」）。
@@ -152,7 +171,160 @@ public class SeatKeys
         return Pressed(Up) || Pressed(Down) || Pressed(Left) || Pressed(Right)
             || Pressed(Ok) || Pressed(Cancel)
             || Pressed(Hand) || Pressed(Special) || Pressed(Snipe) || Pressed(Release) || Pressed(Orient) || Pressed(NoPromote)
-            || Pressed(Forge) || Pressed(Skills);
+            || Pressed(Forge) || Pressed(Skills)
+            || PadInput.AnyDir(PadSlot) || PadInput.AnyButton(PadSlot);
+    }
+
+    // ------------------------------------------------------------
+    //  操作ごとの判定（キーボードとパッドの両方）
+    // ------------------------------------------------------------
+
+    public Key[] KeysOf(SeatAction a)
+    {
+        switch (a)
+        {
+            case SeatAction.Up: return Up;
+            case SeatAction.Down: return Down;
+            case SeatAction.Left: return Left;
+            case SeatAction.Right: return Right;
+            case SeatAction.Ok: return Ok;
+            case SeatAction.Cancel: return Cancel;
+            case SeatAction.Hand: return Hand;
+            case SeatAction.Special: return Special;
+            case SeatAction.Snipe: return Snipe;
+            case SeatAction.Release: return Release;
+            case SeatAction.Orient: return Orient;
+            case SeatAction.NoPromote: return NoPromote;
+        }
+        return null;
+    }
+
+    // 操作 a がこのフレームに押されたか（キーボードのキーかパッドのボタン）
+    public bool IsPressed(SeatAction a) => Pressed(KeysOf(a)) || PadPressed(a);
+
+    // 操作 a のパッドのボタン（なければ null）
+    static PadInput.Button? PadButtonOf(SeatAction a)
+    {
+        switch (a)
+        {
+            case SeatAction.Ok: return PadInput.Button.A;
+            case SeatAction.Cancel: return PadInput.Button.B;
+            case SeatAction.Hand: return PadInput.Button.X;
+            case SeatAction.Special: return PadInput.Button.Y;
+            case SeatAction.Snipe: return PadInput.Button.RB;
+            case SeatAction.Orient: return PadInput.Button.LB;
+            case SeatAction.Release: return PadInput.Button.View;
+        }
+        return null;
+    }
+
+    // 操作 a がパッドでこのフレームに押されたか。LT（錬成）・RT（魔法）を押している間は、ふだんの操作にしない
+    public bool PadPressed(SeatAction a)
+    {
+        if (!PadInput.Has(PadSlot) || PadModifierHeld) return false;
+        switch (a)
+        {
+            case SeatAction.Up: return PadInput.Pressed(PadInput.Dir.Up, PadSlot);
+            case SeatAction.Down: return PadInput.Pressed(PadInput.Dir.Down, PadSlot);
+            case SeatAction.Left: return PadInput.Pressed(PadInput.Dir.Left, PadSlot);
+            case SeatAction.Right: return PadInput.Pressed(PadInput.Dir.Right, PadSlot);
+        }
+        PadInput.Button? b = PadButtonOf(a);
+        return b.HasValue && PadInput.Pressed(b.Value, PadSlot);
+    }
+
+    // LT（錬成）か RT（魔法）を押しているか
+    public bool PadModifierHeld => PadForgeHeld || PadSkillHeld;
+    public bool PadForgeHeld => PadInput.Held(PadInput.Button.LT, PadSlot);
+    public bool PadSkillHeld => !PadForgeHeld && PadInput.Held(PadInput.Button.RT, PadSlot);
+
+    // 魔法のパッドのボタン（RT を押しながら。編成の枠の順）
+    static readonly PadInput.Button[] PadSkillButtons =
+        { PadInput.Button.A, PadInput.Button.B, PadInput.Button.X, PadInput.Button.Y, PadInput.Button.RB };
+
+    // このフレームに押された魔法の番号（キーボードの Skills か、RT ＋ A・B・X・Y・RB。なければ -1）
+    public int SkillPressedIndex()
+    {
+        if (Skills != null)
+        {
+            for (int i = 0; i < Skills.Length; i++)
+            {
+                if (Pressed(Skills[i])) return i;
+            }
+        }
+        if (PadInput.Has(PadSlot) && PadSkillHeld)
+        {
+            for (int i = 0; i < PadSkillButtons.Length; i++)
+            {
+                if (PadInput.Pressed(PadSkillButtons[i], PadSlot)) return i;
+            }
+        }
+        return -1;
+    }
+
+    // パッドの錬成：LT を押しながらの十字キー（-1 前・+1 次・0 なし）と、LT ＋ A
+    public int PadForgeStep()
+    {
+        if (!PadInput.Has(PadSlot) || !PadForgeHeld) return 0;
+        if (PadInput.Pressed(PadInput.Dir.Left, PadSlot) || PadInput.Pressed(PadInput.Dir.Up, PadSlot)) return -1;
+        if (PadInput.Pressed(PadInput.Dir.Right, PadSlot) || PadInput.Pressed(PadInput.Dir.Down, PadSlot)) return 1;
+        return 0;
+    }
+
+    public bool PadForgeConfirm() => PadInput.Has(PadSlot) && PadForgeHeld && PadInput.Pressed(PadInput.Button.A, PadSlot);
+
+    // ------------------------------------------------------------
+    //  表示名（最後に触ったのがパッドで、この席のパッドがつながっていればパッドのボタン名）
+    // ------------------------------------------------------------
+
+    // 案内をパッドのボタン名で出すか
+    public bool ShowsPad => PadInput.ShowPadLabels && PadInput.Has(PadSlot);
+
+    // 操作 a の表示名（パッドならボタン名、キーボードなら 1 つ目のキー）
+    public string LabelOf(SeatAction a)
+    {
+        if (ShowsPad)
+        {
+            if (a == SeatAction.Up || a == SeatAction.Down || a == SeatAction.Left || a == SeatAction.Right) return PadInput.DirName;
+            PadInput.Button? b = PadButtonOf(a);
+            return b.HasValue ? PadInput.Name(b.Value) : "";
+        }
+        return Label(KeysOf(a));
+    }
+
+    // カーソル移動の表示名（「W・A・S・D」／「十字キー」）
+    public string MoveLabel => ShowsPad ? PadInput.DirName : Labels(Up, Left, Down, Right);
+
+    // 魔法 index の表示名（「1」／「RT+A」。なければ ""）
+    public string SkillLabel(int index)
+    {
+        if (ShowsPad) return index >= 0 && index < PadSkillButtons.Length ? "RT+" + PadInput.Name(PadSkillButtons[index]) : "";
+        return Label(Skills, index);
+    }
+
+    // 魔法のキーのまとめ（「1〜5」／「RT+A・B・X・Y・RB」。なければ ""）
+    public string SkillRangeLabel
+    {
+        get
+        {
+            if (ShowsPad) return "RT+A・B・X・Y・RB";
+            if (Skills == null || Skills.Length == 0) return "";
+            return $"{Label(Skills, 0)}〜{Label(Skills, Skills.Length - 1)}";
+        }
+    }
+
+    // 錬成のキーのまとめ（「Z・X」「Z〜;（錬成パネルの順）」／「LT+十字キーで選んで LT+A」）
+    public string ForgeRangeLabel
+    {
+        get
+        {
+            if (ShowsPad) return "LT+十字キーで選んで LT+A";
+            if (Forge == null || Forge.Length == 0) return "";
+            if (Forge.Length > 4) return $"{Label(Forge, 0)}〜{Label(Forge, Forge.Length - 1)}（錬成パネルの順）";
+            List<string> names = new List<string>();
+            for (int i = 0; i < Forge.Length; i++) names.Add(Label(Forge, i));
+            return string.Join("・", names);
+        }
     }
 
     // keys[index] の表示名（なければ ""）

@@ -38,12 +38,15 @@ public class ModeSelectView : MonoBehaviour
     void Update()
     {
         Keyboard k = Keyboard.current;
-        if (k == null || leaving || Time.frameCount == openedFrame) return; // 開いたキー（Enter）を決定として読まない
+        if (leaving || Time.frameCount == openedFrame) return; // 開いたキー（Enter・A）を決定として読まない
         int n = modeButtons.Length;
-        if (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame) { modeFocus = (modeFocus + n - 1) % n; Refresh(); }
-        if (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame) { modeFocus = (modeFocus + 1) % n; Refresh(); }
-        if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) ChooseMode(modeFocus);
-        if (k.escapeKey.wasPressedThisFrame) Back();
+        // パッド：十字キー・左スティックの左右（上下でも）で選んで A、B で戻る
+        bool prev = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft || PadInput.MenuUp;
+        bool next = (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight || PadInput.MenuDown;
+        if (prev) { modeFocus = (modeFocus + n - 1) % n; Refresh(); }
+        if (next) { modeFocus = (modeFocus + 1) % n; Refresh(); }
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) ChooseMode(modeFocus);
+        else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 
     void ChooseMode(int index)

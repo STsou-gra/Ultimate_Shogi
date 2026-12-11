@@ -223,6 +223,13 @@ public partial class GameSystem
     // 席のキーの短い案内（HUD・開始時の案内文）
     public static string RealtimeKeyHint(SeatKeys k)
     {
+        if (k.ShowsPad)
+        {
+            return $"移動 {k.MoveLabel}・決定 {k.LabelOf(SeatAction.Ok)}・取消 {k.LabelOf(SeatAction.Cancel)}・" +
+                   $"持ち駒 {k.LabelOf(SeatAction.Hand)}・必殺技 {k.LabelOf(SeatAction.Special)}・狙撃 {k.LabelOf(SeatAction.Snipe)}・" +
+                   $"魔法 {k.SkillRangeLabel}・錬成 {k.ForgeRangeLabel}・" +
+                   $"向き {k.LabelOf(SeatAction.Orient)}・解除 {k.LabelOf(SeatAction.Release)}";
+        }
         return $"移動 {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)}・決定 {SeatKeys.Label(k.Ok)}・取消 {SeatKeys.Label(k.Cancel)}・" +
                $"持ち駒 {SeatKeys.Label(k.Hand)}・必殺技 {SeatKeys.Label(k.Special)}・狙撃 {SeatKeys.Label(k.Snipe)}・" +
                $"魔法 {SeatKeys.Label(k.Skills, 0)}〜{SeatKeys.Label(k.Skills, k.Skills.Length - 1)}・錬成 {SeatKeys.Labels(new[] { k.Forge[0] }, new[] { k.Forge[k.Forge.Length - 1] })}・" +
@@ -241,24 +248,29 @@ public partial class GameSystem
         return $"［{s.Keys.Name}］ " + LocalizeKeys(raw, s.Keys);
     }
 
-    // 案内文のキーの名前を席のキーに読み替える
+    // 案内文のキーの名前を席のキーに読み替える（最後に触ったのがパッドなら、パッドのボタン名にする）
     public static string LocalizeKeys(string text, SeatKeys k)
     {
-        if (string.IsNullOrEmpty(text) || k == null || k.UsesGameController) return text;
-        string ok = SeatKeys.Label(k.Ok), cancel = SeatKeys.Label(k.Cancel);
+        if (string.IsNullOrEmpty(text) || k == null) return text;
+        bool pad = k.ShowsPad;
+        if (k.UsesGameController && !pad) return text; // 本将棋型のキーボード：案内文のキーのまま
+        string ok = k.LabelOf(SeatAction.Ok), cancel = k.LabelOf(SeatAction.Cancel);
         return text
             .Replace("決定: F", $"決定: {ok}")
             .Replace("取消: Space", $"取消: {cancel}")
             .Replace("[Space]", $"[{cancel}]")
             .Replace("もう一度 F", $"もう一度 {ok}")
-            .Replace("狙撃: G", $"狙撃: {SeatKeys.Label(k.Snipe)}")
-            .Replace("発動: E", $"発動: {SeatKeys.Label(k.Special)}")
-            .Replace("解除: Q", $"解除: {SeatKeys.Label(k.Release)}")
-            .Replace("R で切り替え", $"{SeatKeys.Label(k.Orient)} で切り替え")
+            .Replace("狙撃: G", $"狙撃: {k.LabelOf(SeatAction.Snipe)}")
+            .Replace("発動: E", $"発動: {k.LabelOf(SeatAction.Special)}")
+            .Replace("解除: Q", $"解除: {k.LabelOf(SeatAction.Release)}")
+            .Replace("R で切り替え", $"{k.LabelOf(SeatAction.Orient)} で切り替え")
             .Replace("成らない: J / ", "")
-            .Replace("選択: 矢印キー・WASD", $"選択: {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)}")
-            .Replace("選択: A・D または W・S", $"選択: {SeatKeys.Labels(k.Left, k.Right)} または {SeatKeys.Labels(k.Up, k.Down)}");
+            .Replace("選択: 矢印キー・WASD", $"選択: {k.MoveLabel}")
+            .Replace("選択: A・D または W・S", pad ? $"選択: {PadInput.DirName}" : $"選択: {SeatKeys.Labels(k.Left, k.Right)} または {SeatKeys.Labels(k.Up, k.Down)}");
     }
+
+    // 本将棋型の案内文の読み替え（パッドを使っているときだけ、キーの名前をパッドのボタン名にする）
+    string FilterSharedStatus(string raw) => LocalizeKeys(raw, Seat != null ? Seat.Keys : null);
 
     // ------------------------------------------------------------
     //  一時停止
@@ -288,6 +300,7 @@ public partial class GameSystem
     {
         // 案内文の読み替えはこの対局だけ（次のシーンに持ち越さない）
         if (HandUIManager.StatusFilter == (System.Func<string, string>)FilterSeatStatus) HandUIManager.StatusFilter = null;
+        if (HandUIManager.StatusFilter == (System.Func<string, string>)FilterSharedStatus) HandUIManager.StatusFilter = null;
     }
 
     public void SetPaused(bool paused)

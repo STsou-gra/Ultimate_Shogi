@@ -108,28 +108,42 @@ public class RulesOverlayView : MonoBehaviour
         if (active == this) active = null;
     }
 
+    // パッド：Menu で開く・閉じる、B でも閉じる、LB・RB・十字キーの左右でページ、十字キーの上下・右スティックでスクロール
     void Update()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null || overlayCanvas == null) return;
+        if (overlayCanvas == null) return;
+        bool padToggle = PadInput.Pressed(PadInput.Button.Menu);
 
         if (!isOpen)
         {
-            if (keyboard[toggleKey].wasPressedThisFrame && !KifuMenuView.IsOpenAny) Open(); // 棋譜メニューを開いている間は開かない
+            // 合戦将棋型を Esc・「一時停止」ボタンで止めている間は、パッドの Menu は再開にする（パッドには Esc がないので）
+            if (padToggle && gameSystem != null && gameSystem.IsUserPaused)
+            {
+                gameSystem.SetPaused(false);
+                return;
+            }
+            bool open = (keyboard != null && keyboard[toggleKey].wasPressedThisFrame) || padToggle;
+            if (open && !KifuMenuView.IsOpenAny) Open(); // 棋譜メニューを開いている間は開かない
             return;
         }
 
-        if (keyboard[toggleKey].wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)
+        if ((keyboard != null && (keyboard[toggleKey].wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
+            || padToggle || PadInput.Pressed(PadInput.Button.B))
         {
             Close();
             return;
         }
-        if (keyboard.leftArrowKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame) ShowPage(pageIndex - 1);
-        else if (keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame) ShowPage(pageIndex + 1);
+        bool prev = (keyboard != null && (keyboard.leftArrowKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame)) || PadInput.MenuLeft;
+        bool next = (keyboard != null && (keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame)) || PadInput.MenuRight;
+        if (prev) ShowPage(pageIndex - 1);
+        else if (next) ShowPage(pageIndex + 1);
 
         float dir = 0f;
-        if (keyboard.upArrowKey.isPressed || keyboard.wKey.isPressed) dir += 1f;
-        if (keyboard.downArrowKey.isPressed || keyboard.sKey.isPressed) dir -= 1f;
+        if (keyboard != null && (keyboard.upArrowKey.isPressed || keyboard.wKey.isPressed)) dir += 1f;
+        if (keyboard != null && (keyboard.downArrowKey.isPressed || keyboard.sKey.isPressed)) dir -= 1f;
+        if (dir == 0f) dir = PadInput.HeldVertical();
+        if (dir == 0f) dir = PadInput.RightStickY();
         if (dir != 0f) ScrollBy(dir * keyScrollSpeed * Time.unscaledDeltaTime);
     }
 

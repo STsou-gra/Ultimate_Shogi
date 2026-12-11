@@ -519,7 +519,7 @@ public class TimeStopView : MonoBehaviour
         countText.text = ts.IsUnlimited ? $"あと {Mathf.Max(0, shownSecLeft)} 秒" // 討伐任務：回数の上限なし
             : shownSecLeft >= 0 ? $"残り {ts.Remaining} 回\n<size=70%>あと {shownSecLeft} 秒</size>" : $"残り {ts.Remaining} 回";
         // 解除のキーは発動した席のキー（合戦将棋型：先手 Q・後手 U）
-        if (releaseLabel != null) releaseLabel.text = $"解除  [{SeatKeys.Label(gameSystem.KeysOf(ts.Owner).Release)}]";
+        if (releaseLabel != null) releaseLabel.text = $"解除  [{gameSystem.KeysOf(ts.Owner).LabelOf(SeatAction.Release)}]";
         pieFill.fillAmount = ts.IsUnlimited ? 1f : ts.Total > 0 ? (float)ts.Remaining / ts.Total : 0f;
         if (bump)
         {

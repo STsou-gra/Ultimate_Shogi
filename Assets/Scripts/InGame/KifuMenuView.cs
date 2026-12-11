@@ -143,6 +143,8 @@ public class KifuMenuView : MonoBehaviour
                 Close();
             }
         }
+        // パッド：開いている棋譜メニューは B で閉じる（開くのは左下の「棋譜」ボタン・K キー）
+        if (isOpen && overlayCanvas != null && PadInput.Pressed(PadInput.Button.B)) Close();
         UpdateHud();
     }
 
