@@ -52,16 +52,20 @@ public class MatchPolicy
     public bool IsRealtime => Ruleset.Realtime;
 
     // ------------------------------------------------------------
-    //  王将だけ操作（合戦将棋型の基本対戦。BattleRuleset.KingOnlyControl）
+    //  王将だけ操作（合戦将棋型の基本対戦・討伐任務。BattleRuleset.KingOnlyControl）
     // ------------------------------------------------------------
 
-    // 人が動かせるのは王将だけで、王将以外の駒は席ごとの味方の CPU が動かすか（討伐任務は今までどおり全部の駒を動かせる）
-    public bool PlayersControlKingOnly => IsRealtime && Ruleset.KingOnlyControl && !IsRaid;
+    // 人が動かせるのは王将だけで、王将以外の駒は席ごとの味方の CPU が動かすか（合戦将棋型。討伐任務も同じ）
+    public bool PlayersControlKingOnly => IsRealtime && Ruleset.KingOnlyControl;
+
+    // 王将だけ操作のとき、錬成した駒をプレイヤーが自分で盤に置くか（討伐任務。持ち駒を打つ行動をプレイヤーも出せる）
+    public bool PlayerPlacesForgedPieces => PlayersControlKingOnly && Mode.PlayerPlacesForgedPieces;
 
     // 王将だけ操作のとき、人（王将）が自分で行う行動か：王将の移動・必殺技・狙撃と、魔法・錬成・停止世界の解除。
+    // playerPlaces（PlayerPlacesForgedPieces。討伐任務）なら、持ち駒を打つ（錬成した駒を置く）のも人の行動にする。
     // 停止世界の間は、発動した側もこの行動しかできない（王将だけが動ける。味方の CPU・CPU の王将以外の駒も止まる）。
     // actorPiece は行動する盤上の駒（action.from）の種類（なければ null）
-    public static bool IsHumanActionUnderKingOnly(MatchAction action, PieceType? actorPiece)
+    public static bool IsHumanActionUnderKingOnly(MatchAction action, PieceType? actorPiece, bool playerPlaces = false)
     {
         if (action == null) return false;
         switch (action.type)
@@ -71,7 +75,7 @@ public class MatchPolicy
             case MatchActionType.Snipe:
                 return actorPiece == PieceType.King;
             case MatchActionType.Drop:
-                return false; // 持ち駒は味方の CPU が打つ
+                return playerPlaces; // 合戦将棋型の基本対戦は味方の CPU が打つ。討伐任務は錬成した駒をプレイヤーが置く
             default:
                 return true;  // 魔法・錬成・停止世界の解除
         }

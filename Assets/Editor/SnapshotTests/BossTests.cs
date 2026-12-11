@@ -27,6 +27,37 @@ static partial class SnapshotSuite
         TestRaidTranscendent();
         TestRaidHashAndState();
         TestRaidKifus();
+        TestRaidKingOnly();
+    }
+
+    // ------------------------------------------------------------
+    //  討伐任務の王将だけ操作：味方の CPU（王将以外の駒の手だけに絞った合法手）は、ボスの隣の駒でボスを攻撃する。
+    //  錬成した駒は人が置く（停止世界の中でも打てる）
+    // ------------------------------------------------------------
+    static void TestRaidKingOnly()
+    {
+        foreach (int level in new[] { 1, 2 })
+        {
+            BoardSnapshot s = RaidWith((PieceType.Rook, 4, 3));
+            FreezeAi(s);
+            BoardSnapshot view = s.Clone();
+            List<MatchAction> legal = BoardSimulator.LegalActions(view, P1).FindAll(a =>
+            {
+                SnapshotPiece p = a.from.IsOnBoard ? view.At(a.from.x, a.from.y) : null;
+                return MatchPolicy.IsAllyActionUnderKingOnly(a, p != null ? p.type : (PieceType?)null);
+            });
+            MatchAction c = CpuSearch.Choose(view, Opt(level), legal);
+            SnapshotPiece actor = c != null && c.from.IsOnBoard ? s.At(c.from.x, c.from.y) : null;
+            Check(actor != null && actor.type != PieceType.King, $"討伐任務の味方の CPU（Lv{level}）: 王将以外の駒を動かす（{c}）");
+            int hp = s.boss.hp;
+            Check(c != null && BoardSimulator.Apply(s, c) && s.boss.hp < hp, $"討伐任務の味方の CPU（Lv{level}）: 隣のボスを攻撃する（{c}・HP {hp} → {s.boss.hp}）");
+        }
+        {
+            BoardSnapshot s = Raid();
+            Check(BoardSimulator.KingOnly(s) && s.Mode.PlayerPlacesForgedPieces
+                && MatchPolicy.IsHumanActionUnderKingOnly(MatchAction.Drop(PieceType.Pawn, new Vector2Int(4, 4)), null, s.Mode.PlayerPlacesForgedPieces),
+                "討伐任務: 王将だけ操作で、錬成した駒は人が置ける（停止世界の中でも）");
+        }
     }
 
     // ------------------------------------------------------------

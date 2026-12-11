@@ -421,7 +421,9 @@ static partial class SnapshotSuite
     static void TestKassenKingOnly()
     {
         Check(new MatchPolicy(K, null).PlayersControlKingOnly, "王将だけ操作: 合戦将棋型の基本対戦は王将だけ操作");
-        Check(!new MatchPolicy(K, null, GameModes.BossRaid).PlayersControlKingOnly, "王将だけ操作: 討伐任務は全部の駒を動かせる");
+        Check(new MatchPolicy(K, null, GameModes.BossRaid).PlayersControlKingOnly, "王将だけ操作: 討伐任務も王将だけ操作（ほかの駒は味方の CPU）");
+        Check(new MatchPolicy(K, null, GameModes.BossRaid).PlayerPlacesForgedPieces && !new MatchPolicy(K, null).PlayerPlacesForgedPieces,
+            "王将だけ操作: 錬成した駒を人が置くのは討伐任務だけ");
         Check(!new MatchPolicy(BattleRulesets.Honshogi, null).PlayersControlKingOnly, "王将だけ操作: 本将棋型は全部の駒を動かせる");
 
         MatchAction move = Mv(0, 4, 1, 4), special = MatchAction.Special(new Vector2Int(0, 4)), drop = MatchAction.Drop(PieceType.Pawn, new Vector2Int(4, 4));
@@ -437,6 +439,7 @@ static partial class SnapshotSuite
             Check(!MatchPolicy.IsHumanActionUnderKingOnly(a, null) && !MatchPolicy.IsAllyActionUnderKingOnly(a, null), $"王将だけ操作: 駒のない{a.type}はどちらも出せない");
         }
         Check(!MatchPolicy.IsHumanActionUnderKingOnly(drop, null) && MatchPolicy.IsAllyActionUnderKingOnly(drop, null), "王将だけ操作: 持ち駒を打つのは味方の CPU");
+        Check(MatchPolicy.IsHumanActionUnderKingOnly(drop, null, true), "王将だけ操作: 討伐任務では錬成した駒を人が置ける");
         foreach (MatchAction a in new[] { magic, forge, release })
         {
             Check(MatchPolicy.IsHumanActionUnderKingOnly(a, null) && !MatchPolicy.IsAllyActionUnderKingOnly(a, null), $"王将だけ操作: {a.type}は人だけ");

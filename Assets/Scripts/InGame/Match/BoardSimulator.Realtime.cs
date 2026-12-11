@@ -51,18 +51,19 @@ public static partial class BoardSimulator
     // 動いた駒が次の行動をできるようになるまでの tick（MatchPolicy.PieceCooldownTicks）
     static int PieceCooldownTicks(BoardSnapshot s) => s.IsRealtime ? Ticks(s.Ruleset.PieceCooldownSec) : 0;
 
-    // 王将だけ操作の対局か（MatchPolicy.PlayersControlKingOnly：合戦将棋型の基本対戦）
-    public static bool KingOnly(BoardSnapshot s) => s.IsRealtime && s.Ruleset.KingOnlyControl && !s.Mode.BossSeat;
+    // 王将だけ操作の対局か（MatchPolicy.PlayersControlKingOnly：合戦将棋型の基本対戦・討伐任務）
+    public static bool KingOnly(BoardSnapshot s) => s.IsRealtime && s.Ruleset.KingOnlyControl;
 
     // 停止世界に行動回数の上限があるか（MatchPolicy.TimeStopLimitsMoves。討伐任務・王将だけ操作はなし）
     static bool TimeStopLimitsMoves(BoardSnapshot s) => s.Mode.TimeStopLimitsMoves && !KingOnly(s);
 
-    // 王将だけ操作の停止世界の間に、a ができないか（王将の行動・魔法・錬成・解除だけできる。MatchPolicy.IsHumanActionUnderKingOnly）
+    // 王将だけ操作の停止世界の間に、a ができないか（王将の行動・魔法・錬成・解除だけできる。討伐任務は錬成した駒を置く（打つ）のもできる。
+    // MatchPolicy.IsHumanActionUnderKingOnly）
     static bool IsBlockedInKingOnlyTimeStop(BoardSnapshot s, MatchAction a)
     {
         if (!s.timeStopped || !KingOnly(s)) return false;
         SnapshotPiece p = a.from.IsOnBoard ? s.At(a.from.x, a.from.y) : null;
-        return !MatchPolicy.IsHumanActionUnderKingOnly(a, p != null ? p.type : (PieceType?)null);
+        return !MatchPolicy.IsHumanActionUnderKingOnly(a, p != null ? p.type : (PieceType?)null, s.Mode.PlayerPlacesForgedPieces);
     }
 
     // 停止世界が時間で解除されるまでの tick（MatchPolicy.TimeStopTicks）

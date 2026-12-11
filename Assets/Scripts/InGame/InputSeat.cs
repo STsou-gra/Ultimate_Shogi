@@ -45,6 +45,14 @@ public class InputSeat
     // パッドの錬成で選んでいるレシピの番号（LT を押しながら十字キーで選び、LT ＋ A で錬成する）
     public int PadForgeIndex;
 
+    // ---- 王将の直接操作（討伐任務。SeatKeys.DirectKing。GameSystem.DirectKing.cs） ----
+    public DirectMenu Menu;              // 開いているメニュー（None なら王将を動かせる）
+    public int MenuForgeIndex;           // 錬成メニューで選んでいるレシピの番号
+    public int MenuSkillIndex;           // 魔法メニューで選んでいる魔法の枠の番号
+    public ForgeRecipe PlacingRecipe;    // 置く場所を選んでいる錬成の駒（Menu = ForgePlace のとき）
+    public Vector2Int CursorHeldDir;     // カーソルを動かしている向き（倒し続けたときの繰り返し用）
+    public float CursorRepeatAt;         // 次にカーソルを繰り返し動かす時刻（Time.unscaledTime）
+
     public InputSeat(PlayerType? owner, SeatKeys keys)
     {
         Owner = owner;
@@ -56,8 +64,17 @@ public class InputSeat
         SelectedPiece != null || IsSelectingHand || IsDroppingHand || IsWaitingForPromoteChoice || TargetSelection != null || IsSelectingSnipeTarget;
 }
 
-// 席の操作（キーボードのキーとパッドのボタンの両方に割り当てる）
-public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Snipe, Release, Orient, NoPromote }
+// 王将の直接操作（討伐任務）で開いているメニュー
+//  None       … メニューなし（左スティック・十字キーで王将が動く）
+//  Forge      … 錬成する駒を選んでいる（LB・RB で選び、A で決定）
+//  ForgePlace … 錬成した駒を置くマスを選んでいる（カーソルで盤全体から選び、A で置く）
+//  Magic      … 発動する魔法を選んでいる（LB・RB で選び、A で決定。対象を選ぶ魔法はそのまま対象選択へ）
+// Forge・ForgePlace・Magic の間は王将は動かない
+public enum DirectMenu { None, Forge, ForgePlace, Magic }
+
+// 席の操作（キーボードのキーとパッドのボタンの両方に割り当てる）。
+// ForgeMenu・MagicMenu・MenuPrev・MenuNext は王将の直接操作（討伐任務）だけで使う
+public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Snipe, Release, Orient, NoPromote, ForgeMenu, MagicMenu, MenuPrev, MenuNext }
 
 // 席のキーの割り当て（キーボード）と、パッドの割り当て。
 //
@@ -82,6 +99,13 @@ public class SeatKeys
 
     // 読むパッドの番号（-1 = どのパッドでも。合戦将棋型の 2 人対戦は先手 0・後手 1）
     public int PadSlot = -1;
+
+    // 王将を直接動かす席か（討伐任務。GameSystem.DirectKing.cs）：
+    //   左スティック・十字キー（キーボードは W・A・S・D／矢印。同時押しで斜め）で王将が 8 方向へ 1 マスずつ動く（倒し続けると続けて動く）。
+    //   錬成は Y（キーボード H）でメニュー → LB・RB で駒を選んで A → 盤全体からマスを選んで A で置く。
+    //   魔法は X（キーボード E）でメニュー → LB・RB で魔法を選んで A → 対象を選ぶ魔法はマスを選んで A、選ばない魔法はすぐ発動。
+    //   メニューを開いている間は王将は動かない（同じボタンをもう一度押すと閉じる）
+    public bool DirectKing;
 
     static Key[] K(params Key[] keys) => keys;
 
@@ -137,11 +161,13 @@ public class SeatKeys
     }
 
     // 討伐任務：プレイヤーは 1 人なので、キーボード全体を使う（KassenSolo と同じ）。錬成できる駒が多い（初期配置の駒の種類 ＋ 錬成駒）ので、
-    // 錬成のキーを Z・X・C・V・B・N・M・,・.・/・; まで使う
+    // 錬成のキーを Z・X・C・V・B・N・M・,・.・/・; まで使う（押すとその駒を置く場所の選択へ）。
+    // 王将を直接動かす（DirectKing）：H（持ち駒のキー）で錬成メニュー、E（必殺技のキー）で魔法メニュー
     public static SeatKeys RaidSolo(string name)
     {
         SeatKeys k = KassenSolo(name);
         k.Forge = K(Key.Z, Key.X, Key.C, Key.V, Key.B, Key.N, Key.M, Key.Comma, Key.Period, Key.Slash, Key.Semicolon);
+        k.DirectKing = true;
         return k;
     }
 
@@ -195,6 +221,9 @@ public class SeatKeys
             case SeatAction.Release: return Release;
             case SeatAction.Orient: return Orient;
             case SeatAction.NoPromote: return NoPromote;
+            case SeatAction.ForgeMenu: return Hand;     // 王将の直接操作：持ち駒のキー（H）で錬成メニュー
+            case SeatAction.MagicMenu: return Special;  // 王将の直接操作：必殺技のキー（E）で魔法メニュー
+            // MenuPrev・MenuNext はキーボードのキーなし（メニューの中は ← →・A D で選ぶ）
         }
         return null;
     }
@@ -214,8 +243,36 @@ public class SeatKeys
             case SeatAction.Snipe: return PadInput.Button.RB;
             case SeatAction.Orient: return PadInput.Button.LB;
             case SeatAction.Release: return PadInput.Button.View;
+            case SeatAction.ForgeMenu: return PadInput.Button.Y;
+            case SeatAction.MagicMenu: return PadInput.Button.X;
+            case SeatAction.MenuPrev: return PadInput.Button.LB;
+            case SeatAction.MenuNext: return PadInput.Button.RB;
         }
         return null;
+    }
+
+    // カーソル・王将を今倒している方向（斜めを含む 8 方向。x = 右 +1・左 -1、y = 上 +1・下 -1。なければ (0, 0)）。
+    // キーボードは上下左右のキーを押している分を合わせる（同時押しで斜め）。パッドは十字キー・左スティック（PadInput.HeldDir8）。
+    // LT・RT を押している間のパッドは読まない
+    public Vector2Int HeldDir8()
+    {
+        int x = (Held(Right) ? 1 : 0) - (Held(Left) ? 1 : 0);
+        int y = (Held(Up) ? 1 : 0) - (Held(Down) ? 1 : 0);
+        if (x != 0 || y != 0) return new Vector2Int(x, y);
+        if (!PadInput.Has(PadSlot) || PadModifierHeld) return Vector2Int.zero;
+        return PadInput.HeldDir8(PadSlot);
+    }
+
+    // keys のどれかを押しているか
+    public static bool Held(Key[] keys)
+    {
+        Keyboard kb = Keyboard.current;
+        if (kb == null || keys == null) return false;
+        foreach (Key k in keys)
+        {
+            if (kb[k].isPressed) return true;
+        }
+        return false;
     }
 
     // 操作 a がパッドでこのフレームに押されたか。LT（錬成）・RT（魔法）を押している間は、ふだんの操作にしない
@@ -295,29 +352,41 @@ public class SeatKeys
     // カーソル移動の表示名（「W・A・S・D」／「十字キー」）
     public string MoveLabel => ShowsPad ? PadInput.DirName : Labels(Up, Left, Down, Right);
 
-    // 魔法 index の表示名（「1」／「RT+A」。なければ ""）
+    // 魔法 index の表示名（「1」／「RT+A」。なければ ""）。王将の直接操作のパッドは魔法メニュー（X）から選ぶので ""
     public string SkillLabel(int index)
     {
-        if (ShowsPad) return index >= 0 && index < PadSkillButtons.Length ? "RT+" + PadInput.Name(PadSkillButtons[index]) : "";
+        if (ShowsPad)
+        {
+            if (DirectKing) return "";
+            return index >= 0 && index < PadSkillButtons.Length ? "RT+" + PadInput.Name(PadSkillButtons[index]) : "";
+        }
         return Label(Skills, index);
     }
+
+    // メニューの中で選ぶ操作の表示名（王将の直接操作。「LB・RB」／「A・D」）
+    public string MenuCycleLabel => ShowsPad ? $"{PadInput.Name(PadInput.Button.LB)}・{PadInput.Name(PadInput.Button.RB)}" : Labels(Left, Right);
+
+    // 王将を動かす操作の表示名（王将の直接操作。「左スティック・十字キー」／「W・A・S・D」）
+    public string KingMoveLabel => ShowsPad ? "左スティック・" + PadInput.DirName : Labels(Up, Left, Down, Right);
 
     // 魔法のキーのまとめ（「1〜5」／「RT+A・B・X・Y・RB」。なければ ""）
     public string SkillRangeLabel
     {
         get
         {
+            if (ShowsPad && DirectKing) return $"{PadInput.Name(PadInput.Button.X)}（メニュー）";
             if (ShowsPad) return "RT+A・B・X・Y・RB";
             if (Skills == null || Skills.Length == 0) return "";
             return $"{Label(Skills, 0)}〜{Label(Skills, Skills.Length - 1)}";
         }
     }
 
-    // 錬成のキーのまとめ（「Z・X」「Z〜;（錬成パネルの順）」／「LT+十字キーで選んで LT+A」）
+    // 錬成のキーのまとめ（「Z・X」「Z〜;（錬成パネルの順）」／「LT+十字キーで選んで LT+A」。王将の直接操作のパッドは「Y（メニュー）」）
     public string ForgeRangeLabel
     {
         get
         {
+            if (ShowsPad && DirectKing) return $"{PadInput.Name(PadInput.Button.Y)}（メニュー）";
             if (ShowsPad) return "LT+十字キーで選んで LT+A";
             if (Forge == null || Forge.Length == 0) return "";
             if (Forge.Length > 4) return $"{Label(Forge, 0)}〜{Label(Forge, Forge.Length - 1)}（錬成パネルの順）";

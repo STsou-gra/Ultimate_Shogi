@@ -81,8 +81,16 @@ public static class CpuEvaluate
             if (s.winner == BoardSnapshot.Draw || s.winner < 0) return 0;
             return s.winner == (int)me ? Win : -Win;
         }
-        bool meKing = s.KingCount(me) > 0, oppKing = s.KingCount(opp) > 0;
-        if (!meKing || !oppKing) return meKing == oppKing ? 0 : meKing ? Win : -Win;
+        if (s.IsRaid)
+        {
+            // 討伐任務：ボスの席には王将がいない。プレイヤー（先手）の王将がいなくなったら負け
+            if (s.KingCount(PlayerType.Player1) == 0) return me == PlayerType.Player1 ? -Win : Win;
+        }
+        else
+        {
+            bool meKing = s.KingCount(me) > 0, oppKing = s.KingCount(opp) > 0;
+            if (!meKing || !oppKing) return meKing == oppKing ? 0 : meKing ? Win : -Win;
+        }
 
         double score = 0;
         // 持ち主ごとに、その持ち主の駒が届くマス（添字は GameHelper.CalcPanelNum）
@@ -153,7 +161,66 @@ public static class CpuEvaluate
         if (toMove == opp && IsKingThreatened(s, me, attacks[(int)opp])) score -= WKingDanger;
         else if (toMove == me && IsKingThreatened(s, opp, attacks[(int)me])) score += WKingDanger / 2; // こちらの手番で相手の王を取れる
         else if (IsKingThreatened(s, opp, attacks[(int)me])) score += WCheck;
+
+        // 討伐任務：ボスに与えたダメージ・ボスへの近さ・ボスの攻撃の予告範囲（味方の CPU がボスを攻め、赤く光るマスから逃げる）
+        if (s.HasBoss)
+        {
+            double raid = RaidScore(s, attacks[(int)PlayerType.Player1]);
+            score += me == PlayerType.Player1 ? raid : -raid;
+        }
         return score;
+    }
+
+    const double WBossDamage = 1.2;     // ボスに与えたダメージ 1 あたり（ボスの HP は 30。駒の攻撃は 1〜3）
+    const double WBossReach = 0.4;      // 次に駒で攻撃できるボスのマス 1 つ（3 つまで）
+    const double WBossApproach = 0.06;  // 王将以外の駒がボスに 1 マス近いごと
+    const double WTelegraph = 0.9;      // ボスの攻撃の予告範囲にいる駒（駒の価値に掛ける）
+    const double WTelegraphKing = 40;   // ボスの攻撃の予告範囲にいる王将（当たる回数がボスの上限に達すると負け）
+
+    // 討伐任務の項目（プレイヤー（先手）から見た値）。p1Attacks は先手の駒が届くマス
+    static double RaidScore(BoardSnapshot s, bool[] p1Attacks)
+    {
+        BossState b = s.boss;
+        double score = WBossDamage * (b.maxHp - b.hp);
+        if (!b.IsAlive) return score;
+
+        // 次に攻撃できるボスのマス
+        int reach = 0;
+        for (int x = b.x; x < b.x + b.h; x++)
+        {
+            for (int y = b.y; y < b.y + b.w; y++)
+            {
+                int i = GameHelper.CalcPanelNum(x, y);
+                if (i >= 0 && i < p1Attacks.Length && p1Attacks[i]) reach++;
+            }
+        }
+        score += WBossReach * System.Math.Min(reach, 3);
+
+        BossAiState ai = b.ai;
+        bool telegraph = ai != null && ai.phase == BossAiState.Telegraph && ai.hasCells && ai.cells != null && ai.cells.Count > 0;
+        foreach (SnapshotPiece p in s.pieces)
+        {
+            if (p.Owner != PlayerType.Player1) continue;
+            if (telegraph && InCells(ai.cells, p))
+            {
+                score -= p.type == PieceType.King ? WTelegraphKing : WTelegraph * System.Math.Max(0.5, PieceValue(p)) * (p.shield ? 0.3 : 1);
+            }
+            if (p.type == PieceType.King) continue;
+            // ボスの四角までの距離（8 方向に何マスか）
+            int dx = System.Math.Max(0, System.Math.Max(b.x - p.x, p.x - (b.x + b.h - 1)));
+            int dy = System.Math.Max(0, System.Math.Max(b.y - p.y, p.y - (b.y + b.w - 1)));
+            score -= WBossApproach * System.Math.Max(dx, dy);
+        }
+        return score;
+    }
+
+    static bool InCells(List<MatchSquare> cells, SnapshotPiece p)
+    {
+        foreach (MatchSquare c in cells)
+        {
+            if (c.x == p.x && c.y == p.y) return true;
+        }
+        return false;
     }
 
     static bool IsSpecialReady(BoardSnapshot s, SnapshotPiece p)
