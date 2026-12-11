@@ -20,6 +20,10 @@ using TMPro;
 //    一番下の段から ↓ で「決定」「戻る」のボタンに移り、Enter で押す
 //  ・デバッグ用の魔法（SkillDefinition.debugOnly。魔力の火花）は候補に出さない（Prototype の RETIRED_SKILLS）
 //  ・討伐任務の候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable）。戦闘型はボスの定義のもの（合戦将棋型）なので、戦闘型の選択は出さない
+// 討伐任務では「決定」で最終確認（RaidReviewView）を出し、そこで「出撃」を押すと対局を始める。最終確認の「変更」で
+// 初期配置・錬成駒（Formation シーンへ）・魔法スキル（この画面）を選び直せ、選び直して「決定」を押すと最終確認へ戻る。
+// 魔法スキルを直しに来たときの「戻る」は「変更せずに最終確認へ」（最終確認を出したときの選択に戻す）。
+// 最終確認を出す・Formation シーンへ行くときは、選んだ魔法を DeckTransferManager に入れておく（戻ってきたときにそれを選んだ状態で開く）
 // 選んだ魔法は枠の順（通常 3・必殺・超常。ランクの中は候補の並び順）に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す。
 // 部品は OrganizationScene のヒエラルキーに置いてある：見出し・ボタンと、スクロール（LoadoutBoard）の Content の中のランクの欄（Section_Normal など）。
 // 欄は 見出し（Header）とカードの列（Cards。GridLayoutGroup）で、Content の VerticalLayoutGroup が上から並べる。カードの大きさ・間隔はシーンの GridLayoutGroup で決める。
@@ -64,6 +68,10 @@ public class DeckSelectController : MonoBehaviour
     [Header("Scene Manager Reference")]
     [SerializeField] private GameSceneManager sceneManager;
 
+    [Header("討伐任務の最終確認")]
+    [SerializeField] private RaidReviewView raidReview;        // 最終確認の画面
+    [SerializeField] private GameObject selectRoot;            // 魔法の編成の画面の部品（最終確認を出している間は隠す）
+
     const float ScrollMargin = 56f; // キーボードで選んだカードへスクロールするとき、上に残す幅（ランクの見出しが見えるように）
 
     // 1 人分のステップ
@@ -84,6 +92,7 @@ public class DeckSelectController : MonoBehaviour
     const int FocusPlay = -2, FocusBack = -3;
     int openedFrame;
     bool leaving;
+    bool editingFromReview;                                 // 討伐任務の最終確認から、魔法スキルを直しに来ている
     bool hintForPad;                                        // 操作の案内をパッド用にしているか
     RulesSources detailSources;
 
@@ -98,6 +107,10 @@ public class DeckSelectController : MonoBehaviour
         if (playButton != null) playButton.onClick.AddListener(Next);
         if (backButton != null) backButton.onClick.AddListener(Back);
         ShowStep(0);
+        // 討伐任務：駒の編成の画面で初期配置・錬成駒を直して（またはやめて）戻ってきたら、最終確認をそのまま出す
+        bool toReview = MatchSetup.RaidReturnToReview;
+        MatchSetup.RaidReturnToReview = false;
+        if (toReview && UsesReview && Current != null && IsReady(Current)) OpenReview();
     }
 
     // ------------------------------------------------------------
@@ -291,14 +304,28 @@ public class DeckSelectController : MonoBehaviour
             ShowStep(step + 1);
             return;
         }
+        if (UsesReview)
+        {
+            OpenReview();
+            return;
+        }
         StartMatch();
     }
 
-    // 「戻る」：後手のステップなら先手へ。討伐任務なら駒の編成へ
+    // 「戻る」：後手のステップなら先手へ。討伐任務なら駒の編成へ（最終確認から直しに来たときは、変えずに最終確認へ）
     void Back()
     {
         if (leaving) return;
         RuntimeUi.ClearUiSelection();
+        if (editingFromReview)
+        {
+            // 最終確認を出したときの選択（DeckTransferManager に入れてある）に戻す
+            seats.Clear();
+            BuildSeats();
+            ShowStep(0);
+            OpenReview();
+            return;
+        }
         if (step > 0)
         {
             ShowStep(step - 1);
@@ -313,13 +340,58 @@ public class DeckSelectController : MonoBehaviour
 
     bool CanGoBack => step > 0 || MatchSetup.IsBossRaid;
 
-    void StartMatch()
+    // 討伐任務で、最終確認を出すか
+    bool UsesReview => MatchSetup.IsBossRaid && raidReview != null;
+
+    // ------------------------------------------------------------
+    //  討伐任務の最終確認
+    // ------------------------------------------------------------
+
+    void OpenReview()
+    {
+        Seat seat = Current;
+        if (seat == null || !IsReady(seat)) return;
+        SaveDecks();
+        editingFromReview = false;
+        SkillDetailPopup.CloseCurrent();
+        if (selectRoot != null) selectRoot.SetActive(false);
+        raidReview.Open(MatchSetup.Boss, MatchSetup.Formation, SlotsOf(seat), OnReviewChoice);
+    }
+
+    void OnReviewChoice(RaidReviewView.Choice choice)
+    {
+        if (leaving) return;
+        switch (choice)
+        {
+            case RaidReviewView.Choice.Start:
+                StartMatch();
+                break;
+            case RaidReviewView.Choice.EditMagic:
+                // この画面で選び直す。「決定」でまた最終確認へ
+                raidReview.Close();
+                if (selectRoot != null) selectRoot.SetActive(true);
+                editingFromReview = true;
+                openedFrame = Time.frameCount; // 最終確認で押したキーで、カードを選ばないように
+                ShowStep(0);
+                break;
+            case RaidReviewView.Choice.EditPlacement:
+            case RaidReviewView.Choice.EditForge:
+                // 駒の編成の画面で選び直す。「決定」でまた最終確認へ（MatchSetup.RaidReturnToReview）
+                MatchSetup.RaidEdit = choice == RaidReviewView.Choice.EditPlacement ? RaidEditTarget.Placement : RaidEditTarget.Forge;
+                leaving = true;
+                SceneManager.LoadScene(SceneNames.Formation);
+                break;
+        }
+    }
+
+    // 選んだ魔法を DeckTransferManager に入れる（CPU の分は CpuLoadout が選ぶ）。全部の席が揃っていなければ false
+    bool SaveDecks()
     {
         SkillDefinition[] p1 = new SkillDefinition[SkillRanks.SlotCount];
         SkillDefinition[] p2 = new SkillDefinition[SkillRanks.SlotCount];
         foreach (Seat seat in seats)
         {
-            if (!IsReady(seat)) return;
+            if (!IsReady(seat)) return false;
             System.Array.Copy(SlotsOf(seat), seat.player == PlayerType.Player1 ? p1 : p2, SkillRanks.SlotCount);
         }
         // CPU と対戦：CPU の分の魔法を選ぶ（Prototype と同じく CPU が自分で選ぶ）
@@ -337,7 +409,12 @@ public class DeckSelectController : MonoBehaviour
         deck2.skills = new List<SkillDefinition>(p2);
         DeckTransferManager.Player1SelectedDeck = deck1;
         DeckTransferManager.Player2SelectedDeck = deck2;
+        return true;
+    }
 
+    void StartMatch()
+    {
+        if (!SaveDecks()) return;
         leaving = true;
         if (sceneManager != null) sceneManager.StartMatch();
         else SceneManager.LoadScene(SceneNames.Match);
@@ -371,9 +448,9 @@ public class DeckSelectController : MonoBehaviour
         }
         bool ready = seat == null || IsReady(seat);
         if (playButton != null) playButton.interactable = ready;
-        if (playLabel != null) playLabel.text = IsLastStep ? "決定 ▶ 対局開始" : "決定 ▶ 後手の編成へ";
+        if (playLabel != null) playLabel.text = !IsLastStep ? "決定 ▶ 後手の編成へ" : UsesReview ? "決定 ▶ 最終確認へ" : "決定 ▶ 対局開始";
         if (backButton != null) backButton.gameObject.SetActive(CanGoBack);
-        if (backLabel != null) backLabel.text = step > 0 ? "◀ 先手の編成に戻る" : "◀ 駒の編成に戻る";
+        if (backLabel != null) backLabel.text = editingFromReview ? "◀ 変更せずに最終確認へ" : step > 0 ? "◀ 先手の編成に戻る" : "◀ 駒の編成に戻る";
         PaintFocus(playButton, focusIndex == FocusPlay);
         PaintFocus(backButton, focusIndex == FocusBack);
         RefreshKeyHint();
@@ -545,6 +622,7 @@ public class DeckSelectController : MonoBehaviour
     {
         Keyboard k = Keyboard.current;
         if (leaving || Time.frameCount == openedFrame) return;
+        if (raidReview != null && raidReview.IsOpen) return; // 最終確認を出している間は、最終確認（RaidReviewView）が操作を受ける
         if (hintForPad != PadInput.ShowPadLabels) RefreshKeyHint();
         // パッド：十字キー・左スティックで選んで A、Y で詳細、B で戻る
         bool esc = (k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack;
