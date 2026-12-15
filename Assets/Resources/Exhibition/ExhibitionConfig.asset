@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1aca2549085a469abced58d4db18f19d, type: 3}
+  m_Name: ExhibitionConfig
+  m_EditorClassIdentifier: Assembly-CSharp::ExhibitionConfig
+  offlineOnly: 1
+  presets:
+  - {fileID: 11400000, guid: 23073adc40494ecb867299c4159ed6ea, type: 2}
+  - {fileID: 11400000, guid: c12ffe961e6f4b9e90686eaa5d89c159, type: 2}
+  - {fileID: 11400000, guid: 88d8114e33fd457293fd3e8b0370613d, type: 2}
+  defaultPreset: {fileID: 11400000, guid: 23073adc40494ecb867299c4159ed6ea, type: 2}
+  opponents:
+  - {fileID: 11400000, guid: 98a34ae0007f4f44a0dcdd9f500d1b4a, type: 2}
+  - {fileID: 11400000, guid: 4fe63b81ba7c46ee9894522f680a7b93, type: 2}
+  - {fileID: 11400000, guid: 67d7161fb0534a459a5a18aed292b292, type: 2}
+  defaultOpponent: {fileID: 11400000, guid: 98a34ae0007f4f44a0dcdd9f500d1b4a, type: 2}
+  quickStart: 1
+  resetEnabled: 1
+  resetWithF12: 1
+  resetHoldSeconds: 2

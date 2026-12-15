@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3573f40f83f04ac2a89c74b97ef3e588, type: 3}
+  m_Name: Opponent_BossHaou
+  m_EditorClassIdentifier: Assembly-CSharp::CpuOpponentDef
+  displayName: "\u30dc\u30b9\u30fb\u8987\u738b\uff08\u4eee\uff09"
+  description: "\u5148\u624b\u3067\u653b\u3081\u3066\u304f\u308b\u30dc\u30b9\u3002\u5c02\u7528\u306e\u9b54\u6cd5\u3092\u4f7f\u3044\u3001\u3058\u3063\u304f\u308a\u8003\u3048\u308b\uff08\u4eee\u3002\u5024\u306f\u3042\u3068\u3067\u8abf\u6574\uff09"
+  level: 2
+  thinkTimeLimitMs: 3000
+  minThinkSeconds: 1
+  loadout: {fileID: 11400000, guid: ae3de55ddfe745ada767dab67a3c8640, type: 2}
+  humanSide: 1
+  rulesetId: honshogi

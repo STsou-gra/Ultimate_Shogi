@@ -34,6 +34,11 @@ public static class MatchSetup
 
     public static bool IsVsCpu => Mode == MatchMode.VsCpu;
 
+    // CPU の対戦相手の定義（CpuOpponentDef の Id。ExhibitionConfig.opponents から引く）。
+    // 展示のクイックスタートで決める。CPU 対戦の設定の画面（CpuSetupView）から来たときは空（今までどおり強さだけ・編成はランダム）
+    public static string CpuOpponentId { get; set; } = "";
+    public static CpuOpponentDef CpuOpponent => IsVsCpu ? ExhibitionConfig.Current.OpponentById(CpuOpponentId) : null;
+
     // ------------------------------------------------------------
     //  討伐任務（タイトル → ボス選択（BossSelectView）→ 編成（FormationView）→ 魔法スキル（DeckSelectController）→ 対局）
     // ------------------------------------------------------------
@@ -73,6 +78,7 @@ public static class MatchSetup
     public static void SetBossRaid(string bossId, RaidFormation formation)
     {
         Mode = MatchMode.BossRaid;
+        CpuOpponentId = "";
         BossId = bossId ?? "";
         Formation = formation != null ? formation.Clone() : null;
         HumanSide = PlayerType.Player1;
@@ -89,6 +95,7 @@ public static class MatchSetup
     public static void SetTwoPlayers()
     {
         Mode = MatchMode.TwoPlayers;
+        CpuOpponentId = "";
     }
 
     public static void SetVsCpu(PlayerType humanSide, int level)
@@ -96,6 +103,20 @@ public static class MatchSetup
         Mode = MatchMode.VsCpu;
         HumanSide = humanSide;
         CpuLevel = CpuLevels.Clamp(level);
+        CpuOpponentId = "";
+    }
+
+    // CPU の対戦相手の定義（CpuOpponentDef）で CPU と対戦にする：人の側・強さ・戦闘型も定義のものにする
+    public static void SetVsCpuOpponent(CpuOpponentDef opponent)
+    {
+        if (opponent == null)
+        {
+            SetVsCpu(PlayerType.Player1, 1);
+            return;
+        }
+        SetVsCpu(opponent.humanSide, opponent.level);
+        RulesetId = opponent.Ruleset.Id;
+        CpuOpponentId = opponent.Id;
     }
 
     // 画面に出す名前（「先手（CPU Lv1）」など）

@@ -49,9 +49,10 @@ public class BasicMoveFx : MonoBehaviour
     void OnPieceDefeated(PieceDefeat defeat)
     {
         if (defeat.Kind != DefeatKind.Capture || !defeat.By.HasValue || defeat.Piece == null) return;
-        if (gameSystem.ActiveSpecial != null || gameSystem.IsSnipeCapture) return;
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         if (newPieceFx == null) return;
+        CaptureEnergy(defeat); // 取ったマスに「+N」（必殺技・狙撃の取りでも出す）
+        if (gameSystem.ActiveSpecial != null || gameSystem.IsSnipeCapture) return;
 
         if (defeat.Type == PieceType.King)
         {
@@ -88,6 +89,27 @@ public class BasicMoveFx : MonoBehaviour
         seq.Join(gt.DOLocalRotate(new Vector3(0f, 0f, 720f), 0.55f, RotateMode.LocalAxisAdd));
         seq.Join(gt.DOScale(gt.localScale * 0.85f, 0.55f));
         seq.OnComplete(() => Destroy(ghost));
+    }
+
+    // 取りのエナジー（3章：取られた側が駒の価値の全額、取った側が半分）を、取ったマスから浮かせて見せる。
+    // 盤の縁の「+N エナジー」（Energy）は今までどおり。こちらは「どこで・誰が・いくつ」得たかを盤の上で分かるようにするもの
+    void CaptureEnergy(PieceDefeat defeat)
+    {
+        if (defeat.Type == PieceType.King || gameSystem == null || gameSystem.IsTimeStopped) return;
+        PlayerType by = defeat.By.Value;
+        int byGain = PieceValues.CapturerGain(defeat.Type);
+        int ownerGain = PieceValues.CapturedSideGain(defeat.Type);
+        if (byGain <= 0 && ownerGain <= 0) return;
+        Vector3 at = CellWorld(defeat.X, defeat.Y);
+        Color byColor = by == PlayerType.Player1 ? Player1Color : Player2Color;
+        Color ownerColor = defeat.Owner == PlayerType.Player1 ? Player1Color : Player2Color;
+        float delay = Mathf.Max(0.15f, gameSystem.CaptureFxDelay) + 0.1f;
+        DOVirtual.DelayedCall(delay, () =>
+        {
+            if (newPieceFx == null) return;
+            if (byGain > 0) newPieceFx.PopText($"取った +{byGain}", at + ScreenUp * (12f * PX), 34f, Color.white, byColor, Hex(0x0a0a1a), 34f, 1.3f);
+            if (ownerGain > 0) newPieceFx.PopText($"取られた側も +{ownerGain}", at - ScreenUp * (22f * PX), 24f, Color.white, ownerColor, Hex(0x0a0a1a), 26f, 1.3f);
+        }, false).SetLink(gameObject);
     }
 
     // ------------------------------------------------------------
@@ -160,7 +182,12 @@ public class BasicMoveFx : MonoBehaviour
         DOVirtual.DelayedCall(0.3f, () =>
         {
             Vector3 center = cam != null ? new Vector3(cam.transform.position.x, cam.transform.position.y, 0f) : Vector3.zero;
-            if (newPieceFx != null) newPieceFx.PopText("王手！", center, 96f, Color.white, Hex(0xff1744), Hex(0x2a0000), 20f, 1.1f);
+            if (newPieceFx != null)
+            {
+                newPieceFx.PopText("王手！", center, 96f, Color.white, Hex(0xff1744), Hex(0x2a0000), 20f, 1.1f);
+                // このゲームは王手放置を禁止していない：王手中でも普段どおり動かせることを、文字を読まなくても分かるように添える
+                newPieceFx.PopText("でも駒は自由に動かせる！", center - ScreenUp * (70f * PX), 40f, Color.white, Gold, Hex(0x2a1a00), 20f, 1.6f);
+            }
             fx.Shake(6f, 0.25f);
         }, false).SetLink(gameObject);
     }

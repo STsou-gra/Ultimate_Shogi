@@ -622,6 +622,39 @@ public static class CheckRules
         return false;
     }
 
+    // 表示用（RuleHintView）：player の王将のマスと、その王将に利いている相手の駒のマス。
+    // 王手でなければ false（判定は IsInCheck と同じ。結果を使って盤面を変えることはない）
+    public static bool CheckingSquares(GameBoard board, PlayerType player, out MatchSquare kingSquare, List<MatchSquare> attackers)
+    {
+        kingSquare = default(MatchSquare);
+        if (attackers != null) attackers.Clear();
+        if (board == null) return false;
+        GamePiece[] cells = board.GetBoardData();
+        BoardCells cellStates = board.Cells;
+        bool stopped = board.TimeStop != null;
+        if (!IsInCheck(cells, cellStates, stopped, null, NONE, player)) return false;
+        int king = FindKing(cells, player);
+        if (king == NONE) return false;
+        int kx, ky;
+        GameHelper.CalcPanelPosition(out kx, out ky, king);
+        kingSquare = new MatchSquare(kx, ky);
+        if (attackers == null) return true;
+        PlayerType attacker = Opponent(player);
+        for (int i = 0; i < cells.Length; i++)
+        {
+            GamePiece p = cells[i];
+            if (p == null || p.player != attacker) continue;
+            bool hits = PieceRules.IsGiant(p)
+                ? !stopped && IsAnchor(p, i) && GiantAttacks(cells, cellStates, null, p, king)
+                : CanAttack(cells, cellStates, null, i, king);
+            if (!hits) continue;
+            int ax, ay;
+            GameHelper.CalcPanelPosition(out ax, out ay, i);
+            attackers.Add(new MatchSquare(ax, ay));
+        }
+        return true;
+    }
+
     // 巨人 g の先頭の 1 列が、動いたときに to のマスへ届くか（取れる）
     static bool GiantAttacks(GamePiece[] cells, BoardCells cellStates, int[] blockers, GamePiece g, int to)
     {

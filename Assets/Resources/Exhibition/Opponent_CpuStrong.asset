@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3573f40f83f04ac2a89c74b97ef3e588, type: 3}
+  m_Name: Opponent_CpuStrong
+  m_EditorClassIdentifier: Assembly-CSharp::CpuOpponentDef
+  displayName: "CPU\u30fb\u3064\u3088\u3044"
+  description: "\u7206\u7834\u30a2\u30bf\u30c3\u30af\u306e\u7de8\u6210\u3067\u653b\u3081\u3066\u304f\u308b CPU\u3002\u76f8\u624b\u306e\u5fdc\u624b\u307e\u3067\u8aad\u3093\u3067\u9078\u3076"
+  level: 2
+  thinkTimeLimitMs: 0
+  minThinkSeconds: -1
+  loadout: {fileID: 11400000, guid: c12ffe961e6f4b9e90686eaa5d89c159, type: 2}
+  humanSide: 0
+  rulesetId: honshogi

@@ -79,6 +79,8 @@ public partial class GameSystem
         cpuSide = MatchSetup.CpuSide;
         Cpu = gameObject.AddComponent<CpuPlayer>();
         Cpu.Init(this, cpuSide.Value, MatchSetup.CpuLevel);
+        CpuOpponentDef opponent = MatchSetup.CpuOpponent; // 展示の対戦相手の定義（考える時間。なければ既定のまま）
+        if (opponent != null) opponent.ApplyTo(Cpu);
         Debug.Log($"CPU と対戦（{Policy.Ruleset.Name}）：あなたは{(MatchSetup.HumanSide == PlayerType.Player1 ? "先手" : "後手")}、CPU は {CpuLevels.Label(MatchSetup.CpuLevel)}");
     }
 
