@@ -84,6 +84,11 @@ public partial class GameSystem : MonoBehaviour
     // 王手の状態（王将が1枚のときのみ発生）
     private bool isActivePlayerInCheck = false;
 
+    // 展示向けの盤上の表示（王手の印・対象選択の札。RuleHintView）が読む：今の手番の側が王手されているか
+    public bool ActivePlayerInCheck => IsInTurn && isActivePlayerInCheck;
+    public PlayerType ActiveSide => IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+    private RuleHintView ruleHints;
+
     // 千日手判定用の局面の記録
     private struct PositionRecord
     {
@@ -427,6 +432,9 @@ public partial class GameSystem : MonoBehaviour
         if (magicFx == null) magicFx = gameObject.AddComponent<MagicFx>();
         skillAreaView = FindAnyObjectByType<SkillAreaView>();
         if (skillAreaView == null) Debug.LogWarning("範囲の表示（SkillAreaView）がシーンにありません");
+        // 独自ルールの盤上の表示（王手でも動かせる・対象選択の札。見せるだけ）
+        ruleHints = RuleHintView.Ensure(gameBoard);
+        if (ruleHints != null) ruleHints.Bind(this);
 
         // 次の表示はシーン（Board）に置いてある：陣地の色分け（GameBoard の子の BoardZones）・錬成と狙撃のボタン（ForgePanelView）・
         // 超常魔法の解放条件（TranscendentStatusView）・世界の終わりの「進行中」（WorldEndView）・
@@ -2913,7 +2921,7 @@ public partial class GameSystem : MonoBehaviour
         get
         {
             if (timeStop != null) return TimeStopStatusText;
-            string check = isActivePlayerInCheck ? "【王手！】 放置すると次の手で王将を取られます" : "";
+            string check = isActivePlayerInCheck ? "【王手！】 王手中でもどの駒も普段どおり動かせます（放置すると次の手で王将を取られます）" : "";
             if (string.IsNullOrEmpty(turnNotice)) return check;
             if (string.IsNullOrEmpty(check)) return turnNotice;
             return check + "\n" + turnNotice;
@@ -3593,6 +3601,13 @@ public partial class GameSystem : MonoBehaviour
             }
             MarkSelectionsDirty();
             if (skillAreaView != null) skillAreaView.Show(preview.Area, preview.Blockers, selection.AreaColor);
+            if (ruleHints != null)
+            {
+                // 選べるマスの外枠とカーソルの札（「ここに発動」／「× 選べない」）
+                bool ok = !preview.IsBlocked && (selection.IsChoosingDestination ? selection.IsValidDestination(cursor) : selection.IsValid(cursor));
+                ruleHints.ShowTargeting(Seat, preview.Panels, cursor, ok, selection.AreaColor,
+                    selection.IsChoosingDestination ? "ここへ移す" : selection.Chosen.Count + 1 < selection.Count ? "ここを選ぶ" : "ここに発動");
+            }
             UpdateTargetPrompt(preview);
         }
 
@@ -3701,6 +3716,7 @@ public partial class GameSystem : MonoBehaviour
 
     void EndTargetSelection()
     {
+        if (ruleHints != null) ruleHints.HideTargeting(Seat);
         targetSelection = null;
         Seat.PreviewPanels.Clear();
         selectedPiece = null;

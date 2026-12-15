@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45d5d662712d47e78efb74316efc3923, type: 3}
+  m_Name: Preset_Attack
+  m_EditorClassIdentifier: Assembly-CSharp::LoadoutPreset
+  displayName: "\u7206\u7834\u30a2\u30bf\u30c3\u30af"
+  tagline: "\u30dc\u30e0\u3068\u7206\u767a\u3067\u6575\u9663\u3092\u307e\u3068\u3081\u3066\u5439\u304d\u98db\u3070\u3059\u653b\u3081\u306e\u7de8\u6210"
+  color: {r: 1, g: 0.32, b: 0.47, a: 1}
+  skills:
+  - {fileID: 11400000, guid: 5f220142848e4274b0baafce8edd6f5d, type: 2}
+  - {fileID: 11400000, guid: 7414b2b46b59543b9b1c4f92cfafb50f, type: 2}
+  - {fileID: 11400000, guid: 327c9f1d48234a5193804ad1f457fd87, type: 2}
+  - {fileID: 11400000, guid: 20ccaf518bcb4d6c889b9a64749af298, type: 2}
+  - {fileID: 11400000, guid: 0dca26158c354f83b87f3664434f6cab, type: 2}

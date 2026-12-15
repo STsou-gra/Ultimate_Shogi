@@ -547,7 +547,9 @@ static partial class SnapshotSuite
         {
             string p = Path.Combine(dir, "PrototypeKifus", name);
             if (File.Exists(p)) return p;
-            dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
+            string trimmed = dir.TrimEnd(Path.DirectorySeparatorChar);
+            if (trimmed.Length == 0) break; // ルート（/）より上はない（Mono の GetDirectoryName("") は例外になる）
+            dir = Path.GetDirectoryName(trimmed);
         }
         string cwd = Directory.GetCurrentDirectory();
         foreach (string p in new[] { Path.Combine(cwd, "PrototypeKifus", name), Path.Combine(cwd, "Tests", "SnapshotTests", "PrototypeKifus", name) })

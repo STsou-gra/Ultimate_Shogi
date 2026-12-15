@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using TMPro;
 
@@ -9,6 +10,9 @@ using TMPro;
 //  ・直前に棋譜を再生していたら、その結果（全手が一致したか・何手目でずれたか）も出す
 //  ・討伐任務の結果なら、画面の左下に「もう一度」（同じボス・同じ編成・同じ魔法で対局をやり直す）・「ボス選択へ」・「タイトルへ」も出す
 //    （Prototype の GameOverScene の討伐任務のボタン。「棋譜を保存」は右下のもの）
+//  ・通常対局（2人で対戦・CPU と対戦）の結果なら、画面の真ん中に「▶ もう一度（同じ設定）」と「タイトルへ」を並べる（展示の試遊の導線）。
+//    シーンの RematchButton（今までは「再戦する」の名前でタイトルへ戻っていた）を「もう一度」に作り替え、横に「タイトルへ」を足す。
+//    はじめから「もう一度」を選んだ状態にする（Enter・パッドの A ですぐ押せる。← → で選ぶ）
 // GameOver シーンのヒエラルキーに置く（右下の棋譜の枠・左下の討伐任務の枠。討伐任務の枠は討伐任務の結果のときだけ出す）
 public class KifuGameOverPanel : MonoBehaviour
 {
@@ -25,11 +29,21 @@ public class KifuGameOverPanel : MonoBehaviour
     [SerializeField] private Button bossSelectButton;
     [SerializeField] private Button titleButton;
 
+    [Header("試遊の導線（未設定なら、シーンの RematchButton を名前で探す）")]
+    [SerializeField] private Button rematchButton;
+
+    PadButtonNavigator navigator;
+    Button loopTitleButton;   // 通常対局の結果の「タイトルへ」（実行時に足す）
+    int openedFrame;
+    bool leaving;
+
     void Start()
     {
+        openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
         // パッド：十字キーで画面のボタンを選んで A で押す（この画面のボタンはどれもマウスで押す作り）
-        if (GetComponent<PadButtonNavigator>() == null) gameObject.AddComponent<PadButtonNavigator>();
+        navigator = GetComponent<PadButtonNavigator>();
+        if (navigator == null) navigator = gameObject.AddComponent<PadButtonNavigator>();
 
         KifuFile k = KifuSession.Current;
         if (kifuTitle != null) kifuTitle.text = k != null ? $"棋譜：{k.Count} 手{KifuMenuView.KifuRulesetNote(k)}" : (KifuSession.NoKifuReason ?? "この対局は棋譜を記録していません");
@@ -49,6 +63,96 @@ public class KifuGameOverPanel : MonoBehaviour
         RaidResultInfo raid = GameResult.Raid;
         if (raidBox != null) raidBox.SetActive(raid != null);
         if (raid != null) SetupRaid(raid);
+        SetupLoop(raid);
+    }
+
+    // ------------------------------------------------------------
+    //  試遊の導線（もう一度・タイトルへ）
+    // ------------------------------------------------------------
+
+    void SetupLoop(RaidResultInfo raid)
+    {
+        if (rematchButton == null)
+        {
+            GameObject found = GameObject.Find("RematchButton");
+            if (found != null) rematchButton = found.GetComponent<Button>();
+        }
+        if (raid != null)
+        {
+            // 討伐任務：左下の枠に「もう一度」「ボス選択へ」「タイトルへ」があるので、真ん中のボタンは出さない
+            if (rematchButton != null) rematchButton.gameObject.SetActive(false);
+            Button first = againButton != null && againButton.interactable ? againButton : titleButton;
+            navigator.FirstFocus = () => first;
+            navigator.Focus(first);
+            return;
+        }
+        if (rematchButton == null) return;
+
+        // 「再戦する」（シーンではタイトルへ戻る OnClick）→「▶ もう一度（同じ設定）」：同じモード・編成・相手でもう一局
+        rematchButton.onClick = new Button.ButtonClickedEvent();
+        rematchButton.onClick.AddListener(Rematch);
+        SetLabel(rematchButton, "▶ もう一度");
+
+        // 横に「タイトルへ」（同じ見た目の複製。色は控えめに）
+        loopTitleButton = Instantiate(rematchButton, rematchButton.transform.parent);
+        loopTitleButton.name = "LoopTitleButton";
+        loopTitleButton.onClick = new Button.ButtonClickedEvent();
+        loopTitleButton.onClick.AddListener(GoTitle);
+        SetLabel(loopTitleButton, "タイトルへ");
+        Image img = loopTitleButton.targetGraphic as Image;
+        if (img != null) img.color = RuntimeUi.ArcadeOff;
+        foreach (TextMeshProUGUI t in loopTitleButton.GetComponentsInChildren<TextMeshProUGUI>(true)) t.color = Color.white;
+
+        RectTransform a = (RectTransform)rematchButton.transform;
+        RectTransform b = (RectTransform)loopTitleButton.transform;
+        float half = a.rect.width * 0.5f + 24f;
+        Vector2 home = a.anchoredPosition;
+        a.anchoredPosition = home + new Vector2(-half, 0f);
+        b.anchoredPosition = home + new Vector2(half, 0f);
+
+        navigator.FirstFocus = () => rematchButton;
+        navigator.Focus(rematchButton);
+    }
+
+    static void SetLabel(Button b, string text)
+    {
+        TextMeshProUGUI label = b.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (label != null) label.text = text;
+    }
+
+    // 同じ設定（MatchSetup・DeckTransferManager に残っている対戦モード・編成・相手）でもう一局
+    void Rematch()
+    {
+        if (leaving) return;
+        leaving = true;
+        MatchSetup.Seed = null; // 乱数は新しくする
+        GameResult.Winner = null;
+        GameResult.IsDraw = false;
+        GameResult.Raid = null;
+        SceneManager.LoadScene(SceneNames.Match);
+    }
+
+    void GoTitle()
+    {
+        if (leaving) return;
+        leaving = true;
+        SceneManager.LoadScene(SceneNames.Title);
+    }
+
+    // キーボード：← →（A D）で「もう一度」「タイトルへ」を選び、Enter・Space で押す（パッドは PadButtonNavigator）
+    void Update()
+    {
+        if (leaving || Time.frameCount <= openedFrame + 1 || navigator == null || RulesOverlayView.IsBlockingInput) return;
+        Keyboard k = Keyboard.current;
+        if (k == null) return;
+        Button focused = navigator.Focused;
+        if (loopTitleButton != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) navigator.Focus(rematchButton);
+        else if (loopTitleButton != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) navigator.Focus(loopTitleButton);
+        else if ((k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) && focused != null && focused.interactable)
+        {
+            RuntimeUi.ClearUiSelection();
+            focused.onClick.Invoke();
+        }
     }
 
     // 討伐任務の結果のボタン（画面の左下）：「もう一度」「ボス選択へ」「タイトルへ」

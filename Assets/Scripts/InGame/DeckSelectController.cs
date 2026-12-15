@@ -94,6 +94,11 @@ public class DeckSelectController : MonoBehaviour
     bool leaving;
     bool editingFromReview;                                 // 討伐任務の最終確認から、魔法スキルを直しに来ている
     bool hintForPad;                                        // 操作の案内をパッド用にしているか
+
+    // おすすめ編成（展示。ExhibitionConfig.presets）：カードの欄の上に並べるボタン。押すとその編成を選んだ状態にする
+    readonly List<LoadoutPreset> presets = new List<LoadoutPreset>();
+    readonly List<Button> presetButtons = new List<Button>();
+    TextMeshProUGUI presetNote;
     RulesSources detailSources;
 
     void Start()
@@ -102,6 +107,8 @@ public class DeckSelectController : MonoBehaviour
         RuntimeUi.EnsureEventSystem();
         foreach (SkillRank rank in SkillRanks.All) candidates[rank] = Candidates(rank);
         BuildCards();
+        CollectPresets();
+        BuildPresetRow();
         BuildSeats();
         if (rulesetPicker != null) rulesetPicker.SetCovered(false);
         if (playButton != null) playButton.onClick.AddListener(Next);
@@ -139,6 +146,8 @@ public class DeckSelectController : MonoBehaviour
             if (MatchSetup.IsCpu(p)) continue;
             Seat seat = new Seat { player = p };
             SkillDeck prev = p == PlayerType.Player1 ? DeckTransferManager.Player1SelectedDeck : DeckTransferManager.Player2SelectedDeck;
+            // 前の対局の編成がなければ、おすすめ編成（ExhibitionConfig.defaultPreset）を選んだ状態で開く（初見でもそのまま「決定」で始められる）
+            LoadoutPreset preset = prev == null && UsesPresets ? ExhibitionConfig.Current.DefaultPreset : null;
             foreach (SkillRank rank in SkillRanks.All)
             {
                 List<string> ids = candidates[rank].ConvertAll(s => s.Id);
@@ -147,6 +156,7 @@ public class DeckSelectController : MonoBehaviour
                 {
                     foreach (SkillDefinition s in prev.skills) if (s != null && s.rank == rank) before.Add(s.Id);
                 }
+                else if (preset != null) before = preset.IdsOf(rank);
                 seat.sections.Add(new LoadoutSection(SkillRanks.Pick(rank), ids, before));
             }
             seats.Add(seat);
@@ -196,7 +206,8 @@ public class DeckSelectController : MonoBehaviour
         }
         if (stepText != null) stepText.text = MatchSetup.IsBossRaid ? "STEP 3 / 3" : $"STEP {step + 1} / {seats.Count}";
         if (guideText != null) guideText.text = GuideFor(seat);
-        focusIndex = cards.Count > 0 ? 0 : FocusPlay;
+        // 揃った状態（おすすめ編成・前の対局の編成）で開いたら「決定」にカーソルを置く（Enter 1 回で進める）
+        focusIndex = cards.Count > 0 && !(UsesPresets && IsReady(seat)) ? 0 : FocusPlay;
         if (board != null) board.verticalNormalizedPosition = 1f;
         Refresh();
     }
@@ -215,7 +226,15 @@ public class DeckSelectController : MonoBehaviour
         string text = allLocked
             ? "候補が少ないため、すべて自動で選択されています。内容を確認して「決定」を押してください。"
             : $"{string.Join("・", parts)}選んでください。対局中、エナジーを消費して発動できます。";
-        if (MatchSetup.IsVsCpu) text += $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
+        if (MatchSetup.IsVsCpu)
+        {
+            // 対戦相手（CpuOpponentDef）に編成があれば、その編成で戦う（ExhibitionSetup.CpuSlots）
+            CpuOpponentDef opponent = MatchSetup.CpuOpponent;
+            string problem;
+            text += opponent != null && opponent.loadout != null && opponent.loadout.IsComplete(out problem)
+                ? $"\n<size=85%>相手は「{opponent.Label}」（{MatchSetup.SideLabel(MatchSetup.CpuSide)}）。魔法は「{opponent.loadout.Label}」の編成で戦います。</size>"
+                : $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
+        }
         if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます（超常魔法は最初から解放済み）。</size>";
         return text;
     }
@@ -398,7 +417,8 @@ public class DeckSelectController : MonoBehaviour
         foreach (PlayerType p in new[] { PlayerType.Player1, PlayerType.Player2 })
         {
             if (!MatchSetup.IsCpu(p)) continue;
-            SkillDefinition[] picked = CpuLoadout.Choose(database != null ? database.allSkills : null, GameRng.NewSeed());
+            // 対戦相手の定義（展示の ExhibitionConfig）に編成があればそれ、なければランダム
+            SkillDefinition[] picked = ExhibitionSetup.CpuSlots(database != null ? database.allSkills : null);
             System.Array.Copy(picked, p == PlayerType.Player1 ? p1 : p2, SkillRanks.SlotCount);
             Debug.Log($"CPU（{(p == PlayerType.Player1 ? "先手" : "後手")}）の編成：{CpuLoadout.Describe(picked)}");
         }
@@ -453,7 +473,113 @@ public class DeckSelectController : MonoBehaviour
         if (backLabel != null) backLabel.text = editingFromReview ? "◀ 変更せずに最終確認へ" : step > 0 ? "◀ 先手の編成に戻る" : "◀ 駒の編成に戻る";
         PaintFocus(playButton, focusIndex == FocusPlay);
         PaintFocus(backButton, focusIndex == FocusBack);
+        RefreshPresets();
         RefreshKeyHint();
+    }
+
+    // ------------------------------------------------------------
+    //  おすすめ編成（展示。ExhibitionConfig）
+    // ------------------------------------------------------------
+
+    // 討伐任務は使える魔法が限られるので出さない
+    bool UsesPresets => !MatchSetup.IsBossRaid && presets.Count > 0;
+
+    void CollectPresets()
+    {
+        presets.Clear();
+        if (MatchSetup.IsBossRaid) return;
+        foreach (LoadoutPreset p in ExhibitionConfig.Current.Presets)
+        {
+            string problem;
+            if (p.IsComplete(out problem)) presets.Add(p);
+            else Debug.LogWarning($"おすすめ編成「{p.Label}」は魔法が揃っていない（{problem}）ので、編成画面に出しません。");
+        }
+    }
+
+    // カードの欄の上（スクロールの Content の先頭）に、おすすめ編成のボタンを 1 行で横に並べる（見出し・ボタン・説明）。
+    // Content の VerticalLayoutGroup が欄と一緒に並べるので、シーンの部品とは重ならない
+    void BuildPresetRow()
+    {
+        if (!UsesPresets || boardContent == null) return;
+        TMP_FontAsset font = RuntimeUi.LoadFont();
+        GameObject row = new GameObject("Section_Presets", typeof(RectTransform));
+        row.transform.SetParent(boardContent, false);
+        row.transform.SetAsFirstSibling();
+        LayoutElement le = row.AddComponent<LayoutElement>();
+        le.minHeight = le.preferredHeight = 64f;
+        le.flexibleWidth = 1f;
+        HorizontalLayoutGroup h = row.AddComponent<HorizontalLayoutGroup>();
+        h.spacing = 12f;
+        h.childAlignment = TextAnchor.MiddleLeft;
+        h.childControlWidth = true; h.childControlHeight = true;
+        h.childForceExpandWidth = false; h.childForceExpandHeight = true;
+
+        TextMeshProUGUI header = RuntimeUi.CreateText("Header", row.transform,
+            "<color=#FFD400>★ おすすめ</color>\n<size=70%>押すだけでそろう</size>", 28f, Color.white, TextAlignmentOptions.Left, font);
+        header.gameObject.AddComponent<LayoutElement>().preferredWidth = 190f;
+        for (int i = 0; i < presets.Count; i++)
+        {
+            LoadoutPreset preset = presets[i];
+            TextMeshProUGUI label;
+            Button b = RuntimeUi.CreateButton($"Preset_{preset.Id}", row.transform, RuntimeUi.ArcadeOff, $"{i + 1}. {preset.Label}", 26f, font, out label);
+            b.gameObject.AddComponent<LayoutElement>().preferredWidth = 300f;
+            b.onClick.AddListener(() => ApplyPreset(preset));
+            presetButtons.Add(b);
+        }
+        presetNote = RuntimeUi.CreateText("Note", row.transform, "", 20f, new Color(1f, 1f, 1f, 0.9f), TextAlignmentOptions.Left, font);
+        presetNote.enableAutoSizing = true;
+        presetNote.fontSizeMin = 14f;
+        presetNote.fontSizeMax = 20f;
+        LayoutElement noteLe = presetNote.gameObject.AddComponent<LayoutElement>();
+        noteLe.flexibleWidth = 1f;
+        noteLe.minWidth = 200f;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(boardContent);
+    }
+
+    // 今の席の魔法を、おすすめ編成のとおりに選び直す
+    void ApplyPreset(LoadoutPreset preset)
+    {
+        RuntimeUi.ClearUiSelection();
+        Seat seat = Current;
+        if (seat == null || preset == null || leaving) return;
+        for (int r = 0; r < SkillRanks.All.Length; r++)
+        {
+            SkillRank rank = SkillRanks.All[r];
+            seat.sections[r] = new LoadoutSection(SkillRanks.Pick(rank), candidates[rank].ConvertAll(sk => sk.Id), preset.IdsOf(rank));
+        }
+        if (IsReady(seat)) focusIndex = FocusPlay; // そのまま Enter で「決定」
+        Refresh();
+    }
+
+    // 今の席の選択と同じおすすめ編成（なければ null）
+    LoadoutPreset MatchingPreset(Seat seat)
+    {
+        if (seat == null) return null;
+        foreach (LoadoutPreset p in presets)
+        {
+            bool same = true;
+            foreach (SkillRank rank in SkillRanks.All)
+            {
+                List<string> want = p.IdsOf(rank);
+                List<string> have = SectionOf(seat, rank).Ordered();
+                if (want.Count != have.Count || !want.TrueForAll(have.Contains)) { same = false; break; }
+            }
+            if (same) return p;
+        }
+        return null;
+    }
+
+    void RefreshPresets()
+    {
+        if (presetButtons.Count == 0) return;
+        LoadoutPreset matching = MatchingPreset(Current);
+        for (int i = 0; i < presetButtons.Count; i++) RuntimeUi.PaintChoice(presetButtons[i], presets[i] == matching, false);
+        if (presetNote != null)
+        {
+            presetNote.text = matching != null
+                ? $"<color=#69F0AE>選択中：{matching.Label}</color>\n{matching.tagline}"
+                : "自分で選んだ編成です\n（おすすめのボタンで選び直せます）";
+        }
     }
 
     // 操作の案内：最後に触ったのがパッドならパッドのボタンで出す
@@ -462,8 +588,9 @@ public class DeckSelectController : MonoBehaviour
         if (keyHint == null) return;
         hintForPad = PadInput.ShowPadLabels;
         keyHint.text = hintForPad
-            ? "十字キー：選ぶ　A：選ぶ／外す・ボタンを押す　Y：詳細" + (CanGoBack ? "　B：戻る" : "") + "　（一番下の段から↓で「決定」）"
-            : "クリックで選ぶ／外す・「詳細」で説明　｜　← → ↑ ↓：選ぶ　Enter：選ぶ／外す・ボタンを押す　I：詳細" + (CanGoBack ? "　Esc：戻る" : "");
+            ? "十字キー：選ぶ　A：選ぶ／外す・ボタンを押す　Y：詳細" + (CanGoBack ? "　B：戻る" : "") + (UsesPresets ? "　X：おすすめ編成" : "") + "　（一番下の段から↓で「決定」）"
+            : "クリックで選ぶ／外す・「詳細」で説明　｜　← → ↑ ↓：選ぶ　Enter：選ぶ／外す・ボタンを押す　I：詳細" + (CanGoBack ? "　Esc：戻る" : "")
+              + (UsesPresets ? $"　1〜{presets.Count}：おすすめ編成" : "");
     }
 
     // target が from から見て左（-1）か右（+1）か
@@ -636,6 +763,21 @@ public class DeckSelectController : MonoBehaviour
             return;
         }
         if (RulesOverlayView.IsBlockingInput) return;
+
+        // おすすめ編成：数字キーで選ぶ・パッドの X で次のおすすめへ
+        if (UsesPresets)
+        {
+            for (int i = 0; i < presets.Count && i < 9; i++)
+            {
+                if (k != null && (k[Key.Digit1 + i].wasPressedThisFrame || k[Key.Numpad1 + i].wasPressedThisFrame)) { ApplyPreset(presets[i]); return; }
+            }
+            if (PadInput.Pressed(PadInput.Button.X))
+            {
+                int now = presets.IndexOf(MatchingPreset(Current));
+                ApplyPreset(presets[(now + 1) % presets.Count]);
+                return;
+            }
+        }
 
         if ((k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.Pressed(PadInput.Dir.Left)) MoveFocus(-1, 0);
         else if ((k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.Pressed(PadInput.Dir.Right)) MoveFocus(1, 0);

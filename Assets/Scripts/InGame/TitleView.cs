@@ -50,6 +50,13 @@ public class TitleView : MonoBehaviour
     float chosenTime = -1f; // 決定した瞬間の演出
     bool leaving;
 
+    // 展示のクイックスタート（ExhibitionConfig.quickStart）：「▶ すぐに遊ぶ」のボタン。カーソルの位置は cards.Length（カードの次）
+    Button quickButton;
+    TextMeshProUGUI quickSub;
+    bool HasQuick => quickButton != null;
+    int QuickIndex => cards.Length;
+    int FocusCount => cards.Length + (HasQuick ? 1 : 0);
+
     void Awake()
     {
         openedFrame = Time.frameCount;
@@ -73,7 +80,9 @@ public class TitleView : MonoBehaviour
         if (kifuButton != null) kifuButton.onClick.AddListener(ReplayKifu);
         if (message != null) message.text = KifuSession.LastReplayResult ?? "";
         CollectEmbers();
-        focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.ModeId == LastMode));
+        BuildQuickStart();
+        // 展示：はじめは「▶ すぐに遊ぶ」にカーソル（Enter 1 回で対局が始まる）
+        focus = HasQuick ? QuickIndex : Mathf.Max(0, System.Array.FindIndex(cards, c => c.ModeId == LastMode));
         if (group != null) group.alpha = 0f;
         Refresh();
     }
@@ -145,8 +154,8 @@ public class TitleView : MonoBehaviour
         Animate(dt);
 
         Keyboard k = Keyboard.current;
-        if (Time.frameCount == openedFrame || IsCovered || cards.Length == 0) return;
-        int n = cards.Length;
+        if (Time.frameCount == openedFrame || IsCovered || FocusCount == 0) return;
+        int n = FocusCount;
         // カードは縦に並ぶので ↑ ↓ でも選べる（← → は今までどおり）。パッドは十字キー・左スティックで選んで A
         bool prev = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame))
                     || PadInput.MenuLeft || PadInput.MenuUp;
@@ -202,7 +211,62 @@ public class TitleView : MonoBehaviour
     {
         for (int i = 0; i < cards.Length; i++) cards[i].SetFocused(i == focus);
         if (detail != null && focus < cards.Length) detail.text = string.Join("\n", ModeLines(cards[focus].ModeId));
+        if (detail != null && HasQuick && focus == QuickIndex) detail.text = string.Join("\n", QuickLines());
+        if (HasQuick) RuntimeUi.PaintChoice(quickButton, focus == QuickIndex, focus == QuickIndex);
         RuntimeUi.ClearUiSelection();
+    }
+
+    // ------------------------------------------------------------
+    //  展示のクイックスタート（ExhibitionConfig）
+    // ------------------------------------------------------------
+
+    // 題字の下（画面の左下の空き）に「▶ すぐに遊ぶ」を置く。設定・相手・おすすめ編成がなければ出さない
+    void BuildQuickStart()
+    {
+        ExhibitionConfig config = ExhibitionConfig.Current;
+        if (!config.quickStart || config.DefaultOpponent == null || cards.Length == 0) return;
+        Canvas canvas = cards[0].Rect.GetComponentInParent<Canvas>();
+        if (canvas == null) return;
+        Transform root = canvas.rootCanvas.transform;
+        TextMeshProUGUI label;
+        quickButton = RuntimeUi.CreateButton("QuickStart", root, RuntimeUi.ArcadeYellow, "▶ すぐに遊ぶ", 54f, RuntimeUi.LoadDisplayFont(), out label);
+        RuntimeUi.Place((RectTransform)quickButton.transform, Vector2.zero, new Vector2(150f, 205f), new Vector2(600f, 118f));
+        label.rectTransform.offsetMin = new Vector2(8f, 34f);
+        quickSub = RuntimeUi.CreateText("Sub", quickButton.transform, QuickSubLine(config), 22f, Color.white, TextAlignmentOptions.Center, RuntimeUi.LoadFont());
+        RuntimeUi.Stretch(quickSub.rectTransform, new Vector2(8f, 6f), new Vector2(-8f, -80f));
+        quickSub.enableAutoSizing = true;
+        quickSub.fontSizeMin = 14f;
+        quickSub.fontSizeMax = 22f;
+        quickButton.onClick.AddListener(() => Choose(QuickIndex));
+        UnityEngine.EventSystems.EventTrigger trigger = quickButton.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+        UnityEngine.EventSystems.EventTrigger.Entry enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
+        enter.callback.AddListener(_ =>
+        {
+            if (IsCovered || focus == QuickIndex) return;
+            focus = QuickIndex;
+            Refresh();
+        });
+        trigger.triggers.Add(enter);
+    }
+
+    static string QuickSubLine(ExhibitionConfig config)
+    {
+        LoadoutPreset preset = config.DefaultPreset;
+        CpuOpponentDef opponent = config.DefaultOpponent;
+        return $"おすすめ編成{(preset != null ? $"「{preset.Label}」" : "")}で {(opponent != null ? opponent.Label : "CPU")} とすぐ対局";
+    }
+
+    static string[] QuickLines()
+    {
+        ExhibitionConfig config = ExhibitionConfig.Current;
+        LoadoutPreset preset = config.DefaultPreset;
+        CpuOpponentDef opponent = config.DefaultOpponent;
+        return new[]
+        {
+            $"・相手：{(opponent != null ? opponent.Label : "CPU")}（{(opponent != null ? opponent.Ruleset.Name : BattleRulesets.Honshogi.Name)}）",
+            $"・あなたの魔法：{(preset != null ? preset.Describe() : "おまかせ")}",
+            "・編成を選ばずにすぐ始められます（はじめての方におすすめ）",
+        };
     }
 
     // ------------------------------------------------------------
@@ -215,6 +279,13 @@ public class TitleView : MonoBehaviour
         focus = index;
         chosenTime = time;
         Refresh();
+        if (HasQuick && index == QuickIndex)
+        {
+            if (message != null) message.text = "";
+            leaving = true;
+            ExhibitionSetup.StartQuickMatch();
+            return;
+        }
         string mode = cards[index].ModeId;
         LastMode = mode;
         if (message != null) message.text = "";
