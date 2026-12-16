@@ -108,3 +108,7 @@ InitTestScene*.unity*
 
 # macOS が自動で作るフォルダ表示設定ファイル
 .DS_Store
+
+# Performance Testing パッケージがテストの実行のたびに作って消す一時ファイル
+/[Aa]ssets/[Rr]esources/PerformanceTestRunInfo.json*
+/[Aa]ssets/[Rr]esources/PerformanceTestRunSettings.json*
