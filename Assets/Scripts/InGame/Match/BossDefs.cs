@@ -48,6 +48,12 @@ public class BossDef
     public uint Color = 0xd32f2f;        // 表示の色（0xRRGGBB）
     public bool Implemented = true;      // false のボスは、ボス選択の画面に並ぶが選べない（まだ移植していないボス）
 
+    // 本将棋型のボス（棋士）か：盤上の 3×3 のボスではなく、後手の席でふつうの将棋を指す相手（GameModes.ShogiRaid）。
+    // 編成（駒の配置・錬成駒）はなく、プレイヤーは王将 1 枚と魔法だけで戦う。W・H・Hp・攻撃・CostLimit・ForgeSlots は使わない
+    public bool IsShogiBoss;
+    // 本将棋型のボスが 1 手に考える時間（ミリ秒。Cpu/KishiSearch.cs）
+    public double ThinkMs = 2500;
+
     // 向きを固定する（Prototype の fixedFacing。動かない・向きを変えないボス：大将軍はいつもプレイヤー側）。false なら攻撃を選ぶたびに王将の方を向く
     public bool HasFixedFacing;
     public int FixedFacingX = -1;        // 固定する向き（段の方向。-1 = プレイヤー側）
@@ -265,7 +271,22 @@ public static class BossDefs
         return res.ToArray();
     }
 
-    public static readonly IReadOnlyList<BossDef> All = new List<BossDef> { Akaoni, Daishogun };
+    // 棋士：本将棋型のボス。本将棋の初期配置の駒で、魔法・錬成・必殺技を使わずにふつうの将棋を指す（強い CPU。Cpu/KishiSearch.cs）。
+    // プレイヤーは王将 1 枚と魔法スキルだけで戦う（錬成できず、取った駒も持ち駒にならない）。魔法スキルのチュートリアルを兼ねる（KishiTutorialView）
+    public static readonly BossDef Kishi = new BossDef
+    {
+        Id = "kishi", Name = "棋士", Title = "盤上の求道者",
+        Description = "魔法も錬成も使わず、ただ将棋だけを究めた棋士。本将棋の陣で、ふつうの将棋を指してくる。こちらは王将 1 枚と魔法スキルだけ。魔法を使いこなして、棋士の王将を詰ませ（取れ）。",
+        RulesetId = "honshogi",
+        IsShogiBoss = true,
+        W = 0, H = 0, Hp = 0,
+        KingMaxHits = 1,
+        CostLimit = 0, ForgeSlots = 0,
+        ThinkMs = 2500,
+        Color = 0x00897b,
+    };
+
+    public static readonly IReadOnlyList<BossDef> All = new List<BossDef> { Akaoni, Daishogun, Kishi };
 
     // Id からボスの定義を引く（なければ null）
     public static BossDef ById(string id)
@@ -285,6 +306,14 @@ public static class BossDefs
         if (def == null)
         {
             errors.Add("ボスが定義されていません");
+            return errors;
+        }
+        if (def.IsShogiBoss)
+        {
+            // 本将棋型のボス：盤上のボス・攻撃・陣はない
+            if (def.RulesetId != BattleRulesets.Honshogi.Id) errors.Add("本将棋型のボスの戦闘型は本将棋型だけ");
+            if (def.Attacks != null && def.Attacks.Length > 0) errors.Add("本将棋型のボスは攻撃を持たない");
+            if (def.Enemies != null && def.Enemies.Length > 0) errors.Add("本将棋型のボスは陣を持たない（本将棋の初期配置）");
             return errors;
         }
         if (!(def.W > 0 && def.H > 0 && def.StartX >= 0 && def.StartY >= 0 && def.StartX + def.H <= BoardCells.Size && def.StartY + def.W <= BoardCells.Size))

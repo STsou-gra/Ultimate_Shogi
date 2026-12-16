@@ -151,7 +151,7 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     static void TestBossDefs()
     {
-        Check(BossDefs.All.Select(b => b.Id).SequenceEqual(new[] { "akaoni", "daishogun" }), "ボス: 赤鬼王・大将軍の順");
+        Check(BossDefs.All.Select(b => b.Id).SequenceEqual(new[] { "akaoni", "daishogun", "kishi" }), "ボス: 赤鬼王・大将軍・棋士の順");
         Check(AKAONI.Name == "赤鬼王" && AKAONI.RulesetId == "kassen" && AKAONI.W == 3 && AKAONI.H == 3 && AKAONI.Hp == 30 && AKAONI.CooldownSec == 5f, "赤鬼王: 合戦将棋型・3×3・HP 30・行動ペース 5 秒");
         Check(AKAONI.Attacks.Select(a => a.Id).SequenceEqual(new[] { "sweep", "smash", "spin", "summon", "rampage" }), "赤鬼王: 攻撃 5 種");
         Check(BossDefs.Validate(AKAONI).Count == 0 && AKAONI.Implemented, "赤鬼王: 定義の検査に通る");

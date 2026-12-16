@@ -69,6 +69,11 @@ public partial class GameSystem
     // 対局の開始時：CPU と対戦なら CpuPlayer を足す
     void SetupCpu()
     {
+        if (IsShogiBoss)
+        {
+            SetupShogiBossCpu(); // 棋士戦：後手の席は棋士の CPU（GameSystem.ShogiBoss.cs）
+            return;
+        }
         if (!MatchSetup.IsVsCpu) return;
         if (IsRaid) return; // 討伐任務（棋譜の再生など）：CPU は使わない（後手の席はボス）
         if (IsOnlineMatch)

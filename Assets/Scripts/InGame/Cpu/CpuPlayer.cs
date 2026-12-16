@@ -17,6 +17,10 @@ using UnityEngine;
 //                   （Prototype の CpuController.realtimeActions の view.current = owner）
 //   PollThinking  … 考え終わったら行動を返す（最低限かける秒数はない。間隔は RealtimeCpuPacer が数える）。行動はその tick の局面で判定される
 //
+//  棋士（討伐任務の本将棋型のボス。GameSystem.ShogiBoss.cs）も同じクラスを使う（UseKishiEngine）：考えるのは CpuSearch ではなく
+//   KishiSearch（ふつうの将棋だけを深く読む）。行動は移動・打つだけに絞る（魔法・錬成・必殺技・狙撃は使わない）。
+//   千日手を避けるため、今までの棋士の手番の局面を覚えて KishiSearch に渡す
+//
 //  味方の CPU（合戦将棋型の基本対戦：人が動かすのは王将だけ。GameSystem.Cpu.cs の AttachAllyCpus）も同じクラスを使う：
 //   ActionFilter で考える行動を「王将以外の駒の移動・狙撃と、持ち駒を打つ」に絞り（必殺技は使わない）、IsAlly で席の案内文を出さない
 //   （人の案内文を「考えています」で上書きしない）
@@ -43,6 +47,23 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
     // 人の席の王将以外の駒を動かす味方の CPU か（席の案内文を出さない）
     public bool IsAlly { get; set; }
 
+    // 棋士（本将棋型のボス）として KishiSearch で考えるか（UseKishiEngine）
+    public bool IsKishi { get; private set; }
+    string displayName;                                                  // 案内文に出す名前（棋士の名前。なければ「先手」「後手」）
+    readonly HashSet<ulong> kishiHistory = new HashSet<ulong>();         // 今までの棋士の手番の局面（千日手を避ける）
+    KishiSearch.Table kishiTable;                                        // 棋士の置換表（対局の間、使い回す）
+
+    // 棋士（本将棋型のボス）にする：KishiSearch で考え、移動・打つだけを指す
+    public void UseKishiEngine(BossDef def)
+    {
+        IsKishi = true;
+        displayName = def != null ? def.Name : "棋士";
+        if (def != null) TimeLimitMs = def.ThinkMs;
+        MinThinkSeconds = 0.5f;
+        ActionFilter = a => a != null && (a.type == MatchActionType.Move || a.type == MatchActionType.Drop);
+        kishiTable = new KishiSearch.Table(CanUseThreads ? 20 : 17);
+    }
+
     GameSystem game;
     bool thinking;
     float startedAt;
@@ -53,7 +74,7 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
     // 別スレッド
     Task<MatchAction> task;
     // フレームごとに区切る
-    CpuSearch sliced;
+    ICpuThinker sliced;
     System.Diagnostics.Stopwatch slicedClock;
 
     int settleFrames;     // 行動を実行したあと、局面が落ち着くまで待つフレーム数
@@ -134,6 +155,7 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
     void Begin()
     {
         legal = game.LegalActions(Side);
+        if (ActionFilter != null) legal = legal.FindAll(ActionFilter); // 棋士：移動・打つだけ
         if (!legal.Exists(a => a.type != MatchActionType.Forge))
         {
             if (!reportedStuck) Debug.LogWarning($"[CPU] {SideName}：指せる手がありません");
@@ -146,15 +168,23 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
         StartSearch(snapshot, SeedFromHash(game.StateHash()), legal.ConvertAll(a => a.Clone()));
         startedMove = game.CurrentMoveNumber;
         startedHistory = game.ActionHistory.Count;
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【CPU】 {SideName}（{CpuLevels.Label(Level)}）が考えています……");
+        if (HandUIManager.Instance != null)
+        {
+            HandUIManager.Instance.SetStatusText(IsKishi ? $"【{displayName}】 考えています……" : $"【CPU】 {SideName}（{CpuLevels.Label(Level)}）が考えています……");
+        }
     }
 
     // 写しの局面 snapshot で考え始める（別スレッド、またはフレームごとに区切る）
     void StartSearch(BoardSnapshot snapshot, uint? seed, List<MatchAction> rootLegal)
     {
-        CpuSearch.Options options = new CpuSearch.Options { Level = Level, TimeLimitMs = TimeLimitMs, Seed = seed };
         thinking = true;
         startedAt = Time.unscaledTime;
+        if (IsKishi)
+        {
+            StartKishiSearch(snapshot, rootLegal);
+            return;
+        }
+        CpuSearch.Options options = new CpuSearch.Options { Level = Level, TimeLimitMs = TimeLimitMs, Seed = seed };
 
         if (CanUseThreads)
         {
@@ -167,6 +197,31 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
             System.Diagnostics.Stopwatch clock = slicedClock;
             options.Now = () => clock.Elapsed.TotalMilliseconds;
             sliced = new CpuSearch(snapshot, options, rootLegal);
+        }
+    }
+
+    // 棋士：KishiSearch で考え始める（今の局面を覚えてから。覚えた局面に戻る手は千日手として読む）
+    void StartKishiSearch(BoardSnapshot snapshot, List<MatchAction> rootLegal)
+    {
+        HashSet<ulong> seen = new HashSet<ulong>(kishiHistory); // 別スレッドで読むので写しを渡す
+        kishiHistory.Add(KishiSearch.KeyOf(snapshot));
+        KishiSearch.Options options = new KishiSearch.Options { TimeLimitMs = TimeLimitMs, History = seen, Table = kishiTable };
+        if (CanUseThreads)
+        {
+            task = Task.Run(() =>
+            {
+                KishiSearch s = new KishiSearch(snapshot, options, rootLegal);
+                s.Run();
+                Debug.Log($"[棋士] 深さ {s.CompletedDepth}・{s.Nodes} 局面・評価値 {s.BestScore}");
+                return s.Result;
+            });
+        }
+        else
+        {
+            slicedClock = new System.Diagnostics.Stopwatch();
+            System.Diagnostics.Stopwatch clock = slicedClock;
+            options.Now = () => clock.Elapsed.TotalMilliseconds;
+            sliced = new KishiSearch(snapshot, options, rootLegal);
         }
     }
 
@@ -237,7 +292,7 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
             action = legal.Find(a => a.type != MatchActionType.Forge && game.CanDispatch(a));
             if (action == null) return;
         }
-        Debug.Log($"[CPU] {SideName}（{CpuLevels.Label(Level)}）：{action}");
+        Debug.Log(IsKishi ? $"[棋士] {displayName}：{action}" : $"[CPU] {SideName}（{CpuLevels.Label(Level)}）：{action}");
         if (game.DispatchFromCpu(action)) settleFrames = 1;
     }
 

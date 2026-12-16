@@ -59,11 +59,12 @@ static partial class SnapshotSuite
         ("Kassen", TestKassen),
         ("Boss", TestBoss),
         ("Daishogun", TestDaishogun),
+        ("Kishi", TestKishi),
         ("EditorUi", TestEditorUi),
     };
 
     // 討伐任務の組（dotnet run で TEST_ONLY=boss のとき、これだけ動かす）
-    public static readonly string[] BossSuiteNames = { "Boss", "Daishogun" };
+    public static readonly string[] BossSuiteNames = { "Boss", "Daishogun", "Kishi" };
 
     // ------------------------------------------------------------
     //  外から呼ぶ入口（Test Runner の SnapshotSuiteTests・dotnet run の DotnetMain）

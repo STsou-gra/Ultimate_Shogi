@@ -204,7 +204,7 @@ public class DeckSelectController : MonoBehaviour
                 ? $"討伐任務：{(MatchSetup.Boss != null ? MatchSetup.Boss.Name : "ボス")}　魔法スキル"
                 : $"{(seat.player == PlayerType.Player1 ? "☗" : "☖")} {side}　魔法スキル編成";
         }
-        if (stepText != null) stepText.text = MatchSetup.IsBossRaid ? "STEP 3 / 3" : $"STEP {step + 1} / {seats.Count}";
+        if (stepText != null) stepText.text = MatchSetup.IsShogiBoss ? "STEP 1 / 1" : MatchSetup.IsBossRaid ? "STEP 3 / 3" : $"STEP {step + 1} / {seats.Count}";
         if (guideText != null) guideText.text = GuideFor(seat);
         // 揃った状態（おすすめ編成・前の対局の編成）で開いたら「決定」にカーソルを置く（Enter 1 回で進める）
         focusIndex = cards.Count > 0 && !(UsesPresets && IsReady(seat)) ? 0 : FocusPlay;
@@ -235,7 +235,8 @@ public class DeckSelectController : MonoBehaviour
                 ? $"\n<size=85%>相手は「{opponent.Label}」（{MatchSetup.SideLabel(MatchSetup.CpuSide)}）。魔法は「{opponent.loadout.Label}」の編成で戦います。</size>"
                 : $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
         }
-        if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます（超常魔法は最初から解放済み）。</size>";
+        if (MatchSetup.IsShogiBoss) text += "\n<size=85%>棋士戦：あなたの駒は王将 1 枚だけ。錬成もできないので、魔法が唯一の武器です（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>";
+        else if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます（超常魔法は最初から解放済み）。</size>";
         return text;
     }
 
@@ -352,8 +353,9 @@ public class DeckSelectController : MonoBehaviour
         }
         if (MatchSetup.IsBossRaid)
         {
+            // 棋士戦は駒の編成がない：ボス選択へ戻る
             leaving = true;
-            SceneManager.LoadScene(SceneNames.Formation);
+            SceneManager.LoadScene(MatchSetup.IsShogiBoss ? SceneNames.BossSelect : SceneNames.Formation);
         }
     }
 
@@ -395,6 +397,7 @@ public class DeckSelectController : MonoBehaviour
                 break;
             case RaidReviewView.Choice.EditPlacement:
             case RaidReviewView.Choice.EditForge:
+                if (MatchSetup.IsShogiBoss) break; // 棋士戦：初期配置（王将 1 枚）と錬成駒は選べない
                 // 駒の編成の画面で選び直す。「決定」でまた最終確認へ（MatchSetup.RaidReturnToReview）
                 MatchSetup.RaidEdit = choice == RaidReviewView.Choice.EditPlacement ? RaidEditTarget.Placement : RaidEditTarget.Forge;
                 leaving = true;
@@ -470,7 +473,7 @@ public class DeckSelectController : MonoBehaviour
         if (playButton != null) playButton.interactable = ready;
         if (playLabel != null) playLabel.text = !IsLastStep ? "決定 ▶ 後手の編成へ" : UsesReview ? "決定 ▶ 最終確認へ" : "決定 ▶ 対局開始";
         if (backButton != null) backButton.gameObject.SetActive(CanGoBack);
-        if (backLabel != null) backLabel.text = editingFromReview ? "◀ 変更せずに最終確認へ" : step > 0 ? "◀ 先手の編成に戻る" : "◀ 駒の編成に戻る";
+        if (backLabel != null) backLabel.text = editingFromReview ? "◀ 変更せずに最終確認へ" : step > 0 ? "◀ 先手の編成に戻る" : MatchSetup.IsShogiBoss ? "◀ ボス選択へ" : "◀ 駒の編成に戻る";
         PaintFocus(playButton, focusIndex == FocusPlay);
         PaintFocus(backButton, focusIndex == FocusBack);
         RefreshPresets();

@@ -242,7 +242,7 @@ public class RulesOverlayView : MonoBehaviour
             }
             src.Ruleset = gameSystem.Match != null ? gameSystem.Match.Ruleset : null;
             // 討伐任務：この対局のボスと、プレイヤーの席の錬成のキー（Z〜;）
-            src.Boss = gameSystem.BossDefinition;
+            src.Boss = gameSystem.BossDefinition ?? gameSystem.ShogiBossDefinition;
             if (gameSystem.IsRaid) src.ForgeKeyLabel = i => SeatKeys.Label(gameSystem.KeysOf(PlayerType.Player1).Forge, i);
         }
         else

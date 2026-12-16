@@ -4,6 +4,10 @@ using System.Collections.Generic;
 //  ・Versus（基本対戦）   … 2人で対戦・CPU と対戦。両方の席がプレイヤー。王将をすべて倒したら勝ち（本将棋型は詰み・千日手も）
 //  ・BossRaid（討伐任務） … プレイヤー 1 人（先手・盤の手前）対 ボス（後手の席。行動するのは Match/BossEngine.cs の AI）。
 //                           ボスの HP を 0 にすれば討伐成功。王将が倒れた・王将の被弾がボスの上限に達したら討伐失敗
+//  ・ShogiRaid（討伐任務・棋士戦）… 本将棋型のボス（棋士。BossDef.IsShogiBoss）。後手の席はボスではなくふつうの将棋の席で、
+//                           棋士の CPU（Cpu/KishiSearch.cs）が本将棋の初期配置の駒でふつうの将棋だけを指す（魔法・錬成・必殺技は使わない）。
+//                           プレイヤー（先手）は王将 1 枚だけ。錬成できず、取った駒も持ち駒にならない。魔法スキルは使える
+//                           （魔法のチュートリアルを兼ねる）。勝ち負けは本将棋型と同じ（詰み・王将を取る）
 //
 // 対局の設定 MatchSetup.Mode（MatchMode）から決まり、棋譜の config.mode・局面の mode・ハッシュには Id が入る。
 // ほかの処理はモードの Id を直接見ずに、ここの値と MatchPolicy を見る（if (mode == "bossRaid") を散らさない）。
@@ -29,6 +33,13 @@ public class GameModeDef
     // （持ち駒を打つ行動を、味方の CPU だけでなくプレイヤーも出せる。停止世界の間も打てる）。討伐任務：錬成メニューで駒とマスを選んで置く
     public bool PlayerPlacesForgedPieces;
 
+    // 棋士戦（本将棋型のボス）か：後手の席は棋士の CPU がふつうの将棋を指し、先手（プレイヤー）は王将 1 枚と魔法だけで戦う。
+    // 先手は錬成できず、取った駒は持ち駒にならない。魔法は討伐任務で使えるものだけ。敵陣への打ち込みの禁止の期間はない（ふつうの将棋と同じ）
+    public bool ShogiBoss;
+
+    // 手番の始めに得るエナジー（プレイヤーの席。0 なら MatchConfig.PointsPerTurn）。棋士戦は魔法を早く試せるように多め
+    public int PlayerTurnEnergy;
+
     // owner の席がプレイヤーの席か（討伐任務の後手の席はボス）
     public bool IsPlayerSeat(PlayerType owner)
     {
@@ -40,6 +51,31 @@ public class GameModeDef
     {
         return IsPlayerSeat(owner);
     }
+
+    // 手番の始めに owner が得るエナジー（本将棋型）
+    public int TurnEnergy(PlayerType owner)
+    {
+        if (PlayerTurnEnergy > 0 && owner == PlayerType.Player1) return PlayerTurnEnergy;
+        return MatchConfig.PointsPerTurn;
+    }
+
+    // 王将 1 枚だけで戦う席か（棋士戦のプレイヤー）：錬成できず、取った駒は持ち駒にならない
+    public bool IsSoloKingSeat(PlayerType owner)
+    {
+        return ShogiBoss && owner == PlayerType.Player1;
+    }
+
+    // owner が取った駒が持ち駒になるか
+    public bool CapturesGoToHand(PlayerType owner)
+    {
+        return !IsSoloKingSeat(owner);
+    }
+
+    // 使える魔法を討伐任務の分（RaidRules.IsMagicUsable）に絞るか
+    public bool RestrictsMagic => BossSeat || ShogiBoss;
+
+    // 敵陣に持ち駒を打てない期間があるか（棋士戦はふつうの将棋と同じく、ない）
+    public bool HasDropLock => !ShogiBoss;
 }
 
 public static class GameModes
@@ -61,7 +97,17 @@ public static class GameModes
         PlayerPlacesForgedPieces = true,
     };
 
-    public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef> { Versus, BossRaid };
+    // 討伐任務・棋士戦（本将棋型のボス）。プレイヤーは王将 1 枚と魔法だけ。手番の始めのエナジーは +3（魔法を早く試せるように）
+    public static readonly GameModeDef ShogiRaid = new GameModeDef
+    {
+        Id = "shogiRaid",
+        Name = "討伐任務（棋士戦）",
+        ShogiBoss = true,
+        TranscendentUnlockedFromStart = true,
+        PlayerTurnEnergy = 3,
+    };
+
+    public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef> { Versus, BossRaid, ShogiRaid };
 
     // Id からモードを引く（なければ基本対戦）
     public static GameModeDef ById(string id)

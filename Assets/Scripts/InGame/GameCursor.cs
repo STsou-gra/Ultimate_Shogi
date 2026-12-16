@@ -33,7 +33,7 @@ public class GameCursor : MonoBehaviour
         if (gameSystem == null || Seat == null) return;
 
         // ルール説明・棋譜メニューを開いている間・一時停止中・相手の時間停止中は動かさない
-        if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput) return;
+        if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput || KishiTutorialView.IsBlockingInput) return;
         if (!gameSystem.CanSeatOperate(Seat)) return;
 
         // 王将の直接操作（討伐任務）：カーソルは GameSystem が動かす（斜めも。GameSystem.DirectKing.cs）

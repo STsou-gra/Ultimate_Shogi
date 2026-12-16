@@ -51,6 +51,7 @@ public class RaidReviewView : MonoBehaviour
     Button lastEdit;            // 「出撃」から ↑ で戻る「変更」のボタン
     int openedFrame;
     bool? hintForPad;
+    bool shogi;                 // 棋士戦（BossDef.IsShogiBoss）の最終確認
 
     public bool IsOpen => canvasRoot != null && canvasRoot.activeSelf;
 
@@ -71,6 +72,12 @@ public class RaidReviewView : MonoBehaviour
         openedFrame = Time.frameCount;
         hintForPad = null;
         if (canvasRoot != null) canvasRoot.SetActive(true);
+        // 棋士戦：初期配置（王将 1 枚）と錬成駒は選べないので、「変更」は魔法スキルだけ
+        shogi = def != null && def.IsShogiBoss;
+        editPlacementButton.interactable = !shogi;
+        editForgeButton.interactable = !shogi;
+        foreach (Button e in new[] { editPlacementButton, editForgeButton, editMagicButton }) PaintFocus(e, false);
+        editButtons = shogi ? new[] { editMagicButton } : new[] { editPlacementButton, editForgeButton, editMagicButton };
         Fill(def, setup, slots);
         lastEdit = editMagicButton;
         SetFocus(startButton);
@@ -99,7 +106,9 @@ public class RaidReviewView : MonoBehaviour
         string boss = def != null ? def.Name : "ボス";
         if (titleText != null) titleText.text = $"討伐任務：{boss}　最終確認";
         if (stepText != null) stepText.text = "最終確認";
-        if (guideText != null) guideText.text = "選んだ内容を確認して「出撃」を押してください。直したいものは「変更」で選び直せます（選び直して「決定」を押すと、この画面に戻ります）。";
+        if (guideText != null) guideText.text = shogi
+            ? "棋士戦：あなたの駒は王将 1 枚だけ。錬成はなく、魔法スキルで戦います。内容を確認して「出撃」を押してください（魔法は「変更」で選び直せます）。"
+            : "選んだ内容を確認して「出撃」を押してください。直したいものは「変更」で選び直せます（選び直して「決定」を押すと、この画面に戻ります）。";
 
         List<RaidPlacement> pieces = setup != null ? setup.pieces : new List<RaidPlacement>();
         FillBoard(pieces);
@@ -124,6 +133,11 @@ public class RaidReviewView : MonoBehaviour
     void FillPlacementText(BossDef def, List<RaidPlacement> pieces)
     {
         if (placementText == null) return;
+        if (shogi)
+        {
+            placementText.text = "王将 1 枚（5九）だけ\n<size=85%><color=#BDBDBD>棋士は本将棋の初期配置の 20 枚</color></size>";
+            return;
+        }
         int cost = RaidRules.FormationCost(pieces);
         int limit = def != null ? def.CostLimit : 0;
         // 種類ごとの枚数（王将・本将棋の駒・オリジナル駒の順）
@@ -144,6 +158,12 @@ public class RaidReviewView : MonoBehaviour
     void FillForgeText(BossDef def, RaidFormation setup)
     {
         if (forgeText == null) return;
+        if (shogi)
+        {
+            forgeText.text = "<color=#FFD54A>◆ 錬成</color>\n<color=#9E9E9E>　棋士戦では錬成できません</color>\n\n" +
+                             "<color=#69F0AE>◆ 取った駒</color>\n<color=#9E9E9E>　持ち駒にはならない（エナジーにはなる）</color>";
+            return;
+        }
         StringBuilder sb = new StringBuilder();
         int slots = def != null ? def.ForgeSlots : 0;
         List<PieceType> picks = setup != null ? setup.forgePicks : new List<PieceType>();

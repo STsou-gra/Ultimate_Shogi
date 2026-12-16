@@ -349,6 +349,7 @@ public partial class GameSystem
     string ForgeBlockReason(PlayerType owner, ForgeRecipe recipe)
     {
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
+        if (match != null && match.Policy.IsSoloKingSeat(owner)) return "棋士戦では錬成できません（王将と魔法だけで戦う）";
         Player p = PlayerOf(owner);
         if (p == null) return "プレイヤーがいません";
         if (!p.HasEnoughPoint(recipe.cost)) return $"エナジー不足：あと {recipe.cost - p.Energy}";
@@ -360,6 +361,7 @@ public partial class GameSystem
     bool IsForgeBlocked(PlayerType owner, ForgeRecipe recipe)
     {
         if (IsOnlineMatch) return true;
+        if (match != null && match.Policy.IsSoloKingSeat(owner)) return true;
         Player p = PlayerOf(owner);
         if (p == null) return true;
         if (!p.HasEnoughPoint(recipe.cost)) return true;

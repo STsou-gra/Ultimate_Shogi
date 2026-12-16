@@ -158,7 +158,11 @@ public class KifuGameOverPanel : MonoBehaviour
     // 討伐任務の結果のボタン（画面の左下）：「もう一度」「ボス選択へ」「タイトルへ」
     void SetupRaid(RaidResultInfo raid)
     {
-        if (raidTitle != null) raidTitle.text = raid.Cleared ? $"討伐任務：{raid.BossName}　クリアタイム {raid.TimeLabel}" : $"討伐任務：{raid.BossName}　討伐失敗";
+        if (raidTitle != null)
+        {
+            if (raid.Shogi) raidTitle.text = raid.Cleared ? $"{raid.BossName}戦　第 {raid.Turns} ターンで討伐" : $"{raid.BossName}戦　討伐失敗（{raid.Reason}）";
+            else raidTitle.text = raid.Cleared ? $"討伐任務：{raid.BossName}　クリアタイム {raid.TimeLabel}" : $"討伐任務：{raid.BossName}　討伐失敗";
+        }
         // もう一度：同じボス・同じ編成・同じ魔法（MatchSetup と DeckTransferManager に残っている）。棋譜の再生で来たなど、設定が残っていなければ押せない
         againButton.interactable = MatchSetup.IsBossRaid && MatchSetup.Boss != null && MatchSetup.Boss.Id == raid.BossId && MatchSetup.Formation != null;
         againButton.onClick.AddListener(() => SceneManager.LoadScene(SceneNames.Match));
