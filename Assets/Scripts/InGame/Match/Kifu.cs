@@ -194,6 +194,13 @@ public class KifuFile
             List<string> errors = RaidRules.Validate(k.setup, boss, out _);
             if (errors.Count > 0) throw new KifuFormatException("討伐任務の棋譜の編成が正しくありません（" + errors[0] + "）");
         }
+        if (k.config.mode == GameModes.ShogiRaid.Id)
+        {
+            // 棋士戦：本将棋型のボス（編成はない：王将 1 枚）
+            BossDef boss = BossDefs.ById(k.config.boss);
+            if (boss == null || !boss.Implemented || !boss.IsShogiBoss) throw new KifuFormatException($"Unity 版にはまだないボスの棋譜です（{k.config.boss}）");
+            if (k.config.ruleset != boss.RulesetId) throw new KifuFormatException($"棋士戦の棋譜の戦闘型が違います（{k.config.ruleset}）");
+        }
         foreach (KifuLoadout l in k.loadouts)
         {
             if (l.skills == null) l.skills = new List<string>();

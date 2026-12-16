@@ -113,6 +113,19 @@ public static class RulesBook
         return pages;
     }
 
+    // 本将棋型のボス（棋士。BossDefs.Kishi・GameModes.ShogiRaid）の節
+    static void ShogiBossSection(RulesPage p, BossDef def, RulesSources src)
+    {
+        GameModeDef m = GameModes.ShogiRaid;
+        p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
+         .Text("本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成・必殺技は使わない。取った駒は持ち駒にして打つ）。", 2)
+         .Text("プレイヤー（先手）の駒は王将 1 枚（5九）だけ。錬成はできず、取った駒は持ち駒にならない（エナジーにはなる）。戦う手段は王将の移動と魔法スキル。", 2)
+         .Text($"エナジー：先手の手番の始めに +{m.TurnEnergy(PlayerType.Player1)}（駒を取ればさらに増える）。超常魔法は最初から解放済み。", 2)
+         .Text("棋士は第 1 ターンから敵陣に持ち駒を打てる（打ち込みの禁止がない）。", 2)
+         .Text("勝ち：棋士の王将を詰ませる・取る。負け：王将が詰む・取られる。千日手は引き分け。王手の放置もでき、放置した王将は取られる。", 2)
+         .Text("魔法スキルのチュートリアルを兼ねる：対局の始めに魔法の使い方の説明が出て、王手をかけられたときなどにヒントが出る。", 2);
+    }
+
     // ------------------------------------------------------------
     //  討伐任務（ボスバトル）。数値は定義（BossDefs・BossAttacks・RaidRules・MinionRules）から作る
     // ------------------------------------------------------------
@@ -121,7 +134,8 @@ public static class RulesBook
         RulesPage p = new RulesPage("討伐任務");
         p.Heading("討伐任務（ボスバトル）")
          .Text("タイトル画面の「討伐任務」で遊ぶ。プレイヤー 1 人（先手・盤の手前）でボスに挑み、ボスの HP を 0 にすれば討伐成功（クリアタイムが出る。大将軍は兵の全滅も必要）。戦闘型は合戦将棋型（手番なし）。")
-         .Text("流れ：ボス選択 → 編成（駒の配置）→ 錬成駒 → 魔法スキル → 対局 → 結果（「もう一度」「ボス選択へ」「棋譜を保存」「タイトルへ」）。");
+         .Text("流れ：ボス選択 → 編成（駒の配置）→ 錬成駒 → 魔法スキル → 対局 → 結果（「もう一度」「ボス選択へ」「棋譜を保存」「タイトルへ」）。")
+         .Text("棋士だけは本将棋型（手番あり）の別の戦い方：編成・錬成駒はなく、ボス選択 → 魔法スキル → 対局（下の「棋士」を参照）。", 1);
 
         p.Heading("編成");
         List<string> costs = new List<string>();
@@ -162,6 +176,11 @@ public static class RulesBook
                 continue;
             }
             p.Heading(def.Name);
+            if (def.IsShogiBoss)
+            {
+                ShogiBossSection(p, def, src);
+                continue;
+            }
             p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
              .Text($"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。" +
                    $"チームコストの上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種まで。王将は {def.KingMaxHits - 1} 回まで耐える。");

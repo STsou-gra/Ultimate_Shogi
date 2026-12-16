@@ -451,6 +451,7 @@ public static partial class BoardSimulator
 
     static bool CanForge(BoardSnapshot s, PlayerType owner, SnapshotRecipe r)
     {
+        if (s.Mode.IsSoloKingSeat(owner)) return false; // 棋士戦のプレイヤーは錬成できない
         return !s.online && s.Player(owner).energy >= r.cost;
     }
 
@@ -810,7 +811,7 @@ public static partial class BoardSimulator
         AddEnergy(s, target.Owner, PieceValues.CapturedSideGain(target.type));
         AddEnergy(s, by, PieceValues.CapturerGain(target.type));
         Kill(s, target);
-        AddToHand(s, by, target.type); // 成った駒も元の駒として持ち駒になる（王将・火薬はならない）
+        if (s.Mode.CapturesGoToHand(by)) AddToHand(s, by, target.type); // 成った駒も元の駒として持ち駒になる（王将・火薬はならない。棋士戦のプレイヤーは持ち駒にしない）
         return true;
     }
 
@@ -1004,7 +1005,7 @@ public static partial class BoardSimulator
         s.moveNumber++;
         // 手番の始まり（TurnState.BeginTurn・OnTurnStarted）：先手の番ならターン数を進め、エナジー +1
         if (s.Current == s.FirstPlayer) s.turnNumber++;
-        AddEnergy(s, s.Current, MatchConfig.PointsPerTurn);
+        AddEnergy(s, s.Current, s.Mode.TurnEnergy(s.Current)); // 棋士戦のプレイヤーは多め（GameModeDef.PlayerTurnEnergy）
         if (!s.skillsKnown) return; // 今までのシミュレーション（詰み・解放は見ない）
 
         // 詰み（王将が 1 枚のときのみ。GameSystem.IsCheckmated）。千日手は局面の記録がないので見ない

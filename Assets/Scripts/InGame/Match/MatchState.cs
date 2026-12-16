@@ -81,6 +81,12 @@ public class MatchState
         }
     }
 
+    // 棋士戦（本将棋型のボス）：超常魔法を最初から解放済みにする（プレイヤーの席だけ。後手の棋士は魔法を持たない）
+    public void UnlockTranscendentFromStart(PlayerType owner)
+    {
+        if (Policy.TranscendentUnlockedFromStart) transcendentUnlocked[(int)owner] = true;
+    }
+
     // 局面の読み込み（MatchSnapshotIO.Restore）：ボス・討伐任務の状態を戻す
     public void RestoreRaid(BossState boss, RaidState raid, RaidFormation formation)
     {

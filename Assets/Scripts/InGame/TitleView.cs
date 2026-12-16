@@ -124,7 +124,7 @@ public class TitleView : MonoBehaviour
             {
                 $"・ボス：{string.Join("・", bosses)}",
                 $"・戦闘型：{string.Join("・", raidRulesets)}",
-                "・駒の編成・錬成駒・魔法で HP を削り切れ",
+                "・駒の編成・錬成駒・魔法で HP を削り切れ（棋士は王将と魔法だけで詰ませろ）",
             };
         }
         List<string> rulesets = new List<string>();

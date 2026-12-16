@@ -34,6 +34,13 @@ public class BossCardView : MonoBehaviour
     // 選べるか（定義があって、移植済み）
     public bool Selectable => Def != null && Def.Implemented;
 
+    // シーンにカードのないボス（BossSelectView が既存のカードを複製して使う）：表示するボスを入れ替える
+    public void SetBoss(string id)
+    {
+        bossId = id ?? "";
+        comingSoon = false;
+    }
+
     public void Bind()
     {
         BossDef def = Def;
@@ -42,12 +49,14 @@ public class BossCardView : MonoBehaviour
         bool ready = def.Implemented;
         if (background != null) background.color = ready ? ReadyColor : NotReadyColor;
         if (band != null) band.color = RuntimeUi.WithAlpha(color, ready ? 0.3f : 0.12f);
-        if (art != null) art.gameObject.SetActive(ready);
+        // 盤上の絵のないボス（棋士：本将棋型で、盤上にボスの絵を出さない）は、絵の代わりに頭文字を大きく出す
+        bool hasArt = ready && !def.IsShogiBoss;
+        if (art != null) art.gameObject.SetActive(hasArt);
         if (glyph != null)
         {
-            glyph.gameObject.SetActive(!ready);
+            glyph.gameObject.SetActive(!hasArt);
             glyph.text = def.Name.Substring(0, 1);
-            glyph.color = RuntimeUi.WithAlpha(color, 0.5f);
+            glyph.color = RuntimeUi.WithAlpha(color, ready ? 0.95f : 0.5f);
         }
 
         Color text = ready ? Color.white : new Color(0.62f, 0.62f, 0.62f, 1f);
@@ -64,7 +73,9 @@ public class BossCardView : MonoBehaviour
         if (infoText != null)
         {
             BattleRuleset r = BattleRulesets.ById(def.RulesetId);
-            infoText.text = ready
+            infoText.text = ready && def.IsShogiBoss
+                ? "本将棋型　｜　王将と魔法だけ\n錬成なし・魔法の入門"
+                : ready
                 ? $"HP {def.Hp}　｜　{def.W}×{def.H} マス　｜　{(r != null ? r.Name : def.RulesetId)}\nチームコスト上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種"
                 : "<color=#FFD54A>準備中</color>（まだ選べません）";
             infoText.color = text;

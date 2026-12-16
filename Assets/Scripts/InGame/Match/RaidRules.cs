@@ -267,6 +267,22 @@ public static class RaidRules
         return res;
     }
 
+    // 本将棋型のボス（棋士戦）の編成：王将 1 枚だけ（5九。本将棋の先手の王将のマス）。錬成駒はない
+    public static RaidFormation SoloKingFormation()
+    {
+        RaidFormation f = new RaidFormation();
+        f.pieces.Add(new RaidPlacement(KingType, 0, 4));
+        return f;
+    }
+
+    // 棋士戦の編成として正しいか（王将 1 枚だけ・錬成駒なし）
+    public static bool IsSoloKingFormation(RaidFormation setup)
+    {
+        return setup != null && setup.pieces != null && setup.pieces.Count == 1 && setup.pieces[0].type == KingType
+            && BoardCells.InBounds(setup.pieces[0].x, setup.pieces[0].y) && BoardZones.IsOwnZone(PlayerType.Player1, setup.pieces[0].x)
+            && (setup.forgePicks == null || setup.forgePicks.Count == 0);
+    }
+
     // 錬成できる駒：初期配置の駒の種類（王将を除く。飛・角・金・銀・桂・香・歩・火薬・狙撃手・鳥の順）＋ 錬成駒の編成（選んだ順）。
     // 同じ種類は 1 回だけ（Prototype の raidForgeRecipes）
     public static List<RaidForgeOption> ForgeRecipes(RaidFormation setup)

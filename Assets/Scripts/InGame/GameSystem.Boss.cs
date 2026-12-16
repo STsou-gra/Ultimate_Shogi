@@ -62,7 +62,7 @@ public partial class GameSystem
         if (IsReplaying)
         {
             KifuFile k = replay.Kifu;
-            if (k.config != null && k.config.mode == GameModes.BossRaid.Id)
+            if (k.config != null && (k.config.mode == GameModes.BossRaid.Id || k.config.mode == GameModes.ShogiRaid.Id))
             {
                 def = BossDefs.ById(k.config.boss);
                 formation = k.setup;
@@ -79,6 +79,12 @@ public partial class GameSystem
             Debug.LogWarning($"ボス「{def.Name}」はまだ遊べません。基本対戦として始めます");
             def = null;
             return GameModes.Versus;
+        }
+        if (def.IsShogiBoss)
+        {
+            // 棋士戦（本将棋型のボス）：編成はなく、プレイヤーは王将 1 枚だけ（GameSystem.ShogiBoss.cs）
+            formation = RaidRules.SoloKingFormation();
+            return GameModes.ShogiRaid;
         }
         if (!RaidRules.IsValid(formation, def))
         {
@@ -463,6 +469,11 @@ public class RaidResultInfo
     public int BossHp;
     public int BossMaxHp;
     public int KingHits;
+
+    // 棋士戦（本将棋型のボス）：時間・HP の代わりに、決着したターン数と決着の理由を出す
+    public bool Shogi;
+    public int Turns;
+    public string Reason = "";
 
     public bool Cleared => Outcome == RaidOutcome.Cleared;
     public string TimeLabel => RaidResults.TimeLabel(TimeTicks);

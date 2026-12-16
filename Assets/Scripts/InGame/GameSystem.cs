@@ -454,7 +454,7 @@ public partial class GameSystem : MonoBehaviour
         RaidFormation raidFormation;
         GameModeDef mode = DecideStartMode(out raidBoss, out raidFormation);
         if (raidBoss != null) ruleset = BattleRulesets.ById(raidBoss.RulesetId) ?? BattleRulesets.Kassen;
-        PrewarmEffectSprites(raidBoss);
+        PrewarmEffectSprites(raidBoss != null && !raidBoss.IsShogiBoss ? raidBoss : null); // 棋士戦は盤上のボスがいない
         match = new MatchState(MatchConfig.FirstPlayer, seed, ruleset, mode);
         // エナジーの増減の「+N エナジー」（BasicMoveFx は Start で作られる。対局の準備の前に作られていなければ探す）
         match.Energy.Changed += (player, value, delta) =>
@@ -486,7 +486,8 @@ public partial class GameSystem : MonoBehaviour
             player2.SetSkillDeck(DeckTransferManager.Player2SelectedDeck);
         }
         ApplyRequestedDecks();        // 棋譜の再生では、その編成を使う
-        if (raidBoss != null) SetupRaid(raidBoss, raidFormation); // 討伐任務：ボスを置き、編成を自陣に並べる（後手の席は魔法を持たない）
+        if (raidBoss != null && mode.ShogiBoss) SetupShogiBoss(raidBoss); // 棋士戦：本将棋の初期配置（先手は王将だけ）。GameSystem.ShogiBoss.cs
+        else if (raidBoss != null) SetupRaid(raidBoss, raidFormation); // 討伐任務：ボスを置き、編成を自陣に並べる（後手の席は魔法を持たない）
         BeginKifuRecording(seed);     // 棋譜の記録（KifuSession.Current）
 
         // CPU と対戦（MatchSetup。オンライン対戦では使わない）
@@ -565,7 +566,8 @@ public partial class GameSystem : MonoBehaviour
                 {
                     Debug.Log("プレイヤー2の勝利！");
                 }
-                // 結果画面に勝敗を渡す
+                // 結果画面に勝敗を渡す（棋士戦は討伐任務の結果として渡す。GameSystem.ShogiBoss.cs）
+                if (IsShogiBoss && GameResult.Raid == null) GameResult.Raid = ShogiBossResult();
                 GameResult.IsDraw = isDraw;
                 GameResult.Winner = isDraw ? (PlayerType?)null : winner;
                 sceneManager.GameOver();
@@ -583,8 +585,8 @@ public partial class GameSystem : MonoBehaviour
         // 爆発・狙撃の演出が終わって手番が替わるまで・超常魔法の解放の演出の間は操作しない
         if (IsBusy) return;
 
-        // ルール説明・棋譜メニューを開いている間（と閉じた直後）は操作しない
-        if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput) return;
+        // ルール説明・棋譜メニュー・棋士戦の説明を開いている間（と閉じた直後）は操作しない
+        if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput || KishiTutorialView.IsBlockingInput) return;
 
         // 棋譜の再生中は操作しない（行動は再生が出す）
         if (IsReplaying) return;
@@ -2010,6 +2012,7 @@ public partial class GameSystem : MonoBehaviour
     void AddPieceToHand(PlayerType player, PieceType type)
     {
         if (!PieceRules.GoesToHand(type)) return; // 王将・火薬は持ち駒にならない
+        if (match != null && !match.Policy.CapturesGoToHand(player)) return; // 棋士戦のプレイヤー（王将 1 枚だけで戦う）は持ち駒にしない
 
         Player targetPlayer = (player == PlayerType.Player1) ? player1 : player2;
         targetPlayer.AddPieceToHand(type);
@@ -2878,13 +2881,13 @@ public partial class GameSystem : MonoBehaviour
             if (match.Turn.MoveNumber <= 1) basicMoveFx.GameStart();
             else basicMoveFx.TurnStarted(side);
         }
-        if (side == match.Turn.FirstPlayer && match.Turn.IsDropUnlockTurn)
+        if (side == match.Turn.FirstPlayer && match.Turn.IsDropUnlockTurn && match.Mode.HasDropLock)
         {
             turnNotice = $"第{match.Turn.TurnNumber}ターン：敵陣への持ち駒の打ち込みが解禁された！";
             Debug.Log(turnNotice);
             if (basicMoveFx != null) basicMoveFx.DropUnlocked();
         }
-        AddPoint(side, MatchConfig.PointsPerTurn);
+        AddPoint(side, Policy.TurnEnergy(side)); // 棋士戦のプレイヤーは多め（GameModeDef.PlayerTurnEnergy）
         if (HandUIManager.Instance != null)
         {
             HandUIManager.Instance.SetTurnInfo(match.Turn.Label);
@@ -3305,7 +3308,7 @@ public partial class GameSystem : MonoBehaviour
         Player owner = PlayerOf(player);
         if (owner == null) return "プレイヤーがいません";
         // 討伐任務：使える魔法は決まっている（相手の駒・王将を前提にした魔法は使えない。RaidRules.IsMagicUsable）
-        if (match != null && match.Policy.IsRaid && !RaidRules.IsMagicUsable(skill.Id)) return RaidRules.MagicBlockedText;
+        if (match != null && match.Policy.RestrictsMagic && !RaidRules.IsMagicUsable(skill.Id)) return RaidRules.MagicBlockedText;
         if (skill.rank == SkillRank.Transcendent && match != null)
         {
             // 超常魔法：1 対局に 1 回だけ・解放条件を満たすまで使えない

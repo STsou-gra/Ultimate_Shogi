@@ -1,0 +1,243 @@
+// 討伐任務の棋士戦（本将棋型のボス。GameModes.ShogiRaid・BossDefs.Kishi・Cpu/KishiSearch.cs）のテスト
+//  ・モードの決まり：先手は取った駒が持ち駒にならない・錬成できない・手番の始めのエナジー +3・敵陣への打ち込みの禁止がない・魔法は討伐任務の分だけ
+//  ・棋士の思考：1 手詰みを指す・王手を放置した王将を取る・選ぶ手はいつも合法手・二歩／打ち歩詰め／行き所のない駒を指さない・マスの効果を守る
+//  ・本将棋の初期配置（先手は王将だけ）から棋士が指し続けて、王将だけで逃げる相手を詰ます
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static partial class SnapshotSuite
+{
+    static void TestKishi()
+    {
+        TestKishiDefs();
+        TestKishiModeRules();
+        TestKishiMateInOne();
+        TestKishiTakesKing();
+        TestKishiRandomLegal(new System.Random(41), 150);
+        TestKishiSelfPlay();
+    }
+
+    // 棋士戦の局面（本将棋の初期配置。先手は王将だけ）
+    static BoardSnapshot KishiInitial()
+    {
+        BoardSnapshot s = Initial();
+        s.pieces.RemoveAll(p => p.Owner == P1 && p.type != PieceType.King);
+        BoardSnapshot c = BoardSnapshot.FromJson(s.ToJson()); // マスの添字を作り直す
+        c.mode = GameModes.ShogiRaid.Id;
+        c.recipes.Clear();
+        c.players[0].energy = 0;
+        return c;
+    }
+
+    static BoardSnapshot KishiEmpty(PlayerType current)
+    {
+        BoardSnapshot s = Empty(1, current);
+        s.mode = GameModes.ShogiRaid.Id;
+        s.skillsKnown = true; // 詰みを判定する（BoardSimulator.NextState）
+        return s;
+    }
+
+    static List<MatchAction> ShogiActions(BoardSnapshot s, PlayerType p)
+    {
+        return BoardSimulator.LegalActions(s, p).FindAll(a => a.type == MatchActionType.Move || a.type == MatchActionType.Drop);
+    }
+
+    static MatchAction KishiChoose(BoardSnapshot s, double ms, HashSet<ulong> history = null, KishiSearch.Table table = null)
+    {
+        return KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = ms, History = history, Table = table }, ShogiActions(s, s.Current));
+    }
+
+    static bool SameAction(MatchAction a, MatchAction b)
+    {
+        return a != null && b != null && a.type == b.type && a.to == b.to && (a.type == MatchActionType.Drop ? a.piece == b.piece : a.from == b.from && a.promote == b.promote);
+    }
+
+    // ------------------------------------------------------------
+
+    static void TestKishiDefs()
+    {
+        BossDef k = BossDefs.Kishi;
+        Check(k.IsShogiBoss && k.Implemented && k.RulesetId == "honshogi" && BossDefs.Validate(k).Count == 0, "棋士: 本将棋型のボス・定義の検査に通る");
+        Check(BossDefs.ById("kishi") == k && !BossDefs.Akaoni.IsShogiBoss && !BossDefs.Daishogun.IsShogiBoss, "棋士: Id で引ける・ほかのボスは本将棋型ではない");
+        RaidFormation f = RaidRules.SoloKingFormation();
+        Check(RaidRules.IsSoloKingFormation(f) && f.pieces[0].x == 0 && f.pieces[0].y == 4, "棋士戦の編成: 王将 1 枚（5九）だけ");
+        Check(GameModes.ById("shogiRaid") == GameModes.ShogiRaid && !GameModes.ShogiRaid.BossSeat, "棋士戦: モードを Id で引ける・後手の席はボスではない");
+    }
+
+    static void TestKishiModeRules()
+    {
+        GameModeDef m = GameModes.ShogiRaid;
+        Check(!m.CapturesGoToHand(P1) && m.CapturesGoToHand(P2), "棋士戦: 先手の取った駒は持ち駒にならない（後手はなる）");
+        Check(m.TurnEnergy(P1) == 3 && m.TurnEnergy(P2) == MatchConfig.PointsPerTurn, "棋士戦: 手番の始めのエナジーは先手 +3・後手 +1");
+        Check(m.RestrictsMagic && !m.HasDropLock && m.IsSoloKingSeat(P1) && !m.IsSoloKingSeat(P2), "棋士戦: 魔法は討伐任務の分・打ち込みの禁止なし・先手だけ王将 1 枚");
+        Check(GameModes.Versus.CapturesGoToHand(P1) && GameModes.Versus.HasDropLock && GameModes.Versus.TurnEnergy(P1) == 1, "基本対戦は今までどおり");
+
+        // 先手の王将が後手の歩を取っても持ち駒にならない
+        BoardSnapshot s = KishiEmpty(P1);
+        Put(s, PieceType.King, P1, 0, 4);
+        Put(s, PieceType.King, P2, 8, 4);
+        Put(s, PieceType.Pawn, P2, 1, 4);
+        s.recipes.Add(new SnapshotRecipe { piece = PieceType.Pawn, cost = 1 });
+        s.players[0].energy = 10;
+        Check(!BoardSimulator.LegalActions(s, P1).Exists(a => a.type == MatchActionType.Forge), "棋士戦: 先手は錬成できない");
+        int before = s.players[0].energy;
+        Check(BoardSimulator.Apply(s, MatchAction.Move(new MatchSquare(0, 4), new MatchSquare(1, 4), false)), "棋士戦: 王将で歩を取れる");
+        Check(s.HandCount(P1, PieceType.Pawn) == 0, "棋士戦: 取った歩は先手の持ち駒にならない");
+        // 後手の手番の始めは +1、次の先手の手番の始めは +3
+        int p2 = s.players[1].energy;
+        Check(s.Current == P2 && p2 >= 1, "棋士戦: 後手の手番");
+        BoardSimulator.Apply(s, MatchAction.Move(new MatchSquare(8, 4), new MatchSquare(7, 4), false));
+        Check(s.Current == P1 && s.players[0].energy == before + PieceValues.CapturerGain(PieceType.Pawn) + 3, "棋士戦: 先手の手番の始めにエナジー +3");
+
+        // 後手は第 1 ターンでも敵陣に打てる（打ち込みの禁止がない）
+        BoardSnapshot d = KishiEmpty(P2);
+        Put(d, PieceType.King, P1, 0, 0);
+        Put(d, PieceType.King, P2, 8, 8);
+        Check(BoardSimulator.CanDropTo(d, P2, PieceType.GoldGeneral, 1, 4), "棋士戦: 第 1 ターンでも敵陣に打てる");
+        d.mode = GameModes.Versus.Id;
+        Check(!BoardSimulator.CanDropTo(d, P2, PieceType.GoldGeneral, 1, 4), "基本対戦: 第 1 ターンは敵陣に打てない");
+    }
+
+    // 1 手詰み：後手（棋士）の金を 5八に打てば詰み（5七の歩が守る）
+    static void TestKishiMateInOne()
+    {
+        BoardSnapshot s = KishiEmpty(P2);
+        Put(s, PieceType.King, P1, 0, 4);
+        Put(s, PieceType.King, P2, 8, 4);
+        Put(s, PieceType.Pawn, P2, 2, 4);
+        Put(s, PieceType.Rook, P2, 7, 7);
+        s.players[1].hand[BoardSnapshot.HandIndex(PieceType.GoldGeneral)] = 1;
+        MatchAction a = KishiChoose(s, 800);
+        Check(a != null && a.type == MatchActionType.Drop && a.piece == PieceType.GoldGeneral && a.to == new MatchSquare(1, 4), $"棋士: 1 手詰みの金打ちを指す（{a}）");
+        if (a != null)
+        {
+            BoardSimulator.Apply(s, a);
+            Check(s.gameOver && s.winner == (int)P2, "棋士: 詰ませて勝つ");
+        }
+
+        // 打ち歩詰めは指さない：歩しか持っていないとき、5八に歩を打つと詰みになる形でも打たない
+        BoardSnapshot u = KishiEmpty(P2);
+        Put(u, PieceType.King, P1, 0, 4);
+        Put(u, PieceType.King, P2, 8, 8);
+        Put(u, PieceType.GoldGeneral, P2, 2, 4);   // 5八の歩を守る
+        Put(u, PieceType.GoldGeneral, P2, 1, 2);   // 4九・4八を押さえる
+        Put(u, PieceType.GoldGeneral, P2, 1, 6);   // 6九・6八を押さえる
+        u.players[1].hand[BoardSnapshot.HandIndex(PieceType.Pawn)] = 1;
+        MatchAction b = KishiChoose(u, 500);
+        Check(b != null && !(b.type == MatchActionType.Drop && b.piece == PieceType.Pawn && b.to == new MatchSquare(1, 4)), $"棋士: 打ち歩詰めは指さない（{b}）");
+    }
+
+    // 相手が王手を放置したら、王将を取る（盾があれば取れないので、ほかの手）
+    static void TestKishiTakesKing()
+    {
+        BoardSnapshot s = KishiEmpty(P2);
+        Put(s, PieceType.King, P1, 4, 4);
+        Put(s, PieceType.King, P2, 8, 4);
+        Put(s, PieceType.Rook, P2, 4, 0);
+        MatchAction a = KishiChoose(s, 300);
+        Check(a != null && a.type == MatchActionType.Move && a.from == new MatchSquare(4, 0) && a.to == new MatchSquare(4, 4), $"棋士: 放置された王将を取る（{a}）");
+
+        // 先手の王将が隣に来た：守りのない駒は取られないようにする（金の前の銀が、王将に取られない）
+        BoardSnapshot h = KishiEmpty(P2);
+        Put(h, PieceType.King, P1, 5, 4);
+        Put(h, PieceType.King, P2, 8, 0);
+        Put(h, PieceType.Rook, P2, 6, 4);     // 王将の目の前の飛車（守りなし）
+        MatchAction b = KishiChoose(h, 600);
+        if (b != null) BoardSimulator.Apply(h, b);
+        bool rookSafe = h.pieces.Exists(p => p.Owner == P2 && p.type == PieceType.Rook);
+        if (rookSafe && !h.gameOver)
+        {
+            // 先手の王将が飛車を取れないか（取れる手があれば、飛車はただで取られる）
+            SnapshotPiece rook = h.pieces.First(p => p.Owner == P2 && p.type == PieceType.Rook);
+            bool hanging = ShogiActions(h, P1).Exists(x => x.type == MatchActionType.Move && x.to == new MatchSquare(rook.x, rook.y)
+                && SnapshotRules.IsMoveSafe(h, h.At(x.from.x, x.from.y), rook.x, rook.y));
+            Check(!hanging, $"棋士: 飛車をただで取られる形にしない（{b}）");
+        }
+        else Check(h.gameOver || rookSafe, $"棋士: 飛車が残っている（{b}）");
+    }
+
+    // ランダムな局面（壁・破壊・炎上・落とし穴・盾・翼・持ち駒）で、棋士の候補の手がどれも合法手で、選ぶ手も合法手か
+    static void TestKishiRandomLegal(System.Random r, int count)
+    {
+        PieceType[] kinds = { PieceType.Pawn, PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook };
+        int tested = 0, notLegal = 0;
+        for (int n = 0; n < count; n++)
+        {
+            BoardSnapshot s = KishiEmpty(P2);
+            s.turnNumber = 1 + r.Next(30);
+            for (int i = 0; i < 81; i++)
+            {
+                double v = r.NextDouble();
+                SnapshotCell c = s.cells[i];
+                if (v < 0.04) c.state = CellState.Broken;
+                else if (v < 0.08) { c.state = CellState.Burning; c.burnUntil = s.turnNumber + 3; }
+                else if (v < 0.10) c.trap = 0;
+                else if (v < 0.13) { c.state = CellState.Wall; c.wall = 0; }
+            }
+            PlaceRandom(s, r, PieceType.King, P1);
+            PlaceRandom(s, r, PieceType.King, P2);
+            int pieces = 6 + r.Next(18);
+            for (int k = 0; k < pieces; k++) PlaceRandom(s, r, kinds[r.Next(kinds.Length)], P2);
+            foreach (SnapshotPiece p in s.pieces) p.undead = false;
+            if (s.KingCount(P1) != 1 || s.KingCount(P2) != 1) continue;
+            for (int k = 0; k < 3; k++) s.players[1].hand[r.Next(7)] += r.Next(2);
+            s = BoardSnapshot.FromJson(s.ToJson());
+            List<MatchAction> legal = ShogiActions(s, P2);
+            if (legal.Count == 0) continue;
+            KishiSearch search = new KishiSearch(s, new KishiSearch.Options { TimeLimitMs = 60 }, legal);
+            foreach (MatchAction c in search.Candidates)
+            {
+                if (!legal.Exists(l => SameAction(l, c))) notLegal++;
+            }
+            search.Run();
+            MatchAction a = search.Result;
+            tested++;
+            Check(a != null && legal.Exists(l => SameAction(l, a)), $"棋士: ランダムな局面 {n} で合法手を選ぶ（{a}）");
+            if (a == null) continue;
+            BoardSnapshot after = s.Clone();
+            Check(BoardSimulator.Apply(after, a), $"棋士: ランダムな局面 {n} で選んだ手を指せる（{a}）");
+            // 炎上・落とし穴のマスへは、王将を取る手のほかは入らない
+            if (a.type == MatchActionType.Move && s.IsHazardFor(s.At(a.from.x, a.from.y), a.to.x, a.to.y))
+            {
+                SnapshotPiece t = s.At(a.to.x, a.to.y);
+                Check(t != null && t.type == PieceType.King, $"棋士: 炎上・落とし穴のマスに入らない（{a}・{s.At(a.from.x, a.from.y)?.type}・{s.Cell(a.to.x, a.to.y).Describe()}・合法手 {legal.Count}）");
+            }
+        }
+        Check(notLegal == 0, $"棋士: 候補の手はどれも合法手（合法手でない候補 {notLegal}）");
+        Log($"棋士: ランダムな局面 {tested} で合法手を選んだ");
+    }
+
+    // 本将棋の初期配置（先手は王将だけ）から、棋士（後手）と王将だけの先手（同じ思考で逃げる）が指し続ける：棋士が詰ますか王将を取る
+    static void TestKishiSelfPlay()
+    {
+        BoardSnapshot s = KishiInitial();
+        HashSet<ulong> seen = new HashSet<ulong>();
+        KishiSearch.Table t2 = new KishiSearch.Table(16), t1 = new KishiSearch.Table(14);
+        int plies = 0;
+        bool allLegal = true;
+        for (; plies < 240 && !s.gameOver; plies++)
+        {
+            PlayerType me = s.Current;
+            List<MatchAction> legal = ShogiActions(s, me);
+            if (legal.Count == 0) break;
+            MatchAction a;
+            if (me == P2)
+            {
+                HashSet<ulong> copy = new HashSet<ulong>(seen);
+                seen.Add(KishiSearch.KeyOf(s));
+                a = KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = 150, History = copy, Table = t2 }, legal);
+            }
+            else a = KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = 40, Table = t1 }, legal);
+            if (a == null || !legal.Exists(l => SameAction(l, a)) || !BoardSimulator.Apply(s, a))
+            {
+                allLegal = false;
+                break;
+            }
+        }
+        Check(allLegal, $"棋士の自己対局: どの手も合法手（{plies} 手目）");
+        Check(s.gameOver && s.winner == (int)P2, $"棋士の自己対局: 王将だけの相手を {plies} 手で倒す（終局 {s.gameOver}・勝ち {s.winner}）");
+        Check(s.HandCount(P1, PieceType.Pawn) == 0, "棋士の自己対局: 先手は持ち駒を持たない");
+        Log($"棋士の自己対局: {plies} 手で終局（勝ち {(s.winner == (int)P2 ? "棋士" : s.winner.ToString())}）");
+    }
+}

@@ -20,7 +20,7 @@ using System.Collections.Generic;
 //
 // 画面を止めないように、思考は Step を呼ぶたびに少しずつ進む（手を 1 つ試すごとに区切る）。
 // 別スレッドなら Step を最後まで呼び続け（Run）、スレッドが使えない環境（WebGL）では 1 フレームに数ミリ秒ずつ呼ぶ（CpuPlayer）
-public sealed class CpuSearch
+public sealed class CpuSearch : ICpuThinker
 {
     public sealed class Options
     {

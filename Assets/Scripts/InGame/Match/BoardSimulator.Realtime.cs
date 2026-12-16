@@ -31,6 +31,7 @@ public static partial class BoardSimulator
     // 敵陣に持ち駒を打てない期間か（MatchPolicy.IsDropLocked）
     public static bool IsDropLocked(BoardSnapshot s)
     {
+        if (!s.Mode.HasDropLock) return false; // 棋士戦：期間はない
         if (s.IsRealtime) return s.clockTime < Ticks(Durations(s).DropLockSec);
         return s.turnNumber <= MatchConfig.EnemyZoneDropLockTurns;
     }

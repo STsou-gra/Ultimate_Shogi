@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
@@ -9,7 +10,8 @@ using TMPro;
 // ボスのカード（BossCardView）はシーンのヒエラルキーに、ボスの数だけ並べてある。一番右は選べない「coming soon！」のカード。
 // ボスを足したときは、カードを複製して bossId を変える（文はボスの定義から入る）。
 // まだ移植していないボス（BossDef.Implemented = false）のカードは選べない（「準備中」）。
-// ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。
+// ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は編成がないので、魔法スキルの編成の画面（OrganizationScene）へ進む。
+// シーンにカードのないボス（棋士）は、ボスのカードを複製して足す（AddMissingCards）。
 // 操作：マウス、またはキーボード（← → で選ぶ・Enter で決定・Esc で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 public class BossSelectView : MonoBehaviour
 {
@@ -31,6 +33,7 @@ public class BossSelectView : MonoBehaviour
     {
         openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
+        AddMissingCards();
         for (int i = 0; i < cards.Length; i++)
         {
             int index = i;
@@ -42,6 +45,39 @@ public class BossSelectView : MonoBehaviour
         focus = System.Array.FindIndex(cards, c => c.Selectable && c.BossId == MatchSetup.LastBossId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
         Refresh();
+    }
+
+    // シーンにカードのないボス（BossDefs.All にあるもの）は、ボスのカードを複製して「coming soon！」の前に足し、並びを詰め直す
+    void AddMissingCards()
+    {
+        BossCardView template = System.Array.Find(cards, c => c != null && !c.ComingSoon);
+        if (template == null) return;
+        List<BossCardView> list = new List<BossCardView>(cards);
+        int insertAt = list.FindIndex(c => c.ComingSoon);
+        if (insertAt < 0) insertAt = list.Count;
+        foreach (BossDef def in BossDefs.All)
+        {
+            if (def == null || list.Exists(c => !c.ComingSoon && c.BossId == def.Id)) continue;
+            BossCardView card = Instantiate(template, template.transform.parent);
+            card.name = $"Card_{def.Id}";
+            card.SetBoss(def.Id);
+            list.Insert(insertAt++, card);
+        }
+        if (list.Count == cards.Length) return;
+        cards = list.ToArray();
+
+        // 横に等間隔で並べ直す（画面の幅に収まらなければ縮める）
+        const float Gap = 36f, MaxWidth = 1840f;
+        float w = template.Rect.sizeDelta.x;
+        int n = cards.Length;
+        float total = n * w + (n - 1) * Gap;
+        float scale = total > MaxWidth ? MaxWidth / total : 1f;
+        for (int i = 0; i < n; i++)
+        {
+            RectTransform rt = cards[i].Rect;
+            rt.anchoredPosition = new Vector2(((i - (n - 1) / 2f) * (w + Gap)) * scale, rt.anchoredPosition.y);
+            rt.localScale = new Vector3(scale, scale, 1f);
+        }
     }
 
     void Update()
@@ -88,6 +124,16 @@ public class BossSelectView : MonoBehaviour
         }
         MatchSetup.LastBossId = def.Id;
         leaving = true;
+        if (def.IsShogiBoss)
+        {
+            // 棋士戦：駒の編成・錬成駒はない（王将 1 枚だけ）。そのまま魔法スキルの編成へ
+            MatchSetup.SetBossRaid(def.Id, RaidRules.SoloKingFormation());
+            MatchSetup.RaidReturnToReview = false;
+            MatchSetup.RaidEdit = RaidEditTarget.None;
+            KishiTutorialView.ShowIntroNext = true; // 対局の始めに魔法スキルの説明を出す
+            SceneManager.LoadScene(SceneNames.Organization);
+            return;
+        }
         SceneManager.LoadScene(SceneNames.Formation);
     }
 

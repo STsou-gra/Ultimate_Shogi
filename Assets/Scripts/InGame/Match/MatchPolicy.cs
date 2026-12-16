@@ -47,6 +47,16 @@ public class MatchPolicy
     public bool TranscendentUnlockedFromStart => Mode.TranscendentUnlockedFromStart;
     // 盤上の駒の移動・必殺技ごとに得るエナジー（討伐任務は +2）
     public int MoveEnergy => Mode.MoveEnergy;
+    // 棋士戦（本将棋型のボス。後手の席は棋士の CPU、先手は王将 1 枚と魔法だけ）か
+    public bool IsShogiBoss => Mode.ShogiBoss;
+    // 使える魔法を討伐任務の分に絞るか（討伐任務・棋士戦）
+    public bool RestrictsMagic => Mode.RestrictsMagic;
+    // 手番の始めに owner が得るエナジー（本将棋型）
+    public int TurnEnergy(PlayerType owner) => Mode.TurnEnergy(owner);
+    // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
+    public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
+    // owner が錬成できない席か（棋士戦のプレイヤー）
+    public bool IsSoloKingSeat(PlayerType owner) => Mode.IsSoloKingSeat(owner);
 
     // 手番がなく、時間で進む戦闘型か
     public bool IsRealtime => Ruleset.Realtime;
@@ -163,6 +173,7 @@ public class MatchPolicy
     {
         get
         {
+            if (!Mode.HasDropLock) return false; // 棋士戦：ふつうの将棋と同じく、いつでも打てる
             if (IsRealtime) return Now < SecToTicks(Dur.DropLockSec);
             return match.Turn.IsEnemyZoneDropLocked;
         }

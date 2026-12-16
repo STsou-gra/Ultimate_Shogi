@@ -48,8 +48,10 @@ public static class MatchSetup
     public static string BossId { get; set; } = "";
     public static RaidFormation Formation { get; set; }
     public static BossDef Boss => BossDefs.ById(BossId);
+    // 本将棋型のボス（棋士戦）か：編成はなく（王将 1 枚）、駒の編成の画面をとばして魔法スキルの画面へ進む
+    public static bool IsShogiBoss => IsBossRaid && Boss != null && Boss.IsShogiBoss;
     // モードの定義（棋譜の config.mode・局面の mode・ハッシュに Id が入る）
-    public static GameModeDef GameMode => IsBossRaid ? GameModes.BossRaid : GameModes.Versus;
+    public static GameModeDef GameMode => !IsBossRaid ? GameModes.Versus : IsShogiBoss ? GameModes.ShogiRaid : GameModes.BossRaid;
 
     // 前回の編成（ボスごと。この起動の間だけ覚える。Prototype の game.raidChoice.setups）
     static readonly System.Collections.Generic.Dictionary<string, RaidFormation> lastFormations = new System.Collections.Generic.Dictionary<string, RaidFormation>();
@@ -84,6 +86,7 @@ public static class MatchSetup
         HumanSide = PlayerType.Player1;
         BossDef def = Boss;
         if (def != null) RulesetId = def.RulesetId;
+        if (def != null && def.IsShogiBoss) Formation = RaidRules.SoloKingFormation(); // 棋士戦：王将 1 枚だけ
         LastBossId = BossId;
         RememberFormation(BossId, Formation);
     }

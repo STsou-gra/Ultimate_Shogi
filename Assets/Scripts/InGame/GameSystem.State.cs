@@ -120,6 +120,7 @@ public partial class GameSystem
         gameBoard.Boss = match.HasBoss ? match.Boss : null;
         gameBoard.Raid = match.HasBoss ? match.Raid : null;
         if (IsRaid && match.Formation != null) raidRecipes = BuildRaidRecipes(match.Formation);
+        if (match.Policy.IsShogiBoss) raidRecipes = new List<ForgeRecipe>(); // 棋士戦：錬成はない
         EndBossEffect();
         foreach (PlayerType owner in BothSides)
         {

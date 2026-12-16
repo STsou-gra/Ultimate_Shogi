@@ -372,7 +372,7 @@ public static partial class BoardSimulator
     static string SkillBlockReason(BoardSnapshot s, PlayerType owner, SnapshotSkill skill)
     {
         if (skill == null || skill.kind == MagicKind.Unknown) return "シミュレーションできない魔法です";
-        if (s.Mode.BossSeat && !RaidRules.IsMagicUsable(skill.id)) return RaidRules.MagicBlockedText;
+        if (s.Mode.RestrictsMagic && !RaidRules.IsMagicUsable(skill.id)) return RaidRules.MagicBlockedText;
         SnapshotPlayer p = s.Player(owner);
         if (skill.transcendent)
         {
