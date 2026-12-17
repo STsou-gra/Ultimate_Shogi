@@ -40,6 +40,9 @@
 
 ## 3. 現状分析
 
+> 行番号は調査した時点（グループ A の前）のもの。2026-12-18 のグループ C（C-1）で `GameSystem.cs` を機能ごとの partial ファイルに分けたので、
+> `GameSystem.cs` の行番号はずれている（メソッド名で探すこと。どのファイルにあるかは C-1 の表）。
+
 ### 3-1. フレーム落ちの要因
 
 | # | 場所 | 内容 | 頻度 | 影響 |
@@ -163,10 +166,51 @@ Unity エディタで確かめること：
 - [ ] **B-2 Raycast Target の整理（P12）**：押す必要のない Text / Image のチェックを外す。対象の一覧を作り、操作はエディタでユーザーが行う。リスク：低。
 - [ ] **B-3 ログのコスト（P10）**：Player Settings の Stack Trace で Log を None にするか、製品ビルドで Log を抑えるか。**ユーザーの判断が必要**（棋譜のデバッグにログを使っているか）。
 - [ ] **B-4 HUD 更新を `GameSystem` から切り出す（D1・D2）**：`UpdateActivePlayerSkillUI` と案内文の更新を Pure C# の `MatchHudPresenter` に移し、`HandUIManager.Instance` の参照を 1 か所にまとめる。`[SerializeField] private SkillButtonUI[] skillSlotUIs`（`GameSystem.cs:297`）は `GameSystem` に残して渡すので再アタッチ不要。新しいファイルの `.meta` は Unity に生成してもらう。リスク：中。
-- [ ] **B-5 千日手の記録を Pure C# に（D1）**：`PositionRecord`・`positionHistory`・`positionCounts`（`GameSystem.cs`・`GameSystem.State.cs` のみで使用）を `RepetitionTracker` に移し、`Tests/SnapshotTests` にテストを追加できるようにする。リスク：低〜中。
+  - 途中まで（C-2）：`GameSystem` の partial の中の `HandUIManager.Instance` は、`GameSystem.cs` の補助関数（`Hud`・`ShowStatus`・`ShowIdleStatus`・`ShowTurnInfo`・`ShowHandPanel`・`HideHandPanel`）に集めた。`MatchHudPresenter` への切り出しはまだ。
+- [x] **B-5 千日手の記録を Pure C# に（D1）**：`PositionRecord`・`positionHistory`・`positionCounts`（`GameSystem.cs`・`GameSystem.State.cs` のみで使用）を `RepetitionTracker` に移し、`Tests/SnapshotTests` にテストを追加できるようにする。リスク：低〜中。
+  - 実装メモ：`Match/RepetitionTracker.cs`（`Record` が `RepetitionOutcome`（None・Draw・PerpetualCheck）と勝った側を返す。4 回目の判定・連続王手を先手から調べる順・最初にその局面が出たところから調べる範囲は元のまま）。`GameSystem.RecordPositionAndCheckRepetition` はログと対局の終わりだけを行う。局面の書き出し・読み込み（`GameSystem.State.cs`）は `History`・`Add` を使う。テストは `Assets/Editor/SnapshotTests/RepetitionTests.cs`（組 `Repetition`。.NET と Test Runner の両方）。
 - [ ] **B-6 演出オブジェクトのプール（P11）**：カットインの粒と駒の複製を使い回す。エディタ作業なし。リスク：中・効果：小。
 - [ ] **B-7 シーン遷移の非同期化（P13）**：`LoadSceneAsync` と読み込み中の表示。リスク：中。
 - [ ] **B-8 入力処理の分離（D1）**：`HandleTurnUpdate` を「キー → 操作の指示」と「指示の実行」に分ける。効果は最大だが影響範囲も最大なので B-4・B-5 の後。リスク：高。
+
+### グループ C：コードの整理（2026-12-18。挙動は変えない）
+
+- [x] **C-1 `GameSystem.cs` を機能ごとの partial ファイルに分ける（D1）**：3,920 行 → 約 1,690 行。中身は移しただけ（区切りのコメントは各ファイルの見出しに移した）。
+  `[SerializeField]` のフィールドは並びごと `GameSystem.cs` に残したので、インスペクターの並び・参照は変わらない。新しいファイルの `.meta` は Unity が生成した。
+
+  | ファイル | 中身 |
+  |---|---|
+  | `GameSystem.cs` | 準備（`Start`）・毎フレーム（`Update`・`HandleTurnUpdate`）・駒の選択・成り・移動・打つ・手番の交代・詰み・千日手・画面上部の表示の補助関数・盤の強調表示 |
+  | `GameSystem.Forge.cs` | 錬成（キー・ボタン・パッド）・火薬・爆発（`Explode`） |
+  | `GameSystem.Snipe.cs` | 狙撃 |
+  | `GameSystem.Special.cs` | 必殺技 |
+  | `GameSystem.Giant.cs` | 巨人の移動・攻撃 |
+  | `GameSystem.Defeat.cs` | 駒を倒す共通入口（`CapturePiece`・`VanishPiece`）・盾・ファランクス・翼・カウンター |
+  | `GameSystem.Cells.cs` | マスの状態（破壊・炎上・落とし穴・壁・`EnterCell`） |
+  | `GameSystem.Magic.cs` | 魔法の発動・対象の選択（`TargetSelection`。必殺技と共通）・スキルボタン |
+  | `GameSystem.Transcendent.cs` | 超常魔法の解放・天変地異・世界の終わり・アンデッド・パラダイス |
+  | `GameSystem.TurnEnd.cs` | 手番交代の前の自動行動（ファランクス・アンデッド・世界の終わりの崩壊） |
+
+- [x] **C-2 画面上部の表示の呼び出しをまとめる（B-4 の一部）**：`if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(…)` などを `ShowStatus(…)` などの補助関数にした。
+  同じことをしていた `SetDirectStatus` は消した。ほかの条件と一緒に null を調べている箇所は `Hud` に名前を短くしただけ。
+- [x] **C-3 同じ処理をまとめる**：手番の側を返す `CurrentSide`（`GameSystem.Actions.cs`）と `ActiveSide`（`GameSystem.cs`）は同じ式だったので `ActiveSide` にまとめた（デバッグツールの同じ式も）。
+  `NewPieceFx`・`SpecialMoveFx` がそれぞれ作っていた白い正方形の画像は `MagicSprites.Square`（同じ大きさ・同じ設定）を使う。
+- [x] **C-4 使っていないコードを消す**：どこからも呼ばれず、シーンの OnClick（`m_MethodName`）にもないメソッド
+  （`GameBoard.FindPiece`・`GameController.IsOk`/`IsCancel`・`GameSceneManager.PlayGame`/`PlayRaid`/`Organization`・`DeckSelectController.OnPlayButtonClicked`・
+  `ExhibitionConfig.PresetById`・`LoadoutPreset.CreateDeck`・`GameSystem.FocusHandCountOf`・`SkillRanks.ShortLabel`・`SpecialMove.NeedsTarget`）、
+  使っていない `using`、値を読んでいない `GameBoard.started`（CS0414 の警告）、盤のマスの数だけを出すログ、Unity のテンプレートのコメント。
+  `SkillRanks.RankOfSlot` は枠の並びの定義として `SkillDeck.cs` のコメントから参照されているので残した。`IPieceDefeatInterceptor`・`AddTurnEndAction` は拡張のための入口なので残した。
+- [x] **C-5 Board シーンのスクリプトが無い部品を外す**：全部がコメントアウトされていた `Skill/SelectionManager.cs` を消し、それが付いていた 2 つの `SelectionPanel`（非表示）と、
+  スクリプトのファイルがもう無い `Ability2`（非表示）の部品を、エディタの API（`GameObjectUtility.RemoveMonoBehavioursWithMissingScript`）で外した。
+  宛先が無くなったボタン 4 つの OnClick（`OnClickOption`）も `UnityEventTools.RemovePersistentListener` で外した。シーンを開いたときの「スクリプトが見つからない」警告が消える。
+  保存のとき Unity が、レイアウトが決める子（`Player1SkillPanel`・`ForgePanel` の子の RectTransform 11 個）の位置・大きさを 0 として書いたが、今回の変更と関係ないので、
+  その RectTransform の記述だけをコミット済みの文面に戻した（厳守ルール 1 の例外：.unity を直接書き換えたが、戻した部分はコミット済みのものと同じ文字列。そのあとシーンを開き直して読み込めることを確かめた）。
+
+Unity エディタで確かめること（C-1〜C-5）：
+- コンソールにエラー・警告が増えていない（Board シーンを開いたときの「The referenced script … is missing」が出なくなる）。
+- 本将棋型・合戦将棋型・討伐任務をそれぞれ 1 局：案内文・持ち駒のパネル・ターン数の表示、錬成・狙撃・必殺技・魔法・超常魔法・巨人が今までどおり動く。
+- 爆発・狙撃・必殺技の演出で、白い四角（狙撃のビーム・爆発の範囲・必殺技の光）が今までどおり出る。
+- 千日手（同じ局面 4 回で引き分け・連続王手は王手をかけた側の負け）。局面の書き出し → 読み込みのあとも数え続ける。
 
 ### 見送りを推奨するもの
 
