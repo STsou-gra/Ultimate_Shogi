@@ -89,7 +89,7 @@ public class CellDebugTool : MonoBehaviour
             }
             else
             {
-                PlayerType owner = gameSystem.IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+                PlayerType owner = gameSystem.ActiveSide;
                 message = gameSystem.SetWall(x, y, owner)
                     ? $"{(owner == PlayerType.Player1 ? "先手" : "後手")}の壁を建てた"
                     : "壁を建てられない（駒がいる・破壊・炎上・落とし穴のマス）";
@@ -104,7 +104,7 @@ public class CellDebugTool : MonoBehaviour
             }
             else
             {
-                PlayerType owner = gameSystem.IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+                PlayerType owner = gameSystem.ActiveSide;
                 message = gameSystem.SetTrap(x, y, owner)
                     ? $"{(owner == PlayerType.Player1 ? "先手" : "後手")}の落とし穴を仕掛けた"
                     : "落とし穴を置けない（駒がいる・破壊・炎上のマス）";

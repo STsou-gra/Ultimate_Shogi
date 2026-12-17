@@ -130,7 +130,7 @@ public partial class GameSystem
         if (!IsInTurn || IsCpuTurn || IsReplaying || IsRealtimePaused) return;
 
         // 自分のターンであるかチェック
-        PlayerType activePlayer = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+        PlayerType activePlayer = ActiveSide;
         if (player != activePlayer)
         {
             Debug.LogWarning("相手のターンにはスキルを使用できません。");
@@ -158,7 +158,7 @@ public partial class GameSystem
         if (reason != null)
         {
             Debug.LogWarning($"スキル「{skill.skillName}」は使えません：{reason}");
-            if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【{skill.skillName}】 {reason}");
+            ShowStatus($"【{skill.skillName}】 {reason}");
             return;
         }
 
@@ -194,10 +194,7 @@ public partial class GameSystem
         if (skill.rank == SkillRank.Transcendent) match.MarkTranscendentUsed(player); // 超常魔法は 1 対局に 1 回
         UpdateActivePlayerSkillUI();
         Debug.Log($"プレイヤー {(player == PlayerType.Player1 ? "1" : "2")} が{rankLabel}「{skill.skillName}」を発動！（エナジー -{skill.cost}）");
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText($"【{rankLabel}】 {skill.skillName}！");
-        }
+        ShowStatus($"【{rankLabel}】 {skill.skillName}！");
 
         try
         {
@@ -272,11 +269,8 @@ public partial class GameSystem
         if (ResolveKingLoss()) return; // スキルで王将が全部いなくなった（爆発では王将は倒せないので、今のスキルでは起きない）
         if (TimeStopAfterAction(false)) return; // 時間停止中は 1 回に数える（使い切ったら予定を処理して、手番を続ける）
         isActivePlayerInCheck = CheckRules.IsInCheck(gameBoard, player);
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText($"【{rankLabel}】 {skill.skillName} 発動！" +
-                (string.IsNullOrEmpty(IdleStatusText) ? "" : "\n" + IdleStatusText));
-        }
+        ShowStatus($"【{rankLabel}】 {skill.skillName} 発動！" +
+            (string.IsNullOrEmpty(IdleStatusText) ? "" : "\n" + IdleStatusText));
         CheckTranscendentUnlock(); // 手番を続ける行動のあとも解放を判定する（Prototype の afterAction）
     }
 
@@ -320,10 +314,7 @@ public partial class GameSystem
         currentMovablePositions.Clear();
         ClearBoardHighlight();
         SetDarkOverlayActive(false);
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.HidePanel();
-        }
+        HideHandPanel();
 
         targetSelection = selection;
         lastPreviewCursor = new Vector2Int(-1, -1);
@@ -351,7 +342,7 @@ public partial class GameSystem
     // 案内文（範囲を選べないときはその理由、向きを切り替えられるときは今の向きも出す）
     void UpdateTargetPrompt(SkillPreview preview)
     {
-        if (HandUIManager.Instance == null || targetSelection == null) return;
+        if (Hud == null || targetSelection == null) return;
         TargetSelection selection = targetSelection;
         string prompt = selection.IsChoosingDestination
             ? $"{selection.DestinationPrompt()}（同じ駒で F：選び直し）"
@@ -366,7 +357,7 @@ public partial class GameSystem
         // 王将の直接操作（討伐任務）：魔法のボタン（X）で魔法メニューごと閉じる。範囲の向きは LB・RB
         string close = UsesDirectKing(Seat) && selection.Caster == null ? $" / 閉じる: {Seat.Keys.LabelOf(SeatAction.MagicMenu)}" : "";
         if (close.Length > 0 && orient.Length > 0 && Seat.Keys.ShowsPad) orient =orient.Replace("（R で切り替え）", $"（{Seat.Keys.MenuCycleLabel} で切り替え）");
-        HandUIManager.Instance.SetStatusText($"【{selection.Title}】 {prompt} (決定: F / 取消: Space{close}){orient}{blocked}");
+        Hud.SetStatusText($"【{selection.Title}】 {prompt} (決定: F / 取消: Space{close}){orient}{blocked}");
     }
 
     // 範囲の向きを次へ（R キー）。向きが1つしかなければ何もしない
@@ -510,10 +501,7 @@ public partial class GameSystem
     {
         if (targetSelection == null) return;
         EndTargetSelection();
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText(IdleStatusText);
-        }
+        ShowIdleStatus();
     }
 
     void EndTargetSelection()
@@ -532,10 +520,7 @@ public partial class GameSystem
     public void OnServerUseSkill(PlayerType activePlayer)
     {
         Debug.Log($"プレイヤー {(activePlayer == PlayerType.Player1 ? "1" : "2")} がスキルを使用しました！");
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText($"【スキル発動！】 プレイヤー{(activePlayer == PlayerType.Player1 ? "1" : "2")}がスキルを使用しました");
-        }
+        ShowStatus($"【スキル発動！】 プレイヤー{(activePlayer == PlayerType.Player1 ? "1" : "2")}がスキルを使用しました");
     }
 
     public void UpdateActivePlayerSkillUI()
@@ -594,7 +579,7 @@ public partial class GameSystem
 
     public void OnSkillSlotClicked(int slotIndex)
     {
-        PlayerType activePlayer = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+        PlayerType activePlayer = ActiveSide;
         UseSkill(activePlayer, slotIndex);
         UpdateActivePlayerSkillUI();
     }

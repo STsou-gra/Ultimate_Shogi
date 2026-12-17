@@ -54,7 +54,7 @@ public partial class GameSystem
                 if (!IsInTurn) return;
                 if (!action.HasWork(this, side)) continue;
 
-                if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【{action.Title}】 {action.GetStatusText(side)}");
+                ShowStatus($"【{action.Title}】 {action.GetStatusText(side)}");
                 if (!string.IsNullOrEmpty(action.CutInName))
                 {
                     await CutInEffect.Instance.PlayMiniAsync(action.CutInName, action.GetCutInSub(this, side), action.Color, destroyCancellationToken, 0f, action.CutInStyle);

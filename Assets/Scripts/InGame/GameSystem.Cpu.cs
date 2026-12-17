@@ -34,7 +34,7 @@ public partial class GameSystem
     public bool IsCpuSide(PlayerType side) => cpuSide.HasValue && cpuSide.Value == side;
 
     // 今が CPU の手番か（合戦将棋型は、CPU の席の行動を処理している間）
-    public bool IsCpuTurn => IsInTurn && cpuSide.HasValue && CurrentSide == cpuSide.Value;
+    public bool IsCpuTurn => IsInTurn && cpuSide.HasValue && ActiveSide == cpuSide.Value;
 
     // CPU が考え始めてよいか（本将棋型：CPU の手番で、演出・自動行動・選択の途中でない。合戦将棋型は RealtimeCpuPacer が決める）
     public bool CanCpuAct => !IsRealtime && IsCpuTurn && !IsReplaying && !IsBusy && !isRunningTurnEnd && !isWaitingForPromoteChoice

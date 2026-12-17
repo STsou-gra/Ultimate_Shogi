@@ -161,10 +161,10 @@ public partial class GameSystem
         if (IsRealtime) UseSeat(focusSide);
         if (gameCamera != null) gameCamera.RotateToPlayer(CameraSideFor(side));
         isActivePlayerInCheck = CheckRules.IsInCheck(gameBoard, side);
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            HandUIManager.Instance.SetTurnInfo(Policy.ProgressLabel);
-            HandUIManager.Instance.UpdateActiveHandDisplay(side, CurrentPlayer.Hand);
+            Hud.SetTurnInfo(Policy.ProgressLabel);
+            Hud.UpdateActiveHandDisplay(side, CurrentPlayer.Hand);
         }
         UpdateActivePlayerSkillUI();
         StateImported?.Invoke();
@@ -173,7 +173,7 @@ public partial class GameSystem
             foreach (GamePiece q in ts.Held) PieceHeldChanged?.Invoke(q, true, MatchSnapshotIO.IsGrayHeld(ts, q));
             TimeStopUpdated?.Invoke(ts, false);
         }
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(IdleStatusText);
+        ShowIdleStatus();
         string when = IsRealtime ? $"{Policy.ProgressLabel}・tick {match.Clock.Tick}" : $"{match.Turn.Label}・{TurnEndAction.SideName(side)}の手番";
         Debug.Log($"局面を読み込みました（{when}・盤面のハッシュ {StateHash()}）");
 

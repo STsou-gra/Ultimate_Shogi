@@ -179,10 +179,10 @@ public partial class GameSystem
         }
 
         // 必殺技・魔法の合法手（LegalActions が分かるときだけ）
-        if (includeSkillActions && IsInTurn && !IsBusy && !(IsOnlineMatch && CurrentSide != NetworkManager.Instance.MyPlayerType))
+        if (includeSkillActions && IsInTurn && !IsBusy && !(IsOnlineMatch && ActiveSide != NetworkManager.Instance.MyPlayerType))
         {
             s.skillActionsKnown = true;
-            foreach (MatchAction a in LegalActions(CurrentSide))
+            foreach (MatchAction a in LegalActions(ActiveSide))
             {
                 if (a.type == MatchActionType.Special || a.type == MatchActionType.Magic) s.skillActions.Add(a);
             }
@@ -247,7 +247,7 @@ public partial class GameSystem
             if (IsOnlineMatch || timeStop != null || a.type == MatchActionType.ReleaseTimeStop) return;
 
             BoardSnapshot before = CaptureSnapshot(false);
-            if (!BoardSimulator.CanSimulate(before, a.type) || BoardSimulator.HasUnsimulatedTurnEnd(before, CurrentSide)) return;
+            if (!BoardSimulator.CanSimulate(before, a.type) || BoardSimulator.HasUnsimulatedTurnEnd(before, ActiveSide)) return;
 
             BoardSnapshot predicted = before.Clone();
             if (!BoardSimulator.Apply(predicted, a, out string reason))

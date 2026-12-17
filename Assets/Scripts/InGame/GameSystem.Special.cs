@@ -115,7 +115,7 @@ public partial class GameSystem
         SpecialContext probe = new SpecialContext(this, gameBoard, caster, specialFx);
         if (!move.CanUse(probe))
         {
-            if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【{move.moveName}】 今は効果の対象がありません (取消: Space)");
+            ShowStatus($"【{move.moveName}】 今は効果の対象がありません (取消: Space)");
             return;
         }
 
@@ -162,7 +162,7 @@ public partial class GameSystem
         PlayerType owner = caster.player;
         string pieceName = HandUIManager.GetJapaneseName(caster.type);
         Debug.Log($"{owner} の{pieceName}が必殺技「{move.moveName}」を発動！");
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【必殺技】 {pieceName}の「{move.moveName}」！");
+        ShowStatus($"【必殺技】 {pieceName}の「{move.moveName}」！");
 
         try
         {

@@ -301,9 +301,9 @@ public partial class GameSystem
         Player p = PlayerOf(owner);
         if (p == null || type == PieceType.King) return;
         p.AddPieceToHand(type);
-        if (HandUIManager.Instance != null && CurrentPlayer != null)
+        if (Hud != null && CurrentPlayer != null)
         {
-            HandUIManager.Instance.UpdateActiveHandDisplay(IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2, CurrentPlayer.Hand);
+            Hud.UpdateActiveHandDisplay(ActiveSide, CurrentPlayer.Hand);
         }
     }
 

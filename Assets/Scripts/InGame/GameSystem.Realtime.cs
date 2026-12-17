@@ -42,7 +42,7 @@ public partial class GameSystem
     private bool selectionsDirty = true;             // 席の選択の表示（光らせるマス・駒）を描き直すか
     private bool boardChangedThisStep = false;        // この tick に盤面が変わったか（席の選択を確かめ直す）
 
-    public PlayerType FocusSide => IsRealtime ? focusSide : CurrentSide;
+    public PlayerType FocusSide => IsRealtime ? focusSide : ActiveSide;
 
     // 先手・後手の席（本将棋型は共通の席）
     public InputSeat SeatOf(PlayerType owner)
@@ -99,12 +99,12 @@ public partial class GameSystem
     {
         if (!IsInTurn) return;
         InputSeat s = Seat;
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            HandUIManager.Instance.UpdateActiveHandDisplay(focusSide, CurrentPlayer.Hand);
-            if (s.IsSelectingHand) HandUIManager.Instance.ShowPanel();
-            else HandUIManager.Instance.HidePanel();
-            HandUIManager.Instance.SetStatusText(s.Status);
+            Hud.UpdateActiveHandDisplay(focusSide, CurrentPlayer.Hand);
+            if (s.IsSelectingHand) Hud.ShowPanel();
+            else Hud.HidePanel();
+            Hud.SetStatusText(s.Status);
         }
         if (promoteConfirmPanel != null) promoteConfirmPanel.SetActive(s.IsWaitingForPromoteChoice);
         UpdatePromoteChoiceVisuals();
@@ -122,11 +122,11 @@ public partial class GameSystem
     {
         if (!IsRealtime)
         {
-            if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(text);
+            ShowStatus(text);
             return;
         }
         SeatOf(owner).Status = text;
-        if (owner == focusSide && Seat == SeatOf(owner) && HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(text);
+        if (owner == focusSide && Seat == SeatOf(owner) && Hud != null) Hud.SetStatusText(text);
     }
 
     // 席 owner に案内文を出す（CPU の席の「考えています」など。合戦将棋型は HUD の席のパネルに出る）
@@ -165,7 +165,7 @@ public partial class GameSystem
 
         // 案内文（「決定: F / 取消: Space」など）を、操作中の席のキーに読み替えて出す
         HandUIManager.StatusFilter = FilterSeatStatus;
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SeatMode = true;
+        if (Hud != null) Hud.SeatMode = true;
 
         // 合戦将棋型の HUD（Board シーンに置いてある。ふだんは隠してある）を出す
         RealtimeHudView hud = FindAnyObjectByType<RealtimeHudView>();
@@ -198,10 +198,7 @@ public partial class GameSystem
     {
         match.Turn.BeginRealtime();
         if (basicMoveFx != null) basicMoveFx.GameStart();
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetTurnInfo(Policy.ProgressLabel);
-        }
+        ShowTurnInfo(Policy.ProgressLabel);
         foreach (InputSeat s in realtimeSeats)
         {
             UseSeat(s.Owner.Value);
@@ -662,7 +659,7 @@ public partial class GameSystem
             int e = Policy.EnergyPerSec;
             if (Policy.GainsEnergy(PlayerType.Player1)) AddPoint(PlayerType.Player1, e, true);
             if (Policy.GainsEnergy(PlayerType.Player2)) AddPoint(PlayerType.Player2, e, true);
-            if (HandUIManager.Instance != null) HandUIManager.Instance.SetTurnInfo(Policy.ProgressLabel);
+            ShowTurnInfo(Policy.ProgressLabel);
         }
 
         if (Policy.IsDropUnlockMoment)
@@ -743,7 +740,7 @@ public partial class GameSystem
         if (!IsOnBoard(caster)) return;
         string pieceName = HandUIManager.GetJapaneseName(caster.type);
         Debug.Log($"{caster.player} の{pieceName}が必殺技「{move.moveName}」を発動！");
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【必殺技】 {pieceName}の「{move.moveName}」！");
+        ShowStatus($"【必殺技】 {pieceName}の「{move.moveName}」！");
         if (specialFx != null)
         {
             specialFx.PlayCast(caster, move);
@@ -803,7 +800,7 @@ public partial class GameSystem
         targetPlayer.ConsumePoint(skill.cost);
         if (skill.rank == SkillRank.Transcendent) match.MarkTranscendentUsed(player);
         Debug.Log($"プレイヤー {(player == PlayerType.Player1 ? "1" : "2")} が{rankLabel}「{skill.skillName}」を発動！（エナジー -{skill.cost}）");
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【{rankLabel}】 {skill.skillName}！");
+        ShowStatus($"【{rankLabel}】 {skill.skillName}！");
         if (magicFx != null) magicFx.PlayCast(skill, focus);
 
         context.Timeline = new SpecialContext(this, gameBoard, player, specialFx);
@@ -921,7 +918,7 @@ public partial class GameSystem
         snipingPiece = null;
         snipeTargets.Clear();
         currentMovablePositions.Clear();
-        if (owner == focusSide && HandUIManager.Instance != null) HandUIManager.Instance.HidePanel();
+        if (owner == focusSide && Hud != null) Hud.HidePanel();
         if (wasSelecting || (always && notice != null)) s.Status = notice ?? "";
         UseSeat(prev);
         selectionsDirty = true;

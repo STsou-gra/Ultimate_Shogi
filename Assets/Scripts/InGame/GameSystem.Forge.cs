@@ -136,7 +136,7 @@ public partial class GameSystem
     {
         if (recipe == null || !CanActNow || isSelectingSnipeTarget || CurrentPlayer == null) return false;
         // 要塞：持ち駒にある駒は、錬成せずに置ける（王将の直接操作の置くマスの選択へ）
-        return FindRecipe(recipe.pieceType) == recipe && (FortressHandOf(CurrentSide, recipe) > 0 || !IsForgeBlocked(CurrentSide, recipe));
+        return FindRecipe(recipe.pieceType) == recipe && (FortressHandOf(ActiveSide, recipe) > 0 || !IsForgeBlocked(ActiveSide, recipe));
     }
 
     // 錬成する（錬成ボタン・Z・X キー）：「錬成」行動を Dispatch。できたら true。
@@ -161,19 +161,19 @@ public partial class GameSystem
         player.AddPieceToHand(recipe.pieceType);
         Debug.Log($"{side}：エナジーを {recipe.cost} 消費して「{recipe.label}」を錬成した！");
 
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            HandUIManager.Instance.UpdateActiveHandDisplay(side, player.Hand);
+            Hud.UpdateActiveHandDisplay(side, player.Hand);
         }
         if (isSelectingHand)
         {
             UpdateHandList();
             UpdateSelectingHandUI();
         }
-        else if (!isDroppingHand && selectedPiece == null && HandUIManager.Instance != null && !UsesDirectKing(Seat))
+        else if (!isDroppingHand && selectedPiece == null && Hud != null && !UsesDirectKing(Seat))
         {
             // （王将の直接操作は、錬成した駒をすぐ置くので出さない。置いたときの案内文を残す）
-            HandUIManager.Instance.SetStatusText($"【錬成】 {recipe.label}を持ち駒に加えた（エナジー -{recipe.cost}）" +
+            Hud.SetStatusText($"【錬成】 {recipe.label}を持ち駒に加えた（エナジー -{recipe.cost}）" +
                 (string.IsNullOrEmpty(IdleStatusText) ? "" : "\n" + IdleStatusText));
         }
         UpdateActivePlayerSkillUI();

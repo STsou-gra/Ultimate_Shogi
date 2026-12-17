@@ -87,10 +87,7 @@ public partial class GameSystem
                 PlayerType owner = unlockQueue.Dequeue();
                 SkillDefinition skill = GetTranscendentSkill(owner);
                 if (skill == null) continue;
-                if (HandUIManager.Instance != null)
-                {
-                    HandUIManager.Instance.SetStatusText($"【超常魔法 解放！】 {TurnEndAction.SideName(owner)}の「{skill.skillName}」が使えるようになった（1対局に1回だけ）");
-                }
+                ShowStatus($"【超常魔法 解放！】 {TurnEndAction.SideName(owner)}の「{skill.skillName}」が使えるようになった（1対局に1回だけ）");
                 Color color = SkillRanks.ColorOf(SkillRank.Transcendent);
                 await CutInEffect.Instance.PlayAsync("超常魔法 解放！", $"{TurnEndAction.SideName(owner)}・「{skill.skillName}」が使えるようになった", color, destroyCancellationToken);
                 UpdateActivePlayerSkillUI();
@@ -109,7 +106,7 @@ public partial class GameSystem
         unlockQueue.Clear();
         if (!IsInTurn) return;
         UpdateActivePlayerSkillUI();
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(IdleStatusText);
+        ShowIdleStatus();
     }
 
     // ------------------------------------------------------------

@@ -78,6 +78,7 @@ public partial class GameSystem : MonoBehaviour
 
     // 展示向けの盤上の表示（王手の印・対象選択の札。RuleHintView）が読む：今の手番の側が王手されているか
     public bool ActivePlayerInCheck => IsInTurn && isActivePlayerInCheck;
+    // 手番のプレイヤー（手番中のみ意味がある。合戦将棋型の操作中の席は FocusSide）
     public PlayerType ActiveSide => IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
     private RuleHintView ruleHints;
 
@@ -125,6 +126,41 @@ public partial class GameSystem : MonoBehaviour
     [SerializeField] private SkillButtonUI[] skillSlotUIs; // 要素数5の共通UIスロット
 
     public bool IsInTurn => currentState == GameState.Player1Turn || currentState == GameState.Player2Turn;
+
+    // ------------------------------------------------------------
+    //  画面上部の表示（シーンの HandUIManager：案内文・ターン数・持ち駒のパネル）。
+    //  HandUIManager がシーンに無いときは何もしない（null チェックはここでまとめて行う）
+    // ------------------------------------------------------------
+    static HandUIManager Hud => HandUIManager.Instance;
+
+    // 案内文を出す
+    static void ShowStatus(string text)
+    {
+        if (Hud != null) Hud.SetStatusText(text);
+    }
+
+    // 案内文を、操作していないときのもの（王手・お知らせ・時間停止中の説明。IdleStatusText）に戻す
+    void ShowIdleStatus()
+    {
+        if (Hud != null) Hud.SetStatusText(IdleStatusText);
+    }
+
+    // 「第Nターン（第M手）」・経過時間の表示
+    static void ShowTurnInfo(string label)
+    {
+        if (Hud != null) Hud.SetTurnInfo(label);
+    }
+
+    // 持ち駒を選ぶパネルを出す・隠す
+    static void ShowHandPanel()
+    {
+        if (Hud != null) Hud.ShowPanel();
+    }
+
+    static void HideHandPanel()
+    {
+        if (Hud != null) Hud.HidePanel();
+    }
 
     // DOTween の同時に動かせる Tween・Sequence の数（既定は 200・50）。演出が重なって足りなくなると、対局中に配列を広げる処理と
     // 「Max Tweens reached」の警告が走るので、最初のシーンを読む前に広げておく（REFACTORING_PLAN A-5）。
@@ -314,11 +350,11 @@ public partial class GameSystem : MonoBehaviour
         {
             case GameState.Preparation:
                 DecideTurn();
-                if (HandUIManager.Instance != null)
+                if (Hud != null)
                 {
-                    PlayerType activePlayer = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+                    PlayerType activePlayer = ActiveSide;
                     var activeHand = CurrentPlayer.Hand;
-                    HandUIManager.Instance.UpdateActiveHandDisplay(activePlayer, activeHand);
+                    Hud.UpdateActiveHandDisplay(activePlayer, activeHand);
                 }
                 break;
             case GameState.Player1Turn:
@@ -332,10 +368,7 @@ public partial class GameSystem : MonoBehaviour
                 isResultLoading = true;
 
                 gameBoard.AllDeactivePanel();
-                if (HandUIManager.Instance != null)
-                {
-                    HandUIManager.Instance.SetStatusText("");
-                }
+                ShowStatus("");
                 if (isDraw)
                 {
                     Debug.Log("引き分け！");
@@ -412,7 +445,7 @@ public partial class GameSystem : MonoBehaviour
             return;
         }
 
-        PlayerType activePlayer = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+        PlayerType activePlayer = ActiveSide;
 
         // オンライン対戦時は相手のターンの操作を制限する
         if (NetworkManager.Instance != null && NetworkManager.Instance.IsOnlineMatch)
@@ -459,10 +492,10 @@ public partial class GameSystem : MonoBehaviour
                 else if (OkPressed())
                 {
                     isSelectingHand = false;
-                    HandUIManager.Instance.HidePanel();
+                    Hud.HidePanel();
                     isDroppingHand = true;
                     string jpName = HandUIManager.GetJapaneseName(selectedHandType);
-                    HandUIManager.Instance.SetStatusText($"【打つ場所を選択】 {jpName} (決定: F / 取消: Space)");
+                    Hud.SetStatusText($"【打つ場所を選択】 {jpName} (決定: F / 取消: Space)");
                     ShowDroppablePanels(selectedHandType);
                 }
             }
@@ -470,10 +503,10 @@ public partial class GameSystem : MonoBehaviour
             if (CancelPressed())
             {
                 isSelectingHand = false;
-                if (HandUIManager.Instance != null)
+                if (Hud != null)
                 {
-                    HandUIManager.Instance.SetStatusText(IdleStatusText);
-                    HandUIManager.Instance.HidePanel();
+                    Hud.SetStatusText(IdleStatusText);
+                    Hud.HidePanel();
                 }
                 gameBoard.AllDeactivePanel();
                 SetDarkOverlayActive(false);
@@ -496,10 +529,7 @@ public partial class GameSystem : MonoBehaviour
                 isSelectingHand = true;
                 UpdateHandList();
                 UpdateSelectingHandUI();
-                if (HandUIManager.Instance != null)
-                {
-                    HandUIManager.Instance.ShowPanel();
-                }
+                ShowHandPanel();
                 ClearBoardHighlight();
                 currentMovablePositions.Clear();
             }
@@ -516,13 +546,13 @@ public partial class GameSystem : MonoBehaviour
             else if (skillKey >= 0)
             {
                 // 魔法のキー（合戦将棋型：先手 1〜5・後手 6〜0。本将棋型はスキルボタンをクリック。パッドはどの型も RT ＋ A・B・X・Y・RB）
-                UseSkill(CurrentSide, skillKey);
+                UseSkill(ActiveSide, skillKey);
                 UpdateActivePlayerSkillUI();
             }
             else if (keys.IsPressed(SeatAction.Hand) && UsesAllyCpu)
             {
                 // 王将だけ操作（合戦将棋型の基本対戦）：持ち駒は味方の CPU が打つ
-                if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText("【持ち駒】 持ち駒は味方の CPU が打つ（あなたが動かせるのは王将だけ）");
+                ShowStatus("【持ち駒】 持ち駒は味方の CPU が打つ（あなたが動かせるのは王将だけ）");
             }
             else if (keys.IsPressed(SeatAction.Hand))
             {
@@ -530,11 +560,11 @@ public partial class GameSystem : MonoBehaviour
                 isSelectingHand = true;
                 selectedHandIndex = 0;
                 UpdateSelectingHandUI();
-                if (HandUIManager.Instance != null)
+                if (Hud != null)
                 {
                     var hand = CurrentPlayer.Hand;
-                    HandUIManager.Instance.UpdateActiveHandDisplay(activePlayer, hand);
-                    HandUIManager.Instance.ShowPanel();
+                    Hud.UpdateActiveHandDisplay(activePlayer, hand);
+                    Hud.ShowPanel();
                 }
                 SetDarkOverlayActive(true);
             }
@@ -553,7 +583,7 @@ public partial class GameSystem : MonoBehaviour
             else if (CancelPressed())
             {
                 selectedPiece = null;
-                if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(IdleStatusText);
+                ShowIdleStatus();
                 gameBoard.AllDeactivePanel();
                 ClearBoardHighlight();
                 SetDarkOverlayActive(false);
@@ -581,41 +611,29 @@ public partial class GameSystem : MonoBehaviour
             // 王将だけ操作（合戦将棋型の基本対戦）：王将以外の自分の駒は味方の CPU が動かす（選べない）
             if (piece != null && IsMyPiece(piece) && IsAllyControlledPiece(piece))
             {
-                if (HandUIManager.Instance != null)
-                {
-                    HandUIManager.Instance.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}】 王将以外の駒は味方の CPU が動かす（あなたが動かせるのは王将だけ）");
-                }
+                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 王将以外の駒は味方の CPU が動かす（あなたが動かせるのは王将だけ）");
                 return;
             }
 
             // 自分のアンデッドは操作できない（持ち主の手番の終わりに自動で動く）
             if (piece != null && IsMyPiece(piece) && piece.isUndead)
             {
-                if (HandUIManager.Instance != null)
-                {
-                    HandUIManager.Instance.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}・アンデッド】 操作できない。手番の終わりに自動で1手動き、相手の王将へ向かう。" +
-                        "必殺技は使えず、自分の魔法の対象にも選べない。倒されると成仏する（持ち駒にならない）");
-                }
+                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}・アンデッド】 操作できない。手番の終わりに自動で1手動き、相手の王将へ向かう。" +
+                    "必殺技は使えず、自分の魔法の対象にも選べない。倒されると成仏する（持ち駒にならない）");
                 return;
             }
 
             // 時間停止中、消失・爆発の予定ができた自分の駒は、もう動かせない（必殺技・狙撃も使えない）
             if (piece != null && IsMyPiece(piece) && IsFrozenInTimeStop(piece))
             {
-                if (HandUIManager.Instance != null)
-                {
-                    HandUIManager.Instance.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}】 消失・爆発の予定があるので、もう動かせない（時間が動き出すと消える）");
-                }
+                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 消失・爆発の予定があるので、もう動かせない（時間が動き出すと消える）");
                 return;
             }
 
             // 合戦将棋型：動いたばかりの駒は、連打の間隔（0.3 秒）が過ぎるまで選べない
             if (piece != null && IsMyPiece(piece) && Policy.IsCoolingDown(piece))
             {
-                if (HandUIManager.Instance != null)
-                {
-                    HandUIManager.Instance.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}】 動いたばかり（{Policy.Ruleset.PieceCooldownSec:0.0} 秒は次の行動ができない）");
-                }
+                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 動いたばかり（{Policy.Ruleset.PieceCooldownSec:0.0} 秒は次の行動ができない）");
                 return;
             }
 
@@ -625,15 +643,15 @@ public partial class GameSystem : MonoBehaviour
                 selectedPiece = piece;
                 gameBoard.ActivePanel(GameHelper.CalcPanelNum(x, y)); // 選択した足元を光らせる
                 ShowMovablePanels(selectedPiece); // 移動可能なマスを光らせる
-                if (PieceRules.IsSniper(piece.type) && HandUIManager.Instance != null)
+                if (PieceRules.IsSniper(piece.type) && Hud != null)
                 {
                     // 狙撃手は動けない。「狙撃」ボタン（または G・もう一度 F）で狙撃の対象選択へ
-                    HandUIManager.Instance.SetStatusText("【狙撃手】 狙撃: G / もう一度 F /「狙撃」ボタン (取消: Space)");
+                    Hud.SetStatusText("【狙撃手】 狙撃: G / もう一度 F /「狙撃」ボタン (取消: Space)");
                 }
-                else if (GetSpecialMove(piece) != null && HandUIManager.Instance != null)
+                else if (GetSpecialMove(piece) != null && Hud != null)
                 {
                     // 必殺技のある駒：移動回数と必殺技の状態（オーラが出ていれば E・「必殺技」ボタンで発動）
-                    HandUIManager.Instance.SetStatusText(SpecialStatusText(piece));
+                    Hud.SetStatusText(SpecialStatusText(piece));
                 }
             }
         }
@@ -694,10 +712,7 @@ public partial class GameSystem : MonoBehaviour
 
         promoteChoice = true; // 初期選択は「成る(Yes)」
         UpdatePromoteChoiceVisuals();
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText("【成りますか？】 決定: F / 成らない: J / 取消: Space / 選択: 矢印キー・WASD");
-        }
+        ShowStatus("【成りますか？】 決定: F / 成らない: J / 取消: Space / 選択: 矢印キー・WASD");
 
         // 盤面全体のハイライトとマスのハイライトを一旦クリア
         ClearBoardHighlight();
@@ -745,10 +760,7 @@ public partial class GameSystem : MonoBehaviour
         ClearBoardHighlight();
         SetDarkOverlayActive(false);
         currentMovablePositions.Clear();
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText(IdleStatusText);
-        }
+        ShowIdleStatus();
     }
 
     void ResolvePromotionChoice(bool promote)
@@ -933,7 +945,7 @@ public partial class GameSystem : MonoBehaviour
         gameBoard.AllDeactivePanel();
         ClearBoardHighlight();
         SetDarkOverlayActive(false);
-        if (HandUIManager.Instance != null) HandUIManager.Instance.HidePanel();
+        HideHandPanel();
     }
 
     // ------------------------------------------------------------
@@ -1009,11 +1021,11 @@ public partial class GameSystem : MonoBehaviour
 
         Player targetPlayer = (player == PlayerType.Player1) ? player1 : player2;
         targetPlayer.AddPieceToHand(type);
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            PlayerType activePlayer = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+            PlayerType activePlayer = ActiveSide;
             var activeHand = CurrentPlayer.Hand;
-            HandUIManager.Instance.UpdateActiveHandDisplay(activePlayer, activeHand);
+            Hud.UpdateActiveHandDisplay(activePlayer, activeHand);
         }
     }
 
@@ -1039,16 +1051,16 @@ public partial class GameSystem : MonoBehaviour
     {
         if (!IsInTurn) return;
         if (ResolveKingLoss()) return;
-        PlayerType side = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+        PlayerType side = ActiveSide;
         isActivePlayerInCheck = Policy.AnnouncesCheck && CheckRules.IsInCheck(gameBoard, side);
     }
 
     // 操作中でないときのステータス表示に、一時的なお知らせを添えて出す（デバッグ表示など）
     public void ShowIdleStatus(string message)
     {
-        if (HandUIManager.Instance == null) return;
+        if (Hud == null) return;
         string idle = IdleStatusText;
-        HandUIManager.Instance.SetStatusText(string.IsNullOrEmpty(idle) ? message : message + "\n" + idle);
+        Hud.SetStatusText(string.IsNullOrEmpty(idle) ? message : message + "\n" + idle);
     }
 
     // 王将が全部いなくなったプレイヤーがいれば対局を終える（両方なら引き分け）。終わったら true。
@@ -1097,10 +1109,7 @@ public partial class GameSystem : MonoBehaviour
     {
         if (availableHandTypes.Count == 0)
         {
-            if (HandUIManager.Instance != null)
-            {
-                HandUIManager.Instance.SetStatusText("持ち駒がありません \n(取消: Space)");
-            }
+            ShowStatus("持ち駒がありません \n(取消: Space)");
             return;
         }
 
@@ -1110,10 +1119,7 @@ public partial class GameSystem : MonoBehaviour
         selectedHandType = availableHandTypes[selectedHandIndex];
         string jpName = HandUIManager.GetJapaneseName(selectedHandType);
 
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText($"【持ち駒選択中】 {jpName} \n(決定: F / 取消: Space / 選択: A・D または W・S)");
-        }
+        ShowStatus($"【持ち駒選択中】 {jpName} \n(決定: F / 取消: Space / 選択: A・D または W・S)");
     }
 
     private bool CanDropPieceTo(PlayerType player, PieceType type, int targetX, int targetY)
@@ -1134,7 +1140,7 @@ public partial class GameSystem : MonoBehaviour
     {
         gameBoard.AllDeactivePanel();
         currentMovablePositions.Clear();
-        PlayerType activePlayer = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+        PlayerType activePlayer = ActiveSide;
 
         for (int tx = 0; tx < 9; tx++)
         {
@@ -1169,12 +1175,12 @@ public partial class GameSystem : MonoBehaviour
         if (dropped != null && basicMoveFx != null) basicMoveFx.Dropped(dropped);
         if (dropped != null) EnterCell(dropped, x, y); // 炎上のマスに打ったら消失する
 
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            HandUIManager.Instance.UpdateActiveHandDisplay(owner, hand);
+            Hud.UpdateActiveHandDisplay(owner, hand);
             // 王将の直接操作（討伐任務）は、錬成した駒を置いたときの案内文（「○○を置いた」）を残す
-            if (!UsesDirectKing(Seat)) HandUIManager.Instance.SetStatusText("");
-            HandUIManager.Instance.HidePanel();
+            if (!UsesDirectKing(Seat)) Hud.SetStatusText("");
+            Hud.HidePanel();
         }
 
         isDroppingHand = false;
@@ -1248,7 +1254,7 @@ public partial class GameSystem : MonoBehaviour
 
         if (!isRunningTurnEnd && IsInTurn)
         {
-            PlayerType side = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+            PlayerType side = ActiveSide;
             if (HasTurnEndWork(side))
             {
                 RunTurnEndActions(side);
@@ -1267,14 +1273,14 @@ public partial class GameSystem : MonoBehaviour
         isSelectingSnipeTarget = false;
         snipingPiece = null;
         snipeTargets.Clear();
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            HandUIManager.Instance.SetStatusText("");
+            Hud.SetStatusText("");
             // 交代後のプレイヤーの手持ち表示に更新
             PlayerType activePlayer = (currentState == GameState.Player1Turn) ? PlayerType.Player2 : PlayerType.Player1;
             Player nextPlayer = (activePlayer == PlayerType.Player1) ? player1 : player2;
             var hand = nextPlayer.Hand;
-            HandUIManager.Instance.UpdateActiveHandDisplay(activePlayer, hand);
+            Hud.UpdateActiveHandDisplay(activePlayer, hand);
         }
 
         // 手番を相手に渡す（後手の手番が終わったら、ここで 1ターンの終わり OnRoundEnd が呼ばれる）
@@ -1336,7 +1342,7 @@ public partial class GameSystem : MonoBehaviour
     // 手番が始まったときの処理（ターン数・エナジー）と判定（詰み・千日手・王手の表示）
     void OnTurnStarted()
     {
-        PlayerType side = IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+        PlayerType side = ActiveSide;
 
         // 先手の番ならターン数を進める → エナジー +PointsPerTurn
         match.Turn.BeginTurn();
@@ -1353,10 +1359,7 @@ public partial class GameSystem : MonoBehaviour
             if (basicMoveFx != null) basicMoveFx.DropUnlocked();
         }
         AddPoint(side, Policy.TurnEnergy(side)); // 棋士戦のプレイヤーは多め（GameModeDef.PlayerTurnEnergy）
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetTurnInfo(match.Turn.Label);
-        }
+        ShowTurnInfo(match.Turn.Label);
 
         isActivePlayerInCheck = Policy.AnnouncesCheck && CheckRules.IsInCheck(gameBoard, side);
         if (isActivePlayerInCheck && basicMoveFx != null) basicMoveFx.Check();
@@ -1374,10 +1377,7 @@ public partial class GameSystem : MonoBehaviour
             return;
         }
 
-        if (HandUIManager.Instance != null)
-        {
-            HandUIManager.Instance.SetStatusText(IdleStatusText);
-        }
+        ShowIdleStatus();
 
         // 超常魔法の解放判定（両プレイヤー分。解放したらカットイン）
         CheckTranscendentUnlock();

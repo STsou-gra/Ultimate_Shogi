@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using DG.Tweening;
@@ -59,7 +58,7 @@ public class NewPieceFx : MonoBehaviour
         cam = Camera.main;
 
         glowSprite = CreateGlowSprite(64);
-        squareSprite = CreateSquareSprite();
+        squareSprite = MagicSprites.Square; // 白い正方形（幅 1unit。魔法の演出と共通の画像）
         reticleSprite = CreateReticleSprite();
         BuildFlashCanvas();
 
@@ -595,18 +594,6 @@ public class NewPieceFx : MonoBehaviour
                 pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f));
             }
         }
-        tex.SetPixels32(pixels);
-        tex.Apply();
-        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
-    }
-
-    // 白い正方形（幅 1unit）
-    static Sprite CreateSquareSprite()
-    {
-        const int size = 4;
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
-        Color32[] pixels = new Color32[size * size];
-        for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 255, 255, 255);
         tex.SetPixels32(pixels);
         tex.Apply();
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);

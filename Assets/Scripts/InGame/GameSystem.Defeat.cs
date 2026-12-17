@@ -220,7 +220,7 @@ public partial class GameSystem
     void ResolveCountersAfterAction()
     {
         if (!HasPendingCounters) return;
-        SpecialContext tl = new SpecialContext(this, gameBoard, CurrentSide, specialFx);
+        SpecialContext tl = new SpecialContext(this, gameBoard, ActiveSide, specialFx);
         RunCounters(tl);
         pendingActionFxTime = Mathf.Max(pendingActionFxTime, tl.Time + 0.2f);
     }
