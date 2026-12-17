@@ -213,7 +213,11 @@ dotnet run
 ## ライセンス・使用素材
 
 - ソースコード：MIT License（`LICENSE` を参照）<!-- TODO: 著作権者が「KC3-Management」のままでよいか確認 -->
-- [DOTween](https://dotween.demigiant.com/)（Demigiant）<!-- TODO: ライセンス条件を確認 -->
-- [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP)：SIL Open Font License 1.1
+- [DOTween](https://dotween.demigiant.com/)（Demigiant）：無料版。商用でも使え、ゲームの中の表記は不要（DOTween 自体を再配布するときは readme.txt と著作権の表示を付ける）
+- [Dela Gothic One](https://github.com/syakuzen/DelaGothic)・[Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP)・Liberation Sans（TextMesh Pro の標準）：SIL Open Font License 1.1
 - [Material Symbols](https://fonts.google.com/icons)：Apache License 2.0（スキルアイコン）
-<!-- TODO: 駒・盤面画像の出典（自作か素材か）を追記 -->
+- 駒の絵は自作（エディタのツール `Assets/Editor/PieceArt` で書き出す）
+
+ビルドに入る素材のライセンスの表記は `Assets/Resources/Credits/ThirdPartyNotices.txt` にまとめてあり、タイトル画面の「クレジット」（パッドの Y・キーボードの C）で読めます。
+ビルドのときには、同じ文章が `THIRD_PARTY_NOTICES.txt` としてビルドの横に置かれます。素材を足したら、この文章にも足してください。
+<!-- TODO: ボスの顔（Boss_akaoni・Boss_daishogun）・盤面・タイトルの飾りの画像の出典（自作か素材か）を追記 -->

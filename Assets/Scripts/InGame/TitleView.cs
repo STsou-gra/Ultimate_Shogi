@@ -8,7 +8,8 @@ using TMPro;
 // タイトル画面（Prototype の src/scenes/TitleScene.js）。GameTitle シーンに置く。起動したとき・結果画面の「タイトルへ」で開き、遊ぶモードを選ぶ。
 //  ・通常対局：2人で対戦・CPU と対戦 → 対戦モードの画面（ModeSelect シーン）へ
 //  ・討伐任務：ボスバトル → ボス選択の画面（BossSelect シーン）へ
-//  ・下のボタン：「ルール」（RulesOverlayView。Tab キーでも開く）・「棋譜を読み込んで再生」（ファイルを選んで、対局のシーンで最初から再生する）
+//  ・下のボタン：「ルール」（RulesOverlayView。Tab キーでも開く）・「棋譜を読み込んで再生」（ファイルを選んで、対局のシーンで最初から再生する）・
+//    「クレジット」（CreditsOverlayView。使っているフォント・アイコン・ライブラリとライセンス。パッドの Y・キーボードの C でも開く。ボタンは実行時に「棋譜」のボタンを写して作る）
 //  ・操作：マウス、またはキーボード（← → で選ぶ・Enter / Space で決定）。前回選んだモードにカーソルを合わせて開く
 // 画面の部品（ロゴ・火の粉・モードのカード・ボタン）はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ（火の粉・ロゴの光は置かなくてもよい）。
 // モードの説明の行は、戦闘型（BattleRulesets）・ボス（BossDefs）の定義から作る（ボスや戦闘型を足すと自動で変わる）。
@@ -57,6 +58,9 @@ public class TitleView : MonoBehaviour
     int QuickIndex => cards.Length;
     int FocusCount => cards.Length + (HasQuick ? 1 : 0);
 
+    // クレジット・ライセンスの画面（Awake で作る）
+    CreditsOverlayView credits;
+
     void Awake()
     {
         openedFrame = Time.frameCount;
@@ -81,6 +85,7 @@ public class TitleView : MonoBehaviour
         if (message != null) message.text = KifuSession.LastReplayResult ?? "";
         CollectEmbers();
         BuildQuickStart();
+        BuildCredits();
         // 展示：はじめは「▶ すぐに遊ぶ」にカーソル（Enter 1 回で対局が始まる）
         focus = HasQuick ? QuickIndex : Mathf.Max(0, System.Array.FindIndex(cards, c => c.ModeId == LastMode));
         if (group != null) group.alpha = 0f;
@@ -144,8 +149,8 @@ public class TitleView : MonoBehaviour
     //  毎フレーム
     // ------------------------------------------------------------
 
-    // ルール説明が開いている間・ほかの画面へ移る間は、キーを読まない
-    bool IsCovered => leaving || RulesOverlayView.IsBlockingInput;
+    // ルール説明・クレジットが開いている間・ほかの画面へ移る間は、キーを読まない
+    bool IsCovered => leaving || RulesOverlayView.IsBlockingInput || CreditsOverlayView.IsBlockingInput;
 
     void Update()
     {
@@ -155,6 +160,11 @@ public class TitleView : MonoBehaviour
 
         Keyboard k = Keyboard.current;
         if (Time.frameCount == openedFrame || IsCovered || FocusCount == 0) return;
+        if ((k != null && k.cKey.wasPressedThisFrame) || PadInput.Pressed(PadInput.Button.Y))
+        {
+            OpenCredits();
+            return;
+        }
         int n = FocusCount;
         // カードは縦に並ぶので ↑ ↓ でも選べる（← → は今までどおり）。パッドは十字キー・左スティックで選んで A
         bool prev = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame))
@@ -297,6 +307,49 @@ public class TitleView : MonoBehaviour
     {
         RuntimeUi.ClearUiSelection();
         if (rules != null && !IsCovered) rules.Open();
+    }
+
+    // ------------------------------------------------------------
+    //  クレジット・ライセンス
+    // ------------------------------------------------------------
+
+    // 画面を作り、下のバーの「棋譜を読み込んで再生」のボタンを写して、その右に「クレジット」を置く。右の操作の案内にも足す
+    void BuildCredits()
+    {
+        credits = CreditsOverlayView.Create();
+        if (kifuButton == null) return;
+        RectTransform source = kifuButton.transform.parent as RectTransform; // ボタンの影・面をまとめた枠（ReplayKifu）
+        if (source == null) return;
+        RectTransform copy = Instantiate(source.gameObject, source.parent).GetComponent<RectTransform>();
+        copy.name = "Credits";
+        copy.anchoredPosition = source.anchoredPosition + new Vector2(source.sizeDelta.x + 30f, 0f);
+        copy.sizeDelta = new Vector2(250f, source.sizeDelta.y);
+        // 影（Shadow）は親に合わせて伸びない（大きさを持っている）ので、幅を合わせる
+        foreach (RectTransform part in copy)
+        {
+            if (part.anchorMin == part.anchorMax) part.sizeDelta = new Vector2(copy.sizeDelta.x, part.sizeDelta.y);
+        }
+        Button button = copy.GetComponentInChildren<Button>(true);
+        if (button != null)
+        {
+            button.onClick = new Button.ButtonClickedEvent(); // 写した「棋譜」の動作を外す
+            button.onClick.AddListener(OpenCredits);
+        }
+        foreach (TextMeshProUGUI label in copy.GetComponentsInChildren<TextMeshProUGUI>(true)) label.text = "クレジット";
+
+        Transform keys = source.parent.Find("Keys");
+        TextMeshProUGUI keysText = keys != null ? keys.GetComponent<TextMeshProUGUI>() : null;
+        if (keysText != null)
+        {
+            keysText.text += $"　 <color=#FFD400><b>{(PadInput.ShowPadLabels ? "Y" : "C")}</b></color> クレジット";
+            keysText.rectTransform.sizeDelta = new Vector2(Mathf.Max(keysText.rectTransform.sizeDelta.x, 960f), keysText.rectTransform.sizeDelta.y);
+        }
+    }
+
+    void OpenCredits()
+    {
+        RuntimeUi.ClearUiSelection();
+        if (credits != null && !IsCovered) credits.Open();
     }
 
     void ReplayKifu()
