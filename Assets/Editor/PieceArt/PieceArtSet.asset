@@ -1,0 +1,195 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c8168f4968eb4c889b84de4267a0908, type: 3}
+  m_Name: PieceArtSet
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::PieceArtSet
+  outputFolder: Assets/Image/Piece
+  pixelsPerUnit: 300
+  font: {fileID: 12800000, guid: 298e0b41db93d4dbfac7610fb58e5ac5, type: 3}
+  useLongText: 0
+  shortTextSize: 0.68
+  longTextSize: 0.5
+  textWeight: -0.004
+  textEmboss: 0.4
+  baseSize: {x: 1.19, y: 1.42}
+  shoulderHeight: 0.79
+  shoulderWidth: 0.81
+  thickness: 0.035
+  outlineWidth: 0.024
+  rimWidth: 0.032
+  lineWidth: 0.01
+  outline: {r: 0.24313726, g: 0.15294118, b: 0.13725491, a: 1}
+  side: {r: 0.5529412, g: 0.3529412, b: 0.16862746, a: 1}
+  rim: {r: 0.78431374, g: 0.60784316, b: 0.36078432, a: 1}
+  line: {r: 0.3647059, g: 0.2509804, b: 0.21568628, a: 1}
+  faceLight: {r: 0.9098039, g: 0.8, b: 0.6039216, a: 1}
+  faceDark: {r: 0.8117647, g: 0.654902, b: 0.42352942, a: 1}
+  grain: {r: 0.65882355, g: 0.4745098, b: 0.2901961, a: 1}
+  ink: {r: 0.16862746, g: 0.078431375, b: 0.02745098, a: 1}
+  promotedInk: {r: 0.7019608, g: 0.14901961, b: 0.11764706, a: 1}
+  emberOutline: {r: 0.101960786, g: 0.05882353, b: 0.050980393, a: 1}
+  emberSide: {r: 0.2901961, g: 0.12156863, b: 0.0627451, a: 1}
+  emberRim: {r: 1, g: 0.5411765, b: 0.101960786, a: 1}
+  emberLine: {r: 0.3529412, g: 0.16470589, b: 0.07058824, a: 1}
+  emberFaceLight: {r: 0.2901961, g: 0.20784314, b: 0.19607843, a: 1}
+  emberFaceDark: {r: 0.18039216, g: 0.1254902, b: 0.12156863, a: 1}
+  emberGrain: {r: 0.13725491, g: 0.09019608, b: 0.08627451, a: 1}
+  emberInkTop: {r: 1, g: 0.8235294, b: 0.47843137, a: 1}
+  emberInkBottom: {r: 1, g: 0.5411765, b: 0.101960786, a: 1}
+  emberGlow: {r: 1, g: 0.55, b: 0.1, a: 0.55}
+  scope: {r: 0.78, g: 0.16, b: 0.16, a: 0.6}
+  fuse: {r: 0.61960787, g: 0.61960787, b: 0.61960787, a: 1}
+  pieces:
+  - fileName: King
+    shortText: "\u738B"
+    longText: "\u738B\u5C06"
+    size: 1
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: PromotedKing
+    shortText: "\u7389"
+    longText: "\u7389\u5C06"
+    size: 1
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: Rook
+    shortText: "\u98DB"
+    longText: "\u98DB\u8ECA"
+    size: 0.96
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: PromotedRock
+    shortText: "\u9F8D"
+    longText: "\u9F8D\u738B"
+    size: 0.96
+    textScale: 1
+    promoted: 1
+    theme: 0
+    mark: 0
+  - fileName: Bishop
+    shortText: "\u89D2"
+    longText: "\u89D2\u884C"
+    size: 0.96
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: PromotedBishop
+    shortText: "\u99AC"
+    longText: "\u9F8D\u99AC"
+    size: 0.96
+    textScale: 1
+    promoted: 1
+    theme: 0
+    mark: 0
+  - fileName: GoldGeneral
+    shortText: "\u91D1"
+    longText: "\u91D1\u5C06"
+    size: 0.94
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: SilverGeneral
+    shortText: "\u9280"
+    longText: "\u9280\u5C06"
+    size: 0.93
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: PromotedSilver
+    shortText: "\u5168"
+    longText: "\u6210\u9280"
+    size: 0.93
+    textScale: 1
+    promoted: 1
+    theme: 0
+    mark: 0
+  - fileName: Knight
+    shortText: "\u6842"
+    longText: "\u6842\u99AC"
+    size: 0.9
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: PromotedKnight
+    shortText: "\u572D"
+    longText: "\u6210\u6842"
+    size: 0.9
+    textScale: 1
+    promoted: 1
+    theme: 0
+    mark: 0
+  - fileName: Lance
+    shortText: "\u9999"
+    longText: "\u9999\u8ECA"
+    size: 0.89
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: PromotedLance
+    shortText: "\u674F"
+    longText: "\u6210\u9999"
+    size: 0.89
+    textScale: 1
+    promoted: 1
+    theme: 0
+    mark: 0
+  - fileName: Pawn
+    shortText: "\u6B69"
+    longText: "\u6B69\u5175"
+    size: 0.86
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: PromotedPawn
+    shortText: "\u3068"
+    longText: "\u3068\u91D1"
+    size: 0.86
+    textScale: 1
+    promoted: 1
+    theme: 0
+    mark: 0
+  - fileName: Bird
+    shortText: "\u9CE5"
+    longText: "\u9CE5"
+    size: 0.93
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 0
+  - fileName: Gunpowder
+    shortText: "\u706B"
+    longText: "\u706B\u85AC"
+    size: 0.86
+    textScale: 1
+    promoted: 0
+    theme: 1
+    mark: 2
+  - fileName: Sniper
+    shortText: "\u72D9"
+    longText: "\u72D9\u6483"
+    size: 0.93
+    textScale: 1
+    promoted: 0
+    theme: 0
+    mark: 1
