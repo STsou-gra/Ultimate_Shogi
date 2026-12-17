@@ -276,6 +276,8 @@ public class BoardSnapshot
     // ボスがいるか（討伐任務）
     public bool HasBoss => boss != null && boss.active;
     public bool IsRaid => raid != null && raid.active;
+    // 要塞（BossDef.IsFortress）の今の階層（要塞でなければ 0。Match/FortressEngine.cs）
+    public int FortressFloor => IsRaid && boss != null && boss.Def != null && boss.Def.IsFortress ? raid.floor : 0;
     // (x, y) がボスのマスか（倒れたボスはどのマスも占めない）
     public bool BossAt(int x, int y) => boss != null && boss.Covers(x, y);
     public PlayerType FirstPlayer => (PlayerType)firstPlayer;
@@ -662,12 +664,16 @@ public class BoardSnapshot
         }
         if (ai.hasData) sb.Append(" 次の1歩 t").Append(ai.nextAt).Append(ai.hasNext ? ai.next.ToString() : "(なし)");
         if (ai.aim.active) sb.Append(" 照準 ").Append(ai.aim);
+        if (b.dormant) sb.Append(" 眠っている");
         return sb.ToString();
     }
 
     public static string RaidKey(RaidState r)
     {
-        return r == null || !r.active ? "なし" : $"王将の被弾 {r.kingHits}・手下の番号 {r.minionSerial}・駒の番号 {r.nextPieceId}";
+        if (r == null || !r.active) return "なし";
+        string key = $"王将の被弾 {r.kingHits}・手下の番号 {r.minionSerial}・駒の番号 {r.nextPieceId}";
+        if (r.floor > 0) key += $"・要塞の第 {r.floor} 階層（倒した {r.floorKills}・現れた {r.floorSpawned}・番兵 {r.floorAlive}・スイッチ {r.switches}・門 {(r.gateOpen ? "開" : "閉")}）";
+        return key;
     }
 
     string RecipesKey()

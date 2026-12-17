@@ -322,6 +322,18 @@ public static class MatchHash
                     else sb.Append("null");
                     sb.Append(']');
                 }
+
+                // 要塞（Match/FortressEngine.cs）：階層の進み具合と、ボスが眠っているか・進撃と跳躍の行き先（要塞のときだけ足す）
+                //  ["fortress", 階層, 倒した数, 現れた数, 前の tick の番兵の数, スイッチ, 門, 眠っている 0/1, 行き先 [x, y] か null]
+                if (s.IsRaid && s.raid.floor > 0 && b.Def != null && b.Def.IsFortress)
+                {
+                    RaidState r = s.raid;
+                    sb.Append(",[\"fortress\",").Append(r.floor).Append(',').Append(r.floorKills).Append(',').Append(r.floorSpawned).Append(',')
+                      .Append(r.floorAlive).Append(',').Append(r.switches).Append(',').Append(Flag(r.gateOpen)).Append(',').Append(Flag(b.dormant)).Append(',');
+                    if (ai.hasNext) sb.Append('[').Append(ai.next.x).Append(',').Append(ai.next.y).Append(']');
+                    else sb.Append("null");
+                    sb.Append(']');
+                }
             }
         }
 

@@ -338,7 +338,7 @@ public class GameBoard : MonoBehaviour
         }
         else if (PieceRules.IsMinion(type))
         {
-            // ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁）はプレハブを持たない：実行時に絵を作る（Piece/PieceKooni.cs・PieceSoldier.cs）
+            // ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）はプレハブを持たない：実行時に絵を作る（Piece/PieceKooni.cs・PieceSoldier.cs）
             piece = type == PieceType.Kooni ? (GamePiece)PieceKooni.Create(transform) : PieceSoldier.Create(transform, type);
         }
         else

@@ -8,9 +8,9 @@ public static partial class MagicSprites
     private static Sprite daishogun, gunFu, gunJu, bouheki, greatsword, reticle, guardRing;
 
     // ボスの絵（ボスの Id ごと。知らない Id は赤鬼王）
-    public static Sprite BossSprite(string bossId) => bossId == "daishogun" ? Daishogun : Akaoni;
-    // ボスの向きの印（赤鬼王は金棒・大将軍は大剣）
-    public static Sprite BossWeapon(string bossId) => bossId == "daishogun" ? Greatsword : Club;
+    public static Sprite BossSprite(string bossId) => bossId == "daishogun" ? Daishogun : bossId == "yousai" ? Maou : Akaoni;
+    // ボスの向きの印（赤鬼王は金棒・大将軍と要塞の大魔王は大剣）
+    public static Sprite BossWeapon(string bossId) => bossId == "daishogun" || bossId == "yousai" ? Greatsword : Club;
 
     // 大将軍（3×3 マスぶん。兜と甲冑の武将。Prototype の src/view/shogunArt.js と同じく、図形だけで描いたオリジナルの絵）
     public static Sprite Daishogun => daishogun != null ? daishogun : (daishogun = Make(256, 1.5f, ShogunFace, FilterMode.Bilinear));

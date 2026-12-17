@@ -5,6 +5,7 @@ using TMPro;
 //  ・軍歩兵（GunFu）：3 秒ごとに前（プレイヤー側）へ 1 マス進み、前のマスの駒を攻撃する（ボスの攻撃と同じ扱い）
 //  ・軍銃兵（GunJu）：動かない。8 秒ごとに、照準で追ったプレイヤーの駒のマスを撃つ
 //  ・防壁（Bouheki）：動かない障害物で HP 3。何で攻撃しても 1 減り、0 で崩れる。残りの HP を数字で出す
+//  ・番兵（Banpei）：要塞の各階層の敵。3 秒ごとに十字の方向へ 1 マス動き、隣のプレイヤーの駒を襲う（階層によっては動かない。Match/FortressEngine.cs）
 // どれもボスの席（後手）の駒として盤に置かれ、動かすのは Match/BossEngine.cs（自分では動けない）。プレイヤーの駒で取れる・狙撃・魔法・爆発で
 // 倒せる（持ち駒にもエナジーにもならない）。プレハブを持たず、GameBoard.SpawnPiece が Create で実行時に作る（絵は MagicSprites。Effect/BossSprites.cs）
 public class PieceSoldier : GamePiece
@@ -27,7 +28,8 @@ public class PieceSoldier : GamePiece
         GameObject visual = new GameObject("Normal Visual");
         visual.transform.SetParent(obj.transform, false);
         SpriteRenderer sr = visual.AddComponent<SpriteRenderer>();
-        sr.sprite = type == PieceType.Bouheki ? MagicSprites.Bouheki : type == PieceType.GunJu ? MagicSprites.GunJu : MagicSprites.GunFu;
+        sr.sprite = type == PieceType.Bouheki ? MagicSprites.Bouheki : type == PieceType.GunJu ? MagicSprites.GunJu
+                  : type == PieceType.Banpei ? MagicSprites.Banpei : MagicSprites.GunFu;
         sr.sortingOrder = 10; // ほかの駒のプレハブと同じ
         piece.normalVisual = visual;
 

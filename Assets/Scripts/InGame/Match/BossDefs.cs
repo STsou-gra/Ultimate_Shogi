@@ -54,6 +54,15 @@ public class BossDef
     // 本将棋型のボスが 1 手に考える時間（ミリ秒。Cpu/KishiSearch.cs）
     public double ThinkMs = 2500;
 
+    // 要塞（アドベンチャー形式のボス）か：回廊の階層を 1 つずつ進み、最後の階層で盤上のボス（大魔王）と戦う（Match/FortressEngine.cs）。
+    // プレイヤーは王将 1 枚で始まり、使える力（持ち駒・錬成・魔法）は階層を進むと増える。初期配置は選ばない（錬成駒と魔法だけ編成する）
+    public bool IsFortress;
+    // 盤上のボスの駒の名前（ボスの名前 Name と違うとき。要塞 → 大魔王）。なければ Name
+    public string BossName;
+    public string PieceName => string.IsNullOrEmpty(BossName) ? Name : BossName;
+    // 編成に関係なく、いつも錬成できる駒（要塞：歩・狙撃手。錬成駒の枠は使わない）
+    public PieceType[] FixedForgeTypes = new PieceType[0];
+
     // 向きを固定する（Prototype の fixedFacing。動かない・向きを変えないボス：大将軍はいつもプレイヤー側）。false なら攻撃を選ぶたびに王将の方を向く
     public bool HasFixedFacing;
     public int FixedFacingX = -1;        // 固定する向き（段の方向。-1 = プレイヤー側）
@@ -194,7 +203,36 @@ public static class BossAttacks
     };
     public const PieceType DeployPiece = PieceType.GunFu;
 
-    public static readonly IReadOnlyList<BossAttackDef> All = new List<BossAttackDef> { Sweep, Smash, Rampage, Spin, Summon, Bow, Greatsword, Guard, Deploy };
+    // ---- 大魔王（要塞の第 5 階層のボス）の攻撃
+
+    // 進撃：周り 8 方向のうち立てる方向をランダムに 1 つ選び、予告のあとその方向へ 1 マス進む（踏まれた駒は攻撃を受け、生き残った駒は押し出される）。
+    // 予告の範囲は、進んだあとに新しく踏むマス
+    public static readonly BossAttackDef MaouStep = new BossAttackDef
+    {
+        Id = "maouStep", Name = "進撃", Summary = "8方向のどこかへ1マス進む（踏まれた駒は攻撃を受ける）",
+        Description = "8 方向のどれかへ 1 マス進み、踏みつけた駒を蹴散らす（王将は被弾して押し出される）。進む先は予告の間、赤く光る。",
+        TelegraphSec = 2.5f, Color = 0xff9100,
+    };
+
+    // 跳躍：王将のいるマスを中心に着地点（3×3）を決め、予告の 3 秒間ずっと表示する。予告が終わると着地し、着地点の駒は踏まれて攻撃を受ける。
+    // 生き残った駒（王将など）は着地点の外へはじき飛ばされる（ノックバック）
+    public static readonly BossAttackDef MaouJump = new BossAttackDef
+    {
+        Id = "maouJump", Name = "跳躍", Summary = "王将のいた場所へ跳んで踏みつける（3×3）",
+        Description = "王将のいた場所を狙って跳び上がり、3 秒後に着地して 3×3 マスを踏みつける。着地点は予告の間ずっと表示される。踏まれた王将は被弾し、外へはじき飛ばされる。",
+        TelegraphSec = 3f, Color = 0xd500f9,
+    };
+
+    // 斬り払い：王将の方を向き、正面に接する 横 3（ボスの幅）× 縦 1 か、正面の中央の筋の 縦 MaouSlashDepth × 横 1 を斬る（どちらかを予告の始めにランダムで選ぶ）
+    public static readonly BossAttackDef MaouSlash = new BossAttackDef
+    {
+        Id = "maouSlash", Name = "斬り払い", Summary = "正面の 横3×縦1 か 縦3×横1 を斬る",
+        Description = "剣で正面を斬り払う。正面に接する横 3 マス × 縦 1 マスか、正面の中央の縦 3 マス × 横 1 マスのどちらか。範囲は 2 秒前から表示される。",
+        TelegraphSec = 2f, Color = 0xff1744,
+    };
+    public const int MaouSlashDepth = 3;
+
+    public static readonly IReadOnlyList<BossAttackDef> All = new List<BossAttackDef> { Sweep, Smash, Rampage, Spin, Summon, Bow, Greatsword, Guard, Deploy, MaouStep, MaouJump, MaouSlash };
 
     public static BossAttackDef ById(string id)
     {
@@ -286,7 +324,32 @@ public static class BossDefs
         Color = 0x00897b,
     };
 
-    public static readonly IReadOnlyList<BossDef> All = new List<BossDef> { Akaoni, Daishogun, Kishi };
+    // 要塞：アドベンチャー形式のボス（Match/FortressEngine.cs）。王将 1 枚で回廊の 5 階層を進む。
+    //  第 1 階層：番兵を 10 体倒す（盤上は 3 体まで・倒すと歩が持ち駒に入る）→ 一番上の 3 マスへ
+    //  第 2 階層：左右の道のスイッチを、持ち駒の歩で 2 つとも押す → 一番上の 3 マスへ（ここまで魔法・錬成なし）
+    //  第 3 階層：錬成が使える。離れたマスの番兵 2 体を狙撃手で倒す → 一番上の 3 マスへ
+    //  第 4 階層：魔法の剣・ワープが使える。門の番兵 3 体を剣で同時に倒す → ワープで 5一へ
+    //  第 5 階層：9×9 の盤で大魔王（3×3・HP 100）と戦う。すべての力が使える。大魔王を倒せば討伐成功
+    public static readonly BossDef Yousai = new BossDef
+    {
+        Id = "yousai", Name = "要塞", Title = "大魔王の回廊", BossName = "大魔王",
+        Description = "大魔王が待つ 5 階層の要塞。王将 1 枚で乗り込み、番兵を倒し、スイッチを押し、錬成と魔法の封印を解きながら回廊を進め。最上階で大魔王（HP 100）を倒せば討伐成功。",
+        IsFortress = true,
+        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100,
+        CooldownSec = 0.5f,
+        Attacks = new[]
+        {
+            new BossAttackEntry { Id = "maouStep", Weight = 3 },
+            new BossAttackEntry { Id = "maouJump", Weight = 1 },
+            new BossAttackEntry { Id = "maouSlash", Weight = 1 },
+        },
+        KingMaxHits = 5,
+        CostLimit = 0, ForgeSlots = 2,
+        FixedForgeTypes = new[] { PieceType.Pawn, PieceType.Sniper },
+        Color = 0x6a1b9a,
+    };
+
+    public static readonly IReadOnlyList<BossDef> All = new List<BossDef> { Akaoni, Daishogun, Kishi, Yousai };
 
     // Id からボスの定義を引く（なければ null）
     public static BossDef ById(string id)

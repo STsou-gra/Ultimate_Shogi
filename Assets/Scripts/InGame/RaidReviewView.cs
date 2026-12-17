@@ -52,6 +52,7 @@ public class RaidReviewView : MonoBehaviour
     int openedFrame;
     bool? hintForPad;
     bool shogi;                 // 棋士戦（BossDef.IsShogiBoss）の最終確認
+    bool fortress;              // 要塞（BossDef.IsFortress）の最終確認（初期配置は選べない。錬成駒と魔法は選べる）
 
     public bool IsOpen => canvasRoot != null && canvasRoot.activeSelf;
 
@@ -74,10 +75,11 @@ public class RaidReviewView : MonoBehaviour
         if (canvasRoot != null) canvasRoot.SetActive(true);
         // 棋士戦：初期配置（王将 1 枚）と錬成駒は選べないので、「変更」は魔法スキルだけ
         shogi = def != null && def.IsShogiBoss;
-        editPlacementButton.interactable = !shogi;
+        fortress = def != null && def.IsFortress;
+        editPlacementButton.interactable = !shogi && !fortress;
         editForgeButton.interactable = !shogi;
         foreach (Button e in new[] { editPlacementButton, editForgeButton, editMagicButton }) PaintFocus(e, false);
-        editButtons = shogi ? new[] { editMagicButton } : new[] { editPlacementButton, editForgeButton, editMagicButton };
+        editButtons = shogi ? new[] { editMagicButton } : fortress ? new[] { editForgeButton, editMagicButton } : new[] { editPlacementButton, editForgeButton, editMagicButton };
         Fill(def, setup, slots);
         lastEdit = editMagicButton;
         SetFocus(startButton);
@@ -108,6 +110,8 @@ public class RaidReviewView : MonoBehaviour
         if (stepText != null) stepText.text = "最終確認";
         if (guideText != null) guideText.text = shogi
             ? "棋士戦：あなたの駒は王将 1 枚だけ。錬成はなく、魔法スキルで戦います。内容を確認して「出撃」を押してください（魔法は「変更」で選び直せます）。"
+            : fortress
+            ? "要塞：王将 1 枚で回廊を進みます。錬成は第 3 階層から、魔法（剣・ワープ）は第 4 階層から、すべての力は大魔王の待つ第 5 階層から使えます。内容を確認して「出撃」を押してください。"
             : "選んだ内容を確認して「出撃」を押してください。直したいものは「変更」で選び直せます（選び直して「決定」を押すと、この画面に戻ります）。";
 
         List<RaidPlacement> pieces = setup != null ? setup.pieces : new List<RaidPlacement>();
@@ -136,6 +140,11 @@ public class RaidReviewView : MonoBehaviour
         if (shogi)
         {
             placementText.text = "王将 1 枚（5九）だけ\n<size=85%><color=#BDBDBD>棋士は本将棋の初期配置の 20 枚</color></size>";
+            return;
+        }
+        if (fortress)
+        {
+            placementText.text = $"王将 1 枚（5九）だけ\n<size=85%><color=#BDBDBD>全 {FortressRules.BossFloor} 階層の回廊。最上階で大魔王（HP {(def != null ? def.Hp : 0)}）が待つ</color></size>";
             return;
         }
         int cost = RaidRules.FormationCost(pieces);
@@ -174,9 +183,10 @@ public class RaidReviewView : MonoBehaviour
             RaidForgeOption? r = RaidRules.ForgeRecipeOf(t);
             sb.Append($"　{PieceNames.Full(t)}{(r.HasValue ? $"<color=#FFD54A>（{r.Value.Cost} エナジー）</color>" : "")}\n");
         }
-        sb.Append("\n<color=#69F0AE>◆ 自動で錬成できる駒</color>　<size=80%>初期配置にある種類</size>\n");
+        sb.Append(fortress ? "\n<color=#69F0AE>◆ 最初から錬成できる駒</color>　<size=80%>錬成は第 3 階層から</size>\n"
+                           : "\n<color=#69F0AE>◆ 自動で錬成できる駒</color>　<size=80%>初期配置にある種類</size>\n");
         List<string> auto = new List<string>();
-        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(setup))
+        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(setup, def))
         {
             if (picks.Contains(o.Type)) continue;
             auto.Add($"{PieceNames.Full(o.Type)}<color=#FFD54A>（{o.Cost}）</color>");

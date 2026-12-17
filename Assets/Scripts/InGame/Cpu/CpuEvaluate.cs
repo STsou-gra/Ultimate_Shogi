@@ -182,7 +182,9 @@ public static class CpuEvaluate
     {
         BossState b = s.boss;
         double score = WBossDamage * (b.maxHp - b.hp);
-        if (!b.IsAlive) return score;
+        if (s.FortressFloor == 2) score += FortressRoadScore(s);
+        if (!b.IsAlive) return score; // 要塞の第 1〜4 階層は、ボス（大魔王）が眠っている
+
 
         // 次に攻撃できるボスのマス
         int reach = 0;
@@ -210,6 +212,21 @@ public static class CpuEvaluate
             int dx = System.Math.Max(0, System.Math.Max(b.x - p.x, p.x - (b.x + b.h - 1)));
             int dy = System.Math.Max(0, System.Math.Max(b.y - p.y, p.y - (b.y + b.w - 1)));
             score -= WBossApproach * System.Math.Max(dx, dy);
+        }
+        return score;
+    }
+
+    const double WFortressRoad = 0.5;   // 要塞の第 2 階層：押していないスイッチの道を 1 マス進むごと（味方の CPU が歩をスイッチへ進める）
+
+    static double FortressRoadScore(BoardSnapshot s)
+    {
+        double score = 0;
+        foreach (SnapshotPiece p in s.pieces)
+        {
+            if (p.Owner != PlayerType.Player1 || p.type == PieceType.King) continue;
+            int i = FortressRules.RoadOf(2, p.x, p.y);
+            if (i < 0 || (s.raid.switches & (1 << i)) != 0) continue;
+            score += WFortressRoad * (p.x - FortressRules.RoadMinX + 1);
         }
         return score;
     }

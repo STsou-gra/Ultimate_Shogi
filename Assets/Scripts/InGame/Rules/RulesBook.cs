@@ -126,6 +126,35 @@ public static class RulesBook
          .Text("魔法スキルのチュートリアルを兼ねる：対局の始めに魔法の使い方の説明が出て、王手をかけられたときなどにヒントが出る。", 2);
     }
 
+    // アドベンチャー形式のボス（要塞。BossDefs.Yousai・Match/FortressEngine.cs）の節
+    static void FortressSection(RulesPage p, BossDef def, RulesSources src)
+    {
+        p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
+         .Text($"初期配置はなく、王将 1 枚（5九）で始まる。錬成駒は {def.ForgeSlots} 種まで選べ、歩・狙撃手はいつも錬成できる。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
+         .Text("階層にないマスは奈落（入れない・置けない・ワープできない）。目標を果たして王将が出口に入ると次の階層へ。そのとき王将以外の駒は持ち駒に戻り、王将は 5九 から。", 2)
+         .Text("持ち駒（倒した番兵の歩など）は錬成メニューから無料で置ける（どの階層でも）。錬成は第 3 階層から、魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて使える。", 2)
+         .Text($"番兵：3 秒ごとに十字の方向へ 1 マス動き、隣のプレイヤーの駒を襲う（王将は被弾）。一撃で倒せる。王将は {def.KingMaxHits - 1} 回まで耐える。", 2);
+        for (int f = 1; f < FortressRules.BossFloor; f++)
+        {
+            string text;
+            switch (f)
+            {
+                case 1: text = $"4〜6筋の縦 9 マスの回廊。番兵が合わせて {FortressRules.Floor1Kills} 体（盤上は {FortressRules.Floor1MaxAlive} 体まで。倒すたびにランダムのマスに現れる）。倒すと歩が持ち駒に入る。{FortressRules.Floor1Kills} 体倒すと一段の 3 マスが出口になる。"; break;
+                case 2: text = "回廊の左右に道（8筋・2筋の六段〜四段）があり、上（8四・2四）がスイッチ。道は回廊とつながっていないので、持ち駒の歩を道に置いて進ませる。2 つとも押すと出口が開く。"; break;
+                case 3: text = "2二・8二に動かない番兵、2八・8八に空きマス。錬成が使える：狙撃手を錬成して置き、2 体とも狙撃すると出口が開く。"; break;
+                default: text = "4七〜6九の 3×3 と 4一〜6一。4八〜6八の門の番兵は 3 体同時に倒さないと、すぐ現れ直す。魔法の剣でまとめて斬り、開いた門の先の 5一 へワープで飛ぶ。"; break;
+            }
+            p.Text($"{FortressRules.FloorTitle(f)}：{text}", 2);
+        }
+        p.Text($"{FortressRules.FloorTitle(FortressRules.BossFloor)}：9×9 の盤で{def.PieceName}（{def.W}×{def.H} マス・HP {def.Hp}）と戦う。すべての力が使える。{def.PieceName}を倒せば討伐成功。", 2);
+        foreach (BossAttackEntry entry in def.Attacks)
+        {
+            BossAttackDef a = BossAttacks.ById(entry.Id);
+            if (a == null) continue;
+            p.Text($"{a.Name}（重み {entry.Weight}）：{Clean(a.Description)}（予告 {a.TelegraphSec:0.#} 秒）", 3);
+        }
+    }
+
     // ------------------------------------------------------------
     //  討伐任務（ボスバトル）。数値は定義（BossDefs・BossAttacks・RaidRules・MinionRules）から作る
     // ------------------------------------------------------------
@@ -135,7 +164,8 @@ public static class RulesBook
         p.Heading("討伐任務（ボスバトル）")
          .Text("タイトル画面の「討伐任務」で遊ぶ。プレイヤー 1 人（先手・盤の手前）でボスに挑み、ボスの HP を 0 にすれば討伐成功（クリアタイムが出る。大将軍は兵の全滅も必要）。戦闘型は合戦将棋型（手番なし）。")
          .Text("流れ：ボス選択 → 編成（駒の配置）→ 錬成駒 → 魔法スキル → 対局 → 結果（「もう一度」「ボス選択へ」「棋譜を保存」「タイトルへ」）。")
-         .Text("棋士だけは本将棋型（手番あり）の別の戦い方：編成・錬成駒はなく、ボス選択 → 魔法スキル → 対局（下の「棋士」を参照）。", 1);
+         .Text("棋士だけは本将棋型（手番あり）の別の戦い方：編成・錬成駒はなく、ボス選択 → 魔法スキル → 対局（下の「棋士」を参照）。", 1)
+         .Text("要塞はアドベンチャー形式：初期配置はなく、ボス選択 → 錬成駒 → 魔法スキル → 対局。王将 1 枚で 5 つの階層を進む（下の「要塞」を参照）。", 1);
 
         p.Heading("編成");
         List<string> costs = new List<string>();
@@ -179,6 +209,11 @@ public static class RulesBook
             if (def.IsShogiBoss)
             {
                 ShogiBossSection(p, def, src);
+                continue;
+            }
+            if (def.IsFortress)
+            {
+                FortressSection(p, def, src);
                 continue;
             }
             p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)

@@ -4,7 +4,8 @@ using UnityEngine;
 // Gunpowder（火薬）・Sniper（狙撃手）・Bird（鳥）・Giant（巨人）は錬成で作るオリジナル駒（Prototype の src/defs/pieces.js の KAYAKU・SNIPER・TORI・KYOJIN）
 // Kooni（小赤鬼）は討伐任務のボスの手下（Prototype の KOONI。ボスの席＝後手の駒。編成・錬成・持ち駒にはならない。PieceRules.IsMinion）
 // GunFu（軍歩兵）・GunJu（軍銃兵）・Bouheki（防壁）は大将軍の陣の駒（Prototype の GUNFU・GUNJU・BOUHEKI。ボスの席の駒。PieceRules.IsMinion・IsWallPiece）
-public enum PieceType { King, Rook, Bishop, GoldGeneral, SilverGeneral, Knight, Lance, Pawn, Gunpowder, Sniper, Bird, Giant, Kooni, GunFu, GunJu, Bouheki }
+// Banpei（番兵）は要塞の各階層の敵（ボスの席の駒。十字方向に動いて襲う・一撃で倒れる。Match/FortressEngine.cs）
+public enum PieceType { King, Rook, Bishop, GoldGeneral, SilverGeneral, Knight, Lance, Pawn, Gunpowder, Sniper, Bird, Giant, Kooni, GunFu, GunJu, Bouheki, Banpei }
 public enum PlayerType { Player1, Player2 }
 public abstract class GamePiece : MonoBehaviour
 {

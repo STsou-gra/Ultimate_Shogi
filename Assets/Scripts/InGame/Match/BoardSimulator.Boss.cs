@@ -37,9 +37,11 @@ public static partial class BoardSimulator
         // ボスの席の初期配置の駒（大将軍の陣）。軍銃兵は置いたときに照準を選ぶ（対局の乱数）
         BossEngine<SnapshotPiece>.PlaceEnemies(new SnapshotBossHost(s), def);
         s.recipes.Clear();
-        foreach (RaidForgeOption r in RaidRules.ForgeRecipes(formation)) s.recipes.Add(new SnapshotRecipe { piece = r.Type, cost = r.Cost });
+        foreach (RaidForgeOption r in RaidRules.ForgeRecipes(formation, def)) s.recipes.Add(new SnapshotRecipe { piece = r.Type, cost = r.Cost });
         if (s.Mode.TranscendentUnlockedFromStart) s.players[(int)PlayerType.Player1].transcendentUnlocked = true;
         s.players[(int)PlayerType.Player2].skills.Clear();
+        // 要塞：ボス（大魔王）は眠らせて、第 1 階層から始める（Match/FortressEngine.cs）
+        if (def.IsFortress) FortressEngine<SnapshotPiece>.Begin(new SnapshotBossHost(s));
     }
 
     // ------------------------------------------------------------
@@ -121,6 +123,31 @@ public static partial class BoardSimulator
             if (p.IsWallPiece) p.hp = WallRules.MaxHp;
             s.Place(p);
             return p;
+        }
+
+        // 要塞：マスを階層の形にする（階層にないマスは破壊。炎上・落とし穴・壁は消す）
+        public void SetFloorCells(bool[] open)
+        {
+            for (int i = 0; i < s.cells.Length && i < open.Length; i++)
+            {
+                SnapshotCell c = s.cells[i];
+                c.state = open[i] ? CellState.Normal : CellState.Broken;
+                c.burnUntil = -1;
+                c.trap = -1;
+                c.wall = -1;
+            }
+        }
+
+        public int HandCount(PlayerType owner, PieceType type) => s.HandCount(owner, type);
+        public void AddToHand(PlayerType owner, PieceType type) => BoardSimulator.AddToHand(s, owner, type, true);
+
+        public void ReturnToHand(SnapshotPiece p)
+        {
+            if (!s.Contains(p)) return;
+            PlayerType owner = p.Owner;
+            PieceType type = p.type;
+            s.Remove(p);
+            BoardSimulator.AddToHand(s, owner, type, true);
         }
 
         public void Emit(BossEvent e)

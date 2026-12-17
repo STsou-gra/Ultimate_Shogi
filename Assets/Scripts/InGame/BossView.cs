@@ -256,7 +256,10 @@ public class BossView : MonoBehaviour
             ? new Vector3(Mathf.Sin(Time.unscaledTime * 90f), Mathf.Cos(Time.unscaledTime * 70f), 0f) * 0.06f * (shakeTime / 0.3f)
             : Vector3.zero;
 
-        bool alive = b.hp > 0;
+        bool alive = b.hp > 0 && !b.dormant;
+        // 要塞の第 1〜4 階層：大魔王は眠っていて盤にいない（絵を出さない）
+        bossSr.enabled = !b.dormant;
+        clubSr.enabled = !b.dormant;
         if (shownBossId != b.id)
         {
             // ボスごとの絵（赤鬼王・大将軍）と向きの印（金棒・大剣）
@@ -309,7 +312,7 @@ public class BossView : MonoBehaviour
     void UpdateCells(BossState b, BossAiState ai, float pulse, float dt)
     {
         foreach (SpriteRenderer sr in cellSr) sr.gameObject.SetActive(false);
-        bool alive = b.hp > 0;
+        bool alive = b.hp > 0 && !b.dormant;
 
         if (alive && ai.phase == BossAiState.Telegraph && ai.hasCells)
         {
@@ -349,7 +352,7 @@ public class BossView : MonoBehaviour
     // 予告の「技の名前 ＋ 残り秒数」（範囲の中心。範囲を出さない予告・暴れ回りの間はボスの上）
     void UpdateLabel(BossState b, BossAiState ai, int secLeft, float pulse)
     {
-        bool alive = b.hp > 0;
+        bool alive = b.hp > 0 && !b.dormant;
         BossAttackDef atk = BossAttacks.ById(ai.attack);
         bool show = false, acting = false;
         Vector3 at = bossPos;
@@ -386,10 +389,11 @@ public class BossView : MonoBehaviour
         label.transform.localPosition = new Vector3(Mathf.Clamp(at.x, -2.6f, 2.6f), at.y, -0.2f);
     }
 
-    // 暴れ回りの次の 1 歩の矢印（ボスの中心から行き先の中心へ）
+    // 暴れ回りの次の 1 歩の矢印（ボスの中心から行き先の中心へ）。大魔王の進撃・跳躍は予告の間、行き先へ
     void UpdateStepArrow(BossState b, BossAiState ai)
     {
-        bool show = b.hp > 0 && ai.phase == BossAiState.Acting && ai.hasNext && (ai.next.x != b.x || ai.next.y != b.y);
+        bool moving = ai.phase == BossAiState.Acting || ai.phase == BossAiState.Telegraph;
+        bool show = b.hp > 0 && !b.dormant && moving && ai.hasNext && (ai.next.x != b.x || ai.next.y != b.y);
         stepArrow.gameObject.SetActive(show);
         if (!show) return;
         Vector3 from = CenterOf(b, b.x, b.y);
@@ -549,6 +553,19 @@ public class BossView : MonoBehaviour
             case BossEventType.Defeated:
                 AddPopup("討伐！", new MatchSquare(gameSystem.Boss.x + 1, gameSystem.Boss.y + 1), new Color(1f, 0.9f, 0.3f, 1f), 9f);
                 break;
+            case BossEventType.FloorStart:
+                // 要塞：新しい階層（盤の中央に階層の名前）
+                AddPopup(FortressRules.FloorTitle(e.Hits), new MatchSquare(4, 4), new Color(1f, 0.85f, 0.35f, 1f), 6.5f);
+                nextHudRefresh = 0f;
+                break;
+            case BossEventType.FloorOpen:
+                if (e.Cells != null && e.Cells.Count > 0) AddPopup(e.Hits == 4 ? "門が開いた！" : "出口が開いた！", e.Cells[e.Cells.Count / 2], new Color(0.5f, 1f, 1f, 1f), 5.5f);
+                nextHudRefresh = 0f;
+                break;
+            case BossEventType.FloorProgress:
+                if (BoardCells.InBounds(e.At.x, e.At.y)) AddPopup(e.Text.Contains("スイッチ") ? "ON!" : "復活", e.At, new Color(1f, 0.95f, 0.5f, 1f), 4.5f);
+                nextHudRefresh = 0f;
+                break;
         }
     }
 
@@ -601,17 +618,72 @@ public class BossView : MonoBehaviour
     //  ボスのパネル
     // ------------------------------------------------------------
 
+    private string fortressHudKey;   // 要塞の階層のパネルに今書いてある内容（同じなら作り直さない。null = 書いていない）
+
+    // 要塞の第 1〜4 階層（大魔王が眠っている間）：ボスのパネルに、階層の名前・目標・使える力を出す。出したら true。
+    // 第 5 階層になったら、ふつうのボスのパネルを最初から書き直す
+    bool RefreshFortressHud(BossState b)
+    {
+        RaidState r = gameSystem.Raid;
+        if (!gameSystem.IsFortress || !b.dormant || r == null)
+        {
+            if (fortressHudKey != null)
+            {
+                fortressHudKey = null;
+                hudShown = false;
+            }
+            return false;
+        }
+        BossDef def = b.Def;
+        string objective = FortressRules.Objective(r);
+        int max = def != null ? def.KingMaxHits : 3;
+        string key = $"{r.floor}|{objective}|{r.kingHits}|{max}|{b.maxHp}";
+        if (key == fortressHudKey) return true;
+        fortressHudKey = key;
+        hudShown = false;
+
+        headerText.text = $"【要塞】 {FortressRules.FloorTitle(r.floor)}";
+        hpText.text = $"{(def != null ? def.PieceName : "ボス")} HP {b.maxHp}（第 {FortressRules.BossFloor} 階層で待つ）";
+        hpFill.rectTransform.anchorMax = new Vector2(1f, 1f);
+        hpFill.rectTransform.offsetMax = new Vector2(-2f, -2f);
+        hpFill.color = RuntimeUi.Hex(0x6a1b9a);
+        stateText.text = FortressRules.ExitOpen(r) ? $"<color=#80FFFF>{objective}</color>" : $"<color=#FFD54A>{objective}</color>";
+
+        int left = Mathf.Max(0, max - 1 - r.kingHits);
+        StringBuilder hearts = hudBuilder;
+        hearts.Clear();
+        for (int i = 0; i < max - 1; i++) hearts.Append(i < left ? "<color=#4FC3F7>◆</color>" : "<color=#555566>◇</color>");
+        kingText.text = left > 0 ? $"王将の盾 {hearts}　あと {left} 回まで耐える（{max} 回目で負け）"
+                                 : $"王将の盾 {hearts}　<color=#FF8A80>次に攻撃を受けると負け</color>";
+
+        StringBuilder sb = hudBuilder;
+        sb.Clear();
+        string Mark(bool ok) => ok ? "<color=#69F0AE>○</color>" : "<color=#FF8A80>×</color>";
+        bool forge = FortressRules.ForgeBlockReason(r.floor) == null;
+        bool someMagic = r.floor >= FortressRules.MagicFloor;
+        sb.Append("<color=#B0B0BC>使える力：</color>持ち駒 ").Append(Mark(true))
+          .Append("　錬成 ").Append(Mark(forge))
+          .Append("　魔法 ").Append(Mark(someMagic)).Append(someMagic && r.floor < FortressRules.BossFloor ? "（剣・ワープ）" : "").Append('\n');
+        sb.Append("<color=#B0B0BC>番兵：3 秒ごとに十字に 1 マス動いて襲ってくる。一撃で倒せる</color>\n");
+        sb.Append("<color=#B0B0BC>持ち駒（倒した番兵の歩など）は錬成メニューから置ける（無料）</color>");
+        listText.text = sb.ToString();
+        return true;
+    }
+
     void RefreshHud(BossState b, BossAiState ai, int secLeft)
     {
+        if (RefreshFortressHud(b)) return;
         BossDef def = b.Def;
-        string name = def != null ? def.Name : "ボス";
+        string name = def != null ? def.PieceName : "ボス";
         bool first = !hudShown;
         hudShown = true;
         bool defChanged = first || def != hudDef;
         hudDef = def;
         if (defChanged)
         {
-            headerText.text = def != null && !string.IsNullOrEmpty(def.Title) ? $"【ボス】 {name}　<size=70%>{def.Title}</size>" : $"【ボス】 {name}";
+            // 要塞は第 5 階層の名前を肩書きにする
+            string title = def != null && def.IsFortress ? FortressRules.FloorTitle(FortressRules.BossFloor) : def != null ? def.Title : null;
+            headerText.text = !string.IsNullOrEmpty(title) ? $"【ボス】 {name}　<size=70%>{title}</size>" : $"【ボス】 {name}";
         }
 
         if (first || b.hp != hudHp || b.maxHp != hudMaxHp)

@@ -116,10 +116,18 @@ public class FormationView : MonoBehaviour
 
         // 前回のそのボスの編成があれば、それを並べた状態で開く。なければおまかせ配置
         RaidFormation prev = MatchSetup.LastFormation(def.Id);
-        if (prev != null)
+        if (def.IsFortress)
+        {
+            // 要塞：初期配置は選ばない（王将 1 枚で始まる）。錬成駒のページから
+            RaidFormation f = RaidRules.FortressFormation(prev, def);
+            editor = new FormationEditor(f.pieces);
+            picks = new List<PieceType>(f.forgePicks);
+            page = 2;
+        }
+        else if (prev != null)
         {
             editor = new FormationEditor(prev.pieces.ConvertAll(f => f.Clone()));
-            picks = RaidRules.PrunedForgePicks(editor.Formation, prev.forgePicks);
+            picks = RaidRules.PrunedForgePicks(editor.Formation, prev.forgePicks, def);
         }
         else editor = new FormationEditor(RaidRules.AutoFormation(def));
         canvas = GetComponentInParent<Canvas>();
@@ -408,7 +416,7 @@ public class FormationView : MonoBehaviour
     void AfterEdit()
     {
         notice = "";
-        picks = RaidRules.PrunedForgePicks(formation, picks);
+        picks = RaidRules.PrunedForgePicks(formation, picks, def);
         RuntimeUi.ClearUiSelection();
         Refresh();
     }
@@ -418,9 +426,10 @@ public class FormationView : MonoBehaviour
         if (page != 2) return;
         notice = "";
         bool refused = false;
-        if (RaidRules.AutoForgeTypes(formation).Contains(type))
+        if (RaidRules.AutoForgeTypes(formation, def).Contains(type))
         {
-            notice = $"{PieceNames.Full(type)}は初期配置にあるので、選ばなくても自動で錬成できます。";
+            notice = def.IsFortress ? $"{PieceNames.Full(type)}は要塞では最初から錬成できます（選ばなくてよい）。"
+                                    : $"{PieceNames.Full(type)}は初期配置にあるので、選ばなくても自動で錬成できます。";
             refused = true;
         }
         else if (picks.Contains(type)) picks.Remove(type);
@@ -498,7 +507,7 @@ public class FormationView : MonoBehaviour
             SceneManager.LoadScene(SceneNames.Organization);
             return;
         }
-        if (page == 2)
+        if (page == 2 && !def.IsFortress)
         {
             page = 1;
             notice = "";
@@ -527,7 +536,9 @@ public class FormationView : MonoBehaviour
     {
         titleText.text = page == 1 ? $"討伐任務：{def.Name}　駒の編成と配置" : $"討伐任務：{def.Name}　錬成駒";
         stepText.text = editing != RaidEditTarget.None ? "最終確認から変更" : page == 1 ? "STEP 2 / 3" : "STEP 2 / 3（錬成駒）";
-        guideText.text = page == 1
+        guideText.text = def.IsFortress
+            ? $"要塞には王将 1 枚で乗り込みます（初期配置はありません）。歩と狙撃手は最初から錬成できます（錬成は第 {FortressRules.ForgeFloor} 階層から）。ほかに錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。"
+            : page == 1
             ? $"駒ごとのコストの合計が {def.CostLimit} 以下になるように、自陣（手前 3 段）に駒を並べてください。王将は必ず 1 枚（コスト 0。ボスの攻撃に {def.KingMaxHits - 1} 回まで耐える）。火薬・狙撃手・鳥も置けます。"
             : $"初期配置に置いた駒の種類（王将を除く）は、対局中にエナジーで自動で錬成できます。それ以外の駒の種類から、錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい。1 種につき枠 1 つ）。";
         placePage.SetActive(page == 1);
@@ -545,7 +556,7 @@ public class FormationView : MonoBehaviour
         }
         else
         {
-            backLabel.text = page == 1 ? "◀ ボス選択に戻る" : "◀ 配置に戻る";
+            backLabel.text = page == 1 || def.IsFortress ? "◀ ボス選択に戻る" : "◀ 配置に戻る";
             nextLabel.text = page == 1 ? "決定 ▶ 錬成駒へ" : "決定 ▶ 魔法スキルへ";
         }
         nextButton.interactable = errors.Count == 0;
@@ -591,7 +602,7 @@ public class FormationView : MonoBehaviour
 
     void RefreshForgePage()
     {
-        HashSet<PieceType> auto = RaidRules.AutoForgeTypes(formation);
+        HashSet<PieceType> auto = RaidRules.AutoForgeTypes(formation, def);
         foreach (FormationPieceButton card in forgeCards)
         {
             RaidForgeOption? recipe = RaidRules.ForgeRecipeOf(card.Type);
@@ -602,11 +613,12 @@ public class FormationView : MonoBehaviour
             card.Image.color = isAuto ? new Color(0.14f, 0.2f, 0.16f, 1f) : on ? ButtonOn : ButtonOff;
             card.Outline.effectColor = on ? RuntimeUi.ArcadeYellow : isAuto ? new Color(0.41f, 0.94f, 0.68f, 0.6f) : new Color(1f, 1f, 1f, 0.5f);
             card.Outline.effectDistance = on ? new Vector2(4f, -4f) : new Vector2(2f, -2f);
-            string status = isAuto ? "<color=#69F0AE>初期配置にある：自動で錬成可</color>" : on ? "<color=#FFD54A>★ 選択中（枠 1 つ）</color>" : "<color=#9E9E9E>押して選ぶ</color>";
+            string autoText = def.IsFortress ? "最初から錬成できる" : "初期配置にある：自動で錬成可";
+            string status = isAuto ? $"<color=#69F0AE>{autoText}</color>" : on ? "<color=#FFD54A>★ 選択中（枠 1 つ）</color>" : "<color=#9E9E9E>押して選ぶ</color>";
             card.Label.text = $"<size=130%>{PieceNames.Full(card.Type)}</size>\n<color=#FFD54A>錬成 {o.Cost} エナジー</color>\n<size=80%>{status}</size>";
         }
         List<string> names = new List<string>();
-        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(CurrentSetup)) names.Add($"{PieceNames.Full(o.Type)}（{o.Cost}）");
+        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(CurrentSetup, def)) names.Add($"{PieceNames.Full(o.Type)}（{o.Cost}）");
         forgeSummary.text = $"錬成枠 {picks.Count} / {def.ForgeSlots}\n錬成できる駒：{(names.Count > 0 ? string.Join("・", names) : "なし")}";
         string op = !string.IsNullOrEmpty(notice) ? notice
             : picks.Count < def.ForgeSlots ? $"▶錬成したい駒を押して選んでください（あと {def.ForgeSlots - picks.Count} 種）。選んだ駒をもう一度押すと外せます。"

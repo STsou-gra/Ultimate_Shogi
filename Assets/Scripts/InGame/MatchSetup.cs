@@ -50,6 +50,8 @@ public static class MatchSetup
     public static BossDef Boss => BossDefs.ById(BossId);
     // 本将棋型のボス（棋士戦）か：編成はなく（王将 1 枚）、駒の編成の画面をとばして魔法スキルの画面へ進む
     public static bool IsShogiBoss => IsBossRaid && Boss != null && Boss.IsShogiBoss;
+    // 要塞（アドベンチャー形式のボス）か：初期配置は選ばず（王将 1 枚）、錬成駒と魔法スキルだけ編成する
+    public static bool IsFortress => IsBossRaid && Boss != null && Boss.IsFortress;
     // モードの定義（棋譜の config.mode・局面の mode・ハッシュに Id が入る）
     public static GameModeDef GameMode => !IsBossRaid ? GameModes.Versus : IsShogiBoss ? GameModes.ShogiRaid : GameModes.BossRaid;
 
@@ -87,6 +89,7 @@ public static class MatchSetup
         BossDef def = Boss;
         if (def != null) RulesetId = def.RulesetId;
         if (def != null && def.IsShogiBoss) Formation = RaidRules.SoloKingFormation(); // 棋士戦：王将 1 枚だけ
+        if (def != null && def.IsFortress) Formation = RaidRules.FortressFormation(Formation, def); // 要塞：王将 1 枚と錬成駒
         LastBossId = BossId;
         RememberFormation(BossId, Formation);
     }

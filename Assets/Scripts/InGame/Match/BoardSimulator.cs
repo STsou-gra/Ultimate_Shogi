@@ -452,6 +452,7 @@ public static partial class BoardSimulator
     static bool CanForge(BoardSnapshot s, PlayerType owner, SnapshotRecipe r)
     {
         if (s.Mode.IsSoloKingSeat(owner)) return false; // 棋士戦のプレイヤーは錬成できない
+        if (FortressRules.ForgeBlockReason(s.FortressFloor) != null) return false; // 要塞：第 1・2 階層は錬成できない
         return !s.online && s.Player(owner).energy >= r.cost;
     }
 

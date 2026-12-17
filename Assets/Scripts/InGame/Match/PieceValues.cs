@@ -23,6 +23,7 @@ public static class PieceValues
             case PieceType.GunFu: return 0;     // 大将軍の兵・防壁も同じ
             case PieceType.GunJu: return 0;
             case PieceType.Bouheki: return 0;
+            case PieceType.Banpei: return 0;    // 要塞の番兵（倒すと歩が持ち駒に入る。FortressEngine）
             default: return 0;
         }
     }

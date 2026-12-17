@@ -101,13 +101,31 @@ public partial class GameSystem
     }
 
     // 操作中の席が今 recipe を錬成できるか（ルールの分：エナジーなど。一覧・選ぶ帯の地の色。操作中かどうかは見ない）
-    public bool IsForgeUsable(ForgeRecipe recipe) => recipe != null && FindRecipe(recipe.pieceType) == recipe && !IsForgeBlocked(FocusSide, recipe);
+    // （要塞：その駒が持ち駒にあれば、錬成せずに置けるので使える）
+    public bool IsForgeUsable(ForgeRecipe recipe) => recipe != null && FindRecipe(recipe.pieceType) == recipe && (FortressHandOf(FocusSide, recipe) > 0 || !IsForgeBlocked(FocusSide, recipe));
 
     // 操作中の席が今 skill を使えるか（ルールの分：エナジー・効果の対象・超常魔法の解放など。一覧・選ぶ帯の地の色）
     public bool IsSkillUsable(SkillDefinition skill) => skill != null && CanUseSkill(FocusSide, skill);
 
     // 錬成できない・魔法を使えない理由（できるなら null。説明欄に出す）
-    public string ForgeBlockReasonOf(ForgeRecipe recipe) => recipe == null ? "錬成できない駒です" : ForgeBlockReason(FocusSide, recipe);
+    public string ForgeBlockReasonOf(ForgeRecipe recipe) => recipe == null ? "錬成できない駒です" : PlaceBlockReason(FocusSide, recipe);
+
+    // 要塞：操作中の席の持ち駒にある recipe の駒の数（要塞でなければ 0。一覧に「持ち駒 ×N」と出す）
+    public int FocusHandCountOf(ForgeRecipe recipe) => FortressHandOf(FocusSide, recipe);
+
+    // 要塞：owner の持ち駒にある recipe の駒の数。あれば錬成せずに持ち駒から置く（エナジーも錬成の封印も関係ない。要塞でなければ 0）
+    int FortressHandOf(PlayerType owner, ForgeRecipe recipe)
+    {
+        if (recipe == null || !IsFortress) return 0;
+        Player p = PlayerOf(owner);
+        return p != null && p.Hand.TryGetValue(recipe.pieceType, out int n) ? n : 0;
+    }
+
+    // recipe の駒を置けない理由（置けるなら null）：持ち駒にあれば置ける（要塞）。なければ錬成できない理由
+    string PlaceBlockReason(PlayerType owner, ForgeRecipe recipe)
+    {
+        return FortressHandOf(owner, recipe) > 0 ? null : ForgeBlockReason(owner, recipe);
+    }
     public string SkillBlockReasonOf(SkillDefinition skill) => SkillBlockReason(FocusSide, skill);
 
     // 錬成の i 番目のレシピのキーボードのキー（パッドの案内のときは ""。一覧の行に小さく出す）
@@ -455,8 +473,10 @@ public partial class GameSystem
         if (i < 0) return;
         ForgeRecipe r = ForgeRecipes[i];
         SeatKeys k = s.Keys;
-        string reason = ForgeBlockReason(s.Owner.Value, r);
-        SetDirectStatus($"【錬成：駒を選ぶ】 {r.label}（{r.cost} Pt）{(reason != null ? $"　× {reason}" : "")}\n" +
+        string reason = PlaceBlockReason(s.Owner.Value, r);
+        int hand = FortressHandOf(s.Owner.Value, r);
+        string price = hand > 0 ? $"持ち駒 ×{hand}" : $"{r.cost} Pt";
+        SetDirectStatus($"【錬成：駒を選ぶ】 {r.label}（{price}）{(reason != null ? $"　× {reason}" : "")}\n" +
                         $"{k.MenuCycleLabel}：選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く場所へ ／ {k.LabelOf(SeatAction.ForgeMenu)}・{k.LabelOf(SeatAction.Cancel)}：閉じる");
     }
 
@@ -464,7 +484,7 @@ public partial class GameSystem
     void BeginForgePlacement(InputSeat s, ForgeRecipe recipe)
     {
         if (recipe == null) return;
-        string reason = ForgeBlockReason(s.Owner.Value, recipe);
+        string reason = PlaceBlockReason(s.Owner.Value, recipe);
         if (reason != null)
         {
             SetDirectStatus($"【錬成：{recipe.label}】 {reason}");
@@ -526,9 +546,11 @@ public partial class GameSystem
         if (r == null || s.Cursor == null) return;
         SeatKeys k = s.Keys;
         bool placeable = s.MovablePositions.Contains(new Vector2Int(s.Cursor.X, s.Cursor.Y));
-        string reason = ForgeBlockReason(s.Owner.Value, r);
+        string reason = PlaceBlockReason(s.Owner.Value, r);
         string warn = reason != null ? $"　× {reason}" : placeable ? "" : "　× そのマスには置けません";
-        SetDirectStatus($"【錬成：{r.label}を置く】 光っているマスに置ける（{r.cost} Pt）{warn}\n" +
+        int hand = FortressHandOf(s.Owner.Value, r);
+        string price = hand > 0 ? $"持ち駒から。残り {hand} 枚" : $"{r.cost} Pt";
+        SetDirectStatus($"【錬成：{r.label}を置く】 光っているマスに置ける（{price}）{warn}\n" +
                         $"{k.KingMoveLabel}：マスを選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く ／ {k.LabelOf(SeatAction.Cancel)}：駒の選び直し ／ {k.LabelOf(SeatAction.ForgeMenu)}：閉じる");
     }
 
@@ -569,7 +591,7 @@ public partial class GameSystem
         ForgeRecipe r = s.PlacingRecipe;
         PlayerType me = s.Owner.Value;
         Vector2Int cell = new Vector2Int(s.Cursor.X, s.Cursor.Y);
-        string reason = ForgeBlockReason(me, r);
+        string reason = PlaceBlockReason(me, r);
         if (reason != null)
         {
             SetDirectStatus($"【錬成：{r.label}を置く】 {reason}");
@@ -578,6 +600,13 @@ public partial class GameSystem
         if (!CanDropPieceTo(me, r.pieceType, cell.x, cell.y))
         {
             ShowPlacementPrompt(s);
+            return;
+        }
+        if (FortressHandOf(me, r) > 0)
+        {
+            // 要塞：持ち駒にあるので、錬成せずにそのまま打つ
+            EnqueueRealtime(MatchAction.Drop(r.pieceType, cell), me);
+            CloseDirectMenu(s, $"【持ち駒】 {r.label}を置いた（残り {FortressHandOf(me, r) - 1} 枚）");
             return;
         }
         if (!Dispatch(MatchAction.Forge(r.pieceType)))

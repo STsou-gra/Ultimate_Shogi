@@ -1789,7 +1789,8 @@ public partial class GameSystem : MonoBehaviour
     public bool CanForge(ForgeRecipe recipe)
     {
         if (recipe == null || !CanActNow || isSelectingSnipeTarget || CurrentPlayer == null) return false;
-        return FindRecipe(recipe.pieceType) == recipe && !IsForgeBlocked(CurrentSide, recipe);
+        // 要塞：持ち駒にある駒は、錬成せずに置ける（王将の直接操作の置くマスの選択へ）
+        return FindRecipe(recipe.pieceType) == recipe && (FortressHandOf(CurrentSide, recipe) > 0 || !IsForgeBlocked(CurrentSide, recipe));
     }
 
     // 錬成する（錬成ボタン・Z・X キー）：「錬成」行動を Dispatch。できたら true。
@@ -3309,6 +3310,9 @@ public partial class GameSystem : MonoBehaviour
         if (owner == null) return "プレイヤーがいません";
         // 討伐任務：使える魔法は決まっている（相手の駒・王将を前提にした魔法は使えない。RaidRules.IsMagicUsable）
         if (match != null && match.Policy.RestrictsMagic && !RaidRules.IsMagicUsable(skill.Id)) return RaidRules.MagicBlockedText;
+        // 要塞：魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて（FortressRules.MagicBlockReason）
+        string sealedMagic = FortressRules.MagicBlockReason(FortressFloor, skill.Id);
+        if (sealedMagic != null) return sealedMagic;
         if (skill.rank == SkillRank.Transcendent && match != null)
         {
             // 超常魔法：1 対局に 1 回だけ・解放条件を満たすまで使えない

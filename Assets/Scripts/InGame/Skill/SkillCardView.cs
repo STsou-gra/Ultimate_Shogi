@@ -8,7 +8,7 @@ using TMPro;
 // 編成画面の魔法スキルカード（Prototype の src/ui/SkillCard.js の SkillCard）。選択肢ボタンのプレハブ（SkillOptionButton）に付けてある：
 //  ・上から ランク・名前・説明の書き出し（入りきらなければ「…」で切る）、下の段に コスト（左）と「詳細」ボタン（右）。部品はプレハブの子に置いてある
 //  ・説明の全文と補足は「詳細」（onDetail）で SkillDetailPopup に出す。「詳細」を押してもカードの選択は切り替わらない
-//  ・選んでいる魔法は「● 選択中」、候補が選ぶ数以下で自動で選ばれている魔法は「● 自動で選択」（押しても変わらず、揺れる）
+//  ・選んでいる魔法は「● 選択中」、候補が選ぶ数以下で自動で選ばれている魔法は「● 自動で選択」（押しても変わらず、揺れる）。必ず入れる魔法（要塞の剣・ワープ）は「● 必須」
 //  ・キーボードで選んでいるカードは金色の枠（DeckSelectController が SetFocused で付ける）
 //  ・大きさは並べる親（編成画面のランクの欄の GridLayoutGroup）が決める。ランク・名前・説明は左右に伸びるように付けてある
 // 説明の文は RulesBook.MagicDescription（ルール説明の一覧と同じ文）
@@ -35,6 +35,7 @@ public class SkillCardView : MonoBehaviour, IPointerEnterHandler
 
     Action<SkillCardView> onHover;
     bool selected, locked, focused;
+    string lockedLabel;   // 変えられないときの印（null なら「自動で選択」。要塞の剣・ワープは「必須」）
     Tween shakeTween;
 
     // obj（選択肢ボタンのプレハブから作ったもの）に skill の中身を入れる。onDetail：「詳細」が押されたとき、onHover：マウスが乗ったとき（キーボードの選択を合わせる）
@@ -72,10 +73,11 @@ public class SkillCardView : MonoBehaviour, IPointerEnterHandler
     }
 
     // selected：選んでいる。locked：候補が選ぶ数以下なので自動で選ばれていて、変えられない
-    public void SetState(bool selected, bool locked)
+    public void SetState(bool selected, bool locked, string lockedLabel = null)
     {
         this.selected = selected;
         this.locked = locked;
+        this.lockedLabel = lockedLabel;
         Redraw();
     }
 
@@ -106,7 +108,7 @@ public class SkillCardView : MonoBehaviour, IPointerEnterHandler
         }
         if (badge != null)
         {
-            badge.text = !selected ? "" : locked ? "● 自動で選択" : "● 選択中";
+            badge.text = !selected ? "" : locked ? $"● {lockedLabel ?? "自動で選択"}" : "● 選択中";
             badge.color = RuntimeUi.GoldColor;
         }
     }

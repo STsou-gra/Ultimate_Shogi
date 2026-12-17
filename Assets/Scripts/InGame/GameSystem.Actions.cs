@@ -350,6 +350,8 @@ public partial class GameSystem
     {
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
         if (match != null && match.Policy.IsSoloKingSeat(owner)) return "棋士戦では錬成できません（王将と魔法だけで戦う）";
+        string sealedForge = FortressRules.ForgeBlockReason(FortressFloor); // 要塞：第 1・2 階層は錬成できない
+        if (sealedForge != null) return sealedForge;
         Player p = PlayerOf(owner);
         if (p == null) return "プレイヤーがいません";
         if (!p.HasEnoughPoint(recipe.cost)) return $"エナジー不足：あと {recipe.cost - p.Energy}";
@@ -362,6 +364,7 @@ public partial class GameSystem
     {
         if (IsOnlineMatch) return true;
         if (match != null && match.Policy.IsSoloKingSeat(owner)) return true;
+        if (FortressRules.ForgeBlockReason(FortressFloor) != null) return true;
         Player p = PlayerOf(owner);
         if (p == null) return true;
         if (!p.HasEnoughPoint(recipe.cost)) return true;
