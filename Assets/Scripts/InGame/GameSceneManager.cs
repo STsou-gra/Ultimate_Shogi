@@ -16,23 +16,6 @@ public class GameSceneManager : MonoBehaviour
         SceneManager.LoadScene(SceneNames.GameOver);
     }
 
-    // 通常対局：対戦モードを選ぶ画面（2人で対戦／CPU と対戦）へ（タイトル画面の「通常対局」と同じ）
-    public void PlayGame(){
-        TitleView.LastMode = "versus";
-        SceneManager.LoadScene(SceneNames.ModeSelect);
-    }
-
-    // 討伐任務：ボス選択の画面へ（タイトル画面の「討伐任務」と同じ）
-    public void PlayRaid(){
-        TitleView.LastMode = "raid";
-        SceneManager.LoadScene(SceneNames.BossSelect);
-    }
-
-    // スキル編成画面へ（対戦モードを選ばずに。MatchSetup は前回のまま）
-    public void Organization(){
-        SceneManager.LoadScene(SceneNames.Organization);
-    }
-
     // スキル編成画面の「対局」から呼び出す（対局画面へ）
     public void StartMatch(){
         SceneManager.LoadScene(SceneNames.Match);

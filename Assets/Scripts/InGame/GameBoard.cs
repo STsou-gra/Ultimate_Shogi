@@ -97,9 +97,8 @@ public class GameBoard : MonoBehaviour
         return false;
     }
 
-    // 初期配置の差し替え（討伐任務の編成。GameSystem.Start が UseLayout で入れる）と、盤の準備（Start）が済んだか
+    // 初期配置の差し替え（討伐任務の編成。GameSystem.Start が UseLayout で入れる）
     private List<PieceSpawnData> layoutOverride;
-    private bool started;
 
     // 初期配置を layout にする（討伐任務の編成）。盤の準備がもう済んでいれば、並べ直す
     // 盤の準備（Start）がまだでも、ここですぐ並べる（討伐任務：このあとボスの席の初期配置の駒を置き、軍銃兵が照準を選ぶので、
@@ -120,7 +119,6 @@ public class GameBoard : MonoBehaviour
     {
         GameSelectPanel[] foundPanels = GetComponentsInChildren<GameSelectPanel>(true);
         selectPanelArray.AddRange(foundPanels);
-        Debug.Log($"{selectPanelArray.Count}");
 
         for (int i = 0; i < selectPanelArray.Count; i++)
         {
@@ -132,7 +130,6 @@ public class GameBoard : MonoBehaviour
             panel.transform.localPosition = location;
         }
         AllDeactivePanel();
-        started = true;
         if (!initialPlaced) SetupInitialPieces();
     }
 
@@ -391,30 +388,6 @@ public class GameBoard : MonoBehaviour
             if (map.type == type) return map.prefab;
         }
         return null;
-    }
-
-    // ========================================================
-    // スキル用：指定したプレイヤーの特定の駒がどこにあるかを探す
-    // ========================================================
-    public Vector2Int FindPiece(PlayerType player, PieceType type)
-    {
-        // 9x9の盤面を全スキャン
-        for (int x = 0; x < 9; x++)
-        {
-            for (int y = 0; y < 9; y++)
-            {
-                int index = GameHelper.CalcPanelNum(x, y);
-                GamePiece piece = boardData[index];
-
-                // 指定されたプレイヤーの、指定された種類の駒が見つかったらその座標を返す
-                if (piece != null && piece.player == player && piece.type == type)
-                {
-                    return new Vector2Int(x, y);
-                }
-            }
-        }
-        // 見つからなかった場合は、エラー値として (-1, -1) を返す
-        return new Vector2Int(-1, -1);
     }
 
     // ========================================================

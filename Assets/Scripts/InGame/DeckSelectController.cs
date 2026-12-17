@@ -450,9 +450,6 @@ public class DeckSelectController : MonoBehaviour
         else SceneManager.LoadScene(SceneNames.Match);
     }
 
-    // ゲーム開始ボタン（古いシーンの OnClick から呼ばれても動くように残す）
-    public void OnPlayButtonClicked() => Next();
-
     // ------------------------------------------------------------
     //  表示
     // ------------------------------------------------------------

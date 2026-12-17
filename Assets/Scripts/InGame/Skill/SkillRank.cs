@@ -29,16 +29,6 @@ public static class SkillRanks
         }
     }
 
-    public static string ShortLabel(SkillRank rank)
-    {
-        switch (rank)
-        {
-            case SkillRank.Ultimate: return "必殺";
-            case SkillRank.Transcendent: return "超常";
-            default: return "通常";
-        }
-    }
-
     // 枠の色（Prototype の MAGIC_TIERS の css）
     public static Color ColorOf(SkillRank rank)
     {
