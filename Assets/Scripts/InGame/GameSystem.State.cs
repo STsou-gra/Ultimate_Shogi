@@ -37,9 +37,9 @@ public partial class GameSystem
         s.gameOver = currentState == GameState.GameOver;
         s.draw = s.gameOver && isDraw;
         s.winner = s.gameOver && !isDraw ? (int)winner : -1;
-        foreach (PositionRecord r in positionHistory)
+        foreach (RepetitionTracker.Position r in repetition.History)
         {
-            s.positions.Add(new PositionSnapshot { key = r.key, side = (int)r.sideToMove, inCheck = r.inCheck });
+            s.positions.Add(new PositionSnapshot { key = r.Key, side = (int)r.SideToMove, inCheck = r.InCheck });
         }
         return s;
     }
@@ -133,13 +133,10 @@ public partial class GameSystem
         }
 
         hasExtraTurn = snapshot.extraTurn;
-        positionHistory.Clear();
-        positionCounts.Clear();
+        repetition.Clear();
         foreach (PositionSnapshot r in snapshot.positions)
         {
-            positionHistory.Add(new PositionRecord { key = r.key ?? "", sideToMove = (PlayerType)r.side, inCheck = r.inCheck });
-            positionCounts.TryGetValue(r.key ?? "", out int count);
-            positionCounts[r.key ?? ""] = count + 1;
+            repetition.Add(r.key, (PlayerType)r.side, r.inCheck);
         }
         unlockQueue.Clear();
         pendingActionFxTime = 0f;

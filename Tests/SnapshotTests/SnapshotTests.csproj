@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    盤面のスナップショット（BoardSnapshot・BoardSimulator・SnapshotRules・PieceMoves）の単体テスト。Unity の外（.NET 8 SDK）で動かす。
+    盤面のスナップショット（BoardSnapshot・BoardSimulator・SnapshotRules・PieceMoves）と千日手の判定（RepetitionTracker）の単体テスト。Unity の外（.NET 8 SDK）で動かす。
     実行: このフォルダ（Tests/SnapshotTests）で dotnet run（0 件失敗なら終了コード 0）
     テストの中身は Assets/Editor/SnapshotTests/（Unity の Test Runner の EditMode でも同じものが動く。Assets/Tests/EditMode/SnapshotSuiteTests.cs）。
     このフォルダは Assets/ の外なので、Unity は読まない。ここにあるのは dotnet で動かすためのものだけ：
@@ -51,6 +51,7 @@
     <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.Boss.cs" Link="Game/BoardSimulator.Boss.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/FortressEngine.cs" Link="Game/FortressEngine.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/GameRng.cs" Link="Game/GameRng.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/Match/RepetitionTracker.cs" Link="Game/RepetitionTracker.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/SnapshotRules.cs" Link="Game/SnapshotRules.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Cpu/CpuEvaluate.cs" Link="Game/CpuEvaluate.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Cpu/CpuSearch.cs" Link="Game/CpuSearch.cs" />

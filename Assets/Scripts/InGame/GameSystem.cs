@@ -82,15 +82,8 @@ public partial class GameSystem : MonoBehaviour
     public PlayerType ActiveSide => IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
     private RuleHintView ruleHints;
 
-    // 千日手判定用の局面の記録
-    private struct PositionRecord
-    {
-        public string key;
-        public PlayerType sideToMove;
-        public bool inCheck;
-    }
-    private List<PositionRecord> positionHistory = new List<PositionRecord>();
-    private Dictionary<string, int> positionCounts = new Dictionary<string, int>();
+    // 千日手判定用の局面の記録（Match/RepetitionTracker.cs）
+    private readonly RepetitionTracker repetition = new RepetitionTracker();
 
     // 先手・後手の順（foreach のたびに new[] { Player1, Player2 } を作らないためのもの。順序を変えないこと）
     private static readonly PlayerType[] BothSides = { PlayerType.Player1, PlayerType.Player2 };
@@ -1462,43 +1455,21 @@ public partial class GameSystem : MonoBehaviour
     // 局面を記録し、千日手（同じ局面が4回）になったら対局を終える
     bool RecordPositionAndCheckRepetition(PlayerType sideToMove, bool inCheck)
     {
-        string key = BuildPositionKey(sideToMove);
-        positionHistory.Add(new PositionRecord { key = key, sideToMove = sideToMove, inCheck = inCheck });
-
-        int count;
-        positionCounts.TryGetValue(key, out count);
-        count++;
-        positionCounts[key] = count;
-        if (count < 4) return false;
-
-        // 連続王手の千日手: 繰り返しの間、片方の手番の局面がすべて王手されていたら、王手をかけ続けた側の負け
-        int first = positionHistory.FindIndex(r => r.key == key);
-        foreach (PlayerType checkedSide in BothSides)
+        RepetitionOutcome outcome = repetition.Record(BuildPositionKey(sideToMove), sideToMove, inCheck, out PlayerType checkedSide);
+        switch (outcome)
         {
-            bool found = false;
-            bool allInCheck = true;
-            for (int i = first; i < positionHistory.Count; i++)
-            {
-                if (positionHistory[i].sideToMove != checkedSide) continue;
-                found = true;
-                if (!positionHistory[i].inCheck)
-                {
-                    allInCheck = false;
-                    break;
-                }
-            }
-            if (found && allInCheck)
-            {
+            case RepetitionOutcome.PerpetualCheck:
                 Debug.Log("連続王手の千日手：王手をかけ続けた側の負け");
                 EndGame(checkedSide);
                 return true;
-            }
+            case RepetitionOutcome.Draw:
+                Debug.Log("千日手：引き分け");
+                isDraw = true;
+                currentState = GameState.GameOver;
+                return true;
+            default:
+                return false;
         }
-
-        Debug.Log("千日手：引き分け");
-        isDraw = true;
-        currentState = GameState.GameOver;
-        return true;
     }
 
     // 盤面・持ち駒・手番を1つの文字列にする（ポイントは含めない）

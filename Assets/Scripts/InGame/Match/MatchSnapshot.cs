@@ -314,7 +314,7 @@ public class TimeStopPendingSnapshot
     public BossHit bossHit;  // ボスへのダメージの予定（kind が Boss のとき）：攻撃の種類
 }
 
-// 千日手の判定用に記録した局面 1 つ（GameSystem の positionHistory）
+// 千日手の判定用に記録した局面 1 つ（RepetitionTracker.History）
 [System.Serializable]
 public struct PositionSnapshot
 {
