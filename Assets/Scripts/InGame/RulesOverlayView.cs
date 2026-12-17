@@ -89,9 +89,20 @@ public class RulesOverlayView : MonoBehaviour
         if (skillDatabase == null) Debug.LogWarning("魔法の一覧（Resources/SkillDatabase）が見つからないので、ルール説明の魔法の一覧は空になります");
 
         EnsureEventSystem();
-        openLabel.text = $"ルール  [{toggleKey}]";
-        closeLabel.text = $"閉じる  [{toggleKey}]";
-        footText.text = $"タブ・← → でページを切り替え ／ ホイール・↑ ↓ でスクロール ／ {toggleKey}・Esc・Space・枠の外をクリックで閉じる";
+        // 操作の案内（ふだんは Xbox のコントローラーのボタン名。PadInput.AlwaysPadLabels）
+        if (PadInput.ShowPadLabels)
+        {
+            string menu = PadInput.Name(PadInput.Button.Menu);
+            openLabel.text = $"ルール  [{menu}]";
+            closeLabel.text = $"閉じる  [{menu}]";
+            footText.text = $"LB・RB・{PadInput.DirName}の左右でページを切り替え ／ {PadInput.DirName}の上下・右スティックでスクロール ／ {menu}・B で閉じる";
+        }
+        else
+        {
+            openLabel.text = $"ルール  [{toggleKey}]";
+            closeLabel.text = $"閉じる  [{toggleKey}]";
+            footText.text = $"タブ・← → でページを切り替え ／ ホイール・↑ ↓ でスクロール ／ {toggleKey}・Esc・Space・枠の外をクリックで閉じる";
+        }
         openButton.onClick.AddListener(Toggle);
         dimButton.onClick.AddListener(Close);
         closeButton.onClick.AddListener(Close);
@@ -227,7 +238,7 @@ public class RulesOverlayView : MonoBehaviour
     {
         RulesSources src = new RulesSources
         {
-            ForgeKeyLabel = GameSystem.ForgeKeyLabel,
+            ForgeKeyLabel = PadInput.ShowPadLabels ? null : (System.Func<int, string>)GameSystem.ForgeKeyLabel, // コントローラーの案内では、錬成のキー（Z など）は出さない
         };
         if (gameSystem != null)
         {
@@ -243,7 +254,7 @@ public class RulesOverlayView : MonoBehaviour
             src.Ruleset = gameSystem.Match != null ? gameSystem.Match.Ruleset : null;
             // 討伐任務：この対局のボスと、プレイヤーの席の錬成のキー（Z〜;）
             src.Boss = gameSystem.BossDefinition ?? gameSystem.ShogiBossDefinition;
-            if (gameSystem.IsRaid) src.ForgeKeyLabel = i => SeatKeys.Label(gameSystem.KeysOf(PlayerType.Player1).Forge, i);
+            if (gameSystem.IsRaid && !PadInput.ShowPadLabels) src.ForgeKeyLabel = i => SeatKeys.Label(gameSystem.KeysOf(PlayerType.Player1).Forge, i);
         }
         else
         {

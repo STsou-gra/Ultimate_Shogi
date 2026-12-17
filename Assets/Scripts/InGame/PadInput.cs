@@ -11,7 +11,8 @@ using UnityEngine.InputSystem.Controls;
 //    （盤の 9×9 をカーソルで動きやすくする）
 //  ・パッドの番号（slot）：0 = 1 つ目につないだパッド、1 = 2 つ目 …。-1 はどのパッドでもよい
 //    （合戦将棋型の 2 人対戦は、先手が 0・後手が 1。1 人で遊ぶ画面は -1）
-//  ・最後に触ったのがパッドかキーボード・マウスかを覚えておき、画面のキーの案内をパッドのボタンの名前に切り替える（ShowPadLabels）
+//  ・画面の操作の案内は、いつも Xbox のコントローラーのボタンの名前で出す（AlwaysPadLabels・ShowPadLabels）。
+//    AlwaysPadLabels を false にすると、最後に触ったのがキーボード・マウスならキーの名前に戻す（もとの出し分け）
 //
 // 毎フレームの頭で状態を更新する（PadInputUpdater。シーンをまたいで 1 つだけ置く）
 public static class PadInput
@@ -34,8 +35,16 @@ public static class PadInput
     static readonly Dictionary<int, DirState> dirStates = new Dictionary<int, DirState>();
     static int updatedFrame = -1;
 
-    // 画面のキーの案内をパッドのボタンの名前にするか（最後に触ったのがパッド。パッドが外れたら戻す）
-    public static bool ShowPadLabels { get; private set; }
+    // 画面の操作の案内を、いつも Xbox のコントローラーのボタンの名前で出すか（パッドをつないでいなくても、キーボードで操作しても）。
+    // false なら、最後に触ったのがパッドのときだけボタンの名前にする
+    public static readonly bool AlwaysPadLabels = true;
+
+    // 画面のキーの案内をパッドのボタンの名前にするか（AlwaysPadLabels。そうでなければ、最後に触ったのがパッド。パッドが外れたら戻す）
+    public static bool ShowPadLabels => AlwaysPadLabels || lastUsedPad;
+    static bool lastUsedPad;
+
+    // 席 slot の案内をパッドのボタンの名前にするか（AlwaysPadLabels でなければ、その席のパッドがつながっているときだけ）
+    public static bool ShowPadLabelsFor(int slot) => AlwaysPadLabels || (lastUsedPad && Has(slot));
 
     // このフレームにパッドのボタンか方向を入れたか（PadInputUpdater が UI の選択を外すのに使う）
     public static bool UsedThisFrame { get; private set; }
@@ -94,8 +103,8 @@ public static class PadInput
         }
 
         UsedThisFrame = padUsed;
-        if (padUsed) ShowPadLabels = true;
-        else if (ShowPadLabels && (all.Count == 0 || KeyboardOrMouseUsed())) ShowPadLabels = false;
+        if (padUsed) lastUsedPad = true;
+        else if (lastUsedPad && (all.Count == 0 || KeyboardOrMouseUsed())) lastUsedPad = false;
     }
 
     // 十字キー・左スティックの方向（上下左右のうち強いほう。入れていなければ -1）

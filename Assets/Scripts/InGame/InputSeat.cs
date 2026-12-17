@@ -331,11 +331,11 @@ public class SeatKeys
     public bool PadForgeConfirm() => PadInput.Has(PadSlot) && PadForgeHeld && PadInput.Pressed(PadInput.Button.A, PadSlot);
 
     // ------------------------------------------------------------
-    //  表示名（最後に触ったのがパッドで、この席のパッドがつながっていればパッドのボタン名）
+    //  表示名（ふだんは Xbox のコントローラーのボタン名。PadInput.AlwaysPadLabels）
     // ------------------------------------------------------------
 
     // 案内をパッドのボタン名で出すか
-    public bool ShowsPad => PadInput.ShowPadLabels && PadInput.Has(PadSlot);
+    public bool ShowsPad => PadInput.ShowPadLabelsFor(PadSlot);
 
     // 操作 a の表示名（パッドならボタン名、キーボードなら 1 つ目のキー）
     public string LabelOf(SeatAction a)

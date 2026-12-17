@@ -101,14 +101,17 @@ public class KishiTutorialView : MonoBehaviour
             ShowIntroNext = false;
             Open();
         }
-        else Hint("魔法スキルの説明は、ルール説明（Tab・パッドは Menu）の「魔法スキル」「討伐任務」のページでいつでも見られます。");
+        else Hint($"魔法スキルの説明は、ルール説明（{RulesKey}）の「魔法スキル」「討伐任務」のページでいつでも見られます。");
     }
 
     // ------------------------------------------------------------
     //  説明のページ
     // ------------------------------------------------------------
 
-    static bool Pad => PadInput.ShowPadLabels && PadInput.Has(-1);
+    static bool Pad => PadInput.ShowPadLabelsFor(-1);
+
+    // ルール説明を開くボタン・キーの表示名
+    static string RulesKey => Pad ? PadInput.Name(PadInput.Button.Menu) : "Tab";
 
     void BuildPages()
     {
@@ -130,15 +133,21 @@ public class KishiTutorialView : MonoBehaviour
             "・魔法には 3 つのランクがあります：通常魔法・必殺魔法・超常魔法。\n" +
             $"・<color={Pink}>超常魔法</color>は 1 対局に 1 回だけの切り札。ふだんは解放条件がありますが、<color={Accent}>この戦いでは最初から解放済み</color>です。"));
 
-        string castPad = Pad ? "（パッド：RT を押しながら A・B・X・Y・RB。編成の枠の順）" : "（パッドでは RT を押しながら A・B・X・Y・RB。編成の枠の順）";
-        pages.Add(("魔法の使い方",
-            $"1. 自分の手番に、<color={Accent}>画面の魔法ボタンをクリック</color>{castPad}。\n\n" +
-            $"2. 対象を選ぶ魔法は、光っているマスにカーソルを合わせて <color={Accent}>F</color>（パッド A）で決定。\n" +
-            "    取り消しは Space（パッド B）。取り消せばエナジーは減りません。\n" +
-            "    向きのある魔法は R（パッド LB）で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
-            $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
-            $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
-            "カーソル：W A S D・矢印（パッド：十字キー・左スティック）　王将を動かす：王将で F → 光っているマスで F"));
+        pages.Add(("魔法の使い方", Pad
+            ? $"1. 自分の手番に、<color={Accent}>RT を押しながら A・B・X・Y・RB</color>（編成の枠の順）で魔法を使う。\n\n" +
+              $"2. 対象を選ぶ魔法は、光っているマスにカーソルを合わせて <color={Accent}>A</color> で決定。\n" +
+              "    取り消しは B。取り消せばエナジーは減りません。\n" +
+              "    向きのある魔法は LB で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
+              $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
+              $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
+              $"カーソル：{PadInput.DirName}・左スティック　王将を動かす：王将で A → 光っているマスで A"
+            : $"1. 自分の手番に、<color={Accent}>画面の魔法ボタンをクリック</color>。\n\n" +
+              $"2. 対象を選ぶ魔法は、光っているマスにカーソルを合わせて <color={Accent}>F</color> で決定。\n" +
+              "    取り消しは Space。取り消せばエナジーは減りません。\n" +
+              "    向きのある魔法は R で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
+              $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
+              $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
+              "カーソル：W A S D・矢印　王将を動かす：王将で F → 光っているマスで F"));
 
         pages.Add(("この対局の魔法", DeckSummary()));
     }
@@ -166,7 +175,7 @@ public class KishiTutorialView : MonoBehaviour
         sb.Append("<size=85%>・王手をかけられたら、王将を逃がすか、ワープ・壁・盾などの魔法で守る。\n");
         sb.Append("・剣・ボム・隕石・破壊砲で棋士の駒を減らし、守りの薄くなった王将を狙う。\n");
         sb.Append("・エナジーは毎手番たまる。急がず、ここぞという場面で大きな魔法を使おう。\n");
-        sb.Append("・ルール説明（Tab）でいつでも魔法の詳しい説明を見られる。</size>");
+        sb.Append($"・ルール説明（{RulesKey}）でいつでも魔法の詳しい説明を見られる。</size>");
         return sb.ToString();
     }
 
@@ -274,7 +283,7 @@ public class KishiTutorialView : MonoBehaviour
         isOpen = false;
         closedFrame = Time.frameCount;
         modalCanvas.gameObject.SetActive(false);
-        Hint(Pad ? "まずは王将を動かしてみよう（十字キー・左スティックでカーソル → A）。魔法は RT を押しながら A・B・X・Y・RB。"
+        Hint(Pad ? "まずは王将を動かしてみよう（十字キー・左スティックでカーソル → A → 光っているマスで A）。魔法は RT を押しながら A・B・X・Y・RB。"
                  : "まずは王将を動かしてみよう（王将で F → 光っているマスで F）。魔法は画面の左のボタンをクリック。");
     }
 

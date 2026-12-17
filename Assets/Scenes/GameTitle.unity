@@ -1373,8 +1373,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<color=#FFD400><b>\u2191 \u2193</b></color> \u3067\u9078\u629E\u3000 <color=#FFD400><b>ENTER</b></color>
-    \u3067\u6C7A\u5B9A\u3000 <color=#FFD400><b>TAB</b></color> \u30EB\u30FC\u30EB"
+  m_text: "<color=#FFD400><b>\u5341\u5B57\u30AD\u30FC</b></color> \u3067\u9078\u629E\u3000 <color=#FFD400><b>A</b></color> \u3067\u6C7A\u5B9A\u3000 <color=#FFD400><b>Menu</b></color> \u30EB\u30FC\u30EB"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}
   m_sharedMaterial: {fileID: 6755379500816233061, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}

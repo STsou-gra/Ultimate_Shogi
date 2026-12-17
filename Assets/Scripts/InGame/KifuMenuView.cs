@@ -91,8 +91,9 @@ public class KifuMenuView : MonoBehaviour
         RuntimeUi.EnsureEventSystem();
 
         // ボタンの文言（キーと倍速は設定から）と押したとき
-        kifuButtonLabel.text = $"棋譜  [{toggleKey}]";
-        closeLabel.text = $"閉じる  [{toggleKey}]";
+        // パッドに棋譜メニューを開くボタンはない（閉じるのは B）。ふだんは Xbox のコントローラーの名前で出す（PadInput.AlwaysPadLabels）
+        kifuButtonLabel.text = PadInput.ShowPadLabels ? "棋譜" : $"棋譜  [{toggleKey}]";
+        closeLabel.text = PadInput.ShowPadLabels ? $"閉じる  [{PadInput.Name(PadInput.Button.B)}]" : $"閉じる  [{toggleKey}]";
         fastLabel.text = $"棋譜を読み込んで早送り再生（{GameSystem.ReplayFastSpeed:0}倍速）";
         kifuButton.onClick.AddListener(Toggle);
         dimButton.onClick.AddListener(Close);

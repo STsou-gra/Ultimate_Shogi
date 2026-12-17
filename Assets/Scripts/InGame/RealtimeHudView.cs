@@ -177,10 +177,12 @@ public class RealtimeHudView : MonoBehaviour
             {
                 pauseTextShown = true;
                 shownPauseReason = reason;
-                pauseText.text = reason == null ? "一時停止中\n<size=40%>Esc・「再開」ボタンで再開</size>" : $"一時停止中\n<size=40%>{reason}</size>";
+                pauseText.text = reason == null ? $"一時停止中\n<size=40%>{PauseKey}・「再開」ボタンで再開</size>" : $"一時停止中\n<size=40%>{reason}</size>";
             }
         }
-        pauseLabel.text = gameSystem.IsUserPaused ? "再開  [Esc]" : "一時停止  [Esc]";
+        // パッドで止めるボタンはない（Menu のルール説明を開いている間も止まる）。止めている間は Menu で再開できる（RulesOverlayView）
+        bool pad = PadInput.ShowPadLabels;
+        pauseLabel.text = gameSystem.IsUserPaused ? (pad ? "再開  [Menu]" : "再開  [Esc]") : (pad ? "一時停止" : "一時停止  [Esc]");
 
         if (Time.unscaledTime >= nextRefresh)
         {
@@ -351,6 +353,9 @@ public class RealtimeHudView : MonoBehaviour
             + $"必殺技 {k.LabelOf(SeatAction.Special)}　狙撃 {k.LabelOf(SeatAction.Snipe)}　向き {k.LabelOf(SeatAction.Orient)}　解除 {k.LabelOf(SeatAction.Release)}　錬成 {forge}</size>\n";
         return p.Guide;
     }
+
+    // 一時停止を解く操作の表示名（ふだんは Xbox のコントローラーの Menu。PadInput.AlwaysPadLabels）
+    static string PauseKey => PadInput.ShowPadLabels ? PadInput.Name(PadInput.Button.Menu) : "Esc";
 
     static string OrEmpty(string text)
     {

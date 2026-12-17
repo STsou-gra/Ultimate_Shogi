@@ -29978,7 +29978,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Enter\uFF1A\u6C7A\u5B9A\u3000\u3000Esc\uFF1A\u9078\u629E\u89E3\u9664\uFF0F\u623B\u308B"
+  m_text: "\u5341\u5B57\u30AD\u30FC\uFF1A\u9078\u3076\u3000\u3000A\uFF1A\u62BC\u3059\u3000\u3000B\uFF1A\u9078\u629E\u89E3\u9664\uFF0F\u623B\u308B"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}
   m_sharedMaterial: {fileID: 6755379500816233061, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}
