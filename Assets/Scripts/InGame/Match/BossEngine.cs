@@ -54,6 +54,12 @@ public interface IBossHost<TPiece> where TPiece : class
     void Relocate(TPiece p, int x, int y);     // 駒を (x, y) へ動かし、入ったマスの効果を受けさせる（押し出し・手下の 1 歩。巨人は中央のマス）
     TPiece SpawnMinion(PieceType type, int x, int y);   // ボスの席（後手）の駒を (x, y) に置く（防壁なら HP を WallRules.MaxHp にする）
 
+    // ---- 要塞（Match/FortressEngine.cs）
+    void SetFloorCells(bool[] open);           // 盤のマスを階層の形にする（open[GameHelper.CalcPanelNum] が true のマスは通常・それ以外は破壊。炎上・落とし穴・壁は消す）
+    int HandCount(PlayerType owner, PieceType type);
+    void AddToHand(PlayerType owner, PieceType type);  // 持ち駒に 1 枚加える（番兵を倒したときの歩など）
+    void ReturnToHand(TPiece p);               // 盤上の駒を持ち駒に戻す（成りは元に戻る。階層を進むとき）
+
     // ---- 通知（演出）
     void Emit(BossEvent e);
 }
@@ -146,6 +152,13 @@ public static class BossEngine<TPiece> where TPiece : class
     {
         BossState b = h.Boss;
         if (b == null || !b.active || h.IsOver) return;
+        // 要塞：ボス（大魔王）が眠っている階層は、番兵と階層の進行だけ（FortressEngine）
+        if (b.dormant)
+        {
+            TickMinions(h);
+            if (!h.IsOver) FortressEngine<TPiece>.Tick(h);
+            return;
+        }
         // ボスの HP が 0 になったあとも手下が残っていると勝てないボス（大将軍）は、手下だけ動き続ける
         if (b.hp <= 0 && !MinionsOutliveBoss(b)) return;
         TickMinions(h);
@@ -642,14 +655,126 @@ public static class BossEngine<TPiece> where TPiece : class
                 }
                 return res;
             }
+            case "maouStep":
+            {
+                // 進撃：立てる方向をランダムに 1 つ選ぶ（行き先は ai.next）。範囲は進んだあとに新しく踏むマス
+                List<int[]> ok = new List<int[]>();
+                foreach (int[] d in Dirs)
+                {
+                    if (CanBossStand(h, b.x + d[0], b.y + d[1])) ok.Add(d);
+                }
+                List<MatchSquare> res = new List<MatchSquare>();
+                if (ok.Count == 0) return res;
+                int[] dir = ok[Pick(h, ok.Count)];
+                b.ai.hasData = true;
+                b.ai.hasNext = true;
+                b.ai.next = new MatchSquare(b.x + dir[0], b.y + dir[1]);
+                foreach (MatchSquare c in BossCells(b, b.ai.next.x, b.ai.next.y))
+                {
+                    if (!b.Covers(c.x, c.y)) res.Add(c);
+                }
+                return res;
+            }
+            case "maouJump":
+            {
+                // 跳躍：王将のマスを中心にした着地点（立てなければ、近い順に立てる位置）。範囲は着地点の 3×3（行き先は ai.next）
+                List<MatchSquare> res = new List<MatchSquare>();
+                MatchSquare? to = JumpTarget(h);
+                if (!to.HasValue) return res;
+                b.ai.hasData = true;
+                b.ai.hasNext = true;
+                b.ai.next = to.Value;
+                return BossCells(b, to.Value.x, to.Value.y);
+            }
+            case "maouSlash":
+            {
+                // 斬り払い：正面に接する 横（ボスの幅）× 縦 1 ／ 正面の中央の筋の 縦 MaouSlashDepth × 横 1（半々）
+                bool wide = h.NextRandom() < 0.5;
+                List<MatchSquare> res = new List<MatchSquare>();
+                if (wide)
+                {
+                    if (b.facingX != 0)
+                    {
+                        int x = b.facingX > 0 ? b.x + b.h : b.x - 1;
+                        for (int y = b.y; y < b.y + b.w; y++)
+                        {
+                            if (In(x, y)) res.Add(new MatchSquare(x, y));
+                        }
+                    }
+                    else
+                    {
+                        int y = b.facingY > 0 ? b.y + b.w : b.y - 1;
+                        for (int x = b.x + b.h - 1; x >= b.x; x--)
+                        {
+                            if (In(x, y)) res.Add(new MatchSquare(x, y));
+                        }
+                    }
+                    return res;
+                }
+                for (int k = 0; k < BossAttacks.MaouSlashDepth; k++)
+                {
+                    int x, y;
+                    if (b.facingX != 0)
+                    {
+                        x = b.facingX > 0 ? b.x + b.h + k : b.x - 1 - k;
+                        y = b.y + b.w / 2;
+                    }
+                    else
+                    {
+                        x = b.x + b.h / 2;
+                        y = b.facingY > 0 ? b.y + b.w + k : b.y - 1 - k;
+                    }
+                    if (In(x, y)) res.Add(new MatchSquare(x, y));
+                }
+                return res;
+            }
             default:
                 return null; // 暴れ回り・守備：範囲を出さない
         }
     }
 
+    // 跳躍の着地点（ボスの (x, y)）：王将のマスを中心にした位置（盤に収める）。立てなければ、そこから近い順に立てる位置。どこにも立てなければ null
+    static MatchSquare? JumpTarget(IBossHost<TPiece> h)
+    {
+        BossState b = h.Boss;
+        TPiece king = FindKing(h, PlayerType.Player1);
+        int kx = king != null ? h.XOf(king) : b.x + b.h / 2;
+        int ky = king != null ? h.YOf(king) : b.y + b.w / 2;
+        int cx = System.Math.Max(0, System.Math.Min(BoardCells.Size - b.h, kx - b.h / 2));
+        int cy = System.Math.Max(0, System.Math.Min(BoardCells.Size - b.w, ky - b.w / 2));
+        MatchSquare? best = null;
+        int bestD = int.MaxValue;
+        for (int x = 0; x + b.h <= BoardCells.Size; x++)
+        {
+            for (int y = 0; y + b.w <= BoardCells.Size; y++)
+            {
+                if (!CanBossStand(h, x, y)) continue;
+                int d = ShoveDistance(x, y, cx, cy);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = new MatchSquare(x, y);
+                }
+            }
+        }
+        return best;
+    }
+
     // 一発の攻撃を当てる
     static void ApplyAttack(IBossHost<TPiece> h, BossAttackDef atk, List<MatchSquare> cells)
     {
+        BossAiState ai = h.Boss.ai;
+        if (atk.Id == "maouStep")
+        {
+            // 進撃：予告で選んだ方向へ 1 マス（その間に立てなくなっていたら動かない）
+            if (ai.hasNext) MoveBoss(h, ai.next.x - h.Boss.x, ai.next.y - h.Boss.y, atk.Id);
+            return;
+        }
+        if (atk.Id == "maouJump")
+        {
+            if (ai.hasNext) JumpBoss(h, ai.next.x, ai.next.y, atk.Id);
+            return;
+        }
         if (atk.Id == "deploy")
         {
             // 出陣命令：駒に攻撃は当てない。列の空いたマス（駒・ボス・破壊マス・壁がない）に兵を置く
@@ -824,6 +949,34 @@ public static class BossEngine<TPiece> where TPiece : class
         return true;
     }
 
+    // ボスを (x, y) へ跳ばして着地させる（跳躍）。着地点にいる駒は踏まれる（攻撃を受けたのと同じ）。生き残った駒（盾・王将）とボスの手下は、
+    // ボスの中心から離れる向きへはじき飛ばす（ノックバック。塞がっていれば、いちばん近い空きマス）。着地点に立てなければ跳ばない
+    public static bool JumpBoss(IBossHost<TPiece> h, int x, int y, string attack)
+    {
+        BossState b = h.Boss;
+        if (b == null || !b.active || !CanBossStand(h, x, y)) return false;
+        MatchSquare from = new MatchSquare(b.x, b.y);
+        b.x = x;
+        b.y = y;
+        h.Emit(new BossEvent { Type = BossEventType.Step, From = from, To = new MatchSquare(b.x, b.y), Attack = attack });
+        List<TPiece> trampled = PiecesIn(h, BossCells(b));
+        foreach (TPiece q in trampled)
+        {
+            if (!IsMinion(h, q)) HitPiece(h, q, attack);
+        }
+        foreach (TPiece q in trampled)
+        {
+            if (!h.IsAlive(q) || !OverlapsBoss(h, q)) continue;
+            // ボスの中心から駒への向き（中心のマスにいた駒は、プレイヤー側へ）
+            int dx = 2 * h.XOf(q) - (2 * b.x + b.h - 1);
+            int dy = 2 * h.YOf(q) - (2 * b.y + b.w - 1);
+            int sx = System.Math.Sign(dx), sy = System.Math.Sign(dy);
+            if (sx == 0 && sy == 0) sx = -1;
+            Shove(h, q, sx, sy);
+        }
+        return true;
+    }
+
     static List<MatchSquare> Footprint(IBossHost<TPiece> h, TPiece q, int x, int y)
     {
         return PieceRules.IsGiant(h.TypeOf(q)) ? GiantRules.Cells(x, y) : new List<MatchSquare> { new MatchSquare(x, y) };
@@ -927,6 +1080,7 @@ public static class BossEngine<TPiece> where TPiece : class
         switch (MinionRules.PatternOf(type))
         {
             case MinionPattern.Chase:
+            case MinionPattern.Cross:
             case MinionPattern.Forward:
                 d.Active = true;
                 d.Next = h.Now + Ticks(MinionRules.StepSec);
@@ -973,6 +1127,7 @@ public static class BossEngine<TPiece> where TPiece : class
             switch (MinionRules.PatternOf(h.TypeOf(m)))
             {
                 case MinionPattern.Chase: TickStepper(h, m, false); break;
+                case MinionPattern.Cross: TickStepper(h, m, false, true); break;
                 case MinionPattern.Forward: TickStepper(h, m, true); break;
                 case MinionPattern.Gunner: TickGunner(h, m); break;
                 default: continue; // 防壁：動かない
@@ -982,14 +1137,14 @@ public static class BossEngine<TPiece> where TPiece : class
     }
 
     // 一定の間隔で動く手下：行き先を WarnSec 秒前に決め、StepSec 秒ごとに動く（forward なら前へ、そうでなければ周り 8 マス）
-    static void TickStepper(IBossHost<TPiece> h, TPiece m, bool forward)
+    static void TickStepper(IBossHost<TPiece> h, TPiece m, bool forward, bool cross = false)
     {
         MinionData st = h.GetMinion(m);
         if (!st.Active) return;
         int now = h.Now;
         if (!st.Planned && now >= st.Next - Ticks(MinionRules.WarnSec))
         {
-            MatchSquare? to = forward ? PlanForwardStep(h, m) : PlanMinionStep(h, m);
+            MatchSquare? to = forward ? PlanForwardStep(h, m) : PlanMinionStep(h, m, cross);
             st.Planned = true;
             st.HasTo = to.HasValue;
             st.ToX = to.HasValue ? to.Value.x : -1;
@@ -1102,12 +1257,14 @@ public static class BossEngine<TPiece> where TPiece : class
 
     // 手下 m の次の行き先を決める（動けなければ null）：周り 8 マスのうち、プレイヤーの駒が隣にいればそのどれか（襲う）。
     // いなければ王将に近づくマス（縦横斜めの歩数、同じならまっすぐなほう。それでも同じなら対局の乱数）
-    public static MatchSquare? PlanMinionStep(IBossHost<TPiece> h, TPiece m)
+    // cross（番兵）なら上下左右の 4 マスだけで、王将への近さは縦横の歩数の和で比べる
+    public static MatchSquare? PlanMinionStep(IBossHost<TPiece> h, TPiece m, bool cross = false)
     {
         int mx = h.XOf(m), my = h.YOf(m);
         List<MatchSquare> ok = new List<MatchSquare>();
         foreach (int[] d in Dirs)
         {
+            if (cross && d[0] != 0 && d[1] != 0) continue;
             if (CanStep(h, mx + d[0], my + d[1], true)) ok.Add(new MatchSquare(mx + d[0], my + d[1]));
         }
         if (ok.Count == 0) return null;
@@ -1116,9 +1273,10 @@ public static class BossEngine<TPiece> where TPiece : class
         TPiece king = FindKing(h, PlayerType.Player1);
         if (king == null) return ok[Pick(h, ok.Count)];
         int kx = h.XOf(king), ky = h.YOf(king);
+        int Dist(MatchSquare c) => cross ? System.Math.Abs(c.x - kx) + System.Math.Abs(c.y - ky) : ShoveDistance(c.x, c.y, kx, ky);
         int best = int.MaxValue;
-        foreach (MatchSquare c in ok) best = System.Math.Min(best, ShoveDistance(c.x, c.y, kx, ky));
-        List<MatchSquare> closest = ok.FindAll(c => ShoveDistance(c.x, c.y, kx, ky) == best);
+        foreach (MatchSquare c in ok) best = System.Math.Min(best, Dist(c));
+        List<MatchSquare> closest = ok.FindAll(c => Dist(c) == best);
         return closest[Pick(h, closest.Count)];
     }
 
@@ -1158,7 +1316,7 @@ public static class BossEngine<TPiece> where TPiece : class
     public static int Damage(IBossHost<TPiece> h, BossHit hit, MatchSquare at)
     {
         BossState b = h.Boss;
-        if (b == null || !b.active || b.hp <= 0) return 0;
+        if (b == null || !b.active || b.hp <= 0 || b.dormant) return 0;
         if (IsInvulnerable(b))
         {
             h.Emit(new BossEvent { Type = BossEventType.Guarded, Source = hit, At = at });

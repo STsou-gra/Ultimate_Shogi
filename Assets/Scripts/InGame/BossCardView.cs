@@ -52,6 +52,12 @@ public class BossCardView : MonoBehaviour
         // 盤上の絵のないボス（棋士：本将棋型で、盤上にボスの絵を出さない）は、絵の代わりに頭文字を大きく出す
         bool hasArt = ready && !def.IsShogiBoss;
         if (art != null) art.gameObject.SetActive(hasArt);
+        // 要塞はシーンに絵がない（複製したカード）：大魔王の絵（実行時に作る。Effect/FortressSprites.cs）
+        if (art != null && hasArt && def.IsFortress)
+        {
+            art.sprite = MagicSprites.Maou;
+            art.preserveAspect = true;
+        }
         if (glyph != null)
         {
             glyph.gameObject.SetActive(!hasArt);
@@ -75,6 +81,8 @@ public class BossCardView : MonoBehaviour
             BattleRuleset r = BattleRulesets.ById(def.RulesetId);
             infoText.text = ready && def.IsShogiBoss
                 ? "本将棋型　｜　王将と魔法だけ\n錬成なし・魔法の入門"
+                : ready && def.IsFortress
+                ? $"アドベンチャー　｜　全 {FortressRules.BossFloor} 階層\n{def.PieceName} HP {def.Hp}・王将 1 枚から"
                 : ready
                 ? $"HP {def.Hp}　｜　{def.W}×{def.H} マス　｜　{(r != null ? r.Name : def.RulesetId)}\nチームコスト上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種"
                 : "<color=#FFD54A>準備中</color>（まだ選べません）";

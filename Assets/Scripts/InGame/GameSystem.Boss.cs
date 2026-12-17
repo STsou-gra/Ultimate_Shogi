@@ -29,6 +29,12 @@ public partial class GameSystem
     public BossState Boss => match != null && match.HasBoss ? match.Boss : null;
     public RaidState Raid => IsRaid ? match.Raid : null;
     public BossDef BossDefinition => Boss != null ? Boss.Def : null;
+    // 要塞（アドベンチャー形式のボス）の対局か（Match/FortressEngine.cs）。階層は Raid.floor（1〜FortressRules.BossFloor）
+    public bool IsFortress => IsRaid && BossDefinition != null && BossDefinition.IsFortress && match.Raid != null && match.Raid.floor > 0;
+    // 要塞の今の階層（要塞でなければ 0）
+    public int FortressFloor => IsFortress ? match.Raid.floor : 0;
+    // 要塞の階層が変わった・目標が進んだ（FortressView・案内文用）
+    public event System.Action<BossEvent> FortressChanged;
     // (x, y) がボスのマスか（倒れたボスはどのマスも占めない）
     public bool BossAt(int x, int y) => match != null && match.BossAt(x, y);
     // 今の勝敗（討伐任務でなければ None）
@@ -86,6 +92,7 @@ public partial class GameSystem
             formation = RaidRules.SoloKingFormation();
             return GameModes.ShogiRaid;
         }
+        if (def.IsFortress) formation = RaidRules.FortressFormation(formation, def); // 要塞：王将 1 枚（5九）と錬成駒だけ
         if (!RaidRules.IsValid(formation, def))
         {
             if (formation != null) Debug.LogWarning("討伐任務の編成が正しくないので、おまかせ配置で始めます：" + string.Join(" / ", RaidRules.Validate(formation, def, out _)));
@@ -113,6 +120,12 @@ public partial class GameSystem
 
         raidRecipes = BuildRaidRecipes(formation);
         if (player2 != null) player2.SetSkillDeck(EmptyDeck("Boss Seat Deck"));
+        // 要塞：ボス（大魔王）は眠らせて、第 1 階層から始める（Match/FortressEngine.cs。マスを階層の形にして番兵を出す）
+        if (def.IsFortress)
+        {
+            FortressEngine<GamePiece>.Begin(bossHost);
+            if (FindAnyObjectByType<FortressView>() == null) new GameObject("FortressView").AddComponent<FortressView>();
+        }
 
         if (FindAnyObjectByType<BossView>() == null) Debug.LogWarning("ボスの見た目（BossView）がシーンにありません");
         Debug.Log($"討伐任務：{def.Name}（HP {def.Hp}）。編成 {formation.pieces.Count} 枚（コスト {RaidRules.FormationCost(formation.pieces)} / {def.CostLimit}）・" +
@@ -134,7 +147,7 @@ public partial class GameSystem
     {
         List<ForgeRecipe> res = new List<ForgeRecipe>();
         if (forgeRecipeBook == null) forgeRecipeBook = ForgeRecipeBook.LoadDefault();
-        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(formation))
+        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(formation, BossDefinition))
         {
             ForgeRecipe recipe = null;
             if (forgeRecipeBook != null)
@@ -235,7 +248,63 @@ public partial class GameSystem
             return sys.gameBoard.SpawnPiece(type, PlayerType.Player2, x, y);
         }
 
+        // 要塞：マスを階層の形にする（階層にないマスは破壊。見た目は BoardCellView が描き直し、FortressView が奈落で覆う）
+        public void SetFloorCells(bool[] open)
+        {
+            if (sys.Cells == null) return;
+            List<CellSnapshot> list = new List<CellSnapshot>();
+            for (int x = 0; x < BoardCells.Size; x++)
+            {
+                for (int y = 0; y < BoardCells.Size; y++)
+                {
+                    int i = GameHelper.CalcPanelNum(x, y);
+                    if (i >= 0 && i < open.Length && open[i]) continue;
+                    list.Add(new CellSnapshot { x = x, y = y, state = CellState.Broken, burnUntil = -1, trap = -1, wall = -1 });
+                }
+            }
+            sys.Cells.Restore(list);
+        }
+
+        public int HandCount(PlayerType owner, PieceType type)
+        {
+            Player p = sys.PlayerOf(owner);
+            return p != null && p.Hand.TryGetValue(type, out int n) ? n : 0;
+        }
+
+        public void AddToHand(PlayerType owner, PieceType type) => sys.GiveHandPiece(owner, type);
+
+        public void ReturnToHand(GamePiece p)
+        {
+            if (!IsAlive(p)) return;
+            PlayerType owner = p.player;
+            PieceType type = p.type;
+            sys.RemoveDefeatedPiece(new PieceDefeat(p, DefeatKind.Vanish, null, ReasonFortressFloor));
+            sys.GiveHandPiece(owner, type);
+        }
+
         public void Emit(BossEvent e) => sys.OnBossEvent(e);
+    }
+
+    // 要塞で、階層を進むときに持ち駒へ戻した駒の消失の理由（PieceDefeat.Reason）
+    public const string ReasonFortressFloor = "階層の移動";
+
+    // 要塞の階層が変わった：開いていた錬成・魔法のメニューと対象の選択を閉じる（盤の形が変わるので、選んでいたマスは使えない）
+    void CancelFortressInput()
+    {
+        if (targetSelection != null) CancelTargetSelection();
+        ResetDirectMenus();
+    }
+
+    // 持ち駒に 1 枚加えて、持ち駒の表示を直す（要塞：番兵を倒したときの歩・階層を進むときに戻した駒。取った駒の決まりは見ない）
+    void GiveHandPiece(PlayerType owner, PieceType type)
+    {
+        Player p = PlayerOf(owner);
+        if (p == null || type == PieceType.King) return;
+        p.AddPieceToHand(type);
+        if (HandUIManager.Instance != null && CurrentPlayer != null)
+        {
+            HandUIManager.Instance.UpdateActiveHandDisplay(IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2, CurrentPlayer.Hand);
+        }
     }
 
     // ボス・手下の動きの通知：ログ・案内文を出して、BossView へ渡す
@@ -243,9 +312,27 @@ public partial class GameSystem
     {
         boardChangedThisStep = true;
         BossDef def = BossDefinition;
-        string boss = def != null ? def.Name : "ボス";
+        string boss = def != null ? def.PieceName : "ボス";
         switch (e.Type)
         {
+            case BossEventType.FloorStart:
+            {
+                CancelFortressInput();
+                string unlock = FortressRules.UnlockText(e.Hits);
+                Debug.Log($"[Fortress] {FortressRules.FloorTitle(e.Hits)}：{e.Text}");
+                ShowSeatNotice(PlayerType.Player1, $"【要塞 {FortressRules.FloorTitle(e.Hits)}】 {(string.IsNullOrEmpty(unlock) ? "" : unlock + "\n")}{e.Text}");
+                FortressChanged?.Invoke(e);
+                break;
+            }
+            case BossEventType.FloorOpen:
+                Debug.Log($"[Fortress] 第 {e.Hits} 階層の出口が開いた");
+                ShowSeatNotice(PlayerType.Player1, $"【要塞】 {e.Text}");
+                FortressChanged?.Invoke(e);
+                break;
+            case BossEventType.FloorProgress:
+                Debug.Log($"[Fortress] {e.Text}");
+                FortressChanged?.Invoke(e);
+                break;
             case BossEventType.Telegraph:
             {
                 BossAttackDef atk = BossAttacks.ById(e.Attack);

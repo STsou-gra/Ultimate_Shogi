@@ -40,6 +40,14 @@ static partial class SnapshotSuite
         Check(string.Join(",", prev.Ordered()) == "Shield,Bomb,Warp", $"前の対局の編成：候補にないもの・重なりを捨て、選ぶ数まで（{string.Join(",", prev.Ordered())}）");
         LoadoutSection empty = new LoadoutSection(1, new string[0]);
         Check(empty.Locked && empty.Need == 0 && empty.Done, "候補がないランクは揃っている扱い");
+
+        // 必ず入れる魔法（要塞の剣・ワープ）
+        LoadoutSection req = new LoadoutSection(3, normals, new[] { "Shield", "Bomb", "Wall" }, new[] { "Sword", "Warp", "Gone" });
+        Check(req.IsPicked("Sword") && req.IsPicked("Warp") && req.IsRequired("Sword") && req.IsLocked("Warp") && !req.IsLocked("Shield") && req.Count == 3 && req.IsPicked("Shield"),
+              $"必ず入れる魔法：はじめから選ばれ、残りの枠に前の編成が入る（{string.Join(",", req.Ordered())}）");
+        Check(req.Toggle("Sword") == LoadoutToggle.Locked && req.IsPicked("Sword"), "必ず入れる魔法：外せない");
+        Check(req.Toggle("Shield") == LoadoutToggle.Unpicked && req.Toggle("Wing") == LoadoutToggle.Picked && req.Done, "必ず入れる魔法：残りの枠は選び直せる");
+        Check(req.CounterText() == "3つ選ぶ（選択中 3 / 3。うち 2 つは必須）", $"必ず入れる魔法の見出しの文（{req.CounterText()}）");
     }
 
     static List<RaidPlacement> Pl(params (PieceType t, int x, int y)[] ps) => ps.Select(p => new RaidPlacement(p.t, p.x, p.y)).ToList();

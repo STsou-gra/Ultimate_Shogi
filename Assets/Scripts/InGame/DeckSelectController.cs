@@ -157,10 +157,16 @@ public class DeckSelectController : MonoBehaviour
                     foreach (SkillDefinition s in prev.skills) if (s != null && s.rank == rank) before.Add(s.Id);
                 }
                 else if (preset != null) before = preset.IdsOf(rank);
-                seat.sections.Add(new LoadoutSection(SkillRanks.Pick(rank), ids, before));
+                seat.sections.Add(new LoadoutSection(SkillRanks.Pick(rank), ids, before, RequiredOf(rank)));
             }
             seats.Add(seat);
         }
+    }
+
+    // 必ず入れる魔法（要塞：第 4 階層を抜けるのに使う剣・ワープ。FortressRules.Floor4Magic）
+    static IEnumerable<string> RequiredOf(SkillRank rank)
+    {
+        return MatchSetup.IsFortress && rank == SkillRank.Normal ? FortressRules.Floor4Magic : null;
     }
 
     Seat Current => step >= 0 && step < seats.Count ? seats[step] : null;
@@ -235,7 +241,8 @@ public class DeckSelectController : MonoBehaviour
                 ? $"\n<size=85%>相手は「{opponent.Label}」（{MatchSetup.SideLabel(MatchSetup.CpuSide)}）。魔法は「{opponent.loadout.Label}」の編成で戦います。</size>"
                 : $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
         }
-        if (MatchSetup.IsShogiBoss) text += "\n<size=85%>棋士戦：あなたの駒は王将 1 枚だけ。錬成もできないので、魔法が唯一の武器です（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>";
+        if (MatchSetup.IsFortress) text += "\n<size=85%>要塞：剣とワープは第 4 階層を抜けるのに必要なので、はじめから選ばれています（外せません）。魔法は第 4 階層から（剣・ワープだけ）、第 5 階層ですべて使えます。</size>";
+        else if (MatchSetup.IsShogiBoss) text += "\n<size=85%>棋士戦：あなたの駒は王将 1 枚だけ。錬成もできないので、魔法が唯一の武器です（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>";
         else if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます（超常魔法は最初から解放済み）。</size>";
         return text;
     }
@@ -466,7 +473,8 @@ public class DeckSelectController : MonoBehaviour
         for (int i = 0; i < cards.Count; i++)
         {
             LoadoutSection sec = SectionOf(seat, cardRank[i]);
-            cards[i].SetState(sec.IsPicked(cards[i].Skill.Id), sec.Locked);
+            string id = cards[i].Skill.Id;
+            cards[i].SetState(sec.IsPicked(id), sec.IsLocked(id), sec.IsRequired(id) ? "必須" : null);
             cards[i].SetFocused(i == focusIndex);
         }
         bool ready = seat == null || IsReady(seat);
@@ -548,7 +556,7 @@ public class DeckSelectController : MonoBehaviour
         for (int r = 0; r < SkillRanks.All.Length; r++)
         {
             SkillRank rank = SkillRanks.All[r];
-            seat.sections[r] = new LoadoutSection(SkillRanks.Pick(rank), candidates[rank].ConvertAll(sk => sk.Id), preset.IdsOf(rank));
+            seat.sections[r] = new LoadoutSection(SkillRanks.Pick(rank), candidates[rank].ConvertAll(sk => sk.Id), preset.IdsOf(rank), RequiredOf(rank));
         }
         if (IsReady(seat)) focusIndex = FocusPlay; // そのまま Enter で「決定」
         Refresh();

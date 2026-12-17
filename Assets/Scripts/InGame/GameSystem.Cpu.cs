@@ -163,7 +163,8 @@ public partial class GameSystem
     }
 
     // 味方の CPU が行う行動か（王将以外の駒の移動・狙撃と、持ち駒を打つ。必殺技は使わない）
-    bool IsAllyAction(MatchAction a) => MatchPolicy.IsAllyActionUnderKingOnly(a, ActorPieceType(a));
+    // 要塞では味方の CPU は持ち駒を打たない（歩はスイッチに使うので、置く場所はプレイヤーが決める）
+    bool IsAllyAction(MatchAction a) => MatchPolicy.IsAllyActionUnderKingOnly(a, ActorPieceType(a)) && !(IsFortress && a.type == MatchActionType.Drop);
 
     // 席 owner の人の入力から出してよい行動か（王将だけ操作のとき：王将の行動・魔法・錬成・停止世界の解除だけ。討伐任務は錬成した駒を置く（打つ）のも）
     bool IsHumanAllowedAction(MatchAction a, PlayerType owner)

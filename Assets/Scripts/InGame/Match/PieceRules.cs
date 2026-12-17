@@ -35,10 +35,10 @@ public static class PieceRules
 
     // ボスの手下（討伐任務。ボスの席＝後手の駒。Prototype の駒の定義の minion）：ボスの攻撃は当たらず、ボスの AI と一緒に時間で動く。
     // プレイヤーの駒で取れる・魔法や爆発で倒せる（持ち駒にもエナジーにもならない）。自分では動けない・成らない
-    // 小赤鬼（赤鬼王）・軍歩兵・軍銃兵・防壁（大将軍）。動き方は MinionRules.PatternOf
+    // 小赤鬼（赤鬼王）・軍歩兵・軍銃兵・防壁（大将軍）・番兵（要塞）。動き方は MinionRules.PatternOf
     public static bool IsMinion(PieceType type)
     {
-        return type == PieceType.Kooni || type == PieceType.GunFu || type == PieceType.GunJu || type == PieceType.Bouheki;
+        return type == PieceType.Kooni || type == PieceType.GunFu || type == PieceType.GunJu || type == PieceType.Bouheki || type == PieceType.Banpei;
     }
 
     // 防壁（討伐任務の障害物。Prototype の駒の定義の wall。WallRules）：プレイヤーの攻撃は何で当てても 1 回につき HP が 1 減り、0 で崩れる。
@@ -63,6 +63,7 @@ public static class PieceRules
             case PieceType.GunFu:
             case PieceType.GunJu:
             case PieceType.Bouheki:
+            case PieceType.Banpei:
                 return false;
             default:
                 return true;

@@ -56,7 +56,8 @@ public class WarpEffect : SkillEffect
   {
     GameBoard board = context.GameBoard;
     if (!MagicKit.IsEmptyNormal(board, to)) return false;
-    if (BoardZones.IsEnemyZone(piece.player, to.x) && !HasInvaded(board, piece.player)) return false;
+    // 要塞：敵陣にも飛べる（第 4 階層の出口 5一 へワープで渡る）
+    if (BoardZones.IsEnemyZone(piece.player, to.x) && !HasInvaded(board, piece.player) && !context.GameSystem.IsFortress) return false;
     return !MagicKit.IsDeadEnd(piece, to.x);
   }
 

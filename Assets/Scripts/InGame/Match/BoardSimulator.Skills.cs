@@ -373,6 +373,8 @@ public static partial class BoardSimulator
     {
         if (skill == null || skill.kind == MagicKind.Unknown) return "シミュレーションできない魔法です";
         if (s.Mode.RestrictsMagic && !RaidRules.IsMagicUsable(skill.id)) return RaidRules.MagicBlockedText;
+        string sealedMagic = FortressRules.MagicBlockReason(s.FortressFloor, skill.id); // 要塞：階層で使える魔法が決まる
+        if (sealedMagic != null) return sealedMagic;
         SnapshotPlayer p = s.Player(owner);
         if (skill.transcendent)
         {

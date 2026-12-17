@@ -152,10 +152,17 @@ public static class RaidRules
         return n;
     }
 
-    // 初期配置に置いた駒の種類のうち、自動で錬成できるもの（王将を除く）
-    public static HashSet<PieceType> AutoForgeTypes(IEnumerable<RaidPlacement> pieces)
+    // 初期配置に置いた駒の種類のうち、自動で錬成できるもの（王将を除く）。def があれば、ボスの FixedForgeTypes（要塞：歩・狙撃手）も入れる
+    public static HashSet<PieceType> AutoForgeTypes(IEnumerable<RaidPlacement> pieces, BossDef def = null)
     {
         HashSet<PieceType> res = new HashSet<PieceType>();
+        if (def != null && def.FixedForgeTypes != null)
+        {
+            foreach (PieceType t in def.FixedForgeTypes)
+            {
+                if (ForgeRecipeOf(t).HasValue) res.Add(t);
+            }
+        }
         if (pieces == null) return res;
         foreach (RaidPlacement f in pieces)
         {
@@ -165,9 +172,9 @@ public static class RaidRules
     }
 
     // 錬成駒の候補（ForgePickTypes の順）。Auto = 初期配置に置いてあるので自動で錬成できる（錬成駒には選べない）
-    public static List<RaidForgeOption> ForgePickOptions(IEnumerable<RaidPlacement> pieces)
+    public static List<RaidForgeOption> ForgePickOptions(IEnumerable<RaidPlacement> pieces, BossDef def = null)
     {
-        HashSet<PieceType> auto = AutoForgeTypes(pieces);
+        HashSet<PieceType> auto = AutoForgeTypes(pieces, def);
         List<RaidForgeOption> res = new List<RaidForgeOption>();
         foreach (PieceType t in ForgePickTypes)
         {
@@ -179,9 +186,9 @@ public static class RaidRules
     }
 
     // 錬成駒の編成から、初期配置に置いた駒の種類（自動で錬成できる）を外す（初期配置を変えたときに枠を空ける）
-    public static List<PieceType> PrunedForgePicks(IEnumerable<RaidPlacement> pieces, IEnumerable<PieceType> picks)
+    public static List<PieceType> PrunedForgePicks(IEnumerable<RaidPlacement> pieces, IEnumerable<PieceType> picks, BossDef def = null)
     {
-        HashSet<PieceType> auto = AutoForgeTypes(pieces);
+        HashSet<PieceType> auto = AutoForgeTypes(pieces, def);
         List<PieceType> res = new List<PieceType>();
         if (picks == null) return res;
         foreach (PieceType t in picks)
@@ -217,10 +224,11 @@ public static class RaidRules
         if (cost > def.CostLimit) Add($"コストが上限を超えています（{cost} / {def.CostLimit}）");
         if (picks.Count > def.ForgeSlots) Add($"錬成駒は {def.ForgeSlots} 種までです");
         if (new HashSet<PieceType>(picks).Count != picks.Count) Add("同じ錬成駒は 2 回選べません");
-        HashSet<PieceType> auto = AutoForgeTypes(formation);
+        HashSet<PieceType> auto = AutoForgeTypes(formation, def);
         foreach (PieceType t in picks)
         {
             if (System.Array.IndexOf(ForgePickTypes, t) < 0) Add($"{PieceNames.Full(t)} は錬成駒に選べません");
+            else if (def.FixedForgeTypes != null && System.Array.IndexOf(def.FixedForgeTypes, t) >= 0) Add($"{PieceNames.Full(t)} は最初から錬成できるので、錬成駒に選ばなくてよいです");
             else if (auto.Contains(t)) Add($"{PieceNames.Full(t)} は初期配置にあるので、錬成駒に選ばなくても錬成できます");
         }
         return errors;
@@ -275,6 +283,19 @@ public static class RaidRules
         return f;
     }
 
+    // 要塞の編成：王将 1 枚だけ（5九）＋ 錬成駒（setup の錬成駒のうち選べるものを ForgeSlots 種まで。いつも錬成できる歩・狙撃手は外す）
+    public static RaidFormation FortressFormation(RaidFormation setup, BossDef def)
+    {
+        RaidFormation f = SoloKingFormation();
+        if (setup == null || setup.forgePicks == null) return f;
+        foreach (PieceType t in PrunedForgePicks(f.pieces, setup.forgePicks, def))
+        {
+            if (f.forgePicks.Count >= def.ForgeSlots) break;
+            if (System.Array.IndexOf(ForgePickTypes, t) >= 0 && !f.forgePicks.Contains(t)) f.forgePicks.Add(t);
+        }
+        return f;
+    }
+
     // 棋士戦の編成として正しいか（王将 1 枚だけ・錬成駒なし）
     public static bool IsSoloKingFormation(RaidFormation setup)
     {
@@ -284,12 +305,12 @@ public static class RaidRules
     }
 
     // 錬成できる駒：初期配置の駒の種類（王将を除く。飛・角・金・銀・桂・香・歩・火薬・狙撃手・鳥の順）＋ 錬成駒の編成（選んだ順）。
-    // 同じ種類は 1 回だけ（Prototype の raidForgeRecipes）
-    public static List<RaidForgeOption> ForgeRecipes(RaidFormation setup)
+    // 同じ種類は 1 回だけ（Prototype の raidForgeRecipes）。def があれば、ボスの FixedForgeTypes（要塞：歩・狙撃手）も初期配置の駒と同じ並びで入れる
+    public static List<RaidForgeOption> ForgeRecipes(RaidFormation setup, BossDef def = null)
     {
         List<RaidForgeOption> res = new List<RaidForgeOption>();
         if (setup == null) return res;
-        HashSet<PieceType> auto = AutoForgeTypes(setup.pieces);
+        HashSet<PieceType> auto = AutoForgeTypes(setup.pieces, def);
         foreach (PieceType t in AutoForgeOrder)
         {
             if (auto.Contains(t)) res.Add(ForgeRecipeOf(t).Value);

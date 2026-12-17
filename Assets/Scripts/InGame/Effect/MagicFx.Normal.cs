@@ -62,17 +62,19 @@ public partial class MagicFx
     public void WarpMove(GamePiece piece, Vector2Int to, float time)
     {
         if (piece == null) return;
-        Vector2 location = GameHelper.CalcPanelLocation(to.x, to.y);
         At(time, () =>
         {
             if (piece == null) return;
+            // 出すのは、その時点で駒がいるマス（盤面のデータは先に動いている。演出の間にさらに動いたとき
+            // ― 要塞で出口にワープして次の階層の 5九 へ戻された・ボスに押し出された ― も、今いるマスに出す）
+            Vector2 Location() => GameHelper.CalcPanelLocation(piece.X, piece.Y);
             Transform t = piece.transform;
             Vector3 baseScale = t.localScale;
             Vector3 thin = new Vector3(baseScale.x * 0.25f, baseScale.y * 1.6f, baseScale.z);
             Sequence seq = DOTween.Sequence().SetLink(piece.gameObject);
             seq.Append(t.DOScale(thin, 0.18f).SetEase(Ease.InQuad));
             seq.Append(t.DOScale(new Vector3(0f, baseScale.y * 2f, baseScale.z), 0.06f));
-            seq.AppendCallback(() => piece.MoveTo(location));
+            seq.AppendCallback(() => piece.MoveTo(Location()));
             seq.AppendInterval(WarpMoveTime - 0.24f);
             seq.AppendCallback(() => t.localScale = thin);
             seq.Append(t.DOScale(baseScale, 0.35f).SetEase(Ease.OutBack, 3f));
@@ -80,7 +82,7 @@ public partial class MagicFx
             {
                 if (t == null) return;
                 t.localScale = baseScale;
-                piece.MoveTo(location);
+                piece.MoveTo(Location());
             });
         });
     }

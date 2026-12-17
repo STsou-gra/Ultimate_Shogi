@@ -76,8 +76,10 @@ public class BossState
     public int facingX = -1;   // 向き（段の方向。-1 = プレイヤー側）
     public int facingY;        // 向き（筋の方向）
     public BossAiState ai = new BossAiState();
+    // 眠っている（要塞の第 1〜4 階層：盤にいない。どのマスも占めず、AI も動かず、ダメージも受けない。第 5 階層で目を覚ます）
+    public bool dormant;
 
-    public bool IsAlive => active && hp > 0;
+    public bool IsAlive => active && hp > 0 && !dormant;
 
     // (px, py) がボスのマスか（倒れたボスはどのマスも占めない。Prototype の bossAt）
     public bool Covers(int px, int py)
@@ -122,6 +124,15 @@ public class RaidState
     public int minionSerial;     // 次に現れる手下の番号（現れた順。手下を動かす順・乱数を引く順を決める。Prototype の駒の id の順）
     public int nextPieceId = 1;  // 次に作る駒の番号（駒の serial。Prototype の s.nextId。作った順に 1 から振る：照準が駒を選ぶ順・追う駒を指すのに使う）
 
+    // ---- 要塞（BossDef.IsFortress。Match/FortressEngine.cs）。要塞でなければ floor = 0 のまま
+    public int floor;            // 今の階層（1〜FortressRules.BossFloor）
+    public int floorKills;       // この階層で倒した番兵の数（第 1 階層：FortressRules.Floor1Kills 体で出口が開く）
+    public int floorSpawned;     // この階層で現れた番兵の数（第 1 階層：Floor1Kills 体まで）
+    public int floorAlive;       // 前の tick に盤上にいた番兵の数（減った分を倒した数として数える）
+    public int switches;         // 第 2 階層：押したスイッチ（FortressRules.Switches の添字のビット）
+    public bool gateOpen;        // 第 4 階層：番兵 3 体を同時に倒した（出口の 5一 が開いた）
+    public int floorStarted;     // この階層を始めた対局の時間（tick）
+
     public RaidState Clone()
     {
         return (RaidState)MemberwiseClone();
@@ -152,6 +163,7 @@ public enum MinionPattern
     Forward,   // 前（プレイヤー側）へ 1 マスずつ進む（軍歩兵）
     Gunner,    // 動かずに、照準で追った駒のマスを撃つ（軍銃兵）
     None,      // 動かない（防壁）
+    Cross,     // 十字（上下左右）の 4 マスで、隣のプレイヤーの駒を襲うか王将へ近づく（要塞の番兵）
 }
 
 // 手下の動き方の数値（Prototype の src/defs/pieces.js の KOONI・GUNFU・GUNJU の minion）
@@ -162,6 +174,7 @@ public static class MinionRules
     public const string AttackId = "summon";      // 小赤鬼の攻撃が駒に当たったときの攻撃の Id（演出・ログ用）
     public const string MarchAttackId = "march";  // 軍歩兵
     public const string GunshotAttackId = "gunshot"; // 軍銃兵
+    public const string SentryAttackId = "sentry";   // 番兵（要塞）
 
     // 軍銃兵：GunnerIntervalSec 秒ごとに照準のマスを撃つ。照準は撃つ GunnerLockSecBefore 秒前に固まる。
     // 最初に撃つのは GunnerOffsetSec + GunnerIntervalSec 秒後（テストで書き換えられるように変数で持つ）
@@ -176,6 +189,7 @@ public static class MinionRules
             case PieceType.GunFu: return MinionPattern.Forward;
             case PieceType.GunJu: return MinionPattern.Gunner;
             case PieceType.Bouheki: return MinionPattern.None;
+            case PieceType.Banpei: return MinionPattern.Cross;
             default: return MinionPattern.Chase;
         }
     }
@@ -187,6 +201,7 @@ public static class MinionRules
         {
             case PieceType.GunFu: return MarchAttackId;
             case PieceType.GunJu: return GunshotAttackId;
+            case PieceType.Banpei: return SentryAttackId;
             default: return AttackId;
         }
     }
@@ -198,6 +213,7 @@ public static class MinionRules
         {
             case MarchAttackId: return "軍歩兵の攻撃";
             case GunshotAttackId: return "軍銃兵の射撃";
+            case SentryAttackId: return "番兵の攻撃";
             case AttackId: return null; // 小赤鬼号令（BossAttacks の名前を使う）
             default: return null;
         }
@@ -280,6 +296,9 @@ public enum BossEventType
     GunnerShot,     // 軍銃兵が照準のマスを撃った（Piece・From・At・Hits：当たった駒の数）
     WallHit,        // 防壁がプレイヤーの攻撃を受けて HP が減った（Piece・At・Hp・MaxHp・Text：攻撃の名前）。対局（GameSystem）が出す
     WallBroken,     // 防壁の HP が 0 になって崩れた（Piece・At）。対局（GameSystem）が出す
+    FloorStart,     // 要塞：新しい階層に着いた（Hits：階層。Text：その階層の目標）
+    FloorProgress,  // 要塞：階層の目標が進んだ（Text：何が起きたか。At：その場所。Hits・Max：倒した数・目標の数など）
+    FloorOpen,      // 要塞：出口が開いた（Hits：階層。Cells：出口のマス。Text：案内）
 }
 
 public class BossEvent
