@@ -7289,7 +7289,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u2190 \u2192 \u2191 \u2193\uFF1A\u9078\u3076\u3000Enter\uFF1A\u6C7A\u5B9A\u3000Esc\uFF1A\u9B54\u6CD5\u30B9\u30AD\u30EB\u306B\u623B\u308B"
+  m_text: "\u5341\u5B57\u30AD\u30FC\uFF1A\u9078\u3076\u3000\u3000A\uFF1A\u6C7A\u5B9A\u3000\u3000B\uFF1A\u9B54\u6CD5\u30B9\u30AD\u30EB\u306B\u623B\u308B"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}
   m_sharedMaterial: {fileID: 6755379500816233061, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}
@@ -9512,8 +9512,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u30AF\u30EA\u30C3\u30AF\u3067\u9078\u3076\u30FB\u300C\u8A73\u7D30\u300D\u3067\u8AAC\u660E\u3000\uFF5C\u3000\u2190
-    \u2192 \u2191 \u2193\uFF1A\u9078\u3076\u3000Enter\uFF1A\u6C7A\u5B9A\u3000I\uFF1A\u8A73\u7D30\u3000Esc\uFF1A\u9589\u3058\u308B"
+  m_text: "\u5341\u5B57\u30AD\u30FC\uFF1A\u9078\u3076\u3000A\uFF1A\u9078\u3076\uFF0F\u5916\u3059\u30FB\u30DC\u30BF\u30F3\u3092\u62BC\u3059\u3000Y\uFF1A\u8A73\u7D30\u3000B\uFF1A\u623B\u308B"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}
   m_sharedMaterial: {fileID: 6755379500816233061, guid: a5ea774865e3d43cbba4f2a9c3ed2e12, type: 2}

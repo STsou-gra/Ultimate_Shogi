@@ -99,7 +99,7 @@ public class BattleRulesetPicker : MonoBehaviour
         {
             int level = CpuLevels.Clamp(MatchSetup.CpuLevel);
             float sec = current.CpuIntervalSec[Math.Min(level, current.CpuIntervalSec.Length - 1)];
-            text += $"\nCPU（{CpuLevels.Label(level)}）は {sec:0.0} 秒ごとに動く。あなたはキーボード全体で操作する。";
+            text += $"\nCPU（{CpuLevels.Label(level)}）は {sec:0.0} 秒ごとに動く。{(PadInput.ShowPadLabels ? "あなたはコントローラーで操作する。" : "あなたはキーボード全体で操作する。")}";
         }
         description.text = text;
     }
