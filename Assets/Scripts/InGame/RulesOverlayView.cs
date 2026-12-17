@@ -135,7 +135,7 @@ public class RulesOverlayView : MonoBehaviour
                 return;
             }
             bool open = (keyboard != null && keyboard[toggleKey].wasPressedThisFrame) || padToggle;
-            if (open && !KifuMenuView.IsOpenAny) Open(); // 棋譜メニューを開いている間は開かない
+            if (open && !KifuMenuView.IsOpenAny && !CreditsOverlayView.IsBlockingInput) Open(); // 棋譜メニュー・クレジットを開いている間は開かない
             return;
         }
 
