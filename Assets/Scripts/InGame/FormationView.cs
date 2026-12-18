@@ -539,7 +539,7 @@ public class FormationView : MonoBehaviour
         guideText.text = def.IsFortress
             ? $"要塞には王将 1 枚で乗り込みます（初期配置はありません）。歩と狙撃手は最初から錬成できます（錬成は第 {FortressRules.ForgeFloor} 階層から）。ほかに錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。"
             : page == 1
-            ? $"駒ごとのコストの合計が {def.CostLimit} 以下になるように、自陣（手前 3 段）に駒を並べてください。王将は必ず 1 枚（コスト 0。ボスの攻撃に {def.KingMaxHits - 1} 回まで耐える）。火薬・狙撃手・鳥も置けます。"
+            ? $"駒ごとのコストの合計が {def.CostLimit} 以下になるように、自陣（手前 3 段）に駒を並べてください。王将は必ず 1 枚（コスト 0・HP {def.KingMaxHits}）。火薬・狙撃手・鳥も置けます。"
             : $"初期配置に置いた駒の種類（王将を除く）は、対局中にエナジーで自動で錬成できます。それ以外の駒の種類から、錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい。1 種につき枠 1 つ）。";
         placePage.SetActive(page == 1);
         forgePage.SetActive(page == 2);

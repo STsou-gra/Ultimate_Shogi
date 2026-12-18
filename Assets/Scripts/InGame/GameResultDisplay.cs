@@ -24,7 +24,7 @@ public class GameResultDisplay : MonoBehaviour
             resultText.richText = true;
             resultText.text = raid.Cleared
                 ? $"討伐成功!\n<size=55%>{raid.BossName}を倒した　クリアタイム {raid.TimeLabel}</size>"
-                : $"討伐失敗…\n<size=55%>{(raid.Outcome == RaidOutcome.KingLost ? "王将が倒れた" : "王将がボスの攻撃に耐えきれなかった")}" +
+                : $"討伐失敗…\n<size=55%>{(raid.Outcome == RaidOutcome.KingLost ? "王将が倒れた" : "王将の HP が尽きた")}" +
                   $"（{raid.BossName}の残り HP {raid.BossHp} / {raid.BossMaxHp}・{raid.TimeLabel}）</size>";
             return;
         }

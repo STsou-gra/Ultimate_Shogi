@@ -347,10 +347,8 @@ public partial class GameSystem
                 Debug.Log($"[Boss] {boss}：「{BossAttacks.NameOf(e.Attack)}」（{e.Hits} 枚に当たった）");
                 break;
             case BossEventType.KingHit:
-                Debug.Log($"[Boss] 王将がボスの攻撃を受けた（{e.Hits} / {e.Max} 回目）");
-                ShowSeatNotice(PlayerType.Player1, e.Hits >= e.Max
-                    ? "【王将】 ボスの攻撃に耐えきれなかった……"
-                    : $"【王将】 ボスの攻撃を受けた！ あと {e.Max - 1 - e.Hits} 回まで耐えられる（{e.Max} 回目でゲームオーバー）");
+                // 画面には通知を出さない（ボスのパネルの王将の HP のバーが減って揺れる・盤に「-1」が出る。BossView）
+                Debug.Log($"[Boss] 王将がボスの攻撃を受けた（HP {Mathf.Max(0, e.Max - e.Hits)} / {e.Max}）");
                 break;
             case BossEventType.Damaged:
                 Debug.Log($"[Boss] {boss}に {e.Amount} ダメージ（{RaidRules.HitLabel(e.Source)}。HP {e.Hp} / {e.MaxHp}）");

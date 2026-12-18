@@ -9,7 +9,7 @@ using TMPro;
 //    駒に当てない出陣命令は青）と「技の名前 ＋ 残り秒数」・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
 //    手下（小赤鬼・軍歩兵）の次の行き先の矢印（動く 1 秒前から）・弓と軍銃兵の照準（駒を追う間は黄・固まったら赤）・
 //    守備のバリア（青い輪）・ダメージの数字・攻撃が当たった瞬間の光
-//  ・画面の左上（左の列の上。下に魔法の一覧 RaidLoadoutView が続く）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の耐久・
+//  ・画面の左上（左の列の上。下に魔法の一覧 RaidLoadoutView が続く）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の HP のバー・
 //    攻撃の名前の一覧（予告・行動中の攻撃はその範囲も））
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // 一瞬の演出（ダメージ・攻撃の瞬間）だけ GameSystem.BossEventRaised で受ける。
@@ -30,7 +30,10 @@ public class BossView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI hpText;
     [SerializeField] private Image hpFill;
     [SerializeField] private TextMeshProUGUI stateText;
-    [SerializeField] private TextMeshProUGUI kingText;
+    [SerializeField] private TextMeshProUGUI kingText;   // 王将の HP のバーの左の「王将」
+    [SerializeField] private Image kingHpBar;            // 王将の HP のバー（地）。HP は KingMaxHits − 被弾の回数（0 で負け）
+    [SerializeField] private Image kingHpFill;
+    [SerializeField] private TextMeshProUGUI kingHpText;
     [SerializeField] private TextMeshProUGUI listText;
 
     private static readonly Color WarnColor = RuntimeUi.Hex(0xff1744);      // 予告の範囲
@@ -69,6 +72,11 @@ public class BossView : MonoBehaviour
     private float flashTime;
     private float swingTime;
     private float attackFlashTime;
+    private float kingHitTime;        // 王将の HP のバーが揺れて光る残り時間
+    private Color kingFillColor;      // 王将の HP のバーのふだんの色（光るのが終わったら戻す）
+    private Vector2 kingBarPos;       // 王将の HP のバーの元の位置（揺らしたあと戻す）
+    private bool kingBarPosSaved;
+    private readonly List<Image> kingHpTicks = new List<Image>(); // 王将の HP のバーの 1 ずつの区切り
     private List<MatchSquare> attackFlashCells;
 
     private class Popup
@@ -225,6 +233,7 @@ public class BossView : MonoBehaviour
             nextHudRefresh = Time.unscaledTime + 0.1f;
             RefreshHud(b, ai, secLeft);
         }
+        UpdateKingHit(dt);
     }
 
     // ボスの占めるマスの中心（盤のローカル座標）
@@ -520,7 +529,8 @@ public class BossView : MonoBehaviour
                 attackFlashCells = e.Cells;
                 break;
             case BossEventType.KingHit:
-                AddPopup(e.Hits >= e.Max ? "王将 撃破" : $"王将 被弾 {e.Hits}/{e.Max - 1}", e.At, new Color(1f, 0.4f, 0.4f, 1f), 5f);
+                AddPopup("-1", e.At, new Color(1f, 0.4f, 0.4f, 1f), 6f);
+                kingHitTime = KingHitDuration;
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.HitPiece:
@@ -649,12 +659,7 @@ public class BossView : MonoBehaviour
         hpFill.color = RuntimeUi.Hex(0x6a1b9a);
         stateText.text = FortressRules.ExitOpen(r) ? $"<color=#80FFFF>{objective}</color>" : $"<color=#FFD54A>{objective}</color>";
 
-        int left = Mathf.Max(0, max - 1 - r.kingHits);
-        StringBuilder hearts = hudBuilder;
-        hearts.Clear();
-        for (int i = 0; i < max - 1; i++) hearts.Append(i < left ? "<color=#4FC3F7>◆</color>" : "<color=#555566>◇</color>");
-        kingText.text = left > 0 ? $"王将の盾 {hearts}　あと {left} 回まで耐える（{max} 回目で負け）"
-                                 : $"王将の盾 {hearts}　<color=#FF8A80>次に攻撃を受けると負け</color>";
+        SetKingHp(max - r.kingHits, max);
 
         StringBuilder sb = hudBuilder;
         sb.Clear();
@@ -668,6 +673,65 @@ public class BossView : MonoBehaviour
         sb.Append("<color=#B0B0BC>持ち駒（倒した番兵の歩など）は錬成メニューから置ける（無料）</color>");
         listText.text = sb.ToString();
         return true;
+    }
+
+    // 王将の HP のバー：HP（KingMaxHits − 被弾の回数）の割合で縮め、1 ずつ区切る。残り 1 で赤
+    void SetKingHp(int hp, int max)
+    {
+        if (kingHpBar == null || kingHpFill == null) return;
+        max = Mathf.Max(1, max);
+        hp = Mathf.Clamp(hp, 0, max);
+        if (kingText != null) kingText.text = "王将";
+        float rate = (float)hp / max;
+        kingHpFill.enabled = hp > 0;
+        kingHpFill.rectTransform.anchorMax = new Vector2(rate, 1f);
+        kingHpFill.rectTransform.offsetMax = new Vector2(-2f, -2f);
+        kingFillColor = hp <= 1 ? RuntimeUi.Hex(0xff1744) : Color.Lerp(RuntimeUi.Hex(0xffc400), RuntimeUi.Hex(0x66bb6a), rate);
+        if (kingHitTime <= 0f) kingHpFill.color = kingFillColor;
+        if (kingHpText != null) kingHpText.text = $"HP {hp} / {max}";
+
+        // 区切り（max − 1 本）。数が変わったときだけ作り直す
+        if (kingHpTicks.Count != max - 1)
+        {
+            foreach (Image t in kingHpTicks) if (t != null) Destroy(t.gameObject);
+            kingHpTicks.Clear();
+            for (int i = 1; i < max; i++)
+            {
+                GameObject obj = new GameObject("Tick", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                obj.transform.SetParent(kingHpBar.transform, false);
+                Image img = obj.GetComponent<Image>();
+                img.color = RuntimeUi.WithAlpha(RuntimeUi.ArcadeInk, 0.9f);
+                img.raycastTarget = false;
+                RectTransform rt = img.rectTransform;
+                rt.anchorMin = new Vector2((float)i / max, 0f);
+                rt.anchorMax = new Vector2((float)i / max, 1f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(2f, 0f);
+                kingHpTicks.Add(img);
+            }
+            if (kingHpText != null) kingHpText.transform.SetAsLastSibling(); // 数字は区切りの上
+        }
+    }
+
+    const float KingHitDuration = 0.45f;
+
+    // 王将が攻撃を受けた：HP のバーを揺らして白く光らせる
+    void UpdateKingHit(float dt)
+    {
+        if (kingHpBar == null) return;
+        RectTransform rt = kingHpBar.rectTransform;
+        if (!kingBarPosSaved)
+        {
+            kingBarPos = rt.anchoredPosition;
+            kingBarPosSaved = true;
+        }
+        if (kingHitTime <= 0f) return;
+        kingHitTime = Mathf.Max(0f, kingHitTime - dt);
+        float k = kingHitTime / KingHitDuration;
+        rt.anchoredPosition = kingBarPos + new Vector2(Mathf.Sin(Time.unscaledTime * 80f), Mathf.Cos(Time.unscaledTime * 65f) * 0.5f) * 6f * k;
+        if (kingHpFill != null) kingHpFill.color = Color.Lerp(kingFillColor, Color.white, k);
+        if (kingHitTime <= 0f) rt.anchoredPosition = kingBarPos;
     }
 
     void RefreshHud(BossState b, BossAiState ai, int secLeft)
@@ -725,13 +789,7 @@ public class BossView : MonoBehaviour
         {
             hudKingMax = max;
             hudKingHits = hits;
-            int left = Mathf.Max(0, max - 1 - hits);
-            StringBuilder hearts = hudBuilder;
-            hearts.Clear();
-            for (int i = 0; i < max - 1; i++) hearts.Append(i < left ? "<color=#4FC3F7>◆</color>" : "<color=#555566>◇</color>");
-            kingText.text = hits >= max ? "王将：倒れた……"
-                : left > 0 ? $"王将の盾 {hearts}　あと {left} 回まで耐える（{max} 回目で負け）"
-                : $"王将の盾 {hearts}　<color=#FF8A80>次にボスの攻撃を受けると負け</color>";
+            SetKingHp(max - hits, max);
         }
 
         // 一覧の「▶」は今の攻撃だけに付くので、予告・行動中の攻撃（なければ null）と残りの兵（出すときだけ）を比べる
