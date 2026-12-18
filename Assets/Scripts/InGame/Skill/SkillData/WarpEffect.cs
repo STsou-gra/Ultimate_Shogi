@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 // 通常魔法「ワープ」（Prototype の src/defs/magic/warp.js）。対象を 2 段階で選ぶ：

@@ -46,7 +46,7 @@ public class ActionDebugTool : MonoBehaviour
             && !gameSystem.IsWaitingForPromoteChoice && !gameSystem.IsSelectingSkillTarget && !gameSystem.IsSelectingSnipeTarget;
     }
 
-    PlayerType Side => gameSystem.IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
+    PlayerType Side => gameSystem.ActiveSide;
 
     void LogLegalActions()
     {

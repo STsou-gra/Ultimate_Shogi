@@ -65,7 +65,8 @@ public class HandUIManager : MonoBehaviour
         if (containerPanel != null)
         {
             containerPanel.DOKill();
-            containerPanel.DOAnchorPosY(visibleY, animDuration).SetEase(Ease.OutBack);
+            // 勝敗が決まるとすぐ結果画面へ移り、動きの途中でパネルが消えることがあるので、消えたら止める（SetLink。HidePanel も同じ）
+            containerPanel.DOAnchorPosY(visibleY, animDuration).SetEase(Ease.OutBack).SetLink(containerPanel.gameObject);
         }
         if (darkOverlay != null)
         {
@@ -78,7 +79,7 @@ public class HandUIManager : MonoBehaviour
         if (containerPanel != null)
         {
             containerPanel.DOKill();
-            containerPanel.DOAnchorPosY(hiddenY, animDuration).SetEase(Ease.InQuad);
+            containerPanel.DOAnchorPosY(hiddenY, animDuration).SetEase(Ease.InQuad).SetLink(containerPanel.gameObject);
         }
     }
 

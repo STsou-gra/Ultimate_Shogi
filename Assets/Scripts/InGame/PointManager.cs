@@ -57,9 +57,10 @@ public class PointManager : MonoBehaviour
 
         // 1. 一瞬1.2倍に膨らんでから元のサイズ(1.0)に戻る「パンチ」演出
         // 2. 一瞬白く光らせてから、シーンで決めた色（黄色）に戻す
-        scoreText.transform.DOPunchScale(new Vector3(0.2f, 0.2f, 0.2f), 0.3f);
-        scoreText.DOColor(Color.white, 0.1f).OnComplete(() => {
-            scoreText.DOColor(_baseColor, 0.2f);
+        // 勝敗が決まるとすぐ結果画面へ移り、演出の途中で表示が消えることがあるので、消えたら演出も止める（SetLink）
+        scoreText.transform.DOPunchScale(new Vector3(0.2f, 0.2f, 0.2f), 0.3f).SetLink(scoreText.gameObject);
+        scoreText.DOColor(Color.white, 0.1f).SetLink(scoreText.gameObject).OnComplete(() => {
+            scoreText.DOColor(_baseColor, 0.2f).SetLink(scoreText.gameObject);
         });
     }
 }

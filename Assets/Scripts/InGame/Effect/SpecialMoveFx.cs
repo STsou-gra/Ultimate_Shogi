@@ -37,7 +37,7 @@ public class SpecialMoveFx : MonoBehaviour
         if (fx == null) fx = new GameObject("PieceFx").AddComponent<PieceFx>();
         if (animator == null) animator = FindAnyObjectByType<PieceMoveAnimator>();
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
-        squareSprite = CreateSquareSprite();
+        squareSprite = MagicSprites.Square; // 白い正方形（幅 1unit。魔法の演出と共通の画像）
 
         if (gameSystem != null)
         {
@@ -422,17 +422,5 @@ public class SpecialMoveFx : MonoBehaviour
     {
         c.a = a;
         return c;
-    }
-
-    // 白い正方形（幅 1unit）
-    static Sprite CreateSquareSprite()
-    {
-        const int size = 4;
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
-        Color32[] pixels = new Color32[size * size];
-        for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 255, 255, 255);
-        tex.SetPixels32(pixels);
-        tex.Apply();
-        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
     }
 }

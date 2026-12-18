@@ -1,0 +1,138 @@
+using UnityEngine;
+
+// マスの状態（破壊・炎上・落とし穴・壁）の共通入口（Prototype の effects.js の breakCell / setBurning / setTrap / setWall / enterCell）。
+// GameSystem の続き（partial）。データは GameBoard.Cells（BoardCells）が持ち、見た目は BoardCellView が Cells.Changed を受けて更新する
+public partial class GameSystem
+{
+    // マスの効果（炎上・落とし穴など）で消える駒が、そのマスに着くまでの秒数（EnterCell が消失の通知の間だけ入れる。演出が読む）
+    private float enterCellFxDelay = 0f;
+    public float EnterCellFxDelay => enterCellFxDelay;
+
+    public BoardCells Cells => gameBoard != null ? gameBoard.Cells : null;
+    public GameBoard Board => gameBoard;
+
+    // マスを破壊する（対局終了まで戻らない）。そこにいた駒は消失し（魔法「翼」の駒は残る。鳥は消失する）、壁は崩れる。破壊したら true。
+    // 王将が消えることもあるので、呼び出し側で ResolveKingLoss を呼ぶこと（スキルなら ExecuteSkill が呼ぶ）
+    public bool BreakCell(int x, int y)
+    {
+        BoardCells cells = Cells;
+        if (cells == null) return false;
+        // 討伐任務：防壁・防壁に守られた駒のマスは壊さない（Prototype の effects.js の breakCell）
+        GamePiece guarded = gameBoard.GetPieceAt(x, y);
+        if (guarded != null && (PieceRules.IsWallPiece(guarded.type) || IsShieldedByWall(x, y))) return false;
+        if (timeStop != null)
+        {
+            // 時間停止中は予定にする（時間が動き出してから破壊する）
+            BoardCell c = cells.At(x, y);
+            if (c == null || c.IsBroken) return false;
+            DeferCell(TimeStopCellEffect.Break, x, y, timeStop.Owner, 0);
+            return true;
+        }
+        GamePiece piece = gameBoard.GetPieceAt(x, y);
+        // 巨人のマスは壊れない（巨人への攻撃は呼び出し側で 1 回だけ当てる：破壊砲・世界の終わり。Prototype の effects.js の breakCell）
+        if (PieceRules.IsGiant(piece)) return false;
+        if (!cells.Break(x, y)) return false;
+        if (piece != null && !PieceRules.HasMagicWing(piece)) VanishPiece(piece, BoardCells.ReasonBroken);
+        return true;
+    }
+
+    // マスを turns ターンのあいだ炎上させる（今のターンを 1 ターン目として数え、最後のターンの終わりに鎮火）。
+    // 合戦将棋型は 1 ターン = 2 秒（MatchPolicy.BurnUntilFor）。
+    // すでにいる駒には影響せず、あとから入った駒が消失する。破壊マス・壁のマスは炎上しない。炎上させたら true
+    public bool SetBurning(int x, int y, int turns)
+    {
+        BoardCells cells = Cells;
+        if (cells == null || match == null) return false;
+        if (timeStop != null)
+        {
+            // 時間停止中は予定にする（時間が動き出したターンから数える）
+            BoardCell c = cells.At(x, y);
+            if (c == null || c.IsBlocked || turns <= 0) return false;
+            DeferCell(TimeStopCellEffect.Burn, x, y, timeStop.Owner, turns);
+            return true;
+        }
+        if (turns <= 0) return false;
+        return cells.SetBurningUntil(x, y, match.Policy.BurnUntilFor(turns)); // 期限の単位は戦闘型で違う（ターン数／対局の時間）
+    }
+
+    // 落とし穴を仕掛ける（owner は仕掛けたプレイヤー。穴は両プレイヤーに見える）。
+    // 駒がいるマス・破壊マス・炎上のマスには置けない。仕掛けたら true
+    public bool SetTrap(int x, int y, PlayerType owner)
+    {
+        BoardCells cells = Cells;
+        if (cells == null || gameBoard.HasPieceAt(x, y)) return false;
+        if (timeStop != null)
+        {
+            // 時間停止中は予定にする（時間が動き出してから仕掛ける）
+            BoardCell c = cells.At(x, y);
+            if (c == null || c.State != CellState.Normal || c.HasTrap) return false;
+            DeferCell(TimeStopCellEffect.Trap, x, y, owner, 0);
+            return true;
+        }
+        return cells.SetTrap(x, y, owner);
+    }
+
+    // 壁を建てる（通常魔法「壁」。owner は建てたプレイヤー。Prototype の effects.js の setWall）。
+    // 駒がいるマス・破壊マス・炎上のマス・落とし穴のマス・壁のマスには建てられない。建てたら true。
+    // 壁のマスは敵味方問わず移動・通過・打ち込みができない（判定は GamePiece.CanMove・GameHelper.IsPathBlocked・CellStateDropRule）。
+    // 対局終了まで残る（BreakCell で壁ごと崩れる。天変地異ではマスと一緒に動く）
+    public bool SetWall(int x, int y, PlayerType owner)
+    {
+        BoardCells cells = Cells;
+        if (cells == null || gameBoard.HasPieceAt(x, y)) return false;
+        if (timeStop != null)
+        {
+            // 時間停止中は予定にする（時間が動き出してから建つ。そのときマスに駒がいれば建たない）
+            BoardCell c = cells.At(x, y);
+            if (c == null || c.State != CellState.Normal || c.HasTrap) return false;
+            DeferCell(TimeStopCellEffect.Wall, x, y, owner, 0);
+            return true;
+        }
+        return cells.SetWall(x, y, owner);
+    }
+
+    // 駒 piece が (x, y) に入ったときのマスの効果（移動・持ち駒を打つ・スキルで動かしたあとに呼ぶ）。
+    //  落とし穴：敵味方に関係なく消失し、穴も消える
+    //  炎上    ：消失する
+    //  破壊    ：消失する（通常は入れない。念のため）
+    //  壁      ：何もしない（入れないマス。GamePiece.CanMove などが除く）
+    // そのマスに残れたら true（false = 消失した）。消失は VanishPiece を通すので、盾などの割り込みで残ることもある。
+    // 翼状態の駒（鳥・魔法「翼」）はマスの効果を受けない（落とし穴も閉じずに残る。時間停止中も消失の予定にならない）
+    public bool EnterCell(GamePiece piece, int x, int y)
+    {
+        BoardCells cells = Cells;
+        BoardCell cell = cells != null ? cells.At(x, y) : null;
+        if (piece == null || cell == null) return true;
+        if (PieceRules.HasWing(piece)) return true;
+        if (PieceRules.IsGiant(piece)) return EnterGiantCells(piece, GameBoard.Footprint(piece, piece.X, piece.Y)); // 巨人は占めるマス全部を見る
+
+        // 時間停止中は消失の予定にする（駒はそのマスに残るが、もう動かせない）
+        if (timeStop != null && cell.IsHazard)
+        {
+            DeferEnterVanish(piece, x, y, cell.HasTrap ? BoardCells.ReasonTrap : BoardCells.ReasonBurning);
+            return true;
+        }
+
+        string reason = null;
+        if (cell.HasTrap)
+        {
+            cells.SpringTrap(x, y);
+            reason = BoardCells.ReasonTrap;
+        }
+        else if (cell.IsBurning)
+        {
+            reason = BoardCells.ReasonBurning;
+        }
+        else if (cell.IsBroken)
+        {
+            reason = BoardCells.ReasonBroken;
+        }
+        if (reason == null) return true;
+
+        // 移動の見た目の途中なら、そのマスに着いてから消える（BoardCellView の写しが 0.2 秒で進む）
+        enterCellFxDelay = DG.Tweening.DOTween.IsTweening(piece.transform) ? 0.2f : 0f;
+        VanishPiece(piece, reason);
+        enterCellFxDelay = 0f;
+        return IsOnBoard(piece);
+    }
+}

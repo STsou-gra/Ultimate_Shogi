@@ -110,9 +110,6 @@ public partial class GameSystem
     // 錬成できない・魔法を使えない理由（できるなら null。説明欄に出す）
     public string ForgeBlockReasonOf(ForgeRecipe recipe) => recipe == null ? "錬成できない駒です" : PlaceBlockReason(FocusSide, recipe);
 
-    // 要塞：操作中の席の持ち駒にある recipe の駒の数（要塞でなければ 0。一覧に「持ち駒 ×N」と出す）
-    public int FocusHandCountOf(ForgeRecipe recipe) => FortressHandOf(FocusSide, recipe);
-
     // 要塞：owner の持ち駒にある recipe の駒の数。あれば錬成せずに持ち駒から置く（エナジーも錬成の封印も関係ない。要塞でなければ 0）
     int FortressHandOf(PlayerType owner, ForgeRecipe recipe)
     {
@@ -422,7 +419,7 @@ public partial class GameSystem
         GetForgeMenuOrder(menuOrderBuffer);
         if (menuOrderBuffer.Count == 0)
         {
-            SetDirectStatus("【錬成】 錬成できる駒がありません");
+            ShowStatus("【錬成】 錬成できる駒がありません");
             return;
         }
         s.MenuForgeIndex = menuOrderBuffer[0];
@@ -476,7 +473,7 @@ public partial class GameSystem
         string reason = PlaceBlockReason(s.Owner.Value, r);
         int hand = FortressHandOf(s.Owner.Value, r);
         string price = hand > 0 ? $"持ち駒 ×{hand}" : $"{r.cost} Pt";
-        SetDirectStatus($"【錬成：駒を選ぶ】 {r.label}（{price}）{(reason != null ? $"　× {reason}" : "")}\n" +
+        ShowStatus($"【錬成：駒を選ぶ】 {r.label}（{price}）{(reason != null ? $"　× {reason}" : "")}\n" +
                         $"{k.MenuCycleLabel}：選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く場所へ ／ {k.LabelOf(SeatAction.ForgeMenu)}・{k.LabelOf(SeatAction.Cancel)}：閉じる");
     }
 
@@ -487,7 +484,7 @@ public partial class GameSystem
         string reason = PlaceBlockReason(s.Owner.Value, recipe);
         if (reason != null)
         {
-            SetDirectStatus($"【錬成：{recipe.label}】 {reason}");
+            ShowStatus($"【錬成：{recipe.label}】 {reason}");
             return;
         }
         if (targetSelection != null) CancelTargetSelection();
@@ -550,7 +547,7 @@ public partial class GameSystem
         string warn = reason != null ? $"　× {reason}" : placeable ? "" : "　× そのマスには置けません";
         int hand = FortressHandOf(s.Owner.Value, r);
         string price = hand > 0 ? $"持ち駒から。残り {hand} 枚" : $"{r.cost} Pt";
-        SetDirectStatus($"【錬成：{r.label}を置く】 光っているマスに置ける（{price}）{warn}\n" +
+        ShowStatus($"【錬成：{r.label}を置く】 光っているマスに置ける（{price}）{warn}\n" +
                         $"{k.KingMoveLabel}：マスを選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く ／ {k.LabelOf(SeatAction.Cancel)}：駒の選び直し ／ {k.LabelOf(SeatAction.ForgeMenu)}：閉じる");
     }
 
@@ -594,7 +591,7 @@ public partial class GameSystem
         string reason = PlaceBlockReason(me, r);
         if (reason != null)
         {
-            SetDirectStatus($"【錬成：{r.label}を置く】 {reason}");
+            ShowStatus($"【錬成：{r.label}を置く】 {reason}");
             return;
         }
         if (!CanDropPieceTo(me, r.pieceType, cell.x, cell.y))
@@ -611,7 +608,7 @@ public partial class GameSystem
         }
         if (!Dispatch(MatchAction.Forge(r.pieceType)))
         {
-            SetDirectStatus($"【錬成：{r.label}】 今は錬成できません");
+            ShowStatus($"【錬成：{r.label}】 今は錬成できません");
             return;
         }
         EnqueueRealtime(MatchAction.Drop(r.pieceType, cell), me);
@@ -628,7 +625,7 @@ public partial class GameSystem
         GetSkillMenuOrder(s.Owner.Value, menuOrderBuffer);
         if (menuOrderBuffer.Count == 0)
         {
-            SetDirectStatus("【魔法】 編成した魔法がありません");
+            ShowStatus("【魔法】 編成した魔法がありません");
             return;
         }
         s.MenuSkillIndex = menuOrderBuffer[0];
@@ -705,7 +702,7 @@ public partial class GameSystem
         SeatKeys k = s.Keys;
         string reason = SkillBlockReason(me, skill);
         string how = skill.effect != null && skill.effect.TargetCount > 0 ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
-        SetDirectStatus($"【魔法を選ぶ】 {skill.skillName}（{skill.cost} Pt・{how}）{(reason != null ? $"　× {reason}" : "")}\n" +
+        ShowStatus($"【魔法を選ぶ】 {skill.skillName}（{skill.cost} Pt・{how}）{(reason != null ? $"　× {reason}" : "")}\n" +
                         $"{k.MenuCycleLabel}：選ぶ ／ {k.LabelOf(SeatAction.Ok)}：決定 ／ {k.LabelOf(SeatAction.MagicMenu)}・{k.LabelOf(SeatAction.Cancel)}：閉じる");
     }
 
@@ -762,7 +759,7 @@ public partial class GameSystem
         ClearDirectPlacement(s);
         SetDirectCursorVisible(s, false);
         UpdateActivePlayerSkillUI();
-        SetDirectStatus(notice ?? DirectIdleHint(s.Keys));
+        ShowStatus(notice ?? DirectIdleHint(s.Keys));
     }
 
     // 局面を読み込んだときなど：両方の席のメニューを閉じる（案内文は変えない）
@@ -790,10 +787,5 @@ public partial class GameSystem
     {
         return $"王将の移動 {k.KingMoveLabel}（斜めも。倒し続けると続けて動く）・錬成 {k.LabelOf(SeatAction.ForgeMenu)}・魔法 {k.LabelOf(SeatAction.MagicMenu)}・" +
                $"メニューの中：{k.MenuCycleLabel} で選ぶ／{k.LabelOf(SeatAction.Ok)} で決定／{k.LabelOf(SeatAction.Cancel)} で戻る・時間停止の解除 {k.LabelOf(SeatAction.Release)}";
-    }
-
-    void SetDirectStatus(string text)
-    {
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(text);
     }
 }

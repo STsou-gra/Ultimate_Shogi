@@ -100,11 +100,6 @@ public class GameController : MonoBehaviour
         InputRelease(InputOk);
     }
 
-    public bool IsOk()
-    {
-        return InputOk.Continue;
-    }
-
     //  決定入力のトリガ
     public bool IsOkTrigger()
     {
@@ -119,11 +114,6 @@ public class GameController : MonoBehaviour
     public void ReleaseCancel()
     {
         InputRelease(InputCancel);
-    }
-
-    public bool IsCancel()
-    {
-        return InputCancel.Continue;
     }
 
     //  キャンセル入力のトリガ

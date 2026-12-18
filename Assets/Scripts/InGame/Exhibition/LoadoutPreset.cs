@@ -57,13 +57,6 @@ public class LoadoutPreset : ScriptableObject
         return slots;
     }
 
-    public SkillDeck CreateDeck()
-    {
-        SkillDeck deck = CreateInstance<SkillDeck>();
-        deck.skills = new List<SkillDefinition>(ToSlots());
-        return deck;
-    }
-
     // 全部の枠が埋まるか（problem：足りないランク）
     public bool IsComplete(out string problem)
     {

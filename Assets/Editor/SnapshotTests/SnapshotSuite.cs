@@ -48,6 +48,7 @@ static partial class SnapshotSuite
         ("Patterns", TestPatterns),
         ("RandomRules", () => TestRandomRules(6000, new System.Random(1))),
         ("UchifuzumeCrafted", TestUchifuzumeCrafted),
+        ("Repetition", TestRepetition),
         ("InitialPosition", TestInitialPosition),
         ("Apply", TestApply),
         ("Json", () => TestJson(new System.Random(2))),

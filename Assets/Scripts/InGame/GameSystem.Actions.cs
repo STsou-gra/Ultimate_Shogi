@@ -33,9 +33,6 @@ public partial class GameSystem
         public ForgeRecipe Recipe;       // Forge：レシピ
     }
 
-    // 手番のプレイヤー（手番中のみ意味がある）
-    PlayerType CurrentSide => IsPlayer1Turn() ? PlayerType.Player1 : PlayerType.Player2;
-
     // ------------------------------------------------------------
     //  判定
     // ------------------------------------------------------------
@@ -101,7 +98,7 @@ public partial class GameSystem
             return null;
         }
         // 行動するプレイヤー（本将棋型：手番の人 ／ 合戦将棋型：a.owner。省略したら操作している席。MatchPolicy.ActorOf）
-        PlayerType? actor = Policy.ActorOf(a, CurrentSide);
+        PlayerType? actor = Policy.ActorOf(a, ActiveSide);
         if (!actor.HasValue)
         {
             reason = "手番のプレイヤーの行動ではありません";
@@ -499,7 +496,7 @@ public partial class GameSystem
     {
         List<MatchAction> res = new List<MatchAction>();
         if (!IsInTurn || match == null || gameBoard == null || IsBusy) return res;
-        if (player != CurrentSide) return res;
+        if (player != ActiveSide) return res;
         if (!Policy.IsPlayerSeat(player)) return res; // 討伐任務：後手の席はボス
         if (IsOnlineMatch && player != NetworkManager.Instance.MyPlayerType) return res;
         if (timeStop != null && timeStop.Owner != player) return res; // 相手の時間停止中（合戦将棋型）

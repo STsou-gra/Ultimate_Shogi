@@ -50,7 +50,7 @@ public partial class GameSystem
 
     // 「解除」できるか（時間停止中の、発動したプレイヤーの操作できるとき）。「解除」ボタンを押せるか
     public bool CanReleaseTimeStop =>
-        timeStop != null && CanActNow && ReleaseBlockReason(CurrentSide) == null;
+        timeStop != null && CanActNow && ReleaseBlockReason(ActiveSide) == null;
 
     // 時間停止中の案内文（Prototype の PlayerPanel.js の timeStopInfo）
     string TimeStopStatusText =>
@@ -144,10 +144,10 @@ public partial class GameSystem
         isSelectingHand = false;
         isDroppingHand = false;
         UpdateActivePlayerSkillUI();
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            HandUIManager.Instance.UpdateActiveHandDisplay(CurrentPlayer.PlayerType, CurrentPlayer.Hand);
-            HandUIManager.Instance.SetStatusText(IdleStatusText);
+            Hud.UpdateActiveHandDisplay(CurrentPlayer.PlayerType, CurrentPlayer.Hand);
+            Hud.SetStatusText(IdleStatusText);
         }
         TimeStopUpdated?.Invoke(timeStop, false);
     }
@@ -381,7 +381,7 @@ public partial class GameSystem
 
         // 手番を使わない魔法で回数を使い切った：手番は続く（Prototype の afterAction の endsTurn === false）
         isActivePlayerInCheck = Policy.AnnouncesCheck && CheckRules.IsInCheck(gameBoard, ts.Owner);
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(IdleStatusText);
+        ShowIdleStatus();
         CheckTranscendentUnlock();
     }
 
@@ -394,7 +394,7 @@ public partial class GameSystem
         BeginResolveTimeStop(ts);
         pendingActionFxTime = 0f;
         UpdateActivePlayerSkillUI();
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(IdleStatusText);
+        ShowIdleStatus();
     }
 
     // 時間停止を終え、ガラスが割れる演出を始めて、予定を記録した順に処理する（本将棋型・合戦将棋型の共通）。処理の時間軸を返す
@@ -407,7 +407,7 @@ public partial class GameSystem
         int count = ts.Pending.Count;
         string message = count > 0 ? $"止まっていた間の {count} 件の効果が一気に起こる！" : "";
         Debug.Log($"時は動き出す…… {message}");
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText($"【時は動き出す】 {message}");
+        ShowStatus($"【時は動き出す】 {message}");
         if (magicFx != null) magicFx.TimeStopShatter(0f);
         TimeStopResolving?.Invoke(ts);
 

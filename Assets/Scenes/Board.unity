@@ -7217,19 +7217,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 279300764}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 467973580}
-        m_TargetAssemblyTypeName: SelectionManager, Assembly-CSharp
-        m_MethodName: OnClickOption
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 1
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &279300764
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10619,7 +10607,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 400401729}
-  - component: {fileID: 400401730}
   m_Layer: 0
   m_Name: Ability2
   m_TagString: Untagged
@@ -10642,18 +10629,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1098706900}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &400401730
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 400401728}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f74ebd427442c42d489420adf06a4077, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Ability2
 --- !u!1 &408710557
 GameObject:
   m_ObjectHideFlags: 0
@@ -12269,7 +12244,6 @@ GameObject:
   - component: {fileID: 467973578}
   - component: {fileID: 467973577}
   - component: {fileID: 467973576}
-  - component: {fileID: 467973580}
   m_Layer: 5
   m_Name: SelectionPanel
   m_TagString: Untagged
@@ -12350,18 +12324,6 @@ RectTransform:
   m_AnchoredPosition: {x: 171, y: 1}
   m_SizeDelta: {x: 500, y: 300}
   m_Pivot: {x: 0, y: 0.5}
---- !u!114 &467973580
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 467973575}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9fd4c7098a1ab4c84a118a178478ed9c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SelectionManager
 --- !u!1 &471617868
 GameObject:
   m_ObjectHideFlags: 0
@@ -19696,19 +19658,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 809063870}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 1098706905}
-        m_TargetAssemblyTypeName: SelectionManager, Assembly-CSharp
-        m_MethodName: OnClickOption
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 1
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &809063870
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24732,19 +24682,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 999485850}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 1098706905}
-        m_TargetAssemblyTypeName: SelectionManager, Assembly-CSharp
-        m_MethodName: OnClickOption
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 2
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &999485850
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -27788,7 +27726,6 @@ GameObject:
   - component: {fileID: 1098706904}
   - component: {fileID: 1098706903}
   - component: {fileID: 1098706902}
-  - component: {fileID: 1098706905}
   m_Layer: 5
   m_Name: SelectionPanel
   m_TagString: Untagged
@@ -27868,18 +27805,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1098706899}
   m_CullTransparentMesh: 1
---- !u!114 &1098706905
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1098706899}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9fd4c7098a1ab4c84a118a178478ed9c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SelectionManager
 --- !u!1 &1099305217
 GameObject:
   m_ObjectHideFlags: 0
@@ -40519,19 +40444,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 1632867920}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 467973580}
-        m_TargetAssemblyTypeName: SelectionManager, Assembly-CSharp
-        m_MethodName: OnClickOption
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 2
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &1632867920
 MonoBehaviour:
   m_ObjectHideFlags: 0

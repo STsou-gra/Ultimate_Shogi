@@ -108,11 +108,4 @@ public class ExhibitionConfig : ScriptableObject
         foreach (CpuOpponentDef o in opponents) if (o != null && o.Id == id) return o;
         return null;
     }
-
-    public LoadoutPreset PresetById(string id)
-    {
-        if (string.IsNullOrEmpty(id)) return null;
-        foreach (LoadoutPreset p in Presets) if (p.Id == id) return p;
-        return null;
-    }
 }

@@ -21,12 +21,6 @@ public abstract class SpecialMove : ScriptableObject
     [TextArea]
     public string description;
 
-    // 対象のマスを選ぶ技か（GetTargets が null を返さない技）
-    public bool NeedsTarget(SpecialContext context)
-    {
-        return GetTargets(context) != null;
-    }
-
     // 今の盤面で発動できるか。既定では、対象を選ぶ技なら選べるマスが 1 つ以上あるか
     public virtual bool CanUse(SpecialContext context)
     {

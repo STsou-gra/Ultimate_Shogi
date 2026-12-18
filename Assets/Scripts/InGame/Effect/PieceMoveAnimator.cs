@@ -143,6 +143,7 @@ public class PieceMoveAnimator : MonoBehaviour
                     .SetEase(jumpEase)
                     .OnKill(() =>
                     {
+                        if (t == null) return; // 駒が消えて止まったとき（移動の途中で結果画面へ移ったときなど）は戻すものがない
                         t.localPosition = to;
                         t.localScale = baseScale;
                     })
@@ -159,7 +160,7 @@ public class PieceMoveAnimator : MonoBehaviour
                 return DOTween.Sequence()
                     .Join(t.DOLocalMove(to, duration).SetEase(normalEase))
                     .Join(t.DOScale(baseScale * normalPopScale, duration * 0.5f).SetEase(normalPopEase).SetLoops(2, LoopType.Yoyo))
-                    .OnKill(() => t.localScale = baseScale)
+                    .OnKill(() => { if (t != null) t.localScale = baseScale; }) // 駒が消えて止まったときは戻さない
                     .SetLink(piece.gameObject);
             }
         }

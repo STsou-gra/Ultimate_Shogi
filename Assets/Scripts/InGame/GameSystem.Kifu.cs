@@ -393,7 +393,7 @@ public partial class GameSystem
         if (IsInTurn && !IsBusy)
         {
             UpdateActivePlayerSkillUI();
-            if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(IdleStatusText);
+            ShowIdleStatus();
         }
     }
 

@@ -37,9 +37,9 @@ public partial class GameSystem
         s.gameOver = currentState == GameState.GameOver;
         s.draw = s.gameOver && isDraw;
         s.winner = s.gameOver && !isDraw ? (int)winner : -1;
-        foreach (PositionRecord r in positionHistory)
+        foreach (RepetitionTracker.Position r in repetition.History)
         {
-            s.positions.Add(new PositionSnapshot { key = r.key, side = (int)r.sideToMove, inCheck = r.inCheck });
+            s.positions.Add(new PositionSnapshot { key = r.Key, side = (int)r.SideToMove, inCheck = r.InCheck });
         }
         return s;
     }
@@ -133,13 +133,10 @@ public partial class GameSystem
         }
 
         hasExtraTurn = snapshot.extraTurn;
-        positionHistory.Clear();
-        positionCounts.Clear();
+        repetition.Clear();
         foreach (PositionSnapshot r in snapshot.positions)
         {
-            positionHistory.Add(new PositionRecord { key = r.key ?? "", sideToMove = (PlayerType)r.side, inCheck = r.inCheck });
-            positionCounts.TryGetValue(r.key ?? "", out int count);
-            positionCounts[r.key ?? ""] = count + 1;
+            repetition.Add(r.key, (PlayerType)r.side, r.inCheck);
         }
         unlockQueue.Clear();
         pendingActionFxTime = 0f;
@@ -161,10 +158,10 @@ public partial class GameSystem
         if (IsRealtime) UseSeat(focusSide);
         if (gameCamera != null) gameCamera.RotateToPlayer(CameraSideFor(side));
         isActivePlayerInCheck = CheckRules.IsInCheck(gameBoard, side);
-        if (HandUIManager.Instance != null)
+        if (Hud != null)
         {
-            HandUIManager.Instance.SetTurnInfo(Policy.ProgressLabel);
-            HandUIManager.Instance.UpdateActiveHandDisplay(side, CurrentPlayer.Hand);
+            Hud.SetTurnInfo(Policy.ProgressLabel);
+            Hud.UpdateActiveHandDisplay(side, CurrentPlayer.Hand);
         }
         UpdateActivePlayerSkillUI();
         StateImported?.Invoke();
@@ -173,7 +170,7 @@ public partial class GameSystem
             foreach (GamePiece q in ts.Held) PieceHeldChanged?.Invoke(q, true, MatchSnapshotIO.IsGrayHeld(ts, q));
             TimeStopUpdated?.Invoke(ts, false);
         }
-        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusText(IdleStatusText);
+        ShowIdleStatus();
         string when = IsRealtime ? $"{Policy.ProgressLabel}・tick {match.Clock.Tick}" : $"{match.Turn.Label}・{TurnEndAction.SideName(side)}の手番";
         Debug.Log($"局面を読み込みました（{when}・盤面のハッシュ {StateHash()}）");
 
