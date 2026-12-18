@@ -11,6 +11,7 @@ using TMPro;
 //  ・下のボタン：「ルール」（RulesOverlayView。Tab キーでも開く）・「棋譜を読み込んで再生」（ファイルを選んで、対局のシーンで最初から再生する）・
 //    「クレジット」（CreditsOverlayView。使っているフォント・アイコン・ライブラリとライセンス。パッドの Y・キーボードの C でも開く。ボタンは実行時に「棋譜」のボタンを写して作る）
 //  ・操作：マウス、またはキーボード（← → で選ぶ・Enter / Space で決定）。前回選んだモードにカーソルを合わせて開く
+//  ・展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：討伐任務のカードだけを出し、すぐに遊ぶ・通常対局・棋譜の再生は隠す
 // 画面の部品（ロゴ・火の粉・モードのカード・ボタン）はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ（火の粉・ロゴの光は置かなくてもよい）。
 // モードの説明の行は、戦闘型（BattleRulesets）・ボス（BossDefs）の定義から作る（ボスや戦闘型を足すと自動で変わる）。
 // 選んでいるモードの説明は detail に出す（カードの中に行を置いたときはカードにも入れる）
@@ -65,6 +66,7 @@ public class TitleView : MonoBehaviour
     {
         openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
+        if (ExhibitionConfig.RaidOnly) KeepRaidCardOnly();
         for (int i = 0; i < cards.Length; i++)
         {
             int index = i;
@@ -84,7 +86,7 @@ public class TitleView : MonoBehaviour
         if (kifuButton != null) kifuButton.onClick.AddListener(ReplayKifu);
         if (message != null) message.text = KifuSession.LastReplayResult ?? "";
         CollectEmbers();
-        BuildQuickStart();
+        if (!ExhibitionConfig.RaidOnly) BuildQuickStart();
         BuildCredits();
         // 展示：はじめは「▶ すぐに遊ぶ」にカーソル（Enter 1 回で対局が始まる）
         focus = HasQuick ? QuickIndex : Mathf.Max(0, System.Array.FindIndex(cards, c => c.ModeId == LastMode));
@@ -110,9 +112,32 @@ public class TitleView : MonoBehaviour
         }
     }
 
+    // 展示の「討伐任務だけ」：討伐任務のカードだけを残し、ほかのカードは隠す（討伐任務のカードがシーンになければ何もしない）
+    void KeepRaidCardOnly()
+    {
+        TitleModeCard raid = System.Array.Find(cards, c => c != null && c.ModeId == "raid");
+        if (raid == null) return;
+        foreach (TitleModeCard c in cards)
+        {
+            if (c != null && c != raid) c.gameObject.SetActive(false);
+        }
+        cards = new[] { raid };
+    }
+
     // タイトル画面のモードの説明の行（戦闘型・ボスの定義から作る。Prototype の titleModes）
     public static string[] ModeLines(string modeId)
     {
+        if (modeId == "raid" && ExhibitionConfig.RaidOnly)
+        {
+            List<string> names = new List<string>();
+            foreach (ExhibitionRaidBoss b in ExhibitionConfig.Current.RaidBosses) names.Add(b.Def.Name);
+            return new[]
+            {
+                $"・ボス：{string.Join("・", names)}",
+                "・ボスを選ぶと、編成はおまかせですぐバトル！",
+                "・王将を動かして駒と魔法で戦い、ボスの HP を削り切れ",
+            };
+        }
         if (modeId == "raid")
         {
             List<string> bosses = new List<string>();
@@ -323,6 +348,12 @@ public class TitleView : MonoBehaviour
         RectTransform copy = Instantiate(source.gameObject, source.parent).GetComponent<RectTransform>();
         copy.name = "Credits";
         copy.anchoredPosition = source.anchoredPosition + new Vector2(source.sizeDelta.x + 30f, 0f);
+        if (ExhibitionConfig.RaidOnly)
+        {
+            // 討伐任務だけ：棋譜の再生は出さず、その場所にクレジットを置く
+            copy.anchoredPosition = source.anchoredPosition;
+            source.gameObject.SetActive(false);
+        }
         copy.sizeDelta = new Vector2(250f, source.sizeDelta.y);
         // 影（Shadow）は親に合わせて伸びない（大きさを持っている）ので、幅を合わせる
         foreach (RectTransform part in copy)

@@ -13,6 +13,8 @@ using TMPro;
 // ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は編成がないので、魔法スキルの編成の画面（OrganizationScene）へ進む。
 // シーンにカードのないボス（棋士）は、ボスのカードを複製して足す（AddMissingCards）。
 // 操作：マウス、またはキーボード（← → で選ぶ・Enter で決定・Esc で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
+// 展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：設定のボス（raidBosses）のカードだけをその順に並べ、
+// ボスを選ぶと駒の配置・錬成駒・魔法を自動で決めてすぐ対局する（ExhibitionSetup.StartRaid）
 public class BossSelectView : MonoBehaviour
 {
     static readonly Color Focus = RuntimeUi.ArcadeYellow;
@@ -34,6 +36,7 @@ public class BossSelectView : MonoBehaviour
         openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
         AddMissingCards();
+        if (ExhibitionConfig.RaidOnly) KeepExhibitionCards();
         for (int i = 0; i < cards.Length; i++)
         {
             int index = i;
@@ -41,7 +44,7 @@ public class BossSelectView : MonoBehaviour
             cards[i].Button.onClick.AddListener(() => Choose(index));
         }
         if (backButton != null) backButton.onClick.AddListener(Back);
-        if (notice != null) notice.text = "";
+        if (notice != null) notice.text = ExhibitionConfig.RaidOnly ? "ボスを選ぶと、おまかせの編成ですぐバトル！" : "";
         focus = System.Array.FindIndex(cards, c => c.Selectable && c.BossId == MatchSetup.LastBossId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
         Refresh();
@@ -65,10 +68,40 @@ public class BossSelectView : MonoBehaviour
         }
         if (list.Count == cards.Length) return;
         cards = list.ToArray();
+        LayOut(template.Rect.sizeDelta.x);
+    }
 
-        // 横に等間隔で並べ直す（画面の幅に収まらなければ縮める）
+    // 展示の「討伐任務だけ」：設定のボスのカードだけを設定の順に残し（「coming soon！」も隠す）、並べ直す
+    void KeepExhibitionCards()
+    {
+        if (cards.Length == 0) return;
+        // 編成の画面を通らないので「STEP 1 / 3」は出さない（シーンの Box/Step）
+        Transform step = transform.root.Find("Box/Step");
+        if (step != null) step.gameObject.SetActive(false);
+        float w = cards[0].Rect.sizeDelta.x;
+        List<BossCardView> keep = new List<BossCardView>();
+        foreach (ExhibitionRaidBoss b in ExhibitionConfig.Current.RaidBosses)
+        {
+            BossCardView card = System.Array.Find(cards, c => c != null && !c.ComingSoon && c.BossId == b.bossId);
+            if (card != null && !keep.Contains(card)) keep.Add(card);
+        }
+        if (keep.Count == 0)
+        {
+            Debug.LogWarning("展示の討伐任務のボス（ExhibitionConfig.raidBosses）のカードが 1 枚もないので、すべてのボスを並べます。");
+            return;
+        }
+        foreach (BossCardView c in cards)
+        {
+            if (c != null && !keep.Contains(c)) c.gameObject.SetActive(false);
+        }
+        cards = keep.ToArray();
+        LayOut(w);
+    }
+
+    // 横に等間隔で並べ直す（画面の幅に収まらなければ縮める）。w：カード 1 枚の幅
+    void LayOut(float w)
+    {
         const float Gap = 36f, MaxWidth = 1840f;
-        float w = template.Rect.sizeDelta.x;
         int n = cards.Length;
         float total = n * w + (n - 1) * Gap;
         float scale = total > MaxWidth ? MaxWidth / total : 1f;
@@ -124,6 +157,13 @@ public class BossSelectView : MonoBehaviour
         }
         MatchSetup.LastBossId = def.Id;
         leaving = true;
+        ExhibitionRaidBoss exhibition = ExhibitionConfig.RaidOnly ? ExhibitionConfig.Current.RaidBoss(def.Id) : null;
+        if (exhibition != null)
+        {
+            // 展示：編成の画面を通らずに対局へ
+            ExhibitionSetup.StartRaid(exhibition);
+            return;
+        }
         if (def.IsShogiBoss)
         {
             // 棋士戦：駒の編成・錬成駒はない（王将 1 枚だけ）。そのまま魔法スキルの編成へ
