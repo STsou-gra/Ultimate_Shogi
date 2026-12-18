@@ -66,7 +66,7 @@ public partial class GameSystem
         List<Vector2Int> targets = GetSnipeTargets(selectedPiece);
         if (targets.Count == 0)
         {
-            ShowStatus("【狙撃】 撃てる相手の駒がありません (取消: Space)");
+            ShowStatus("【狙撃】 撃てる相手がいない (取消: Space)");
             return;
         }
 
@@ -149,7 +149,7 @@ public partial class GameSystem
             pendingActionFxTime = Mathf.Max(pendingActionFxTime, SnipeImpactDelay + SnipeAfterDelay);
             Sniped?.Invoke(new SnipeShot(sniper.player, sniper, new Vector2Int(sniper.X, sniper.Y), new Vector2Int(tx, ty), PieceType.Kooni, false, SnipeImpactDelay));
             int dealt = DamageBoss(BossHit.Snipe, new Vector2Int(tx, ty));
-            ShowStatus(timeStop != null ? $"【狙撃】 {bossName}を撃ち抜いた！（時間が動き出すと {dealt} ダメージ）" : $"【狙撃】 {bossName}に命中！（{dealt} ダメージ）");
+            ShowStatus(timeStop != null ? $"【狙撃】 {bossName}を撃ち抜いた！" : $"【狙撃】 {bossName}に命中！（{dealt} ダメージ）");
             if (ResolveKingLoss()) return;
             EndActionTurn();
             return;
@@ -179,8 +179,7 @@ public partial class GameSystem
             captureFxDelay = 0f;
             ResolveCountersAfterAction(); // カウンターに無効にされたら、狙撃手が前方 1×3 にいれば反撃される
         }
-        ShowStatus(timeStop != null ? (explosive ? "【狙撃】 火薬を撃ち抜いた！（時間が動き出すと爆発する）"
-                : PieceRules.IsWallPiece(target.type) ? $"【狙撃】 {targetName}を撃ち抜いた！（時間が動き出すと HP が 1 減る）" : $"【狙撃】 {targetName}を撃ち抜いた！（時間が動き出すと取れる）")
+        ShowStatus(timeStop != null ? (explosive ? "【狙撃】 火薬を撃ち抜いた！" : $"【狙撃】 {targetName}を撃ち抜いた！")
             : explosive ? "【狙撃】 火薬を撃ち抜いた！ 大爆発！"
             : captured ? $"【狙撃】 {targetName}を撃ち抜いた！"
             : PieceRules.IsWallPiece(target.type) ? (target.hp > 0 ? $"【狙撃】 {targetName}に命中！（残り HP {target.hp}）" : $"【狙撃】 {targetName}を崩した！")

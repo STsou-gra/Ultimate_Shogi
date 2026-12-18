@@ -664,7 +664,7 @@ public partial class GameSystem
 
         if (Policy.IsDropUnlockMoment)
         {
-            string notice = $"{Policy.DropLockLabel.Replace("まで", "")}たった：敵陣への持ち駒の打ち込みが解禁された！";
+            string notice = "敵陣への打ち込み解禁！";
             Debug.Log(notice);
             if (basicMoveFx != null) basicMoveFx.DropUnlocked();
             ShowSeatNotice(PlayerType.Player1, notice);

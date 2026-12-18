@@ -71,7 +71,7 @@ public partial class GameSystem
         if (IsOnlineMatch) return $"【{name}】 必殺技「{move.moveName}」★発動可能★（オンライン対戦ではまだ使えません）";
         string usage = move.CanUse(new SpecialContext(this, gameBoard, piece, specialFx))
             ? "発動: E /「必殺技」ボタン"
-            : "今は効果の対象がありません";
+            : "今は使えない";
         return $"【{name}】 必殺技「{move.moveName}」★発動可能★ {usage} (取消: Space)\n{move.description}";
     }
 
@@ -115,7 +115,7 @@ public partial class GameSystem
         SpecialContext probe = new SpecialContext(this, gameBoard, caster, specialFx);
         if (!move.CanUse(probe))
         {
-            ShowStatus($"【{move.moveName}】 今は効果の対象がありません (取消: Space)");
+            ShowStatus($"【{move.moveName}】 今は使えない (取消: Space)");
             return;
         }
 

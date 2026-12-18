@@ -156,7 +156,7 @@ public partial class GameSystem
         GamePiece p = OwnPieceAt(a.from, plan.Owner);
         if (p == null) return "動かす自分の駒がありません";
         if (p.isUndead) return "アンデッドは操作できません";
-        if (IsFrozenInTimeStop(p)) return "消失・爆発の予定がある駒は動かせません";
+        if (IsFrozenInTimeStop(p)) return "この駒はもう動かせない";
         if (Policy.IsCoolingDown(p)) return CooldownReason;
         if (!a.to.IsOnBoard || !CanPieceMoveTo(p, a.to.x, a.to.y)) return "そこには移動できません";
         if (!IsPromoteChoiceAllowed(p, a.to.x, a.to.y, a.promote)) return a.promote ? "成れません" : "成らないと行き所がなくなります";
@@ -199,7 +199,7 @@ public partial class GameSystem
 
         SpecialMove move = GetSpecialMove(p);
         SpecialContext probe = new SpecialContext(this, gameBoard, p, specialFx);
-        if (!move.CanUse(probe)) return "今は効果の対象がありません";
+        if (!move.CanUse(probe)) return "今は使えない";
         List<Vector2Int> targets = move.GetTargets(probe);
         if (targets == null)
         {
@@ -226,7 +226,7 @@ public partial class GameSystem
         if (move == null) return "必殺技がありません";
         if (Policy.IsCoolingDown(p)) return CooldownReason;
         if (!p.isSpecialReady) return "まだ必殺技を使えません";
-        if (IsFrozenInTimeStop(p)) return "消失・爆発の予定がある駒は動かせません";
+        if (IsFrozenInTimeStop(p)) return "この駒はもう動かせない";
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
         return null;
     }
@@ -249,7 +249,7 @@ public partial class GameSystem
     string SnipeBlockReason(GamePiece p)
     {
         if (p.isUndead) return "アンデッドは操作できません";
-        if (IsFrozenInTimeStop(p)) return "消失・爆発の予定がある駒は動かせません";
+        if (IsFrozenInTimeStop(p)) return "この駒はもう動かせない";
         if (Policy.IsCoolingDown(p)) return CooldownReason;
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
         return null;
@@ -351,7 +351,7 @@ public partial class GameSystem
         if (sealedForge != null) return sealedForge;
         Player p = PlayerOf(owner);
         if (p == null) return "プレイヤーがいません";
-        if (!p.HasEnoughPoint(recipe.cost)) return $"エナジー不足：あと {recipe.cost - p.Energy}";
+        if (!p.HasEnoughPoint(recipe.cost)) return $"エナジーが {recipe.cost - p.Energy} 足りない";
         return null;
     }
 
@@ -373,7 +373,7 @@ public partial class GameSystem
     {
         if (timeStop == null) return "時間停止中ではありません";
         if (timeStop.JustStarted || timeStop.Ending) return "今は解除できません";
-        if (timeStop.Owner != me) return "時間停止を発動したプレイヤーではありません";
+        if (timeStop.Owner != me) return "解除できるのは発動した側だけ";
         return null;
     }
 

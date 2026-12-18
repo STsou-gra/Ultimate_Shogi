@@ -52,22 +52,17 @@ public partial class GameSystem
     public bool CanReleaseTimeStop =>
         timeStop != null && CanActNow && ReleaseBlockReason(ActiveSide) == null;
 
-    // 時間停止中の案内文（Prototype の PlayerPanel.js の timeStopInfo）
-    string TimeStopStatusText =>
-        (timeStop.IsUnlimited && UsesAllyCpu
-            ? $"【時間停止中】 {TimeStopSecText.Trim('（', '）')}のあいだ、王将だけが何回でも動ける（味方の CPU も止まっている）\n"
-            : timeStop.IsUnlimited
-            ? $"【時間停止中】 {TimeStopSecText.Trim('（', '）')}のあいだ、何回でも行動できる（ボス・小赤鬼は止まっている）\n"
-            : $"【時間停止中】 あと {timeStop.Remaining} 回{TimeStopSecText}行動できる（移動・打つ・魔法・必殺技・狙撃。錬成は数えない）\n") +
-        "取り・爆発・成り・マスの変化・ボスへのダメージは、時間が動き出してからまとめて起こる（解除: Q）";
-
-    // 合戦将棋型：「・あと N 秒」（回数か秒数の早いほうで解除。本将棋型は ""）
-    string TimeStopSecText
+    // 時間停止中の案内文：「【時は止まった！】 あと N 回（解除: Q）」。合戦将棋型は秒数も出す（回数か秒数の早いほうで解除）。
+    // 回数の上限がない（討伐任務・王将だけ操作）ときは秒数だけ
+    string TimeStopStatusText
     {
         get
         {
             int sec = Policy.TimeStopSecLeft(timeStop);
-            return sec >= 0 ? $"（あと {sec} 秒）" : "";
+            string left = timeStop.IsUnlimited ? (sec >= 0 ? $"あと {sec} 秒" : "")
+                : sec >= 0 ? $"あと {timeStop.Remaining} 回・{sec} 秒"
+                : $"あと {timeStop.Remaining} 回";
+            return $"【時は止まった！】 {left}（解除: Q）";
         }
     }
 
@@ -407,7 +402,7 @@ public partial class GameSystem
         int count = ts.Pending.Count;
         string message = count > 0 ? $"止まっていた間の {count} 件の効果が一気に起こる！" : "";
         Debug.Log($"時は動き出す…… {message}");
-        ShowStatus($"【時は動き出す】 {message}");
+        ShowStatus("【時は動き出す！】");
         if (magicFx != null) magicFx.TimeStopShatter(0f);
         TimeStopResolving?.Invoke(ts);
 

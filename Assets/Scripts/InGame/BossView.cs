@@ -775,10 +775,10 @@ public class BossView : MonoBehaviour
             hudAttack = ai.attack;
             hudSecLeft = secLeft;
             if (dead) stateText.text = soldiers > 0 ? $"<color=#FFD54A>{name}は倒れた！ 残りの兵 {soldiers} 体を全滅させよう</color>" : "討伐成功！";
-            else if (timeStopped) stateText.text = "時間停止中（ボス・手下は止まっている）";
+            else if (timeStopped) stateText.text = "時間停止中";
             else if (ai.phase == BossAiState.Telegraph && atk != null) stateText.text = $"<color=#FF8A80>「{atk.Name}」まで {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{atk.Name}」中　残り {secLeft} 秒</color>";
-            else if (ai.phase == BossAiState.Resting) stateText.text = $"休憩中　あと {secLeft} 秒（攻撃のチャンス）";
+            else if (ai.phase == BossAiState.Resting) stateText.text = $"<color=#69F0AE>攻撃のチャンス！</color>　あと {secLeft} 秒";
             else stateText.text = $"次の攻撃の予告まで {secLeft} 秒";
         }
 

@@ -462,7 +462,7 @@ public class RaidLoadoutView : MonoBehaviour
     //  見た目の部品（選ぶ帯 DirectMenuPickerView と共通）
     // ------------------------------------------------------------
 
-    public static string CostText(int cost) => $"{cost}<size=60%> Pt</size>";
+    public static string CostText(int cost) => $"{cost}<size=60%> エナジー</size>";
 
     // 魔法のアイコン：絵があれば絵、なければ黄色の四角に名前の 1 文字目（スキルボタンと同じ）
     public static void SetSkillIcon(Image icon, TextMeshProUGUI glyph, SkillDefinition skill)

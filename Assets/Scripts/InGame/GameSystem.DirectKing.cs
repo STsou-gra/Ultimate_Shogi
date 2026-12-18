@@ -472,7 +472,7 @@ public partial class GameSystem
         SeatKeys k = s.Keys;
         string reason = PlaceBlockReason(s.Owner.Value, r);
         int hand = FortressHandOf(s.Owner.Value, r);
-        string price = hand > 0 ? $"持ち駒 ×{hand}" : $"{r.cost} Pt";
+        string price = hand > 0 ? $"持ち駒 ×{hand}" : $"{r.cost} エナジー";
         ShowStatus($"【錬成：駒を選ぶ】 {r.label}（{price}）{(reason != null ? $"　× {reason}" : "")}\n" +
                         $"{k.MenuCycleLabel}：選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く場所へ ／ {k.LabelOf(SeatAction.ForgeMenu)}・{k.LabelOf(SeatAction.Cancel)}：閉じる");
     }
@@ -546,7 +546,7 @@ public partial class GameSystem
         string reason = PlaceBlockReason(s.Owner.Value, r);
         string warn = reason != null ? $"　× {reason}" : placeable ? "" : "　× そのマスには置けません";
         int hand = FortressHandOf(s.Owner.Value, r);
-        string price = hand > 0 ? $"持ち駒から。残り {hand} 枚" : $"{r.cost} Pt";
+        string price = hand > 0 ? $"持ち駒から。残り {hand} 枚" : $"{r.cost} エナジー";
         ShowStatus($"【錬成：{r.label}を置く】 光っているマスに置ける（{price}）{warn}\n" +
                         $"{k.KingMoveLabel}：マスを選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く ／ {k.LabelOf(SeatAction.Cancel)}：駒の選び直し ／ {k.LabelOf(SeatAction.ForgeMenu)}：閉じる");
     }
@@ -701,8 +701,7 @@ public partial class GameSystem
         SkillDefinition skill = deck.skills[i];
         SeatKeys k = s.Keys;
         string reason = SkillBlockReason(me, skill);
-        string how = skill.effect != null && skill.effect.TargetCount > 0 ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
-        ShowStatus($"【魔法を選ぶ】 {skill.skillName}（{skill.cost} Pt・{how}）{(reason != null ? $"　× {reason}" : "")}\n" +
+        ShowStatus($"【魔法を選ぶ】 {skill.skillName}（{skill.cost} エナジー）{(reason != null ? $"　× {reason}" : "")}\n" +
                         $"{k.MenuCycleLabel}：選ぶ ／ {k.LabelOf(SeatAction.Ok)}：決定 ／ {k.LabelOf(SeatAction.MagicMenu)}・{k.LabelOf(SeatAction.Cancel)}：閉じる");
     }
 

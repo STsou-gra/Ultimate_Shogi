@@ -69,7 +69,7 @@ public partial class GameSystem
             {
                 // 合戦将棋型：カットインは出さず、スキルボタンの「解放！」だけ（演出で進行を止めない）
                 TranscendentUnlocked?.Invoke(owner);
-                ShowSeatNotice(owner, $"【超常魔法 解放！】 「{skill.skillName}」が使えるようになった（1対局に1回だけ）");
+                ShowSeatNotice(owner, $"超常魔法「{skill.skillName}」解放！");
             }
         }
         UpdateActivePlayerSkillUI();
@@ -87,9 +87,9 @@ public partial class GameSystem
                 PlayerType owner = unlockQueue.Dequeue();
                 SkillDefinition skill = GetTranscendentSkill(owner);
                 if (skill == null) continue;
-                ShowStatus($"【超常魔法 解放！】 {TurnEndAction.SideName(owner)}の「{skill.skillName}」が使えるようになった（1対局に1回だけ）");
+                ShowStatus($"{TurnEndAction.SideName(owner)}の超常魔法「{skill.skillName}」解放！");
                 Color color = SkillRanks.ColorOf(SkillRank.Transcendent);
-                await CutInEffect.Instance.PlayAsync("超常魔法 解放！", $"{TurnEndAction.SideName(owner)}・「{skill.skillName}」が使えるようになった", color, destroyCancellationToken);
+                await CutInEffect.Instance.PlayAsync("超常魔法 解放！", $"{TurnEndAction.SideName(owner)}の「{skill.skillName}」", color, destroyCancellationToken);
                 UpdateActivePlayerSkillUI();
                 TranscendentUnlocked?.Invoke(owner);
                 await Awaitable.WaitForSecondsAsync(0.8f, destroyCancellationToken);

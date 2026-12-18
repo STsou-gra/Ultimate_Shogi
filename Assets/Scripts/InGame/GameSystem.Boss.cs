@@ -338,9 +338,7 @@ public partial class GameSystem
                 BossAttackDef atk = BossAttacks.ById(e.Attack);
                 string name = atk != null ? atk.Name : e.Attack;
                 Debug.Log($"[Boss] {boss}：「{name}」の予告（{e.Sec:0} 秒後。{(e.Cells != null ? $"範囲 {e.Cells.Count} マス" : e.Text)}）");
-                ShowSeatNotice(PlayerType.Player1, e.Cells != null
-                    ? $"【{boss}】 「{name}」が来る！ 赤く光るマスから {e.Sec:0} 秒以内に駒を逃がそう"
-                    : $"【{boss}】 「{name}」が来る！ {e.Sec:0} 秒後から盤上を動き回る（踏まれた駒は攻撃を受ける）");
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{name}」が来る！"); // 範囲と残り秒数は盤に出る
                 break;
             }
             case BossEventType.Attack:
@@ -361,7 +359,7 @@ public partial class GameSystem
                 break;
             case BossEventType.GuardStart:
                 Debug.Log($"[Boss] {boss}：「{BossAttacks.NameOf(e.Attack)}」（{e.Sec:0} 秒間、{boss}へのダメージが 0）");
-                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{BossAttacks.NameOf(e.Attack)}」！ {e.Sec:0} 秒間、{boss}への攻撃は効かない（兵・防壁は攻撃できる）");
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{BossAttacks.NameOf(e.Attack)}」！ {e.Sec:0} 秒間 無敵");
                 break;
             case BossEventType.Guarded:
                 Debug.Log($"[Boss] {boss}が攻撃を防いだ（{RaidRules.HitLabel(e.Source)}。0 ダメージ）");
