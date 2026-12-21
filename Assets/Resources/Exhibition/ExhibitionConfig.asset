@@ -32,6 +32,12 @@ MonoBehaviour:
   - bossId: daishogun
     loadout: {fileID: 11400000, guid: 7be90df5f73e48c8b27ae40908ddd00b, type: 2}
     forgePicks: 0900000008000000
+  - bossId: kishi
+    loadout: {fileID: 11400000, guid: ecfa6228602a4d7c99b6553f42d00bca, type: 2}
+    forgePicks: []
+  - bossId: yousai
+    loadout: {fileID: 11400000, guid: 92d360db1af74403985dc2e1c585b129, type: 2}
+    forgePicks: 080000000b000000
   resetEnabled: 1
   resetWithF12: 1
   resetHoldSeconds: 2
