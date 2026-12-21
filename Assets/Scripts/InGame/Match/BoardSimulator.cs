@@ -71,6 +71,20 @@ public static partial class BoardSimulator
         }
         else if (player != s.Current) return res;
 
+        // 棋士戦 EX-HARD の援軍：打つまでは、援軍の駒を打つ手だけ（BoardSimulator.Kishi.cs）
+        if (s.reinforce >= 0 && player == ReinforceSide)
+        {
+            PieceType rt = (PieceType)s.reinforce;
+            for (int x = 0; x < BoardCells.Size; x++)
+            {
+                for (int y = 0; y < BoardCells.Size; y++)
+                {
+                    if (CanReinforceDropTo(s, rt, x, y)) res.Add(MatchAction.Drop(rt, new UnityEngine.Vector2Int(x, y)));
+                }
+            }
+            return res;
+        }
+
         // 盤上の駒（盤の添字の順）
         SnapshotPiece[] grid = s.Grid;
         for (int i = 0; i < grid.Length; i++)
@@ -179,6 +193,8 @@ public static partial class BoardSimulator
         if (!s.IsPlayerSeat(me)) { reason = "ボスの席は行動できません"; return false; }
         if (s.timeStopped && s.timeStopOwner != (int)me) { reason = "相手の時間停止中は動けません"; return false; }
         if (IsBlockedInKingOnlyTimeStop(s, a)) { reason = "時間停止中に動けるのは王将だけです"; return false; }
+        reason = ReinforceBlockReason(s, me, a); // 棋士戦 EX-HARD：援軍を先に打つ
+        if (reason != null) return false;
 
         switch (a.type)
         {
@@ -451,7 +467,7 @@ public static partial class BoardSimulator
 
     static bool CanForge(BoardSnapshot s, PlayerType owner, SnapshotRecipe r)
     {
-        if (s.Mode.IsSoloKingSeat(owner)) return false; // 棋士戦のプレイヤーは錬成できない
+        if (!s.Mode.CanForgeSeat(owner)) return false; // 棋士戦の棋士は錬成しない（プレイヤーはレシピがあれば錬成できる：NORMAL の設定）
         if (FortressRules.ForgeBlockReason(s.FortressFloor) != null) return false; // 要塞：第 1・2 階層は錬成できない
         return !s.online && s.Player(owner).energy >= r.cost;
     }
@@ -510,6 +526,7 @@ public static partial class BoardSimulator
                 AfterAction(s, true);
                 break;
             case MatchActionType.Drop:
+                if (me == ReinforceSide) s.reinforce = -1; // 援軍を打った（手番は extraTurn で続く）
                 ApplyDrop(s, me, a.piece, a.to.x, a.to.y);
                 AfterAction(s, true);
                 break;
@@ -1007,7 +1024,11 @@ public static partial class BoardSimulator
         // 手番の始まり（TurnState.BeginTurn・OnTurnStarted）：先手の番ならターン数を進め、エナジー +1
         if (s.Current == s.FirstPlayer) s.turnNumber++;
         AddEnergy(s, s.Current, s.Mode.TurnEnergy(s.Current)); // 棋士戦のプレイヤーは多め（GameModeDef.PlayerTurnEnergy）
-        if (!s.skillsKnown) return; // 今までのシミュレーション（詰み・解放は見ない）
+        if (!s.skillsKnown)
+        {
+            GrantReinforcement(s); // 棋士戦 EX-HARD の援軍（BoardSimulator.Kishi.cs）
+            return; // 今までのシミュレーション（詰み・解放は見ない）
+        }
 
         // 詰み（王将が 1 枚のときのみ。GameSystem.IsCheckmated）。千日手は局面の記録がないので見ない
         if (SnapshotRules.IsInCheck(s, s.Current) && IsCheckmated(s, s.Current))
@@ -1016,6 +1037,7 @@ public static partial class BoardSimulator
             s.winner = (int)BoardZones.Opponent(s.Current);
             return;
         }
+        GrantReinforcement(s); // 棋士戦 EX-HARD の援軍（BoardSimulator.Kishi.cs）
         CheckTranscendentUnlock(s);
     }
 

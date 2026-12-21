@@ -97,7 +97,7 @@ public static class ExhibitionSetup
     // 駒の編成：おまかせ配置 ＋ 設定の錬成駒（初期配置にある種類・選べない種類・数の上限を超えた分は外す）
     public static RaidFormation RaidFormationOf(ExhibitionRaidBoss entry, BossDef def)
     {
-        if (def.IsShogiBoss) return RaidRules.SoloKingFormation();
+        if (def.IsShogiBoss) return MatchSetup.KishiFormation(MatchSetup.KishiLevel); // 棋士戦：王将 1 枚（NORMAL は設定で錬成駒も）
         RaidFormation f = new RaidFormation { pieces = RaidRules.AutoFormation(def) };
         if (entry.forgePicks != null)
         {

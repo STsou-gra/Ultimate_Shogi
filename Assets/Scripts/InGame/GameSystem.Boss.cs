@@ -68,7 +68,7 @@ public partial class GameSystem
         if (IsReplaying)
         {
             KifuFile k = replay.Kifu;
-            if (k.config != null && (k.config.mode == GameModes.BossRaid.Id || k.config.mode == GameModes.ShogiRaid.Id))
+            if (k.config != null && (k.config.mode == GameModes.BossRaid.Id || GameModes.IsShogiRaidId(k.config.mode)))
             {
                 def = BossDefs.ById(k.config.boss);
                 formation = k.setup;
@@ -88,9 +88,13 @@ public partial class GameSystem
         }
         if (def.IsShogiBoss)
         {
-            // 棋士戦（本将棋型のボス）：編成はなく、プレイヤーは王将 1 枚だけ（GameSystem.ShogiBoss.cs）
-            formation = RaidRules.SoloKingFormation();
-            return GameModes.ShogiRaid;
+            // 棋士戦（本将棋型のボス）：プレイヤーは王将 1 枚だけ（GameSystem.ShogiBoss.cs）。難易度はモードで分かれる（棋譜の再生は棋譜のモード）。
+            // 錬成駒は NORMAL だけ（MatchSetup.KishiFormation）。棋譜の錬成駒はそのまま使う（選べない種類は外す）
+            GameModeDef shogiMode = IsReplaying ? GameModes.ById(replay.Kifu.config.mode) : MatchSetup.GameMode;
+            if (!shogiMode.ShogiBoss) shogiMode = GameModes.ShogiRaid;
+            bool forge = shogiMode.KishiLevel == KishiLevels.Normal && formation != null;
+            formation = RaidRules.KishiFormation(forge ? formation.forgePicks : null);
+            return shogiMode;
         }
         if (def.IsFortress) formation = RaidRules.FortressFormation(formation, def); // 要塞：王将 1 枚（5九）と錬成駒だけ
         if (!RaidRules.IsValid(formation, def))
@@ -557,6 +561,8 @@ public class RaidResultInfo
     public bool Shogi;
     public int Turns;
     public string Reason = "";
+    public int Level;          // 棋士戦の難易度（KishiLevels）
+    public string LevelLabel => KishiLevels.Label(Level);
 
     public bool Cleared => Outcome == RaidOutcome.Cleared;
     public string TimeLabel => RaidResults.TimeLabel(TimeTicks);

@@ -16,7 +16,11 @@ public interface ICpuThinker
 //  ・詰み：王手で、王手を外す手（移動・打つ）が 1 つもなければ負け（GameSystem.IsCheckmated と同じ）。打ち歩詰め・二歩・行き所のない駒は指さない
 //  ・評価：駒の価値 ＋ 相手の王将への寄せ（駒の近さ・王将の周りの利き・逃げ道の少なさ・王手）＋ 自分の王将の守り（守りの金銀・相手の王将の近さ）
 //  ・千日手を避ける：今までの棋士の手番の局面（History）に戻る手は引き分け（0 点）として読む（駒得している棋士には損になる）
-//  ・相手の魔法は読まない（相手はふつうの将棋の手だけを指すとして読む）
+//  ・相手の魔法は読まない（相手はふつうの将棋の手だけを指すとして読む）。ただし Options.ReadShield（棋士戦の HARD 以上）なら、
+//    相手は「手番を使って王将に盾を張り直す」手も指せるとして読む（盾の魔法を編成していて、エナジーが足りるとき。エナジーは相手の手番の始めに増える）。
+//    このときは、盾のある相手の王将に利きがあっても、王将は取られない（盾が割れるだけ）として読む
+//  ・揺らぎ（Options.Jitter）：根の手ごとに 0〜Jitter 点を足して選ぶ（毎局同じ将棋にならないように）。足す点は Seed・局面・手から決まる
+//    （同じ Seed・同じ局面なら同じ手。詰みの評価値には足さない）。Jitter が 0（既定）なら揺らがない
 // マスの効果も入れる：壁・破壊マスには入れず、走り駒は壁・破壊・炎上・落とし穴で止まる。炎上・落とし穴のマスには（相手の王将を取る手のほかは）入らない。
 // 翼状態の駒（相手の王将など）は破壊・炎上・落とし穴のマスにも入れる。盾の駒を取ろうとすると、盾が割れて駒は元のマスに残る。
 // 知らない駒（火薬・巨人など）は動かない障害物として扱う。
@@ -32,6 +36,9 @@ public sealed class KishiSearch : ICpuThinker
         public System.Func<double> Now;           // 経過時間（ミリ秒）。省略すると Stopwatch
         public HashSet<ulong> History;            // 今までの棋士の手番の局面（KeyOf）。この局面に戻る手は引き分けとして読む
         public Table Table;                       // 置換表（対局の間、使い回す。省略すると作る）
+        public int Jitter;                        // 揺らぎ：根の手に足す点の上限（歩 = 100。0 なら揺らがない）
+        public uint Seed;                         // 揺らぎの種（対局ごとに変える。CpuPlayer は対局の乱数の種を渡す）
+        public bool ReadShield;                   // 相手の盾の張り直しを読む（棋士戦の HARD 以上。相手の魔法の編成とエナジーはスナップショットから）
     }
 
     // 置換表（2^bits 個）
@@ -153,8 +160,15 @@ public sealed class KishiSearch : ICpuThinker
     int stm;
     ulong key;
 
+    // 盾の張り直し（Options.ReadShield）：張り直せる席（-1 = 読まない）・盾のコスト・その席のエナジー・手番の始めに増えるエナジー
+    int shieldSide = -1;
+    int shieldCost;
+    int energy;
+    int turnEnergy;
+
     struct Undo
     {
+        public int Energy;
         public int Move, Captured, Moved;
         public bool CapShield, CapWing, MovedShield, MovedWing, Bounced, Vanished;
         public ulong Key;
@@ -300,6 +314,32 @@ public sealed class KishiSearch : ICpuThinker
         }
         stm = s.current == 0 ? 0 : 1;
         key = ComputeKey();
+        if (o.ReadShield) LoadShield(s, stm ^ 1);
+    }
+
+    // 盾の張り直しを読む席 side（棋士の相手）：盾の魔法を編成していれば、そのコストとエナジーを覚える
+    void LoadShield(BoardSnapshot s, int side)
+    {
+        SnapshotPlayer sp = s.players != null && side < s.players.Length ? s.players[side] : null;
+        if (sp == null || sp.skills == null) return;
+        SnapshotSkill skill = sp.skills.Find(k => k != null && k.kind == MagicKind.Shield);
+        if (skill == null) return;
+        shieldSide = side;
+        shieldCost = System.Math.Max(0, skill.cost);
+        energy = sp.energy;
+        turnEnergy = s.Mode.TurnEnergy((PlayerType)side);
+    }
+
+    // side が王将に盾を張り直せるか（盾のない王将がいて、エナジーが足りる）
+    bool CanReshield(int side) => side == shieldSide && king[side] >= 0 && !shield[king[side]] && energy >= shieldCost;
+
+    // side が手を指し終えた：相手が盾を張り直す席なら、相手の手番の始めのエナジーを足す（BoardSimulator.AddEnergy と同じ上限）
+    void GainTurnEnergy(int side)
+    {
+        if (shieldSide < 0 || side == shieldSide) return;
+        int after = energy + turnEnergy;
+        if (MatchConfig.EnergyMax > 0 && after > MatchConfig.EnergyMax) after = System.Math.Max(energy, MatchConfig.EnergyMax);
+        energy = after;
     }
 
     static int KindOf(SnapshotPiece p)
@@ -402,6 +442,9 @@ public sealed class KishiSearch : ICpuThinker
 
     bool InCheck(int side) => king[side] >= 0 && Attacked(king[side], side ^ 1);
 
+    // side の王将が取られる状態か（王手。盾の張り直しを読む席だけは、盾のある王将は取られないとする）
+    bool KingCapturable(int side) => InCheck(side) && !(side == shieldSide && shield[king[side]]);
+
     // ------------------------------------------------------------
     //  指し手（int：from 8 ビット・to 8 ビット・成り 1 ビット）
     // ------------------------------------------------------------
@@ -410,7 +453,10 @@ public sealed class KishiSearch : ICpuThinker
     static int From(int m) => m & 0xff;
     static int To(int m) => (m >> 8) & 0xff;
     static bool IsPromote(int m) => (m & (1 << 16)) != 0;
-    static bool IsDrop(int m) => From(m) >= DropBase;
+    static bool IsDrop(int m) => From(m) >= DropBase && From(m) != ShieldFrom;
+    // 相手の王将に盾を張り直す手（Options.ReadShield。to は王将のマス）
+    const int ShieldFrom = DropBase + 15;
+    static bool IsShieldMove(int m) => From(m) == ShieldFrom;
 
     // 行き所のない駒か（kind が side の向きで x の段にいると、もう動けない）
     static bool Dead(int kind, int side, int x)
@@ -454,6 +500,9 @@ public sealed class KishiSearch : ICpuThinker
             }
         }
         if (capturesOnly) return n;
+
+        // 王将に盾を張り直す（Options.ReadShield。手番を使う）
+        if (CanReshield(side)) buf[n++] = MakeMove(ShieldFrom, king[side], false);
 
         // 打つ（空きの通常のマス。二歩・行き所のない駒・打ち歩詰めは打たない）
         bool any = false;
@@ -519,8 +568,19 @@ public sealed class KishiSearch : ICpuThinker
         u.Vanished = false;
         u.Captured = 0;
         u.CapShield = false;
+        u.Energy = energy;
         int side = stm;
         int to = To(m);
+        if (IsShieldMove(m))
+        {
+            // 盾を張り直す：エナジーを使い、手番を終える
+            shield[to] = true;
+            energy -= shieldCost;
+            u.Moved = 0;
+            stm ^= 1;
+            key ^= ZSide;
+            return;
+        }
         if (IsDrop(m))
         {
             int k = From(m) - DropBase;
@@ -549,6 +609,7 @@ public sealed class KishiSearch : ICpuThinker
                     shield[to] = false;
                     stm ^= 1;
                     key ^= ZSide;
+                    GainTurnEnergy(side);
                     return;
                 }
                 u.Captured = t;
@@ -587,6 +648,7 @@ public sealed class KishiSearch : ICpuThinker
         }
         stm ^= 1;
         key ^= ZSide;
+        GainTurnEnergy(side);
     }
 
     void Unmake()
@@ -599,6 +661,12 @@ public sealed class KishiSearch : ICpuThinker
         key = u.Key;
         king[0] = u.King0;
         king[1] = u.King1;
+        energy = u.Energy;
+        if (IsShieldMove(m))
+        {
+            shield[to] = false;
+            return;
+        }
         if (IsDrop(m))
         {
             int k = From(m) - DropBase;
@@ -630,7 +698,7 @@ public sealed class KishiSearch : ICpuThinker
     }
 
     // 指した側の王将が取られる状態になっていないか（指した直後に呼ぶ）
-    bool LastMoveLegal() => !InCheck(stm ^ 1);
+    bool LastMoveLegal() => !KingCapturable(stm ^ 1);
 
     // side に、王将が取られない手が 1 つでもあるか（詰みの判定。打ち歩詰めの判定にも使う）
     bool HasLegalMove(int side, int ply)
@@ -661,7 +729,7 @@ public sealed class KishiSearch : ICpuThinker
     // m が相手の王将を取る手か（盾のない王将）
     bool CapturesKing(int m)
     {
-        if (IsDrop(m)) return false;
+        if (IsDrop(m) || IsShieldMove(m)) return false;
         int t = bd[To(m)];
         return t != 0 && Kind(t) == OU && !shield[To(m)];
     }
@@ -788,7 +856,7 @@ public sealed class KishiSearch : ICpuThinker
         {
             PickNext(buf, sc, i, n);
             int m = buf[i];
-            bool capture = !IsDrop(m) && bd[To(m)] != 0;
+            bool capture = !IsDrop(m) && !IsShieldMove(m) && bd[To(m)] != 0;
             bool promo = IsPromote(m);
             Make(m);
             if (!LastMoveLegal() || IsUchifuzume(m, ply))
@@ -908,10 +976,10 @@ public sealed class KishiSearch : ICpuThinker
             if (m == ttMove) s = 1 << 29;
             else
             {
-                int t = IsDrop(m) ? 0 : bd[To(m)];
+                int t = IsDrop(m) || IsShieldMove(m) ? 0 : bd[To(m)];
                 if (t != 0)
                 {
-                    int attacker = IsDrop(m) ? 0 : Kind(bd[From(m)]);
+                    int attacker = Kind(bd[From(m)]);
                     s = (1 << 26) + Value[Kind(t)] * 16 - Value[attacker] / 8 + (Kind(t) == OU ? 1 << 27 : 0);
                 }
                 else if (IsPromote(m)) s = 1 << 25;
@@ -1015,15 +1083,18 @@ public sealed class KishiSearch : ICpuThinker
         }
         int i = rootIndex;
         int m = rootMoves[i];
+        int bonus = JitterOf(m); // 揺らぎ：この手の評価に足す点（窓も同じだけずらして読む）
         Make(m);
         int score;
         if (i == 0) score = -Search(depth - 1, -Inf, Inf, 1);
         else
         {
-            score = -Search(depth - 1, -iterAlpha - 1, -iterAlpha, 1);
-            if (!abort && score > iterAlpha) score = -Search(depth - 1, -Inf, -iterAlpha, 1);
+            int a = iterAlpha - bonus;
+            score = -Search(depth - 1, -a - 1, -a, 1);
+            if (!abort && score > a) score = -Search(depth - 1, -Inf, -a, 1);
         }
         Unmake();
+        if (System.Math.Abs(score) < Mate - 1000) score += bonus; // 詰みの評価値はそのまま
         if (abort)
         {
             // 時間切れ：この深さで読み終えた手のうち、前の深さのいちばん良い手より良いものがあればそれ（根の手は前の深さの良い順に並ぶ）
@@ -1079,6 +1150,19 @@ public sealed class KishiSearch : ICpuThinker
         rootActions.Clear();
         rootActions.AddRange(act);
         rootScores = sc;
+    }
+
+    // 揺らぎ：根の手 m に足す点（0〜Options.Jitter。Seed・今の局面・手から決まる）
+    int JitterOf(int m)
+    {
+        if (o.Jitter <= 0) return 0;
+        ulong h = key ^ ((ulong)o.Seed << 32) ^ (uint)m;
+        // splitmix64 で混ぜる
+        h += 0x9E3779B97F4A7C15UL;
+        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9UL;
+        h = (h ^ (h >> 27)) * 0x94D049BB133111EBUL;
+        h ^= h >> 31;
+        return (int)(h % (ulong)(o.Jitter + 1));
     }
 
     void Finish(MatchAction a)

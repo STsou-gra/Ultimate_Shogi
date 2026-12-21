@@ -15,8 +15,8 @@ public class GameResultDisplay : MonoBehaviour
             // 棋士戦（本将棋型のボス）：決着したターン数と理由
             resultText.richText = true;
             resultText.text = raid.Cleared
-                ? $"討伐成功!\n<size=55%>{raid.Reason}（第 {raid.Turns} ターン）</size>"
-                : $"討伐失敗…\n<size=55%>{raid.Reason}（第 {raid.Turns} ターン）</size>";
+                ? $"討伐成功!\n<size=55%>{raid.LevelLabel}　{raid.Reason}（第 {raid.Turns} ターン）</size>"
+                : $"討伐失敗…\n<size=55%>{raid.LevelLabel}　{raid.Reason}（第 {raid.Turns} ターン）</size>";
             return;
         }
         if (raid != null)

@@ -116,40 +116,64 @@ public class KishiTutorialView : MonoBehaviour
     void BuildPages()
     {
         pages.Clear();
-        int energy = GameModes.ShogiRaid.TurnEnergy(PlayerType.Player1);
+        GameModeDef mode = gameSystem != null ? gameSystem.Policy.Mode : GameModes.ShogiRaid;
+        int energy = mode.TurnEnergy(PlayerType.Player1);
+        bool forge = gameSystem != null && gameSystem.ForgeRecipes.Count > 0; // NORMAL で展示の設定が錬成を許したとき
+        string level = KishiLevels.Label(mode.KishiLevel);
+        string forgeRule = forge
+            ? $"取った駒は持ち駒になりませんが、<color={Accent}>錬成</color>で特殊な駒を作って打てます（{ForgeNames()}）。\n"
+            : "錬成はできず、取った駒は持ち駒になりません。\n";
+        string levelRule = mode.KishiLevel >= KishiLevels.ExHard
+            ? $"\n<color={Pink}>EX-HARD</color>：棋士は {mode.KishiReinforceEvery} ターンごとに援軍の駒を 1 枚もらい、ふだんの手とは別に打ってきます（王手になるマスには打たない）。"
+            : mode.KishiLevel >= KishiLevels.Hard ? $"\n<color={Pink}>HARD</color>：棋士はじっくり考え、盾を張り直す手も読んできます。" : "";
+        string forgeKey = Pad ? $"錬成：<color={Accent}>Y で錬成メニュー</color> → LB・RB で駒を選んで A → 光っているマスで A" : $"錬成：<color={Accent}>H で錬成メニュー</color> → A・D で駒を選んで F → 光っているマスで F";
 
-        pages.Add(("棋士戦のルール",
+        pages.Add(($"棋士戦のルール（{level}）",
             $"相手は<color={Accent}>{boss.Name}</color>。本将棋の初期配置の 20 枚で、<color={Accent}>本将棋のとおりに指す強敵</color>です（魔法・錬成は使わない。取った駒は持ち駒にして打ってくる）。\n\n" +
-            $"あなたの駒は<color={Pink}>王将 1 枚だけ</color>。錬成はできず、取った駒は持ち駒になりません。\n" +
-            $"戦う手段は「<color={Accent}>王将の移動</color>」と「<color={Accent}>魔法スキル</color>」の 2 つです。\n\n" +
+            $"あなたの駒は<color={Pink}>王将 1 枚だけ</color>。" + forgeRule +
+            (forge ? $"戦う手段は「<color={Accent}>王将の移動</color>」「<color={Accent}>魔法スキル</color>」「<color={Accent}>錬成</color>」の 3 つです。\n\n" : $"戦う手段は「<color={Accent}>王将の移動</color>」と「<color={Accent}>魔法スキル</color>」の 2 つです。\n\n") +
             "勝ち：棋士の王将を詰ませる・取る\n" +
             "負け：あなたの王将が詰む・取られる（千日手は引き分け）\n\n" +
-            "ルールは本将棋と同じ手番制。王手を放置することもできますが、放置した王将は取られます。"));
+            "ルールは本将棋と同じ手番制。王手を放置することもできますが、放置した王将は取られます。" + levelRule));
 
         pages.Add(("魔法スキルとは",
             $"魔法スキルは、<color={Accent}>エナジーを払って使う特別な行動</color>です。駒が王将 1 枚でも、魔法で守り・攻め・盤面を変えられます。\n\n" +
             $"・エナジーは<color={Accent}>あなたの手番の始めに +{energy}</color>。駒を取るとさらに増えます（右のパネルに今の値）。\n" +
-            "・編成で選んだ魔法が画面の左に並びます（名前とコスト）。<color=#ff6b6b>地が赤いボタン＝今使える</color>。黒いボタンはエナジー不足か、今は対象がない魔法です。\n" +
+            "・編成で選んだ魔法が画面の左の一覧に並びます（名前とコスト）。<color=#ff6b6b>地が赤い行＝今使える</color>。黒い行はエナジー不足か、今は対象がない魔法です。\n" +
             "・魔法には 3 つのランクがあります：通常魔法・必殺魔法・超常魔法。\n" +
             $"・<color={Pink}>超常魔法</color>は 1 対局に 1 回だけの切り札。ふだんは解放条件がありますが、<color={Accent}>この戦いでは最初から解放済み</color>です。"));
 
+        // 魔法はほかのボスと同じメニュー（X → LB・RB で選んで A。GameSystem.DirectKing.cs）
         pages.Add(("魔法の使い方", Pad
-            ? $"1. 自分の手番に、<color={Accent}>RT を押しながら A・B・X・Y・RB</color>（編成の枠の順）で魔法を使う。\n\n" +
+            ? $"1. 自分の手番に <color={Accent}>X で魔法メニュー</color>を開き、<color={Accent}>LB・RB</color> で魔法を選んで <color={Accent}>A</color> で決定。\n" +
+              "    もう一度 X か B で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
               $"2. 対象を選ぶ魔法は、光っているマスにカーソルを合わせて <color={Accent}>A</color> で決定。\n" +
-              "    取り消しは B。取り消せばエナジーは減りません。\n" +
-              "    向きのある魔法は LB で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
+              "    B で魔法の選び直し。取り消せばエナジーは減りません。\n" +
+              "    向きのある魔法は LB・RB で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
-              $"カーソル：{PadInput.DirName}・左スティック　王将を動かす：王将で A → 光っているマスで A"
-            : $"1. 自分の手番に、<color={Accent}>画面の魔法ボタンをクリック</color>。\n\n" +
+              $"カーソル：{PadInput.DirName}・左スティック　王将を動かす：王将で A → 光っているマスで A" + (forge ? "\n" + forgeKey : "")
+            : $"1. 自分の手番に <color={Accent}>E で魔法メニュー</color>を開き、<color={Accent}>A・D（← →）</color>で魔法を選んで <color={Accent}>F</color> で決定。\n" +
+              "    もう一度 E か Space で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
               $"2. 対象を選ぶ魔法は、光っているマスにカーソルを合わせて <color={Accent}>F</color> で決定。\n" +
-              "    取り消しは Space。取り消せばエナジーは減りません。\n" +
+              "    Space で魔法の選び直し。取り消せばエナジーは減りません。\n" +
               "    向きのある魔法は R で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
-              "カーソル：W A S D・矢印　王将を動かす：王将で F → 光っているマスで F"));
+              "カーソル：W A S D・矢印　王将を動かす：王将で F → 光っているマスで F" + (forge ? "\n" + forgeKey : "")));
 
         pages.Add(("この対局の魔法", DeckSummary()));
+    }
+
+    // 錬成できる駒の名前（「火薬・狙撃手・鳥・巨人」など）
+    string ForgeNames()
+    {
+        List<string> names = new List<string>();
+        foreach (ForgeRecipe r in gameSystem.ForgeRecipes)
+        {
+            if (r != null) names.Add(PieceNames.Full(r.pieceType));
+        }
+        return string.Join("・", names);
     }
 
     // 先手の魔法の一覧と、戦い方のヒント
@@ -253,7 +277,7 @@ public class KishiTutorialView : MonoBehaviour
 
         Image box = RuntimeUi.CreatePanel("HintBox", hintCanvas.transform, RuntimeUi.WithAlpha(RuntimeUi.ArcadeInk, 0.92f), true);
         box.raycastTarget = false;
-        // 画面の左下（魔法ボタンの列の下・「棋譜」「ルール」のボタンの上）。盤（手前の王将）に重ならないように
+        // 画面の左下（魔法の一覧と説明欄の下・「棋譜」「ルール」のボタンの上）。盤（手前の王将）に重ならないように
         RuntimeUi.Place(box.rectTransform, new Vector2(0f, 0f), new Vector2(14f, 200f), new Vector2(360f, 250f));
 
         TextMeshProUGUI head = RuntimeUi.CreateText("Head", box.transform, "魔法のヒント", 22f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.TopLeft, font);
@@ -283,8 +307,8 @@ public class KishiTutorialView : MonoBehaviour
         isOpen = false;
         closedFrame = Time.frameCount;
         modalCanvas.gameObject.SetActive(false);
-        Hint(Pad ? "まずは王将を動かしてみよう（十字キー・左スティックでカーソル → A → 光っているマスで A）。魔法は RT を押しながら A・B・X・Y・RB。"
-                 : "まずは王将を動かしてみよう（王将で F → 光っているマスで F）。魔法は画面の左のボタンをクリック。");
+        Hint(Pad ? "まずは王将を動かしてみよう（十字キー・左スティックでカーソル → A → 光っているマスで A）。魔法は X で魔法メニュー → LB・RB で選んで A。"
+                 : "まずは王将を動かしてみよう（王将で F → 光っているマスで F）。魔法は E で魔法メニュー → A・D で選んで F（左の一覧をクリックしても使える）。");
     }
 
     void Next()
@@ -367,8 +391,8 @@ public class KishiTutorialView : MonoBehaviour
             if (!hintAffordable)
             {
                 hintAffordable = true;
-                Hint(Pad ? $"魔法「{s.skillName}」が使えます！ RT を押しながら {PadSkillButton(i)} で発動（ボタンの地が赤ければ使える）。"
-                         : $"魔法「{s.skillName}」が使えます！ 画面の左の魔法ボタンをクリックで発動（ボタンの地が赤ければ使える）。");
+                Hint(Pad ? $"魔法「{s.skillName}」が使えます！ X で魔法メニューを開き、LB・RB で選んで A で発動（一覧の行の地が赤ければ使える）。"
+                         : $"魔法「{s.skillName}」が使えます！ E で魔法メニューを開き、A・D で選んで F で発動（一覧の行の地が赤ければ使える）。");
             }
             if (!hintTranscendent && s.rank == SkillRank.Transcendent)
             {
@@ -380,15 +404,9 @@ public class KishiTutorialView : MonoBehaviour
         if (!hintTarget && gameSystem.IsSelectingSkillTarget && !gameSystem.IsSelectingSpecialTarget)
         {
             hintTarget = true;
-            Hint(Pad ? "光っているマスにカーソルを合わせて A で決定。B で取り消し（エナジーは減らない）。LB で向きを変える。"
-                     : "光っているマスにカーソルを合わせて F で決定。Space で取り消し（エナジーは減らない）。R で向きを変える。", true);
+            Hint(Pad ? "光っているマスにカーソルを合わせて A で決定。B で魔法の選び直し（エナジーは減らない）。LB・RB で向きを変える。"
+                     : "光っているマスにカーソルを合わせて F で決定。Space で魔法の選び直し（エナジーは減らない）。R で向きを変える。", true);
         }
-    }
-
-    static string PadSkillButton(int slot)
-    {
-        string[] names = { "A", "B", "X", "Y", "RB" };
-        return slot >= 0 && slot < names.Length ? names[slot] : "?";
     }
 
     // 王手のときに守りに使える魔法（この対局の編成にあるもの）

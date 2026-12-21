@@ -200,6 +200,7 @@ public class BoardSnapshot
     public int turnNumber;         // 第Nターン
     public int moveNumber;         // 第M手
     public bool extraTurn;         // 2回行動：次に手番を使う行動のあとも手番が続く
+    public int reinforce = -1;     // 棋士戦 EX-HARD の援軍：棋士がこの手番に打つ駒（(int)PieceType。-1 = なし。BoardSimulator.Kishi.cs）
 
     // 盤面
     public List<SnapshotPiece> pieces = new List<SnapshotPiece>();       // 盤上の駒（並びに意味はない。マスから引くときは At）
@@ -574,6 +575,7 @@ public class BoardSnapshot
         Same(d, "ターン数", turnNumber, other.turnNumber);
         Same(d, "手数", moveNumber, other.moveNumber);
         Same(d, "2回行動", extraTurn, other.extraTurn);
+        Same(d, "援軍", reinforce, other.reinforce);
         Same(d, "戦闘型", ruleset, other.ruleset);
         Same(d, "時間（tick / 対局の時間）", $"{clockTick}/{clockTime}", $"{other.clockTick}/{other.clockTime}");
         Same(d, "終局", gameOver, other.gameOver);

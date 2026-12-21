@@ -109,7 +109,7 @@ public class RaidReviewView : MonoBehaviour
         if (titleText != null) titleText.text = $"討伐任務：{boss}　最終確認";
         if (stepText != null) stepText.text = "最終確認";
         if (guideText != null) guideText.text = shogi
-            ? "棋士戦：あなたの駒は王将 1 枚だけ。錬成はなく、魔法スキルで戦います。内容を確認して「出撃」を押してください（魔法は「変更」で選び直せます）。"
+            ? $"棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。{(setup != null && setup.forgePicks.Count > 0 ? "魔法スキルと錬成" : "錬成はなく、魔法スキル")}で戦います。内容を確認して「出撃」を押してください（魔法は「変更」で選び直せます）。"
             : fortress
             ? "要塞：王将 1 枚で回廊を進みます。錬成は第 3 階層から、魔法（剣・ワープ）は第 4 階層から、すべての力は大魔王の待つ第 5 階層から使えます。内容を確認して「出撃」を押してください。"
             : "選んだ内容を確認して「出撃」を押してください。直したいものは「変更」で選び直せます（選び直して「決定」を押すと、この画面に戻ります）。";
@@ -169,7 +169,11 @@ public class RaidReviewView : MonoBehaviour
         if (forgeText == null) return;
         if (shogi)
         {
-            forgeText.text = "<color=#FFD54A>◆ 錬成</color>\n<color=#9E9E9E>　棋士戦では錬成できません</color>\n\n" +
+            List<PieceType> shogiPicks = setup != null ? setup.forgePicks : new List<PieceType>();
+            string forgeLine = shogiPicks.Count > 0
+                ? "　" + string.Join("・", shogiPicks.ConvertAll(t => PieceNames.Full(t))) + "\n<color=#9E9E9E>　（NORMAL だけ）</color>"
+                : "<color=#9E9E9E>　この難易度では錬成できません</color>";
+            forgeText.text = "<color=#FFD54A>◆ 錬成</color>\n" + forgeLine + "\n\n" +
                              "<color=#69F0AE>◆ 取った駒</color>\n<color=#9E9E9E>　持ち駒にはならない（エナジーにはなる）</color>";
             return;
         }

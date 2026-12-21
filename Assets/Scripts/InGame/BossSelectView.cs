@@ -10,7 +10,8 @@ using TMPro;
 // ボスのカード（BossCardView）はシーンのヒエラルキーに、ボスの数だけ並べてある。一番右は選べない「coming soon！」のカード。
 // ボスを足したときは、カードを複製して bossId を変える（文はボスの定義から入る）。
 // まだ移植していないボス（BossDef.Implemented = false）のカードは選べない（「準備中」）。
-// ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は編成がないので、魔法スキルの編成の画面（OrganizationScene）へ進む。
+// ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は、難易度を選んでから（KishiLevelPicker）、
+// 編成がないので魔法スキルの編成の画面（OrganizationScene）へ進む。
 // シーンにカードのないボス（棋士）は、ボスのカードを複製して足す（AddMissingCards）。
 // 操作：マウス、またはキーボード（← → で選ぶ・Enter で決定・Esc で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 // 展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：設定のボス（raidBosses）のカードだけをその順に並べ、
@@ -157,6 +158,22 @@ public class BossSelectView : MonoBehaviour
         }
         MatchSetup.LastBossId = def.Id;
         leaving = true;
+        if (def.IsShogiBoss)
+        {
+            // 棋士戦：先に難易度（NORMAL・HARD・EX-HARD）を選ぶ。戻ったらボス選択を続ける
+            KishiLevelPicker.Open(def.Name, _ => Go(def), () =>
+            {
+                leaving = false;
+                openedFrame = Time.frameCount; // 閉じたキー（Esc・B）を「タイトルに戻る」として読まない
+            });
+            return;
+        }
+        Go(def);
+    }
+
+    // 選んだボスの対局・編成へ進む（棋士戦は難易度を選んだあと）
+    void Go(BossDef def)
+    {
         ExhibitionRaidBoss exhibition = ExhibitionConfig.RaidOnly ? ExhibitionConfig.Current.RaidBoss(def.Id) : null;
         if (exhibition != null)
         {
@@ -166,8 +183,8 @@ public class BossSelectView : MonoBehaviour
         }
         if (def.IsShogiBoss)
         {
-            // 棋士戦：駒の編成・錬成駒はない（王将 1 枚だけ）。そのまま魔法スキルの編成へ
-            MatchSetup.SetBossRaid(def.Id, RaidRules.SoloKingFormation());
+            // 棋士戦：駒の編成はない（王将 1 枚だけ。NORMAL は展示の設定で錬成駒も）。そのまま魔法スキルの編成へ
+            MatchSetup.SetBossRaid(def.Id, MatchSetup.KishiFormation(MatchSetup.KishiLevel)); // 難易度は KishiLevelPicker で選んだもの
             MatchSetup.RaidReturnToReview = false;
             MatchSetup.RaidEdit = RaidEditTarget.None;
             KishiTutorialView.ShowIntroNext = true; // 対局の始めに魔法スキルの説明を出す

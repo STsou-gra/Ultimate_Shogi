@@ -53,7 +53,9 @@ public static class MatchSetup
     // 要塞（アドベンチャー形式のボス）か：初期配置は選ばず（王将 1 枚）、錬成駒と魔法スキルだけ編成する
     public static bool IsFortress => IsBossRaid && Boss != null && Boss.IsFortress;
     // モードの定義（棋譜の config.mode・局面の mode・ハッシュに Id が入る）
-    public static GameModeDef GameMode => !IsBossRaid ? GameModes.Versus : IsShogiBoss ? GameModes.ShogiRaid : GameModes.BossRaid;
+    // 棋士戦の難易度（KishiLevels。ボス選択で棋士を選んだあとに選ぶ。モードは難易度ごとに別：GameModes.ShogiRaidOf）
+    public static int KishiLevel { get; set; } = KishiLevels.Normal;
+    public static GameModeDef GameMode => !IsBossRaid ? GameModes.Versus : IsShogiBoss ? GameModes.ShogiRaidOf(KishiLevel) : GameModes.BossRaid;
 
     // 前回の編成（ボスごと。この起動の間だけ覚える。Prototype の game.raidChoice.setups）
     static readonly System.Collections.Generic.Dictionary<string, RaidFormation> lastFormations = new System.Collections.Generic.Dictionary<string, RaidFormation>();
@@ -88,11 +90,19 @@ public static class MatchSetup
         HumanSide = PlayerType.Player1;
         BossDef def = Boss;
         if (def != null) RulesetId = def.RulesetId;
-        if (def != null && def.IsShogiBoss) Formation = RaidRules.SoloKingFormation(); // 棋士戦：王将 1 枚だけ
+        if (def != null && def.IsShogiBoss) Formation = KishiFormation(KishiLevel); // 棋士戦：王将 1 枚だけ（NORMAL は設定で錬成駒も）
         if (def != null && def.IsFortress) Formation = RaidRules.FortressFormation(Formation, def); // 要塞：王将 1 枚と錬成駒
         LastBossId = BossId;
         RememberFormation(BossId, Formation);
     }
+    // 棋士戦の編成：王将 1 枚だけ。NORMAL で展示の設定が錬成を許していれば、設定の錬成駒も入れる（ExhibitionConfig.kishiNormalForge・KishiForgePicks）
+    public static RaidFormation KishiFormation(int level)
+    {
+        ExhibitionConfig c = ExhibitionConfig.Current;
+        bool forge = KishiLevels.Clamp(level) == KishiLevels.Normal && c.kishiNormalForge;
+        return RaidRules.KishiFormation(forge ? c.KishiForgePicks : null);
+    }
+
     public static PlayerType CpuSide => HumanSide == PlayerType.Player1 ? PlayerType.Player2 : PlayerType.Player1;
 
     // side を CPU が指すか

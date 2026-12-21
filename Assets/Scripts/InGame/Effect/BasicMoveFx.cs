@@ -177,12 +177,17 @@ public class BasicMoveFx : MonoBehaviour
     // ------------------------------------------------------------
     //  王手（画面中央）
     // ------------------------------------------------------------
-    public void Check()
+    // headline を渡すと「王手！」の代わりにそれを出し、「でも駒は自由に動かせる！」は添えない（棋士戦の「相手の王手！」など）
+    public void Check(string headline = null)
     {
         DOVirtual.DelayedCall(0.3f, () =>
         {
             Vector3 center = cam != null ? new Vector3(cam.transform.position.x, cam.transform.position.y, 0f) : Vector3.zero;
-            if (newPieceFx != null)
+            if (newPieceFx != null && headline != null)
+            {
+                newPieceFx.PopText(headline, center, 80f, Color.white, Hex(0xff1744), Hex(0x2a0000), 20f, 1.1f);
+            }
+            else if (newPieceFx != null)
             {
                 newPieceFx.PopText("王手！", center, 96f, Color.white, Hex(0xff1744), Hex(0x2a0000), 20f, 1.1f);
                 // このゲームは王手放置を禁止していない：王手中でも普段どおり動かせることを、文字を読まなくても分かるように添える
@@ -224,6 +229,22 @@ public class BasicMoveFx : MonoBehaviour
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         if (newPieceFx == null) return;
         DOVirtual.DelayedCall(1f, () => newPieceFx.PopText("敵陣への打ち込み 解禁！", ScreenCenter + ScreenUp * 1.2f, 40f, Color.white, Gold, Hex(0x2a1a00), 10f, 1.2f), false).SetLink(gameObject);
+    }
+
+    // 棋士戦の千日手の手前：「あと 1 回で千日手！」を画面の中央に出す
+    public void RepetitionWarning()
+    {
+        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
+        if (newPieceFx == null) return;
+        DOVirtual.DelayedCall(0.5f, () => newPieceFx.PopText("あと 1 回で千日手！", ScreenCenter + ScreenUp * 1.2f, 44f, Color.white, Hex(0xff6d00), Hex(0x2a0f00), 10f, 1.4f), false).SetLink(gameObject);
+    }
+
+    // 棋士戦 EX-HARD の援軍：「棋士の援軍：〇〇」を画面の中央に出す
+    public void Reinforcement(string text)
+    {
+        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
+        if (newPieceFx == null) return;
+        DOVirtual.DelayedCall(0.5f, () => newPieceFx.PopText(text, ScreenCenter + ScreenUp * 1.2f, 48f, Color.white, Hex(0x7c4dff), Hex(0x14002a), 10f, 1.4f), false).SetLink(gameObject);
     }
 
     // エナジーの増減：そのプレイヤーの側の盤の縁（自陣の奥の辺の真ん中）に出す。CellWorld は (段, 筋) の順。

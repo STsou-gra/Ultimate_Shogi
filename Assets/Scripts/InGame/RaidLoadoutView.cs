@@ -16,6 +16,12 @@ using TMPro;
 //  討伐任務の間は、ふつうの対局の部品（スキルボタン・錬成パネル・操作の説明など。hiddenInRaid）を隠す。討伐任務でなければ何も出さない
 // 部品は Board シーンの RaidHud（RaidHudCanvas）に置いてある。行は最大の数（魔法 5・錬成 11）だけ置いてあり、使う数だけ出す。
 // RaidHudCanvas はシーンでは非表示にしてある（エディターでふつうの対局の部品と重ならないように）。討伐任務の始めに出す
+//
+// 棋士戦（本将棋型の討伐任務）も同じ一覧・説明欄・メニューの操作を使う（ほかのボスと同じ見た目と操作）。違うところ：
+//  ・盤上のボスがいない（ボスのパネルもない）ので、魔法の一覧と説明欄を左の列の上へ詰める
+//  ・錬成できないので、錬成の一覧には「棋士戦では錬成できません」の行だけを出す
+//  ・合戦将棋型の HUD（RealtimeHudView）がないので、プレイヤーのパネル（エナジー・手番・案内文）を RaidSeatSlot にここで作る。
+//    案内文（HandUIManager）は画面の真ん中には出さず、このパネルに出す
 public class RaidLoadoutView : MonoBehaviour
 {
     // 行・選ぶ帯の地の色（使える：赤・使えない：黒）と、選んでいるものの枠の色
@@ -76,6 +82,11 @@ public class RaidLoadoutView : MonoBehaviour
     [SerializeField] private GameObject[] hiddenInRaid;
 
     private bool begun;
+    private bool shogi;              // 棋士戦（GameSystem.IsShogiBoss）
+    private InfoBox shogiSeat;       // 棋士戦のプレイヤーのパネル（説明欄の複製。Bar・Title・Cost・Body・State）
+    private int shownEnergy = -1;
+    private string shownSeatStatus;
+    private string shownSeatState;
     private readonly List<int> magicOrder = new List<int>(); // 行 i に出す魔法の枠の番号
     private readonly List<int> forgeOrder = new List<int>(); // 行 i に出すレシピの番号
     private SkillDeck shownDeck;
@@ -132,6 +143,7 @@ public class RaidLoadoutView : MonoBehaviour
     void Begin()
     {
         begun = true;
+        shogi = gameSystem.IsShogiBoss;
         gameSystem.HidesSkillSlots = true;
         gameSystem.UpdateActivePlayerSkillUI();
         foreach (GameObject obj in hiddenInRaid)
@@ -139,6 +151,7 @@ public class RaidLoadoutView : MonoBehaviour
             if (obj != null) obj.SetActive(false);
         }
         canvas.gameObject.SetActive(true);
+        if (shogi) ArrangeForShogi();
         magicInfo.root.SetActive(false);
         forgeInfo.root.SetActive(false);
         gameSystem.Forged += OnForged;
@@ -156,7 +169,7 @@ public class RaidLoadoutView : MonoBehaviour
         if (gameSystem == null) return;
         if (!begun)
         {
-            if (!gameSystem.IsRaid) return;
+            if (!gameSystem.IsRaid && !gameSystem.IsShogiBoss) return;
             Begin();
         }
 
@@ -186,6 +199,7 @@ public class RaidLoadoutView : MonoBehaviour
             nextRefresh = Time.unscaledTime + 0.1f;
             RefreshRows(deck, recipes);
         }
+        if (shogi) RefreshShogiSeat();
 
         // 説明欄：魔法メニュー（X）を開いている間は左下、錬成メニュー（Y）を開いている間は右下
         DirectMenu menu = gameSystem.FocusDirectMenu;
@@ -246,6 +260,7 @@ public class RaidLoadoutView : MonoBehaviour
             SetPieceIcon(row.icon, row.glyph, recipe, gameBoard);
             row.cost.text = CostText(recipe.cost);
         }
+        if (shogi && forgeOrder.Count == 0 && forgeRows.Length > 0) ShowNoForgeRow(forgeRows[0]);
 
         PlaceGuide();
         shownMagicPick = -2; // 枠は次の Update で付け直す
@@ -256,6 +271,111 @@ public class RaidLoadoutView : MonoBehaviour
         infoRecipe = null;
         infoSkillState = null;
         infoRecipeState = null;
+    }
+
+    // ------------------------------------------------------------
+    //  棋士戦（本将棋型の討伐任務）
+    // ------------------------------------------------------------
+
+    const float ColumnTop = 16f; // 列の上の余白（錬成の一覧と同じ）
+    const float ColumnGap = 14f; // 列の中の部品の間
+
+    // 棋士戦の並び：魔法の一覧と説明欄を左の列の上へ詰め（ボスのパネルがない）、プレイヤーのパネルを RaidSeatSlot に作る
+    void ArrangeForShogi()
+    {
+        RectTransform magicList = magicRows.Length > 0 ? magicRows[0].button.transform.parent as RectTransform : null;
+        if (magicList != null)
+        {
+            SetTop(magicList, ColumnTop);
+            SetTop((RectTransform)magicInfo.root.transform, ColumnTop + magicList.rect.height + ColumnGap);
+        }
+
+        // 案内文は画面の真ん中ではなく、プレイヤーのパネルに出す（ほかのボスと同じ）
+        if (HandUIManager.Instance != null) HandUIManager.Instance.SetStatusVisible(false);
+
+        Transform slot = canvas.transform.Find("RaidSeatSlot");
+        if (slot == null)
+        {
+            Debug.LogWarning("RaidHud に RaidSeatSlot がないので、棋士戦のプレイヤーのパネルを出せません");
+            return;
+        }
+        GameObject panel = Instantiate(magicInfo.root, slot, false);
+        panel.name = "ShogiSeatPanel";
+        RectTransform rt = (RectTransform)panel.transform;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        panel.SetActive(true);
+        shogiSeat = new InfoBox
+        {
+            root = panel,
+            bar = FindPart<Image>(panel, "Bar"),
+            title = FindPart<TextMeshProUGUI>(panel, "Title"),
+            cost = FindPart<TextMeshProUGUI>(panel, "Cost"),
+            body = FindPart<TextMeshProUGUI>(panel, "Body"),
+            state = FindPart<TextMeshProUGUI>(panel, "State"),
+        };
+        if (shogiSeat.bar != null) shogiSeat.bar.color = RuntimeUi.Hex(0x2f7bff); // 先手の色（陣営オーラと同じ青）
+        if (shogiSeat.title != null) shogiSeat.title.text = "☗ プレイヤー<size=70%><color=#C8C8D2>（王将 1 枚）</color></size>";
+        if (shogiSeat.body != null)
+        {
+            shogiSeat.body.enableAutoSizing = true; // 長い案内文は縮めて欄に収める
+            shogiSeat.body.fontSizeMin = 12f;
+            shogiSeat.body.fontSizeMax = 17f;
+        }
+    }
+
+    static T FindPart<T>(GameObject root, string name) where T : Component
+    {
+        Transform t = root.transform.Find(name);
+        return t != null ? t.GetComponent<T>() : null;
+    }
+
+    // 上の辺を、列の上から top の位置にする（上端に揃えた部品）
+    static void SetTop(RectTransform rt, float top)
+    {
+        float y = -top - (1f - rt.pivot.y) * rt.rect.height;
+        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, y);
+    }
+
+    // 錬成の一覧の、錬成できないことを知らせる行（押せない・地は黒）
+    static void ShowNoForgeRow(Row row)
+    {
+        row.button.gameObject.SetActive(true);
+        row.button.interactable = false;
+        if (row.icon != null) row.icon.gameObject.SetActive(false);
+        if (row.glyph != null) row.glyph.gameObject.SetActive(false);
+        row.label.text = "<size=85%>棋士戦では錬成できません</size>";
+        row.cost.text = "";
+        PaintBase(row, false);
+    }
+
+    // 棋士戦のプレイヤーのパネル：エナジー・手番・案内文（変わったときだけ書き直す）
+    void RefreshShogiSeat()
+    {
+        if (shogiSeat == null || gameSystem.Match == null) return;
+        int energy = gameSystem.Match.Energy.Get(PlayerType.Player1);
+        if (energy != shownEnergy && shogiSeat.cost != null)
+        {
+            shownEnergy = energy;
+            shogiSeat.cost.text = CostText(energy);
+        }
+        string status = HandUIManager.Instance != null ? HandUIManager.Instance.StatusText : "";
+        if (status != shownSeatStatus && shogiSeat.body != null)
+        {
+            shownSeatStatus = status;
+            shogiSeat.body.text = status;
+        }
+        string state = !gameSystem.IsInTurn ? ""
+            : gameSystem.ActiveSide == PlayerType.Player1 ? $"<color={OkColor}>● あなたの手番</color>"
+            : $"<color=#C8C8D2>○ {(gameSystem.ShogiBossDefinition != null ? gameSystem.ShogiBossDefinition.Name : "棋士")}の手番</color>";
+        if (state != shownSeatState && shogiSeat.state != null)
+        {
+            shownSeatState = state;
+            shogiSeat.state.text = state;
+        }
     }
 
     // ------------------------------------------------------------
@@ -282,6 +402,16 @@ public class RaidLoadoutView : MonoBehaviour
         guidePad = pad;
         string prev = pad ? k.LabelOf(SeatAction.MenuPrev) : k.LabelOf(SeatAction.Left);
         string next = pad ? k.LabelOf(SeatAction.MenuNext) : k.LabelOf(SeatAction.Right);
+        if (shogi)
+        {
+            // 棋士戦：王将はカーソルで選んで動かす（手番制）。錬成はない
+            guideText.text =
+                $"王将の移動　{Key(k.MoveLabel)} でカーソル → 王将で {Key(k.LabelOf(SeatAction.Ok))} → 光っているマスで {Key(k.LabelOf(SeatAction.Ok))}\n" +
+                $"魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}<size=85%><color=#B0B0BC>（錬成はない）</color></size>\n" +
+                $"<size=90%>選ぶ帯の中：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
+                $"取り消し　{Key(k.LabelOf(SeatAction.Cancel))}";
+            return;
+        }
         guideText.text =
             $"王将の移動　{Key(k.KingMoveLabel)}<size=85%>（斜めも）</size>\n" +
             $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n" +

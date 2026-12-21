@@ -89,6 +89,18 @@ public static class SnapshotRules
         return !IsInCheck(cells, s, DropBlockers(type, x, y), NONE, player);
     }
 
+    // owner が (x, y) に駒 type を打つと、打った駒が相手の王将に利くか（王手になる打ち。棋士戦 EX-HARD の援軍は、こう打てない）
+    public static bool DropGivesCheck(BoardSnapshot s, PlayerType owner, PieceType type, int x, int y)
+    {
+        int at = GameHelper.CalcPanelNum(x, y);
+        if (at == NONE) return false;
+        SnapshotPiece[] cells = (SnapshotPiece[])s.Grid.Clone();
+        int king = FindKing(cells, BoardZones.Opponent(owner));
+        if (king == NONE) return false;
+        cells[at] = new SnapshotPiece { type = type, owner = (int)owner, x = x, y = y };
+        return CanAttack(cells, s, null, at, king);
+    }
+
     // 打った駒がふさぐマス（巨人は 3×3）
     static int[] DropBlockers(PieceType type, int x, int y)
     {

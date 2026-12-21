@@ -30,6 +30,7 @@ public partial class GameSystem
         s.turnNumber = match.Turn.TurnNumber;
         s.moveNumber = match.Turn.MoveNumber;
         s.extraTurn = hasExtraTurn;
+        s.reinforce = reinforcePiece.HasValue ? (int)reinforcePiece.Value : -1; // 棋士戦 EX-HARD の援軍
         // 戦闘型と合戦将棋型の時間（BoardSimulator.Realtime.cs）
         s.ruleset = match.Ruleset.Id;
         if (match.Clock != null)
@@ -117,7 +118,7 @@ public partial class GameSystem
         // 対局の決まり
         for (int t = 0; t < BoardSnapshot.PieceTypeCount; t++)
         {
-            SpecialMove move = SpecialMoves != null ? SpecialMoves.For((PieceType)t) : null;
+            SpecialMove move = SpecialMoveOf((PieceType)t); // 棋士戦は必殺技なし
             s.specialMoves[t] = move != null ? move.requiredMoves : 0;
         }
         foreach (ForgeRecipe r in ForgeRecipes)
@@ -130,7 +131,7 @@ public partial class GameSystem
         s.skillsKnown = true;
         for (int t = 0; t < BoardSnapshot.PieceTypeCount; t++)
         {
-            SpecialMove move = SpecialMoves != null ? SpecialMoves.For((PieceType)t) : null;
+            SpecialMove move = SpecialMoveOf((PieceType)t); // 棋士戦は必殺技なし
             s.specialKinds[t] = SpecialKindOf(move);
         }
         foreach (PlayerType side in BothSides)

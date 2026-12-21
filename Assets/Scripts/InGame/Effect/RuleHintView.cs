@@ -4,7 +4,8 @@ using TMPro;
 
 // 独自ルールを「読まなくても分かる」ようにする盤上の表示（展示向け）。見せるだけで、盤面・判定には触らない。
 //  ・王手：王手されている王将のマスに赤い枠を明滅させ、王手をかけている相手の駒のマスに赤い印を付ける。
-//    王将の上に「王手中でも自由に動かせる」の札を出す（王手放置は禁止していない。放置すると次の手で王将を取られる）
+//    王将の上に「王手中でも自由に動かせる」の札を出す（王手放置は禁止していない。放置すると次の手で王将を取られる）。
+//    棋士戦は「相手の王手！」「王手をかけた！」（GameSystem.CheckLabelText）
 //  ・魔法・必殺技の対象選択：選べるマスに外枠を明滅させ、カーソルのマスの横に「ここに発動」「× 選べない」の札を出す
 //    （範囲の塗り（SkillAreaView）・マスのパネルの点灯は今までどおり。対象選択は席ごと：合戦将棋型の 2 人で対戦は両方の席が同時に選べる）
 // GameBoard の子に置く（マスと同じ座標系。1 マス = 1）。GameSystem が Ensure で作り、ShowCheck・ShowTargeting などを呼ぶ
@@ -102,7 +103,7 @@ public class RuleHintView : MonoBehaviour
             AddDots(a, king);
         }
         checkLabel = AddLabel("CheckLabel", 2.6f, Color.white, new Color(0.55f, 0f, 0.08f, 0.92f));
-        SetLabel(checkLabel, "王手中でも\n自由に動かせる！");
+        SetLabel(checkLabel, game != null ? game.CheckLabelText(side) : "王手中でも\n自由に動かせる！");
         PlaceLabel(checkLabel, king.x, king.y, 1.0f);
         checkVisible = true;
     }

@@ -6,8 +6,13 @@ using System.Collections.Generic;
 //                           ボスの HP を 0 にすれば討伐成功。王将が倒れた・王将の被弾がボスの上限に達したら討伐失敗
 //  ・ShogiRaid（討伐任務・棋士戦）… 本将棋型のボス（棋士。BossDef.IsShogiBoss）。後手の席はボスではなくふつうの将棋の席で、
 //                           棋士の CPU（Cpu/KishiSearch.cs）が本将棋の初期配置の駒でふつうの将棋だけを指す（魔法・錬成・必殺技は使わない）。
-//                           プレイヤー（先手）は王将 1 枚だけ。錬成できず、取った駒も持ち駒にならない。魔法スキルは使える
-//                           （魔法のチュートリアルを兼ねる）。勝ち負けは本将棋型と同じ（詰み・王将を取る）
+//                           プレイヤー（先手）は王将 1 枚だけ。取った駒は持ち駒にならない。魔法スキルは使える
+//                           （魔法のチュートリアルを兼ねる）。勝ち負けは本将棋型と同じ（詰み・王将を取る）。
+//                           難易度ごとに別のモード（ShogiRaid = NORMAL・ShogiRaidHard・ShogiRaidExHard。KishiLevel）：
+//                             NORMAL  … 錬成は展示の設定で使える（ExhibitionConfig.kishiNormalForge。錬成駒の編成があれば錬成できる）
+//                             HARD    … 棋士が長く考え、盾の張り直しを読む（Cpu/KishiSearch.cs）。プレイヤーの手番のエナジーは +2。錬成なし
+//                             EX-HARD … 棋士の考えは最大。プレイヤーの手番のエナジーは +1。棋士は KishiReinforceEvery ターンごとに、
+//                                       ランダムな駒を 1 枚もらって、ふだんの 1 手とは別に打つ（王手になるマスには打てない。GameSystem.ShogiBoss.cs）
 //
 // 対局の設定 MatchSetup.Mode（MatchMode）から決まり、棋譜の config.mode・局面の mode・ハッシュには Id が入る。
 // ほかの処理はモードの Id を直接見ずに、ここの値と MatchPolicy を見る（if (mode == "bossRaid") を散らさない）。
@@ -40,6 +45,12 @@ public class GameModeDef
     // 手番の始めに得るエナジー（プレイヤーの席。0 なら MatchConfig.PointsPerTurn）。棋士戦は魔法を早く試せるように多め
     public int PlayerTurnEnergy;
 
+    // 棋士戦の難易度（KishiLevels：0 = NORMAL・1 = HARD・2 = EX-HARD）。棋士の考え方（CpuPlayer.UseKishiEngine）とルールが変わる
+    public int KishiLevel;
+
+    // 棋士の援軍（EX-HARD）：棋士の手番の始めに、この数のターンごとにランダムな駒を 1 枚もらい、ふだんの 1 手とは別に打つ（0 ならなし）
+    public int KishiReinforceEvery;
+
     // owner の席がプレイヤーの席か（討伐任務の後手の席はボス）
     public bool IsPlayerSeat(PlayerType owner)
     {
@@ -59,10 +70,16 @@ public class GameModeDef
         return MatchConfig.PointsPerTurn;
     }
 
-    // 王将 1 枚だけで戦う席か（棋士戦のプレイヤー）：錬成できず、取った駒は持ち駒にならない
+    // 王将 1 枚だけで戦う席か（棋士戦のプレイヤー）：取った駒は持ち駒にならない（錬成できるかは錬成駒の編成で決まる。NORMAL だけ）
     public bool IsSoloKingSeat(PlayerType owner)
     {
         return ShogiBoss && owner == PlayerType.Player1;
+    }
+
+    // owner の席が錬成できるか（棋士戦の棋士はしない。プレイヤーは錬成できる駒（レシピ）があるときだけ錬成できる）
+    public bool CanForgeSeat(PlayerType owner)
+    {
+        return !(ShogiBoss && owner == PlayerType.Player2);
     }
 
     // owner が取った駒が持ち駒になるか
@@ -97,7 +114,8 @@ public static class GameModes
         PlayerPlacesForgedPieces = true,
     };
 
-    // 討伐任務・棋士戦（本将棋型のボス）。プレイヤーは王将 1 枚と魔法だけ。手番の始めのエナジーは +3（魔法を早く試せるように）
+    // 討伐任務・棋士戦（本将棋型のボス）の NORMAL。プレイヤーは王将 1 枚と魔法（と設定によっては錬成）。手番の始めのエナジーは +3（魔法を早く試せるように）
+    // （Id は難易度ができる前の棋譜と同じ "shogiRaid"）
     public static readonly GameModeDef ShogiRaid = new GameModeDef
     {
         Id = "shogiRaid",
@@ -105,9 +123,48 @@ public static class GameModes
         ShogiBoss = true,
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 3,
+        KishiLevel = KishiLevels.Normal,
     };
 
-    public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef> { Versus, BossRaid, ShogiRaid };
+    // 棋士戦の HARD：錬成なし。プレイヤーの手番のエナジーは +2。棋士が長く考え、盾の張り直しを読む
+    // （+3 だと盾（コスト 3）を毎ターン張り直せて、棋士は「王将は取れない」と読み、優勢でも千日手に流れたので +2 にした）
+    public static readonly GameModeDef ShogiRaidHard = new GameModeDef
+    {
+        Id = "shogiRaidHard",
+        Name = "討伐任務（棋士戦・HARD）",
+        ShogiBoss = true,
+        TranscendentUnlockedFromStart = true,
+        PlayerTurnEnergy = 2,
+        KishiLevel = KishiLevels.Hard,
+    };
+
+    // 棋士戦の EX-HARD：プレイヤーの手番のエナジーは +1。棋士は 5 ターンごとに援軍の駒を打つ
+    public static readonly GameModeDef ShogiRaidExHard = new GameModeDef
+    {
+        Id = "shogiRaidExHard",
+        Name = "討伐任務（棋士戦・EX-HARD）",
+        ShogiBoss = true,
+        TranscendentUnlockedFromStart = true,
+        PlayerTurnEnergy = 1,
+        KishiLevel = KishiLevels.ExHard,
+        KishiReinforceEvery = 5,
+    };
+
+    public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef> { Versus, BossRaid, ShogiRaid, ShogiRaidHard, ShogiRaidExHard };
+
+    // 棋士戦の難易度のモード（KishiLevels。範囲の外は NORMAL）
+    public static GameModeDef ShogiRaidOf(int level)
+    {
+        switch (KishiLevels.Clamp(level))
+        {
+            case KishiLevels.Hard: return ShogiRaidHard;
+            case KishiLevels.ExHard: return ShogiRaidExHard;
+            default: return ShogiRaid;
+        }
+    }
+
+    // Id が棋士戦（どの難易度でも）のモードか
+    public static bool IsShogiRaidId(string id) => !string.IsNullOrEmpty(id) && ById(id).ShogiBoss;
 
     // Id からモードを引く（なければ基本対戦）
     public static GameModeDef ById(string id)
@@ -117,5 +174,41 @@ public static class GameModes
             if (m.Id == id) return m;
         }
         return Versus;
+    }
+}
+
+// 棋士戦の難易度（GameModeDef.KishiLevel・MatchSetup.KishiLevel）
+public static class KishiLevels
+{
+    public const int Normal = 0;
+    public const int Hard = 1;
+    public const int ExHard = 2;
+    public const int Count = 3;
+
+    public static int Clamp(int level) => level < Normal ? Normal : level > ExHard ? ExHard : level;
+
+    // 画面に出す名前
+    public static string Label(int level)
+    {
+        switch (Clamp(level))
+        {
+            case Hard: return "HARD";
+            case ExHard: return "EX-HARD";
+            default: return "NORMAL";
+        }
+    }
+
+    // 難易度を選ぶ画面の説明（1 行ずつ）
+    public static string[] Lines(int level)
+    {
+        switch (Clamp(level))
+        {
+            case Hard:
+                return new[] { "棋士がじっくり考え、盾を張り直す手も読んでくる", "手番のエナジーは +2", "錬成はできない" };
+            case ExHard:
+                return new[] { "棋士の考えは最大", "手番のエナジーは +1 だけ", "5 ターンごとに棋士が援軍の駒を打つ" };
+            default:
+                return new[] { "棋士はこちらの魔法を知らない", "手番のエナジーは +3", "錬成も使える（設定による）" };
+        }
     }
 }

@@ -116,6 +116,12 @@ public class HandUIManager : MonoBehaviour
         }
     }
 
+    // 案内文を画面に出すか（棋士戦は討伐任務のプレイヤーのパネルに出すので隠す。RaidLoadoutView）。隠しても StatusText は書き換わる
+    public void SetStatusVisible(bool visible)
+    {
+        if (statusText != null && statusText.gameObject.activeSelf != visible) statusText.gameObject.SetActive(visible);
+    }
+
     public void SetStatusText(string text)
     {
         if (StatusFilter != null)

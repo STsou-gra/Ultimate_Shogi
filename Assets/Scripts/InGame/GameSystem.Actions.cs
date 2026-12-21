@@ -125,6 +125,8 @@ public partial class GameSystem
             reason = "相手の手番です";
             return null;
         }
+        reason = ReinforceBlockReason(me, a); // 棋士戦 EX-HARD：援軍を先に打つ（GameSystem.ShogiBoss.cs）
+        if (reason != null) return null;
 
         ActionPlan plan = new ActionPlan { Action = a, Owner = me };
         switch (a.type)
@@ -346,7 +348,7 @@ public partial class GameSystem
     string ForgeBlockReason(PlayerType owner, ForgeRecipe recipe)
     {
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
-        if (match != null && match.Policy.IsSoloKingSeat(owner)) return "棋士戦では錬成できません（王将と魔法だけで戦う）";
+        if (match != null && !match.Policy.Mode.CanForgeSeat(owner)) return "棋士は錬成しません";
         string sealedForge = FortressRules.ForgeBlockReason(FortressFloor); // 要塞：第 1・2 階層は錬成できない
         if (sealedForge != null) return sealedForge;
         Player p = PlayerOf(owner);
@@ -360,7 +362,7 @@ public partial class GameSystem
     bool IsForgeBlocked(PlayerType owner, ForgeRecipe recipe)
     {
         if (IsOnlineMatch) return true;
-        if (match != null && match.Policy.IsSoloKingSeat(owner)) return true;
+        if (match != null && !match.Policy.Mode.CanForgeSeat(owner)) return true;
         if (FortressRules.ForgeBlockReason(FortressFloor) != null) return true;
         Player p = PlayerOf(owner);
         if (p == null) return true;
@@ -414,6 +416,7 @@ public partial class GameSystem
         // エディタと Development Build：盤面のシミュレーションの予測を作っておき、行動が終わったら照合する（合戦将棋型は行動したプレイヤーを付けて）
         BeginSimulationCheck(IsRealtime ? WithOwner(a, plan.Owner) : a);
         RecordAction(a, plan.Owner);
+        OnReinforceAction(plan); // 棋士戦 EX-HARD：援軍を打った
 
         switch (a.type)
         {
@@ -500,6 +503,11 @@ public partial class GameSystem
         if (!Policy.IsPlayerSeat(player)) return res; // 討伐任務：後手の席はボス
         if (IsOnlineMatch && player != NetworkManager.Instance.MyPlayerType) return res;
         if (timeStop != null && timeStop.Owner != player) return res; // 相手の時間停止中（合戦将棋型）
+        if (reinforcePiece.HasValue && player == BoardSimulator.ReinforceSide)
+        {
+            AddReinforceDrops(res); // 棋士戦 EX-HARD の援軍：打つまでは、援軍の駒を打つ手だけ（GameSystem.ShogiBoss.cs）
+            return res;
+        }
 
         // 盤上の駒
         GamePiece[] board = gameBoard.GetBoardData();

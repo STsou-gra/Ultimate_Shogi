@@ -11,6 +11,7 @@ using UnityEngine;
 //  current          … 手番（(int)PlayerType）
 //  turnNumber       … ターン数（先手・後手が 1 回ずつ指して 1 ターン）／ moveNumber … 手数
 //  extraTurn        … 2回行動の続きがあるか（手番を終える次の行動のあとも同じプレイヤーの手番が続く）
+//  reinforce        … 棋士戦 EX-HARD の援軍で、棋士がこの手番に打つ駒（(int)PieceType。-1 = なし）
 //  gameOver / winner / draw … 勝敗が決まったか・勝者（(int)PlayerType。引き分け・未決着は -1）・引き分けか
 //  rng              … 対局の結果に関わる乱数 GameRng の状態 { seed, state }
 //  players          … プレイヤーごと（添字 = (int)PlayerType）：エナジー・持ち駒・魔法の編成・超常魔法・世界の終わり・倒された初期配置の駒
@@ -45,6 +46,7 @@ public class MatchSnapshot
     public int turnNumber;
     public int moveNumber = 1;
     public bool extraTurn;
+    public int reinforce = -1; // 棋士戦 EX-HARD の援軍：棋士がこの手番に打つ駒（(int)PieceType。-1 = なし。版 1 のまま足した項目：ない JSON はなし）
 
     public bool gameOver;
     public int winner = -1;

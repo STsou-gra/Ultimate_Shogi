@@ -15,7 +15,7 @@ public partial class GameSystem : MonoBehaviour
 
     // 操作する席（InputSeat.cs）。選択の状態（選んでいる駒・持ち駒・成りの確認・対象選択など）は席ごとに持つ。
     // 本将棋型は共通の席 1 つ、合戦将棋型は先手・後手の席 2 つ（GameSystem.Realtime.cs が切り替える）
-    private readonly InputSeat sharedSeat = new InputSeat(null, SeatKeys.Shared);
+    private InputSeat sharedSeat = new InputSeat(null, SeatKeys.Shared); // 棋士戦は SeatKeys.ShogiRaid に替える（GameSystem.ShogiBoss.cs）
     private InputSeat seat;
     InputSeat Seat => seat ?? sharedSeat;
     private GameCursor gameCursor => Seat.Cursor != null ? Seat.Cursor : sceneCursor;
@@ -299,7 +299,7 @@ public partial class GameSystem : MonoBehaviour
             player2.SetSkillDeck(DeckTransferManager.Player2SelectedDeck);
         }
         ApplyRequestedDecks();        // 棋譜の再生では、その編成を使う
-        if (raidBoss != null && mode.ShogiBoss) SetupShogiBoss(raidBoss); // 棋士戦：本将棋の初期配置（先手は王将だけ）。GameSystem.ShogiBoss.cs
+        if (raidBoss != null && mode.ShogiBoss) SetupShogiBoss(raidBoss, raidFormation); // 棋士戦：本将棋の初期配置（先手は王将だけ）。GameSystem.ShogiBoss.cs
         else if (raidBoss != null) SetupRaid(raidBoss, raidFormation); // 討伐任務：ボスを置き、編成を自陣に並べる（後手の席は魔法を持たない）
         BeginKifuRecording(seed);     // 棋譜の記録（KifuSession.Current）
 
@@ -448,6 +448,9 @@ public partial class GameSystem : MonoBehaviour
                 return;
             }
         }
+
+        // 棋士戦：錬成・魔法はほかのボスと同じメニュー（Y で錬成・X で魔法 → LB・RB で選んで A）。王将はこの下のふつうの操作で動かす
+        if (UsesShogiRaidMenus(Seat) && !isSelectingHand && !isDroppingHand && HandleShogiRaidMenuInput()) return;
 
         if (IsSelectingSkillTarget)
         {
@@ -1354,7 +1357,7 @@ public partial class GameSystem : MonoBehaviour
         ShowTurnInfo(match.Turn.Label);
 
         isActivePlayerInCheck = Policy.AnnouncesCheck && CheckRules.IsInCheck(gameBoard, side);
-        if (isActivePlayerInCheck && basicMoveFx != null) basicMoveFx.Check();
+        if (isActivePlayerInCheck && basicMoveFx != null) basicMoveFx.Check(ShogiCheckHeadline(side)); // 棋士戦は「相手の王手！」など
 
         // 詰み（王将が1枚のときのみ。スキルは回避手に含めない）
         if (Policy.JudgesCheckmate && isActivePlayerInCheck && IsCheckmated(side))
@@ -1369,6 +1372,11 @@ public partial class GameSystem : MonoBehaviour
             return;
         }
 
+        GrantKishiReinforcement(side); // 棋士戦 EX-HARD：棋士の援軍（GameSystem.ShogiBoss.cs）
+
+        // 棋士戦：同じ局面が 3 回目なら、あと 1 回で千日手（討伐失敗）と知らせる
+        if (RepetitionWarningActive && basicMoveFx != null) basicMoveFx.RepetitionWarning();
+
         ShowIdleStatus();
 
         // 超常魔法の解放判定（両プレイヤー分。解放したらカットイン）
@@ -1381,12 +1389,32 @@ public partial class GameSystem : MonoBehaviour
         get
         {
             if (timeStop != null) return TimeStopStatusText;
-            string check = isActivePlayerInCheck ? "【王手！】 王手中でもどの駒も普段どおり動かせます（放置すると次の手で王将を取られます）" : "";
-            if (string.IsNullOrEmpty(turnNotice)) return check;
-            if (string.IsNullOrEmpty(check)) return turnNotice;
-            return check + "\n" + turnNotice;
+            string check = !isActivePlayerInCheck ? ""
+                : IsShogiBoss && ActiveSide == PlayerType.Player1 ? "【相手の王手！】 王将を逃がすか、魔法で守ろう（放置すると次の手で王将を取られます）"
+                : IsShogiBoss ? "【王手をかけた！】"
+                : "【王手！】 王手中でもどの駒も普段どおり動かせます（放置すると次の手で王将を取られます）";
+            string notice = turnNotice;
+            if (RepetitionWarningActive) notice = string.IsNullOrEmpty(notice) ? RepetitionWarningText : notice + "\n" + RepetitionWarningText;
+            if (string.IsNullOrEmpty(notice) && ActiveSide == PlayerType.Player1)
+            {
+                // 棋士戦 EX-HARD：次の援軍までのターン数（GameSystem.ShogiBoss.cs）
+                int until = TurnsUntilReinforcement;
+                if (until == 0) notice = "次の棋士の手番で、棋士の援軍が来ます（駒を 1 枚打ってから指してくる）";
+                else if (until > 0) notice = $"棋士の援軍まで あと {until} ターン";
+            }
+            if (string.IsNullOrEmpty(notice)) return check;
+            if (string.IsNullOrEmpty(check)) return notice;
+            return check + "\n" + notice;
         }
     }
+
+    // 棋士戦で、プレイヤーの手番の局面が千日手の 1 回前（RepeatLimit - 1 回目）か。
+    // 千日手は討伐失敗なので、棋士が負けを避けて同じ局面に戻してくるときに、プレイヤーが気づけるようにする
+    bool RepetitionWarningActive =>
+        IsShogiBoss && Policy.JudgesRepetition && ActiveSide == PlayerType.Player1
+        && repetition.LastCount == RepetitionTracker.RepeatLimit - 1;
+
+    const string RepetitionWarningText = "【千日手に注意】 同じ局面がこれで 3 回目。もう一度この局面になると千日手（討伐失敗）になります";
 
     // 1ターンの終わり（後手の手番が終わったとき。手番交代の前）。
     // 期限切れの炎上を鎮火する。演出を見せてから手番を渡したいもの（世界の終わりの崩壊）は、

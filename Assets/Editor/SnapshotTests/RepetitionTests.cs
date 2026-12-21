@@ -22,6 +22,19 @@ static partial class SnapshotSuite
             Check(Rec(t, "A", P1, false) == RepetitionOutcome.Draw, "千日手: 同じ局面の 4 回目で引き分け");
             Check(t.History.Count == 7, "千日手: 記録した局面は全部残る");
         }
+        // 最後に記録した局面の回数（棋士戦の「あと 1 回で千日手」の警告で使う）
+        {
+            var t = new RepetitionTracker();
+            Check(t.LastCount == 0, "千日手: 何も記録していなければ回数は 0");
+            Rec(t, "A", P1, false); Rec(t, "B", P2, false); Rec(t, "A", P1, false);
+            Check(t.LastCount == 2, "千日手: 最後の局面の回数を数える（A の 2 回目）");
+            Rec(t, "B", P2, false);
+            Check(t.LastCount == 2, "千日手: 局面ごとに数える（B の 2 回目）");
+            Rec(t, "A", P1, false);
+            Check(t.LastCount == RepetitionTracker.RepeatLimit - 1, "千日手: 3 回目＝千日手の 1 回前");
+            Rec(t, "C", P2, false);
+            Check(t.LastCount == 1, "千日手: 新しい局面は 1 回目");
+        }
         // 違う局面は数を分けて数える（手番が違えば文字列が違う＝別の局面）
         {
             var t = new RepetitionTracker();

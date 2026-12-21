@@ -34,6 +34,7 @@ public partial class GameSystem
             new[] { HandOf(PlayerType.Player1), HandOf(PlayerType.Player2) },
             new[] { GetSkillDeck(PlayerType.Player1), GetSkillDeck(PlayerType.Player2) });
         s.extraTurn = hasExtraTurn;
+        s.reinforce = reinforcePiece.HasValue ? (int)reinforcePiece.Value : -1; // 棋士戦 EX-HARD の援軍
         s.gameOver = currentState == GameState.GameOver;
         s.draw = s.gameOver && isDraw;
         s.winner = s.gameOver && !isDraw ? (int)winner : -1;
@@ -97,6 +98,7 @@ public partial class GameSystem
 
         // 操作の途中をやめる（合戦将棋型は両方の席。まだ実行していない行動のキューも捨てる）
         if (IsRealtime) ResetRealtimeForImport();
+        else ResetDirectMenus(); // 棋士戦：錬成・魔法のメニューも閉じる（GameSystem.DirectKing.cs）
         if (isWaitingForPromoteChoice) CancelPromotionChoice();
         if (targetSelection != null) EndTargetSelection();
         ResetSelectionState();
@@ -133,6 +135,7 @@ public partial class GameSystem
         }
 
         hasExtraTurn = snapshot.extraTurn;
+        reinforcePiece = snapshot.reinforce >= 0 ? (PieceType?)snapshot.reinforce : null;
         repetition.Clear();
         foreach (PositionSnapshot r in snapshot.positions)
         {

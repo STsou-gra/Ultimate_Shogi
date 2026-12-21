@@ -1,5 +1,5 @@
 // 討伐任務の棋士戦（本将棋型のボス。GameModes.ShogiRaid・BossDefs.Kishi・Cpu/KishiSearch.cs）のテスト
-//  ・モードの決まり：先手は取った駒が持ち駒にならない・錬成できない・手番の始めのエナジー +3・敵陣への打ち込みの禁止がない・魔法は討伐任務の分だけ
+//  ・モードの決まり：先手は取った駒が持ち駒にならない・錬成はレシピ（NORMAL の錬成駒）があるときだけ・手番の始めのエナジー +3・敵陣への打ち込みの禁止がない・魔法は討伐任務の分だけ
 //  ・棋士の思考：1 手詰みを指す・王手を放置した王将を取る・選ぶ手はいつも合法手・二歩／打ち歩詰め／行き所のない駒を指さない・マスの効果を守る
 //  ・本将棋の初期配置（先手は王将だけ）から棋士が指し続けて、王将だけで逃げる相手を詰ます
 using System;
@@ -16,6 +16,167 @@ static partial class SnapshotSuite
         TestKishiTakesKing();
         TestKishiRandomLegal(new System.Random(41), 150);
         TestKishiSelfPlay();
+        TestKishiJitter();
+        TestKishiLevels();
+        TestKishiReinforce();
+        TestKishiReadShield();
+    }
+
+    // 難易度（KishiLevels）：モードの定義・棋士戦の編成
+    static void TestKishiLevels()
+    {
+        Check(GameModes.ShogiRaidOf(KishiLevels.Normal) == GameModes.ShogiRaid && GameModes.ShogiRaidOf(KishiLevels.Hard) == GameModes.ShogiRaidHard
+              && GameModes.ShogiRaidOf(KishiLevels.ExHard) == GameModes.ShogiRaidExHard && GameModes.ShogiRaidOf(99) == GameModes.ShogiRaidExHard
+              && GameModes.ShogiRaidOf(-1) == GameModes.ShogiRaid, "難易度: 難易度からモードを引ける（範囲の外は端）");
+        Check(GameModes.ById("shogiRaid") == GameModes.ShogiRaid && GameModes.ById("shogiRaidHard") == GameModes.ShogiRaidHard
+              && GameModes.ById("shogiRaidExHard") == GameModes.ShogiRaidExHard, "難易度: Id で引ける（NORMAL は今までの Id）");
+        Check(GameModes.IsShogiRaidId("shogiRaid") && GameModes.IsShogiRaidId("shogiRaidExHard") && !GameModes.IsShogiRaidId("bossRaid")
+              && !GameModes.IsShogiRaidId("versus") && !GameModes.IsShogiRaidId(null), "難易度: 棋士戦の Id か");
+        Check(GameModes.ShogiRaid.TurnEnergy(P1) == 3 && GameModes.ShogiRaidHard.TurnEnergy(P1) == 2 && GameModes.ShogiRaidExHard.TurnEnergy(P1) == 1
+              && GameModes.ShogiRaidExHard.TurnEnergy(P2) == MatchConfig.PointsPerTurn, "難易度: プレイヤーの手番のエナジーは NORMAL +3・HARD +2・EX-HARD +1");
+        Check(GameModes.ShogiRaid.KishiReinforceEvery == 0 && GameModes.ShogiRaidHard.KishiReinforceEvery == 0
+              && GameModes.ShogiRaidExHard.KishiReinforceEvery == 5, "難易度: 援軍は EX-HARD だけ（5 ターンごと）");
+        Check(KishiLevels.Label(0) == "NORMAL" && KishiLevels.Label(1) == "HARD" && KishiLevels.Label(2) == "EX-HARD", "難易度: 名前");
+
+        RaidFormation f = RaidRules.KishiFormation(new[] { PieceType.Gunpowder, PieceType.King, PieceType.Gunpowder, PieceType.Bird, PieceType.Kooni });
+        Check(f.pieces.Count == 1 && f.pieces[0].type == PieceType.King && f.forgePicks.Count == 2
+              && f.forgePicks[0] == PieceType.Gunpowder && f.forgePicks[1] == PieceType.Bird, $"棋士戦の編成: 錬成駒は選べる種類だけ・1 回ずつ（{string.Join(",", f.forgePicks)}）");
+        Check(RaidRules.IsSoloKingFormation(RaidRules.KishiFormation(null)), "棋士戦の編成: 錬成駒なしは王将 1 枚だけ");
+    }
+
+    // EX-HARD の援軍：5 ターンごとに棋士は駒を 1 枚もらい、ふだんの手とは別に、王手にならないマスへ打つ
+    static void TestKishiReinforce()
+    {
+        BoardSnapshot Start(string mode, int turn)
+        {
+            BoardSnapshot s = KishiEmpty(P1);
+            s.mode = mode;
+            s.turnNumber = turn;
+            s.rngSeed = 12345;
+            s.rngState = 12345;
+            Put(s, PieceType.King, P1, 0, 4);
+            Put(s, PieceType.King, P2, 8, 4);
+            Put(s, PieceType.Pawn, P2, 6, 0);
+            return s;
+        }
+        MatchAction kingStep = MatchAction.Move(new MatchSquare(0, 4), new MatchSquare(0, 3), false);
+
+        BoardSnapshot s = Start(GameModes.ShogiRaidExHard.Id, 5);
+        Check(BoardSimulator.Apply(s, kingStep) && s.Current == P2, "援軍: 先手が指して棋士の手番");
+        Check(s.reinforce >= 0 && s.extraTurn, $"援軍: 第 5 ターンの棋士の手番の始めに援軍が来る（{s.reinforce}）");
+        if (s.reinforce < 0) return;
+        PieceType rt = (PieceType)s.reinforce;
+        Check(System.Array.IndexOf(BoardSimulator.ReinforceTypes, rt) >= 0 && s.HandCount(P2, rt) == 1, $"援軍: ふつうの駒が 1 枚、持ち駒に入る（{rt}）");
+
+        List<MatchAction> legal = BoardSimulator.LegalActions(s, P2);
+        Check(legal.Count > 0 && legal.TrueForAll(a => a.type == MatchActionType.Drop && a.piece == rt), $"援軍: 打つまでは援軍の駒を打つ手だけ（{legal.Count} 手）");
+        Check(legal.TrueForAll(a => !SnapshotRules.DropGivesCheck(s, P2, rt, a.to.x, a.to.y)), "援軍: 王手になるマスには打てない");
+        Check(!BoardSimulator.CanApply(s, MatchAction.Move(new MatchSquare(8, 4), new MatchSquare(7, 4), false)), "援軍: 打つ前に駒は動かせない");
+
+        // 同じ乱数なら同じ駒（GameSystem と同じ順に引く）
+        BoardSnapshot again = Start(GameModes.ShogiRaidExHard.Id, 5);
+        BoardSimulator.Apply(again, kingStep);
+        Check(again.reinforce == s.reinforce && again.rngState == s.rngState, "援軍: 同じ乱数の状態なら同じ駒");
+
+        // 棋士の探索は、援軍の駒を打つ手から選ぶ
+        MatchAction pick = KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = 60000, MaxDepth = 2 }, legal);
+        Check(pick != null && pick.type == MatchActionType.Drop && pick.piece == rt, $"援軍: 棋士は援軍の駒を打つ（{pick}）");
+
+        MatchAction drop = pick ?? legal[0];
+        Check(BoardSimulator.Apply(s, drop) && s.Current == P2 && s.reinforce == -1 && !s.extraTurn, "援軍: 打ったあとも棋士の手番が続く");
+        Check(BoardSimulator.Apply(s, MatchAction.Move(new MatchSquare(8, 4), new MatchSquare(7, 4), false)) && s.Current == P1, "援軍: ふだんの 1 手のあとに先手の番");
+
+        // 援軍の来ないターン・ほかの難易度
+        BoardSnapshot t4 = Start(GameModes.ShogiRaidExHard.Id, 4);
+        BoardSimulator.Apply(t4, kingStep);
+        Check(t4.reinforce == -1 && !t4.extraTurn, "援軍: 第 4 ターンは来ない");
+        BoardSnapshot hard = Start(GameModes.ShogiRaidHard.Id, 5);
+        BoardSimulator.Apply(hard, kingStep);
+        Check(hard.reinforce == -1 && !hard.extraTurn, "援軍: HARD には来ない");
+        Check(BoardSimulator.TurnsUntilReinforce(GameModes.ShogiRaidExHard, 3) == 2 && BoardSimulator.TurnsUntilReinforce(GameModes.ShogiRaidExHard, 5) == 0
+              && BoardSimulator.TurnsUntilReinforce(GameModes.ShogiRaid, 3) == -1, "援軍: 次の援軍までのターン数");
+
+        // 王手になる打ち：先手の王将（5九 = (0, 4)）の前の金・筋の通った飛車
+        BoardSnapshot c = Start(GameModes.ShogiRaidExHard.Id, 5);
+        Check(SnapshotRules.DropGivesCheck(c, P2, PieceType.GoldGeneral, 1, 4) && !BoardSimulator.CanReinforceDropTo(c, PieceType.GoldGeneral, 1, 4), "援軍: 王将の前の金は王手なので打てない");
+        Check(SnapshotRules.DropGivesCheck(c, P2, PieceType.Rook, 5, 4) && !SnapshotRules.DropGivesCheck(c, P2, PieceType.Rook, 5, 5), "援軍: 筋の通った飛車は王手・ずれていれば王手でない");
+        Put(c, PieceType.Pawn, P2, 3, 4);
+        Check(!SnapshotRules.DropGivesCheck(c, P2, PieceType.Rook, 5, 4), "援軍: 間に駒があれば飛車は王手でない");
+    }
+
+    // 盾の張り直しを読む（HARD 以上）：1 手詰みの形でも、相手が盾を張り直せるなら詰みとは読まない。エナジーが足りなければ詰みと読む
+    static void TestKishiReadShield()
+    {
+        int Score(string mode, int energy, bool readShield, out MatchAction best)
+        {
+            BoardSnapshot s = KishiEmpty(P2);
+            s.mode = mode;
+            Put(s, PieceType.King, P1, 0, 4);
+            Put(s, PieceType.King, P2, 8, 4);
+            Put(s, PieceType.Pawn, P2, 2, 4);
+            Put(s, PieceType.Rook, P2, 7, 7);
+            s.players[1].hand[BoardSnapshot.HandIndex(PieceType.GoldGeneral)] = 1;
+            s.players[0].energy = energy;
+            s.players[0].skills.Add(new SnapshotSkill { id = "Shield", kind = MagicKind.Shield, cost = 3, endsTurn = true });
+            KishiSearch k = new KishiSearch(s, new KishiSearch.Options { TimeLimitMs = 60000, MaxDepth = 4, ReadShield = readShield }, ShogiActions(s, P2));
+            k.Run();
+            best = k.Result;
+            return k.BestScore;
+        }
+        const int MateLine = 900000;
+        int normal = Score(GameModes.ShogiRaid.Id, 0, false, out MatchAction a);
+        Check(normal > MateLine, $"盾読み: 読まなければ金打ちで詰みと読む（{normal}・{a}）");
+        int endless = Score(GameModes.ShogiRaid.Id, 0, true, out MatchAction b);
+        Check(endless < MateLine, $"盾読み: 手番の始めに +3 なら盾（3）を毎ターン張り直せるので、詰みとは読まない（{endless}・{b}）");
+        int hard = Score(GameModes.ShogiRaidHard.Id, 0, true, out MatchAction h);
+        Check(hard > MateLine, $"盾読み: HARD はエナジー +2 で盾（3）に足りないので、詰みと読む（{hard}・{h}）");
+        int hard1 = Score(GameModes.ShogiRaidHard.Id, 1, true, out MatchAction h1);
+        Check(hard1 > MateLine && hard1 < hard, $"盾読み: HARD でエナジー 1 なら 1 回は張り直せるので、遠い詰みと読む（{hard1} < {hard}・{h1}）");
+        int ex = Score(GameModes.ShogiRaidExHard.Id, 0, true, out MatchAction c);
+        Check(ex > MateLine, $"盾読み: EX-HARD はエナジーが +1 で足りないので、詰みと読む（{ex}・{c}）");
+        int rich = Score(GameModes.ShogiRaidExHard.Id, 5, true, out MatchAction d);
+        // エナジー 5：盾を 2 回張り直せるが、手番の +1 では続かないので、遠い詰み（すぐの詰みより低い評価値）と読む
+        Check(rich > MateLine && rich < ex, $"盾読み: EX-HARD はエナジーが尽きるまでの張り直しを読んで、遠い詰みと読む（{rich} < {ex}・{d}）");
+    }
+
+    // 揺らぎ（KishiSearch.Options.Jitter）：同じ種なら同じ将棋。先手が毎局同じ手を指しても、種が変われば棋士の手が変わる。詰みは揺らいでも逃さない
+    static void TestKishiJitter()
+    {
+        // 先手（王将だけ）は決まった手を指し、棋士は種 seed・揺らぎ jitter で 20 手（両方の手）まで並べた棋譜
+        string Line(uint seed, int jitter)
+        {
+            BoardSnapshot s = KishiInitial();
+            List<string> moves = new List<string>();
+            for (int ply = 0; ply < 20 && !s.gameOver; ply++)
+            {
+                PlayerType side = (PlayerType)s.current;
+                List<MatchAction> legal = ShogiActions(s, side);
+                if (legal.Count == 0) break;
+                MatchAction a = side == P1 ? legal[(ply * 7) % legal.Count]
+                    : KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = 60000, MaxDepth = 3, Jitter = jitter, Seed = seed }, legal);
+                moves.Add(a.ToString());
+                BoardSimulator.Apply(s, a);
+            }
+            return string.Join(" / ", moves);
+        }
+        Check(Line(1, 0) == Line(2, 0), "棋士の揺らぎ: 0 なら種によらず同じ将棋");
+        Check(Line(7, 100) == Line(7, 100), "棋士の揺らぎ: 同じ種なら同じ将棋");
+        HashSet<string> lines = new HashSet<string>();
+        for (uint seed = 1; seed <= 6; seed++) lines.Add(Line(seed, 100));
+        Check(lines.Count >= 2, $"棋士の揺らぎ: 先手が同じ手を指しても、種によって棋士の手が変わる（6 種で {lines.Count} 通り）");
+
+        // 1 手詰みの局面（TestKishiMateInOne と同じ）：揺らいでも詰みの金打ちを指す
+        for (uint seed = 1; seed <= 6; seed++)
+        {
+            BoardSnapshot m = KishiEmpty(P2);
+            Put(m, PieceType.King, P1, 0, 4);
+            Put(m, PieceType.King, P2, 8, 4);
+            Put(m, PieceType.Pawn, P2, 2, 4);
+            Put(m, PieceType.Rook, P2, 7, 7);
+            m.players[1].hand[BoardSnapshot.HandIndex(PieceType.GoldGeneral)] = 1;
+            MatchAction a = KishiSearch.Choose(m, new KishiSearch.Options { TimeLimitMs = 800, Jitter = 100, Seed = seed }, ShogiActions(m, P2));
+            Check(a != null && a.type == MatchActionType.Drop && a.piece == PieceType.GoldGeneral && a.to == new MatchSquare(1, 4), $"棋士の揺らぎ: 1 手詰みは逃さない（種 {seed}：{a}）");
+        }
     }
 
     // 棋士戦の局面（本将棋の初期配置。先手は王将だけ）
@@ -80,7 +241,9 @@ static partial class SnapshotSuite
         Put(s, PieceType.Pawn, P2, 1, 4);
         s.recipes.Add(new SnapshotRecipe { piece = PieceType.Pawn, cost = 1 });
         s.players[0].energy = 10;
-        Check(!BoardSimulator.LegalActions(s, P1).Exists(a => a.type == MatchActionType.Forge), "棋士戦: 先手は錬成できない");
+        // 錬成はレシピ（NORMAL で設定が許したときの錬成駒）があればできる。棋士（後手）はしない
+        Check(BoardSimulator.LegalActions(s, P1).Exists(a => a.type == MatchActionType.Forge), "棋士戦: 先手はレシピがあれば錬成できる");
+        Check(m.CanForgeSeat(P1) && !m.CanForgeSeat(P2) && GameModes.Versus.CanForgeSeat(P2), "棋士戦: 棋士（後手）は錬成しない");
         int before = s.players[0].energy;
         Check(BoardSimulator.Apply(s, MatchAction.Move(new MatchSquare(0, 4), new MatchSquare(1, 4), false)), "棋士戦: 王将で歩を取れる");
         Check(s.HandCount(P1, PieceType.Pawn) == 0, "棋士戦: 取った歩は先手の持ち駒にならない");

@@ -45,7 +45,7 @@ public class InputSeat
     // パッドの錬成で選んでいるレシピの番号（LT を押しながら十字キーで選び、LT ＋ A で錬成する）
     public int PadForgeIndex;
 
-    // ---- 王将の直接操作（討伐任務。SeatKeys.DirectKing。GameSystem.DirectKing.cs） ----
+    // ---- 討伐任務のメニュー（SeatKeys.RaidMenus）・王将の直接操作（SeatKeys.DirectKing）。GameSystem.DirectKing.cs ----
     public DirectMenu Menu;              // 開いているメニュー（None なら王将を動かせる）
     public int MenuForgeIndex;           // 錬成メニューで選んでいるレシピの番号
     public int MenuSkillIndex;           // 魔法メニューで選んでいる魔法の枠の番号
@@ -73,7 +73,7 @@ public class InputSeat
 public enum DirectMenu { None, Forge, ForgePlace, Magic }
 
 // 席の操作（キーボードのキーとパッドのボタンの両方に割り当てる）。
-// ForgeMenu・MagicMenu・MenuPrev・MenuNext は王将の直接操作（討伐任務）だけで使う
+// ForgeMenu・MagicMenu・MenuPrev・MenuNext は討伐任務のメニュー（SeatKeys.RaidMenus）だけで使う
 public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Snipe, Release, Orient, NoPromote, ForgeMenu, MagicMenu, MenuPrev, MenuNext }
 
 // 席のキーの割り当て（キーボード）と、パッドの割り当て。
@@ -107,6 +107,10 @@ public class SeatKeys
     //   メニューを開いている間は王将は動かない（同じボタンをもう一度押すと閉じる）
     public bool DirectKing;
 
+    // 錬成・魔法を、討伐任務のメニュー（Y（H）で錬成・X（E）で魔法 → LB・RB で選んで A）で使う席か。
+    // DirectKing の席はいつもそう。棋士戦（ShogiRaid）は王将をカーソルで動かす（本将棋型の操作）まま、メニューだけほかのボスと同じにする
+    public bool RaidMenus;
+
     static Key[] K(params Key[] keys) => keys;
 
     // 本将棋型（今までどおり）：WASD・矢印でカーソル、F 決定、Space 取消、H 持ち駒、E 必殺技、G 狙撃、Q 解除、R 向き、J 成らない、Z・X・C・V 錬成
@@ -119,6 +123,20 @@ public class SeatKeys
         Forge = K(Key.Z, Key.X, Key.C, Key.V),
         Skills = K(),
         UsesGameController = true,
+    };
+
+    // 討伐任務・棋士戦（本将棋型）：キーは Shared と同じ。錬成・魔法はほかのボスと同じメニュー（RaidMenus）で使う
+    //   （持ち駒のキー H・パッドの Y で錬成メニュー、必殺技のキー E・パッドの X で魔法メニュー。棋士戦の王将には持ち駒も必殺技もない）
+    public static readonly SeatKeys ShogiRaid = new SeatKeys
+    {
+        Name = "プレイヤー",
+        Up = Shared.Up, Down = Shared.Down, Left = Shared.Left, Right = Shared.Right,
+        Ok = Shared.Ok, Cancel = Shared.Cancel,
+        Hand = Shared.Hand, Special = Shared.Special, Snipe = Shared.Snipe, Release = Shared.Release, Orient = Shared.Orient, NoPromote = Shared.NoPromote,
+        Forge = Shared.Forge,
+        Skills = Shared.Skills,
+        UsesGameController = true,
+        RaidMenus = true,
     };
 
     // 合戦将棋型・先手（キーボードの左側）：WASD でカーソル、F 決定、Space 取消、H 持ち駒、E 必殺技、G 狙撃、Q 解除、R 向き、Z・X 錬成、1〜5 魔法
@@ -168,6 +186,7 @@ public class SeatKeys
         SeatKeys k = KassenSolo(name);
         k.Forge = K(Key.Z, Key.X, Key.C, Key.V, Key.B, Key.N, Key.M, Key.Comma, Key.Period, Key.Slash, Key.Semicolon);
         k.DirectKing = true;
+        k.RaidMenus = true;
         return k;
     }
 
@@ -352,12 +371,12 @@ public class SeatKeys
     // カーソル移動の表示名（「W・A・S・D」／「十字キー」）
     public string MoveLabel => ShowsPad ? PadInput.DirName : Labels(Up, Left, Down, Right);
 
-    // 魔法 index の表示名（「1」／「RT+A」。なければ ""）。王将の直接操作のパッドは魔法メニュー（X）から選ぶので ""
+    // 魔法 index の表示名（「1」／「RT+A」。なければ ""）。討伐任務のパッドは魔法メニュー（X）から選ぶので ""
     public string SkillLabel(int index)
     {
         if (ShowsPad)
         {
-            if (DirectKing) return "";
+            if (RaidMenus) return "";
             return index >= 0 && index < PadSkillButtons.Length ? "RT+" + PadInput.Name(PadSkillButtons[index]) : "";
         }
         return Label(Skills, index);
@@ -374,7 +393,7 @@ public class SeatKeys
     {
         get
         {
-            if (ShowsPad && DirectKing) return $"{PadInput.Name(PadInput.Button.X)}（メニュー）";
+            if (ShowsPad && RaidMenus) return $"{PadInput.Name(PadInput.Button.X)}（メニュー）";
             if (ShowsPad) return "RT+A・B・X・Y・RB";
             if (Skills == null || Skills.Length == 0) return "";
             return $"{Label(Skills, 0)}〜{Label(Skills, Skills.Length - 1)}";
@@ -386,7 +405,7 @@ public class SeatKeys
     {
         get
         {
-            if (ShowsPad && DirectKing) return $"{PadInput.Name(PadInput.Button.Y)}（メニュー）";
+            if (ShowsPad && RaidMenus) return $"{PadInput.Name(PadInput.Button.Y)}（メニュー）";
             if (ShowsPad) return "LT+十字キーで選んで LT+A";
             if (Forge == null || Forge.Length == 0) return "";
             if (Forge.Length > 4) return $"{Label(Forge, 0)}〜{Label(Forge, Forge.Length - 1)}（錬成パネルの順）";

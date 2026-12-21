@@ -80,6 +80,9 @@ public sealed class RepetitionTracker
         return RepetitionOutcome.Draw;
     }
 
+    // 最後に記録した局面が、これまでに何回出たか（まだ何も記録していなければ 0）。千日手の手前の警告で使う
+    public int LastCount => history.Count == 0 ? 0 : counts[history[history.Count - 1].Key];
+
     // 記録して、その局面が何回目かを返す
     int Count(string key, PlayerType sideToMove, bool inCheck)
     {

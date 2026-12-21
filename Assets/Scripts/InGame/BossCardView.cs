@@ -80,7 +80,7 @@ public class BossCardView : MonoBehaviour
         {
             BattleRuleset r = BattleRulesets.ById(def.RulesetId);
             infoText.text = ready && def.IsShogiBoss
-                ? "本将棋型　｜　王将と魔法だけ\n錬成なし・魔法の入門"
+                ? "本将棋型　｜　王将と魔法で挑む\nNORMAL・HARD・EX-HARD　魔法の入門"
                 : ready && def.IsFortress
                 ? $"アドベンチャー　｜　全 {FortressRules.BossFloor} 階層\n{def.PieceName} HP {def.Hp}・王将 1 枚から"
                 : ready

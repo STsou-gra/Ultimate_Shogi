@@ -17,6 +17,10 @@ using UnityEngine.InputSystem;
 //  ・メニューを開いている間（マスを選んでいる間も）は、王将は動かない。カーソルはマスを選ぶときだけ出す
 //  ・キーボードの錬成のキー（Z・X …）はその駒の置き場所の選択へ、魔法のキー（1〜5）はその魔法へ直接進む。View（Q）で時間停止の解除
 //  ・行動はほかの操作と同じく Dispatch で入れる（棋譜・再生・盤面のシミュレーションの照合はそのまま）
+//
+// 棋士戦（本将棋型の討伐任務。SeatKeys.ShogiRaid）も、錬成・魔法はこのメニュー（Y・X → LB・RB → A）で使う（ほかのボスと同じ操作）。
+// 王将はカーソルで選んで動かす（本将棋型のまま）。メニューで選んでいる間はカーソルは動かない（GameCursor）。棋士戦は錬成駒がなければ（HARD 以上・設定で切ったとき）、
+// 錬成メニューは開かずに理由だけ出す。左右の列の一覧と説明欄（RaidLoadoutView）・王将の上の選ぶ帯（DirectMenuPickerView）もほかのボスと同じ
 public partial class GameSystem
 {
     const float DirectCursorRepeatDelay = 0.3f;     // カーソル：倒し続けたとき、繰り返し始めるまでの秒数
@@ -29,6 +33,21 @@ public partial class GameSystem
         if (!IsRealtime || !UsesAllyCpu) return false;
         return seatControllers[(int)s.Owner.Value] == null;
     }
+
+    // 席 s が棋士戦の席か（本将棋型の共通の席。錬成・魔法は討伐任務のメニューで使い、王将はカーソルで動かす）
+    bool UsesShogiRaidMenus(InputSeat s)
+    {
+        return s != null && s.Keys != null && s.Keys.RaidMenus && !s.Keys.DirectKing && !IsRealtime && IsShogiBoss;
+    }
+
+    // 席 s が討伐任務のメニュー（Y で錬成・X で魔法）を使う席か（王将の直接操作・棋士戦）
+    bool UsesRaidMenus(InputSeat s) => UsesDirectKing(s) || UsesShogiRaidMenus(s);
+
+    // メニューを使う人（王将の直接操作は席の持ち主。棋士戦の共通の席はプレイヤー＝先手）
+    static PlayerType MenuOwner(InputSeat s) => s.Owner ?? PlayerType.Player1;
+
+    // 一覧・選ぶ帯・説明欄で「今使えるか」を見る側（棋士戦は棋士の手番の間もプレイヤーの分を見る）
+    PlayerType MenuSide => !IsRealtime && IsShogiBoss ? PlayerType.Player1 : FocusSide;
 
     // カーソルを GameSystem が動かすか（王将の直接操作。GameCursor は自分では動かない）
     public bool DrivesCursor(InputSeat s) => UsesDirectKing(s);
@@ -49,7 +68,7 @@ public partial class GameSystem
         get
         {
             InputSeat s = Seat;
-            if (!UsesDirectKing(s)) return -1;
+            if (!UsesRaidMenus(s)) return -1;
             if (s.Menu == DirectMenu.Forge) return ValidRecipeIndex(s.MenuForgeIndex);
             if (s.Menu == DirectMenu.ForgePlace) return RecipeIndexOf(s.PlacingRecipe);
             return -1;
@@ -62,21 +81,27 @@ public partial class GameSystem
         get
         {
             InputSeat s = Seat;
-            if (!UsesDirectKing(s) || s.Menu != DirectMenu.Magic) return -1;
-            return ValidSkillSlot(GetSkillDeck(s.Owner.Value), s.MenuSkillIndex);
+            if (!UsesRaidMenus(s) || s.Menu != DirectMenu.Magic) return -1;
+            return ValidSkillSlot(GetSkillDeck(MenuOwner(s)), s.MenuSkillIndex);
         }
     }
 
-    // 王将の直接操作のメニューを開いているか（マスを選んでいる間も。王将は動かない）
-    public bool IsDirectMenuOpen => UsesDirectKing(Seat) && (Seat.Menu != DirectMenu.None || targetSelection != null);
+    // 討伐任務のメニューを開いているか（マスを選んでいる間も。王将は動かない）
+    public bool IsDirectMenuOpen => UsesRaidMenus(Seat) && (Seat.Menu != DirectMenu.None || targetSelection != null);
 
-    // 操作中の席が開いているメニュー（王将の直接操作でなければ None。マスを選んでいる間は ForgePlace・Magic のまま）
+    // 席 s が討伐任務のメニューで錬成する駒・魔法を選んでいる途中か（マスを選んでいる間は違う）。棋士戦のカーソルは、この間は動かない
+    public bool IsPickingInRaidMenu(InputSeat s)
+    {
+        return UsesRaidMenus(s) && (s.Menu == DirectMenu.Forge || s.Menu == DirectMenu.Magic) && s.TargetSelection == null;
+    }
+
+    // 操作中の席が開いているメニュー（討伐任務のメニューでなければ None。マスを選んでいる間は ForgePlace・Magic のまま）
     public DirectMenu FocusDirectMenu
     {
         get
         {
             InputSeat s = Seat;
-            return UsesDirectKing(s) ? s.Menu : DirectMenu.None;
+            return UsesRaidMenus(s) ? s.Menu : DirectMenu.None;
         }
     }
 
@@ -90,25 +115,25 @@ public partial class GameSystem
         }
     }
 
-    // 操作中の席の王将（王将の直接操作でなければ null。選ぶ帯を王将の上に出すのに使う）
+    // 操作中の席の王将（討伐任務のメニューを使う席でなければ null。選ぶ帯を王将の上に出すのに使う）
     public GamePiece FocusDirectKing
     {
         get
         {
             InputSeat s = Seat;
-            return UsesDirectKing(s) ? DirectKingOf(s.Owner.Value) : null;
+            return UsesRaidMenus(s) ? DirectKingOf(MenuOwner(s)) : null;
         }
     }
 
     // 操作中の席が今 recipe を錬成できるか（ルールの分：エナジーなど。一覧・選ぶ帯の地の色。操作中かどうかは見ない）
     // （要塞：その駒が持ち駒にあれば、錬成せずに置けるので使える）
-    public bool IsForgeUsable(ForgeRecipe recipe) => recipe != null && FindRecipe(recipe.pieceType) == recipe && (FortressHandOf(FocusSide, recipe) > 0 || !IsForgeBlocked(FocusSide, recipe));
+    public bool IsForgeUsable(ForgeRecipe recipe) => recipe != null && FindRecipe(recipe.pieceType) == recipe && (FortressHandOf(MenuSide, recipe) > 0 || !IsForgeBlocked(MenuSide, recipe));
 
     // 操作中の席が今 skill を使えるか（ルールの分：エナジー・効果の対象・超常魔法の解放など。一覧・選ぶ帯の地の色）
-    public bool IsSkillUsable(SkillDefinition skill) => skill != null && CanUseSkill(FocusSide, skill);
+    public bool IsSkillUsable(SkillDefinition skill) => skill != null && CanUseSkill(MenuSide, skill);
 
     // 錬成できない・魔法を使えない理由（できるなら null。説明欄に出す）
-    public string ForgeBlockReasonOf(ForgeRecipe recipe) => recipe == null ? "錬成できない駒です" : PlaceBlockReason(FocusSide, recipe);
+    public string ForgeBlockReasonOf(ForgeRecipe recipe) => recipe == null ? "錬成できない駒です" : PlaceBlockReason(MenuSide, recipe);
 
     // 要塞：owner の持ち駒にある recipe の駒の数。あれば錬成せずに持ち駒から置く（エナジーも錬成の封印も関係ない。要塞でなければ 0）
     int FortressHandOf(PlayerType owner, ForgeRecipe recipe)
@@ -123,7 +148,7 @@ public partial class GameSystem
     {
         return FortressHandOf(owner, recipe) > 0 ? null : ForgeBlockReason(owner, recipe);
     }
-    public string SkillBlockReasonOf(SkillDefinition skill) => SkillBlockReason(FocusSide, skill);
+    public string SkillBlockReasonOf(SkillDefinition skill) => SkillBlockReason(MenuSide, skill);
 
     // 錬成の i 番目のレシピのキーボードのキー（パッドの案内のときは ""。一覧の行に小さく出す）
     public string ForgeHotkeyLabel(int index)
@@ -265,7 +290,7 @@ public partial class GameSystem
         if (skillKey >= 0)
         {
             // 魔法のキー（1〜5・RT ＋ A・B・X・Y・RB）：メニューを通さずにその魔法へ
-            UseSkill(s.Owner.Value, skillKey);
+            UseSkill(MenuOwner(s), skillKey);
             if (targetSelection != null) BeginDirectTargeting(s);
             UpdateActivePlayerSkillUI();
             return;
@@ -278,6 +303,50 @@ public partial class GameSystem
             return;
         }
         MoveKingByInput(s);
+    }
+
+    // 棋士戦（本将棋型）の錬成・魔法のメニュー（HandleTurnUpdate から。成りの確認・持ち駒の選択の間は呼ばない）。
+    // メニュー・魔法の対象選択を処理したら true。false ならふだんの本将棋型の操作（カーソルで王将を選んで動かす）へ
+    bool HandleShogiRaidMenuInput()
+    {
+        InputSeat s = Seat;
+        SeatKeys k = s.Keys;
+
+        // 魔法の対象を選んでいる（魔法メニューから・一覧の行のクリック・RT ＋ ボタンから）。カーソルは GameCursor が動かす
+        if (targetSelection != null)
+        {
+            HandleDirectTargetSelection(s);
+            return true;
+        }
+
+        switch (s.Menu)
+        {
+            case DirectMenu.Magic:
+                HandleMagicMenu(s);
+                return true;
+            case DirectMenu.Forge:
+            case DirectMenu.ForgePlace:
+                CloseDirectMenu(s); // 棋士戦は錬成できない（メニューは開かないが、念のため閉じる）
+                return true;
+        }
+
+        if (isSelectingSnipeTarget) return false;
+        bool forge = k.IsPressed(SeatAction.ForgeMenu);
+        bool magic = !forge && k.IsPressed(SeatAction.MagicMenu);
+        if (!forge && !magic) return false;
+
+        // 王将を選んでいたら、選ぶのをやめてからメニューへ
+        if (selectedPiece != null)
+        {
+            selectedPiece = null;
+            gameBoard.AllDeactivePanel();
+            ClearBoardHighlight();
+            SetDarkOverlayActive(false);
+            currentMovablePositions.Clear();
+        }
+        if (magic) OpenMagicMenu(s);
+        else OpenForgeMenu(s);
+        return true;
     }
 
     // キーボードの錬成のキーのうち、このフレームに押されたもの（レシピの番号。なければ -1）
@@ -310,7 +379,7 @@ public partial class GameSystem
     {
         Vector2Int dir = s.Keys.HeldDir8();
         if (dir == Vector2Int.zero) return;
-        PlayerType me = s.Owner.Value;
+        PlayerType me = MenuOwner(s);
         GamePiece king = DirectKingOf(me);
         if (king == null) return;
         if (Policy.IsCoolingDown(king) || IsFrozenInTimeStop(king) || HasQueuedMoveOf(me, king)) return;
@@ -363,16 +432,17 @@ public partial class GameSystem
     //  カーソル（マスを選ぶときだけ出す。斜めにも動く）
     // ------------------------------------------------------------
 
+    // （棋士戦はカーソルで王将を動かすので、いつも出したまま）
     static void SetDirectCursorVisible(InputSeat s, bool visible)
     {
-        if (s.Cursor != null) s.Cursor.SetVisible(visible);
+        if (s.Cursor != null) s.Cursor.SetVisible(visible || s.Keys == null || !s.Keys.DirectKing);
     }
 
     // カーソルを王将のマスに置く（マスを選び始めるとき）。倒したままの向きは、繰り返しの待ちから始める
     void PlaceDirectCursorAtKing(InputSeat s)
     {
         if (s.Cursor == null) return;
-        GamePiece king = DirectKingOf(s.Owner.Value);
+        GamePiece king = DirectKingOf(MenuOwner(s));
         if (king != null) s.Cursor.SetPosition(king.X, king.Y);
         s.CursorHeldDir = s.Keys.HeldDir8();
         s.CursorRepeatAt = Time.unscaledTime + DirectCursorRepeatDelay;
@@ -419,7 +489,7 @@ public partial class GameSystem
         GetForgeMenuOrder(menuOrderBuffer);
         if (menuOrderBuffer.Count == 0)
         {
-            ShowStatus("【錬成】 錬成できる駒がありません");
+            ShowStatus(IsShogiBoss ? "【錬成】 棋士戦では錬成できません（王将と魔法だけで戦う）" : "【錬成】 錬成できる駒がありません");
             return;
         }
         s.MenuForgeIndex = menuOrderBuffer[0];
@@ -470,8 +540,8 @@ public partial class GameSystem
         if (i < 0) return;
         ForgeRecipe r = ForgeRecipes[i];
         SeatKeys k = s.Keys;
-        string reason = PlaceBlockReason(s.Owner.Value, r);
-        int hand = FortressHandOf(s.Owner.Value, r);
+        string reason = PlaceBlockReason(MenuOwner(s), r);
+        int hand = FortressHandOf(MenuOwner(s), r);
         string price = hand > 0 ? $"持ち駒 ×{hand}" : $"{r.cost} エナジー";
         ShowStatus($"【錬成：駒を選ぶ】 {r.label}（{price}）{(reason != null ? $"　× {reason}" : "")}\n" +
                         $"{k.MenuCycleLabel}：選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く場所へ ／ {k.LabelOf(SeatAction.ForgeMenu)}・{k.LabelOf(SeatAction.Cancel)}：閉じる");
@@ -481,7 +551,7 @@ public partial class GameSystem
     void BeginForgePlacement(InputSeat s, ForgeRecipe recipe)
     {
         if (recipe == null) return;
-        string reason = PlaceBlockReason(s.Owner.Value, recipe);
+        string reason = PlaceBlockReason(MenuOwner(s), recipe);
         if (reason != null)
         {
             ShowStatus($"【錬成：{recipe.label}】 {reason}");
@@ -543,9 +613,9 @@ public partial class GameSystem
         if (r == null || s.Cursor == null) return;
         SeatKeys k = s.Keys;
         bool placeable = s.MovablePositions.Contains(new Vector2Int(s.Cursor.X, s.Cursor.Y));
-        string reason = PlaceBlockReason(s.Owner.Value, r);
+        string reason = PlaceBlockReason(MenuOwner(s), r);
         string warn = reason != null ? $"　× {reason}" : placeable ? "" : "　× そのマスには置けません";
-        int hand = FortressHandOf(s.Owner.Value, r);
+        int hand = FortressHandOf(MenuOwner(s), r);
         string price = hand > 0 ? $"持ち駒から。残り {hand} 枚" : $"{r.cost} エナジー";
         ShowStatus($"【錬成：{r.label}を置く】 光っているマスに置ける（{price}）{warn}\n" +
                         $"{k.KingMoveLabel}：マスを選ぶ ／ {k.LabelOf(SeatAction.Ok)}：置く ／ {k.LabelOf(SeatAction.Cancel)}：駒の選び直し ／ {k.LabelOf(SeatAction.ForgeMenu)}：閉じる");
@@ -556,13 +626,13 @@ public partial class GameSystem
 
     bool RefreshDirectPlacement(InputSeat s)
     {
-        if (s.PlacingRecipe == null || !s.Owner.HasValue) return false;
+        if (s.PlacingRecipe == null) return false;
         placementBuffer.Clear();
         for (int x = 0; x < BoardCells.Size; x++)
         {
             for (int y = 0; y < BoardCells.Size; y++)
             {
-                if (CanDropPieceTo(s.Owner.Value, s.PlacingRecipe.pieceType, x, y)) placementBuffer.Add(new Vector2Int(x, y));
+                if (CanDropPieceTo(MenuOwner(s), s.PlacingRecipe.pieceType, x, y)) placementBuffer.Add(new Vector2Int(x, y));
             }
         }
         bool same = placementBuffer.Count == s.MovablePositions.Count;
@@ -586,7 +656,7 @@ public partial class GameSystem
     void TryPlaceForged(InputSeat s)
     {
         ForgeRecipe r = s.PlacingRecipe;
-        PlayerType me = s.Owner.Value;
+        PlayerType me = MenuOwner(s);
         Vector2Int cell = new Vector2Int(s.Cursor.X, s.Cursor.Y);
         string reason = PlaceBlockReason(me, r);
         if (reason != null)
@@ -602,7 +672,7 @@ public partial class GameSystem
         if (FortressHandOf(me, r) > 0)
         {
             // 要塞：持ち駒にあるので、錬成せずにそのまま打つ
-            EnqueueRealtime(MatchAction.Drop(r.pieceType, cell), me);
+            SubmitMenuDrop(MatchAction.Drop(r.pieceType, cell), me);
             CloseDirectMenu(s, $"【持ち駒】 {r.label}を置いた（残り {FortressHandOf(me, r) - 1} 枚）");
             return;
         }
@@ -611,8 +681,15 @@ public partial class GameSystem
             ShowStatus($"【錬成：{r.label}】 今は錬成できません");
             return;
         }
-        EnqueueRealtime(MatchAction.Drop(r.pieceType, cell), me);
+        SubmitMenuDrop(MatchAction.Drop(r.pieceType, cell), me);
         CloseDirectMenu(s, $"【錬成】 {r.label}を置いた（エナジー -{r.cost}）");
+    }
+
+    // 錬成した駒を置く：合戦将棋型は次の tick に（EnqueueRealtime）、本将棋型（棋士戦）はすぐ打つ（錬成は手番を使わないので、打つ手で手番が終わる）
+    void SubmitMenuDrop(MatchAction drop, PlayerType me)
+    {
+        if (IsRealtime) EnqueueRealtime(drop, me);
+        else Dispatch(drop);
     }
 
     // ------------------------------------------------------------
@@ -622,7 +699,7 @@ public partial class GameSystem
     // 魔法メニューを開く：いちばん安い魔法を選んだところから始める
     void OpenMagicMenu(InputSeat s)
     {
-        GetSkillMenuOrder(s.Owner.Value, menuOrderBuffer);
+        GetSkillMenuOrder(MenuOwner(s), menuOrderBuffer);
         if (menuOrderBuffer.Count == 0)
         {
             ShowStatus("【魔法】 編成した魔法がありません");
@@ -656,7 +733,7 @@ public partial class GameSystem
         if (step != 0)
         {
             // コストの安い順に 1 つ左（LB）・右（RB）へ。端では止まる
-            GetSkillMenuOrder(s.Owner.Value, menuOrderBuffer);
+            GetSkillMenuOrder(MenuOwner(s), menuOrderBuffer);
             int i = StepInOrder(menuOrderBuffer, s.MenuSkillIndex, step);
             if (i >= 0 && i != s.MenuSkillIndex)
             {
@@ -671,7 +748,7 @@ public partial class GameSystem
     // 選んでいる魔法を使う：対象を選ぶ魔法は対象選択へ（メニューは開いたまま。B で魔法の選び直し）、選ばない魔法はすぐ発動
     void ConfirmDirectMagic(InputSeat s)
     {
-        PlayerType me = s.Owner.Value;
+        PlayerType me = MenuOwner(s);
         SkillDeck deck = GetSkillDeck(me);
         int i = ValidSkillSlot(deck, s.MenuSkillIndex);
         if (i < 0) return;
@@ -694,7 +771,7 @@ public partial class GameSystem
     // 選んでいる魔法の名前と、使えないときの理由（魔法の説明・操作は選ぶ帯と左下の説明欄に出る）
     void ShowMagicMenuPrompt(InputSeat s)
     {
-        PlayerType me = s.Owner.Value;
+        PlayerType me = MenuOwner(s);
         SkillDeck deck = GetSkillDeck(me);
         int i = ValidSkillSlot(deck, s.MenuSkillIndex);
         if (i < 0) return;
@@ -758,13 +835,22 @@ public partial class GameSystem
         ClearDirectPlacement(s);
         SetDirectCursorVisible(s, false);
         UpdateActivePlayerSkillUI();
-        ShowStatus(notice ?? DirectIdleHint(s.Keys));
+        ShowStatus(notice ?? (s.Keys.DirectKing ? DirectIdleHint(s.Keys) : ShogiRaidIdleHint(s.Keys)));
     }
 
-    // 局面を読み込んだときなど：両方の席のメニューを閉じる（案内文は変えない）
+    // 局面を読み込んだときなど：席のメニューを閉じる（案内文は変えない。合戦将棋型は両方の席、本将棋型（棋士戦）は共通の席）
     void ResetDirectMenus()
     {
-        if (realtimeSeats == null) return;
+        if (realtimeSeats == null)
+        {
+            if (sharedSeat.Menu != DirectMenu.None)
+            {
+                sharedSeat.Menu = DirectMenu.None;
+                sharedSeat.PlacingRecipe = null;
+                MarkSelectionsDirty();
+            }
+            return;
+        }
         foreach (InputSeat s in realtimeSeats)
         {
             s.Menu = DirectMenu.None;
@@ -779,6 +865,12 @@ public partial class GameSystem
     public static string DirectIdleHint(SeatKeys k)
     {
         return $"{k.KingMoveLabel}：王将を動かす（斜めも） ／ {k.LabelOf(SeatAction.ForgeMenu)}：錬成 ／ {k.LabelOf(SeatAction.MagicMenu)}：魔法";
+    }
+
+    // 棋士戦の短い案内（メニューを閉じたとき）。王将はカーソルで選んで動かす
+    public static string ShogiRaidIdleHint(SeatKeys k)
+    {
+        return $"{k.MoveLabel}：カーソル ／ 王将で {k.LabelOf(SeatAction.Ok)} → 光っているマスで {k.LabelOf(SeatAction.Ok)}：王将を動かす ／ {k.LabelOf(SeatAction.MagicMenu)}：魔法";
     }
 
     // 王将の直接操作の操作の一覧（開始時の案内文・HUD・ルール説明）

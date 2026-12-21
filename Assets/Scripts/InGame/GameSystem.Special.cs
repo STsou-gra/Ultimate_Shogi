@@ -30,8 +30,15 @@ public partial class GameSystem
     // 駒の必殺技（なければ null。アンデッドは必殺技を使えない）
     public SpecialMove GetSpecialMove(GamePiece piece)
     {
-        if (piece == null || piece.isUndead || SpecialMoves == null) return null;
-        return SpecialMoves.For(piece.type);
+        if (piece == null || piece.isUndead) return null;
+        return SpecialMoveOf(piece.type);
+    }
+
+    // 駒の種類の必殺技（なければ null）。棋士戦は駒の必殺技がない（棋士はふつうの将棋だけ。オーラ・「必殺技 解放！」も出ない。GameSystem.ShogiBoss.cs）
+    SpecialMove SpecialMoveOf(PieceType type)
+    {
+        if (IsShogiBoss || SpecialMoves == null) return null;
+        return SpecialMoves.For(type);
     }
 
     // 通常の移動を 1 回数える（Prototype の play.js の move の moveCount++ と noteSpecialReady）

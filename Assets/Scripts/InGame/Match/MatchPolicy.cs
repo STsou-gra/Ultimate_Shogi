@@ -49,6 +49,7 @@ public class MatchPolicy
     public int MoveEnergy => Mode.MoveEnergy;
     // 棋士戦（本将棋型のボス。後手の席は棋士の CPU、先手は王将 1 枚と魔法だけ）か
     public bool IsShogiBoss => Mode.ShogiBoss;
+    public int KishiLevel => Mode.KishiLevel;                // 棋士戦の難易度（KishiLevels）
     // 使える魔法を討伐任務の分に絞るか（討伐任務・棋士戦）
     public bool RestrictsMagic => Mode.RestrictsMagic;
     // 手番の始めに owner が得るエナジー（本将棋型）

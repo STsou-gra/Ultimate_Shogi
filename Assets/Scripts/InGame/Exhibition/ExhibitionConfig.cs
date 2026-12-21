@@ -40,6 +40,12 @@ public class ExhibitionConfig : ScriptableObject
     [Tooltip("並べるボス（この順）と、ボスごとの魔法・錬成駒")]
     public List<ExhibitionRaidBoss> raidBosses = new List<ExhibitionRaidBoss>();
 
+    [Header("棋士戦")]
+    [Tooltip("棋士戦の NORMAL で、プレイヤーが錬成できるようにする（HARD・EX-HARD はいつも錬成できない）")]
+    public bool kishiNormalForge = true;
+    [Tooltip("棋士戦の NORMAL で錬成できる駒（錬成駒に選べる種類だけ。空なら火薬・狙撃手・鳥・巨人）")]
+    public List<PieceType> kishiForgePicks = new List<PieceType>();
+
     [Header("スタッフ用の強制リセット")]
     public bool resetEnabled = true;
     [Tooltip("F12 ですぐタイトルへ戻す")]
@@ -82,6 +88,16 @@ public class ExhibitionConfig : ScriptableObject
                 list.Add(b);
             }
             return list;
+        }
+    }
+
+    // 棋士戦の NORMAL で錬成できる駒（設定が空なら、棋士の読まないオリジナル駒：火薬・狙撃手・鳥・巨人）
+    public List<PieceType> KishiForgePicks
+    {
+        get
+        {
+            if (kishiForgePicks != null && kishiForgePicks.Count > 0) return kishiForgePicks;
+            return new List<PieceType> { PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant };
         }
     }
 

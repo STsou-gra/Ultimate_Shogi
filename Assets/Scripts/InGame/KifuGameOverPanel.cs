@@ -162,7 +162,7 @@ public class KifuGameOverPanel : MonoBehaviour
     {
         if (raidTitle != null)
         {
-            if (raid.Shogi) raidTitle.text = raid.Cleared ? $"{raid.BossName}戦　第 {raid.Turns} ターンで討伐" : $"{raid.BossName}戦　討伐失敗（{raid.Reason}）";
+            if (raid.Shogi) raidTitle.text = raid.Cleared ? $"{raid.BossName}戦（{raid.LevelLabel}）　第 {raid.Turns} ターンで討伐" : $"{raid.BossName}戦（{raid.LevelLabel}）　討伐失敗（{raid.Reason}）";
             else raidTitle.text = raid.Cleared ? $"討伐任務：{raid.BossName}　クリアタイム {raid.TimeLabel}" : $"討伐任務：{raid.BossName}　討伐失敗";
         }
         // もう一度：同じボス・同じ編成・同じ魔法（MatchSetup と DeckTransferManager に残っている）。棋譜の再生で来たなど、設定が残っていなければ押せない

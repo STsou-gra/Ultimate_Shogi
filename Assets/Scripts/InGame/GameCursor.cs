@@ -39,6 +39,9 @@ public class GameCursor : MonoBehaviour
         // 王将の直接操作（討伐任務）：カーソルは GameSystem が動かす（斜めも。GameSystem.DirectKing.cs）
         if (gameSystem.DrivesCursor(Seat)) return;
 
+        // 棋士戦：錬成・魔法のメニューで選んでいる間（← → で選ぶ）は動かさない（GameSystem.DirectKing.cs）
+        if (gameSystem.IsPickingInRaidMenu(Seat)) return;
+
         // 持ち駒の選択中、または成り選択中は盤面のカーソル移動を行わない
         if (Seat.IsSelectingHand || Seat.IsWaitingForPromoteChoice) return;
 

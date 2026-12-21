@@ -296,6 +296,18 @@ public static class RaidRules
         return f;
     }
 
+    // 棋士戦の編成：王将 1 枚だけ（5九）＋ 錬成駒（NORMAL で錬成を使うときだけ。picks のうち錬成駒に選べる種類を、選んだ順に 1 回ずつ）
+    public static RaidFormation KishiFormation(IEnumerable<PieceType> picks)
+    {
+        RaidFormation f = SoloKingFormation();
+        if (picks == null) return f;
+        foreach (PieceType t in picks)
+        {
+            if (System.Array.IndexOf(ForgePickTypes, t) >= 0 && !f.forgePicks.Contains(t)) f.forgePicks.Add(t);
+        }
+        return f;
+    }
+
     // 棋士戦の編成として正しいか（王将 1 枚だけ・錬成駒なし）
     public static bool IsSoloKingFormation(RaidFormation setup)
     {

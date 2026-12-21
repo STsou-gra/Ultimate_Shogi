@@ -58,17 +58,19 @@ public partial class GameSystem
     public string SeatStatus(PlayerType owner) => SeatOf(owner).Status;
 
     // 席が今、操作できるか（対局中・一時停止していない・CPU の席でない・相手の時間停止中でない）。カーソルも動かない
+    // （本将棋型：CPU の手番（棋士戦の棋士の手番も）は人が操作できないので、カーソルも動かさない）
     public bool CanSeatOperate(InputSeat s)
     {
         if (s == null || !IsInTurn) return false;
-        if (!IsRealtime) return true;
+        if (!IsRealtime) return !IsCpuTurn;
         if (IsRealtimePaused || !s.Owner.HasValue) return false;
         if (seatControllers[(int)s.Owner.Value] != null) return false;
         return timeStop == null || timeStop.Owner == s.Owner.Value;
     }
 
-    // カーソルの上下左右を逆にするか（本将棋型の後手の手番は盤が回っている。合戦将棋型は盤を回さない）
-    public bool IsCursorFlipped(InputSeat s) => !IsRealtime && !IsPlayer1Turn();
+    // カーソルの上下左右を逆にするか（盤が後手の側に回っているとき。本将棋型は手番の側へ回すが、CPU と対戦はいつも人の側から見る
+    // （CameraSideFor）。合戦将棋型は盤を回さない）
+    public bool IsCursorFlipped(InputSeat s) => !IsRealtime && CameraSideFor(ActiveSide) == PlayerType.Player2;
 
     // カーソルが動いた（合戦将棋型：その席を操作中にする）
     public void NotifyCursorMoved(InputSeat s)

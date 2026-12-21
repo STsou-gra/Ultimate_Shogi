@@ -19,7 +19,7 @@ using UnityEngine;
 //
 //  棋士（討伐任務の本将棋型のボス。GameSystem.ShogiBoss.cs）も同じクラスを使う（UseKishiEngine）：考えるのは CpuSearch ではなく
 //   KishiSearch（ふつうの将棋だけを深く読む）。行動は移動・打つだけに絞る（魔法・錬成・必殺技・狙撃は使わない）。
-//   千日手を避けるため、今までの棋士の手番の局面を覚えて KishiSearch に渡す
+//   千日手を避けるため、今までの棋士の手番の局面を覚えて KishiSearch に渡す。毎局同じ将棋にならないよう、対局の乱数の種で少し揺らす（kishiJitter）。難易度（KishiLevels）で考える時間・揺らぎ・盾の張り直しを読むかが変わる
 //
 //  味方の CPU（合戦将棋型の基本対戦：人が動かすのは王将だけ。GameSystem.Cpu.cs の AttachAllyCpus）も同じクラスを使う：
 //   ActionFilter で考える行動を「王将以外の駒の移動・狙撃と、持ち駒を打つ」に絞り（必殺技は使わない）、IsAlly で席の案内文を出さない
@@ -52,13 +52,22 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
     string displayName;                                                  // 案内文に出す名前（棋士の名前。なければ「先手」「後手」）
     readonly HashSet<ulong> kishiHistory = new HashSet<ulong>();         // 今までの棋士の手番の局面（千日手を避ける）
     KishiSearch.Table kishiTable;                                        // 棋士の置換表（対局の間、使い回す）
+    int kishiJitter = 100;                                               // 棋士の揺らぎ（根の手に足す点の上限。歩 1 枚 = 100。40 では毎局ほぼ同じ将棋のままだった。難易度で変わる）
+    bool kishiReadShield;                                                // 棋士が相手の盾の張り直しを読むか（HARD 以上）
 
-    // 棋士（本将棋型のボス）にする：KishiSearch で考え、移動・打つだけを指す
-    public void UseKishiEngine(BossDef def)
+    // 棋士（本将棋型のボス）にする：KishiSearch で考え、移動・打つだけを指す。level は難易度（KishiLevels）：
+    //  NORMAL  … ボスの定義の時間（BossDef.ThinkMs）だけ考え、揺らぎ 100・相手の魔法は読まない
+    //  HARD    … 4 秒・揺らぎ 50・盾の張り直しを読む
+    //  EX-HARD … 6 秒・揺らぎ 25・盾の張り直しを読む
+    public void UseKishiEngine(BossDef def, int level = KishiLevels.Normal)
     {
         IsKishi = true;
         displayName = def != null ? def.Name : "棋士";
         if (def != null) TimeLimitMs = def.ThinkMs;
+        level = KishiLevels.Clamp(level);
+        if (level >= KishiLevels.Hard) TimeLimitMs = System.Math.Max(TimeLimitMs, level >= KishiLevels.ExHard ? 6000 : 4000);
+        kishiJitter = level >= KishiLevels.ExHard ? 25 : level >= KishiLevels.Hard ? 50 : 100;
+        kishiReadShield = level >= KishiLevels.Hard;
         MinThinkSeconds = 0.5f;
         ActionFilter = a => a != null && (a.type == MatchActionType.Move || a.type == MatchActionType.Drop);
         kishiTable = new KishiSearch.Table(CanUseThreads ? 20 : 17);
@@ -205,7 +214,8 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
     {
         HashSet<ulong> seen = new HashSet<ulong>(kishiHistory); // 別スレッドで読むので写しを渡す
         kishiHistory.Add(KishiSearch.KeyOf(snapshot));
-        KishiSearch.Options options = new KishiSearch.Options { TimeLimitMs = TimeLimitMs, History = seen, Table = kishiTable };
+        // 揺らぎ：対局の乱数の種で、毎局すこし違う手を選ぶ（同じ対局・同じ局面なら同じ手。KishiSearch.Options.Jitter）
+        KishiSearch.Options options = new KishiSearch.Options { TimeLimitMs = TimeLimitMs, History = seen, Table = kishiTable, Jitter = kishiJitter, Seed = snapshot.rngSeed, ReadShield = kishiReadShield };
         if (CanUseThreads)
         {
             task = Task.Run(() =>
