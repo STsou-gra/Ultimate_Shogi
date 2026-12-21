@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45d5d662712d47e78efb74316efc3923, type: 3}
+  m_Name: RaidLoadout_Yousai
+  m_EditorClassIdentifier: Assembly-CSharp::LoadoutPreset
+  displayName: "要塞向け"
+  tagline: "剣とワープで回廊を抜け、盾で耐える。最上階では隕石と停止世界で大魔王を削る"
+  color: {r: 0.55, g: 0.25, b: 0.75, a: 1}
+  skills:
+  - {fileID: 11400000, guid: df5a56a85c9145e8b334f8beab581d05, type: 2}
+  - {fileID: 11400000, guid: 327c9f1d48234a5193804ad1f457fd87, type: 2}
+  - {fileID: 11400000, guid: 1dca88a669bb42238dea23c8aae69d2a, type: 2}
+  - {fileID: 11400000, guid: 20ccaf518bcb4d6c889b9a64749af298, type: 2}
+  - {fileID: 11400000, guid: 070b32585e5545fcac017d64d3b7f517, type: 2}

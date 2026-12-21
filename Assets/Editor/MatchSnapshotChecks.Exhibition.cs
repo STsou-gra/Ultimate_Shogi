@@ -66,6 +66,14 @@ public static partial class MatchSnapshotChecks
                 True(s.Selectable, $"討伐任務のボス「{def.Name}」の魔法にデバッグ用の魔法（{s.skillName}）が入っている");
                 True(db != null && db.allSkills.Contains(s), $"討伐任務のボス「{def.Name}」の魔法（{s.skillName}）が SkillDatabase にない");
             }
+            if (def.IsFortress)
+            {
+                // 要塞：第 4 階層を抜けるのに剣・ワープが要る（ふつうの編成の画面では外せない魔法）
+                foreach (string id in FortressRules.Floor4Magic)
+                {
+                    True(System.Array.Exists(b.loadout.ToSlots(), s => s != null && s.Id == id), $"討伐任務のボス「{def.Name}」の魔法に {id} がない（第 4 階層を抜けられない）");
+                }
+            }
             True(b.forgePicks.Count <= def.ForgeSlots, $"討伐任務のボス「{def.Name}」の錬成駒が {def.ForgeSlots} 種を超えている");
             RaidFormation f = ExhibitionSetup.RaidFormationOf(b, def);
             True(RaidRules.IsValid(f, def), $"討伐任務のボス「{def.Name}」の自動の編成が正しくない：{string.Join("／", RaidRules.Validate(f, def, out _))}");
