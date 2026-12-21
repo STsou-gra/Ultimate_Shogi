@@ -346,7 +346,7 @@ public class ForgePanelView : MonoBehaviour
         slot.label.fontSize = fontSize;
         slot.label.fontSizeMax = fontSize; // 長い名前は自動で縮める（Board シーンで Auto Size にしてある）
         slot.label.rectTransform.offsetMin = new Vector2(left, 0f);
-        slot.cost.text = $"{recipe.cost} Pt";
+        slot.cost.text = RaidLoadoutView.CostText(recipe.cost);
         slot.cost.fontSize = fontSize;
     }
 

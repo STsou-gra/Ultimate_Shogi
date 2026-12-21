@@ -138,7 +138,7 @@ public static class RulesBook
          .Text($"初期配置はなく、王将 1 枚（5九）で始まる。錬成駒は {def.ForgeSlots} 種まで選べ、歩・狙撃手はいつも錬成できる。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
          .Text("階層にないマスは奈落（入れない・置けない・ワープできない）。目標を果たして王将が出口に入ると次の階層へ。そのとき王将以外の駒は持ち駒に戻り、王将は 5九 から。", 2)
          .Text("持ち駒（倒した番兵の歩など）は錬成メニューから無料で置ける（どの階層でも）。錬成は第 3 階層から、魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて使える。", 2)
-         .Text($"番兵：3 秒ごとに十字の方向へ 1 マス動き、隣のプレイヤーの駒を襲う（王将は被弾）。一撃で倒せる。王将は {def.KingMaxHits - 1} 回まで耐える。", 2);
+         .Text($"番兵：3 秒ごとに十字の方向へ 1 マス動き、隣のプレイヤーの駒を襲う（王将は HP -1）。一撃で倒せる。王将の HP は {def.KingMaxHits}。", 2);
         for (int f = 1; f < FortressRules.BossFloor; f++)
         {
             string text;
@@ -198,7 +198,7 @@ public static class RulesBook
          .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}。盤上の駒を動かす・必殺技を使うたびに +{GameModes.BossRaid.MoveEnergy}（ボスへの攻撃も含む）。")
          .Text("ボスの攻撃：範囲を予告の秒数だけ前から赤く光らせ、技の名前と残り秒数を出す。範囲は予告の始めに決まり、そのあと動かない（弓の照準だけは、固まるまで駒を追う）。")
          .Text("当たった駒 … 盾があれば盾が割れて残る／火薬は爆発する（ボスにも当たる）／巨人は HP -1／それ以外は撃破（盤から消え、駒の価値ぶんのエナジーを得る。持ち駒にはならない）", 2)
-         .Text("王将はボスの攻撃に 2 回まで耐え、3 回目でゲームオーバー（回数はボスごと。盾があれば盾が先に割れる）。王将が取られる・消失するのも負け。", 2)
+         .Text("王将には HP がある（ボスごと。ボスのパネルにバーで出る）。ボスの攻撃を受けるたびに 1 減り、0 でゲームオーバー（盾があれば盾が先に割れる）。王将が取られる・消失するのも負け。", 2)
          .Text($"停止世界：行動回数の上限がなく、{BattleRulesets.Kassen.Durations.TimeStopSec:0} 秒のあいだ何回でも行動できる。その間ボス・手下は止まり、ボスへのダメージは時間が動き出してから入る。")
          .Text("アンデッドはボスへ向かって進み、ボスを攻撃する。隕石は敵陣のマスも中心にできる。");
 
@@ -223,7 +223,7 @@ public static class RulesBook
             }
             p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
              .Text($"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。" +
-                   $"チームコストの上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種まで。王将は {def.KingMaxHits - 1} 回まで耐える。");
+                   $"チームコストの上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種まで。王将の HP は {def.KingMaxHits}。");
             foreach (BossAttackEntry entry in def.Attacks)
             {
                 BossAttackDef a = BossAttacks.ById(entry.Id);

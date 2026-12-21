@@ -43,5 +43,33 @@ public static partial class MatchSnapshotChecks
             }
             True(config.OpponentById(o.Id) == o, $"対戦相手「{o.Label}」を Id で引けない");
         }
+
+        CheckExhibitionRaid(config, db);
+    }
+
+    // 討伐任務だけ（raidOnly）：並べるボスがいて、どのボスも Id が正しく、魔法の編成が揃っていて討伐任務で使える魔法だけ、
+    // 錬成駒が初期配置（おまかせ配置）と重ならずに数の上限に入っていて、自動で作る編成が正しい
+    static void CheckExhibitionRaid(ExhibitionConfig config, SkillDatabase db)
+    {
+        if (config.raidOnly) True(config.RaidBosses.Count > 0, "討伐任務だけ（raidOnly）なのに、並べられるボス（raidBosses）がない");
+        foreach (ExhibitionRaidBoss b in config.raidBosses)
+        {
+            True(b != null && b.Def != null, $"討伐任務のボスの Id（{(b != null ? b.bossId : "null")}）が正しくない");
+            BossDef def = b.Def;
+            True(def.Implemented, $"討伐任務のボス「{def.Name}」はまだ選べない");
+            True(b.loadout != null, $"討伐任務のボス「{def.Name}」に魔法の編成がない");
+            string problem;
+            True(b.loadout.IsComplete(out problem), $"討伐任務のボス「{def.Name}」の魔法が揃っていない（{problem}）");
+            foreach (SkillDefinition s in b.loadout.ToSlots())
+            {
+                True(RaidRules.IsMagicUsable(s.Id), $"討伐任務のボス「{def.Name}」の魔法「{s.skillName}」は{RaidRules.MagicBlockedText}");
+                True(s.Selectable, $"討伐任務のボス「{def.Name}」の魔法にデバッグ用の魔法（{s.skillName}）が入っている");
+                True(db != null && db.allSkills.Contains(s), $"討伐任務のボス「{def.Name}」の魔法（{s.skillName}）が SkillDatabase にない");
+            }
+            True(b.forgePicks.Count <= def.ForgeSlots, $"討伐任務のボス「{def.Name}」の錬成駒が {def.ForgeSlots} 種を超えている");
+            RaidFormation f = ExhibitionSetup.RaidFormationOf(b, def);
+            True(RaidRules.IsValid(f, def), $"討伐任務のボス「{def.Name}」の自動の編成が正しくない：{string.Join("／", RaidRules.Validate(f, def, out _))}");
+            True(f.forgePicks.Count == b.forgePicks.Count, $"討伐任務のボス「{def.Name}」の錬成駒のうち、使えないものがある（{string.Join("・", b.forgePicks)}）");
+        }
     }
 }

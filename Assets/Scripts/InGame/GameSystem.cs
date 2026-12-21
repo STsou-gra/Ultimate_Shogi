@@ -545,7 +545,7 @@ public partial class GameSystem : MonoBehaviour
             else if (keys.IsPressed(SeatAction.Hand) && UsesAllyCpu)
             {
                 // 王将だけ操作（合戦将棋型の基本対戦）：持ち駒は味方の CPU が打つ
-                ShowStatus("【持ち駒】 持ち駒は味方の CPU が打つ（あなたが動かせるのは王将だけ）");
+                ShowStatus("動かせるのは王将だけ！");
             }
             else if (keys.IsPressed(SeatAction.Hand))
             {
@@ -604,29 +604,28 @@ public partial class GameSystem : MonoBehaviour
             // 王将だけ操作（合戦将棋型の基本対戦）：王将以外の自分の駒は味方の CPU が動かす（選べない）
             if (piece != null && IsMyPiece(piece) && IsAllyControlledPiece(piece))
             {
-                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 王将以外の駒は味方の CPU が動かす（あなたが動かせるのは王将だけ）");
+                ShowStatus("動かせるのは王将だけ！");
                 return;
             }
 
             // 自分のアンデッドは操作できない（持ち主の手番の終わりに自動で動く）
             if (piece != null && IsMyPiece(piece) && piece.isUndead)
             {
-                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}・アンデッド】 操作できない。手番の終わりに自動で1手動き、相手の王将へ向かう。" +
-                    "必殺技は使えず、自分の魔法の対象にも選べない。倒されると成仏する（持ち駒にならない）");
+                ShowStatus("アンデッドは操作できない");
                 return;
             }
 
             // 時間停止中、消失・爆発の予定ができた自分の駒は、もう動かせない（必殺技・狙撃も使えない）
             if (piece != null && IsMyPiece(piece) && IsFrozenInTimeStop(piece))
             {
-                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 消失・爆発の予定があるので、もう動かせない（時間が動き出すと消える）");
+                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 この駒はもう動かせない");
                 return;
             }
 
             // 合戦将棋型：動いたばかりの駒は、連打の間隔（0.3 秒）が過ぎるまで選べない
             if (piece != null && IsMyPiece(piece) && Policy.IsCoolingDown(piece))
             {
-                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 動いたばかり（{Policy.Ruleset.PieceCooldownSec:0.0} 秒は次の行動ができない）");
+                ShowStatus($"【{HandUIManager.GetJapaneseName(piece.type)}】 まだ動けない");
                 return;
             }
 
@@ -1102,7 +1101,7 @@ public partial class GameSystem : MonoBehaviour
     {
         if (availableHandTypes.Count == 0)
         {
-            ShowStatus("持ち駒がありません \n(取消: Space)");
+            ShowStatus("持ち駒なし\n(取消: Space)");
             return;
         }
 
@@ -1112,7 +1111,7 @@ public partial class GameSystem : MonoBehaviour
         selectedHandType = availableHandTypes[selectedHandIndex];
         string jpName = HandUIManager.GetJapaneseName(selectedHandType);
 
-        ShowStatus($"【持ち駒選択中】 {jpName} \n(決定: F / 取消: Space / 選択: A・D または W・S)");
+        ShowStatus($"【持ち駒】 {jpName}を打つ\n(決定: F / 取消: Space / 選択: A・D または W・S)");
     }
 
     private bool CanDropPieceTo(PlayerType player, PieceType type, int targetX, int targetY)

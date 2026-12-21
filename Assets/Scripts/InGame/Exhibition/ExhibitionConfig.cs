@@ -6,6 +6,8 @@ using UnityEngine;
 //  ・presets / defaultPreset：おすすめの魔法スキル編成（編成画面の「おすすめ編成」・クイックスタート）
 //  ・opponents / defaultOpponent：CPU の対戦相手（クイックスタートの相手。新しい CPU はアセットを足して opponents に入れる）
 //  ・quickStart：タイトル画面に「▶ すぐに遊ぶ」を出す
+//  ・raidOnly / raidBosses：討伐任務だけを遊べるようにする（タイトルは討伐任務のカードだけ、ボス選択は raidBosses のボスだけ。
+//    ボスを選ぶと、おまかせ配置とボスごとの編成ですぐ対局する。ExhibitionSetup.StartRaid）
 //  ・リセット：スタッフ用の強制リセット（F12・Esc の長押し・パッドの Select+Start の長押し。ExhibitionResetHotkey）
 // アセットが見つからないときは、オフライン専用・プリセットなしの既定で動く（進行不能にしない）
 [CreateAssetMenu(menuName = "UltimateShogi/Exhibition/Exhibition Config")]
@@ -30,6 +32,13 @@ public class ExhibitionConfig : ScriptableObject
     [Header("タイトル画面")]
     [Tooltip("タイトル画面に「▶ すぐに遊ぶ」（おすすめ編成で CPU とすぐ対局）を出す")]
     public bool quickStart = true;
+
+    [Header("討伐任務だけ（展示）")]
+    [Tooltip("討伐任務だけを遊べるようにする：タイトルは討伐任務のカードだけ（すぐに遊ぶ・通常対局・棋譜の再生は出さない）、" +
+             "ボス選択は raidBosses のボスだけ。ボスを選ぶと駒の配置・魔法・錬成駒を自動で決めてすぐ対局する")]
+    public bool raidOnly;
+    [Tooltip("並べるボス（この順）と、ボスごとの魔法・錬成駒")]
+    public List<ExhibitionRaidBoss> raidBosses = new List<ExhibitionRaidBoss>();
 
     [Header("スタッフ用の強制リセット")]
     public bool resetEnabled = true;
@@ -56,6 +65,31 @@ public class ExhibitionConfig : ScriptableObject
     }
 
     public static bool OfflineOnly => Current.offlineOnly;
+
+    // 討伐任務だけか（並べられるボスが 1 体もなければ、今までどおりの画面にする）
+    public static bool RaidOnly => Current.raidOnly && Current.RaidBosses.Count > 0;
+
+    // 並べるボス（ボスの定義があって選べるものだけ。同じボスは最初の 1 行だけ）
+    public List<ExhibitionRaidBoss> RaidBosses
+    {
+        get
+        {
+            List<ExhibitionRaidBoss> list = new List<ExhibitionRaidBoss>();
+            foreach (ExhibitionRaidBoss b in raidBosses)
+            {
+                if (b == null || b.Def == null || !b.Def.Implemented) continue;
+                if (list.Exists(x => x.bossId == b.bossId)) continue;
+                list.Add(b);
+            }
+            return list;
+        }
+    }
+
+    public ExhibitionRaidBoss RaidBoss(string bossId)
+    {
+        if (string.IsNullOrEmpty(bossId)) return null;
+        return RaidBosses.Find(b => b.bossId == bossId);
+    }
 
     public LoadoutPreset DefaultPreset
     {

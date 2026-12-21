@@ -32,7 +32,7 @@ public static partial class BoardSimulator
         if (kind == SpecialKind.Unknown) return "シミュレーションできない必殺技です";
         if (IsCoolingDown(s, p)) return "動いたばかりの駒です";
         if (!s.IsSpecialReady(p)) return "まだ必殺技を使えません";
-        if (p.frozen) return "消失・爆発の予定がある駒は動かせません";
+        if (p.frozen) return "この駒はもう動かせない";
         if (s.online) return "オンライン対戦ではまだ使えません";
         return null;
     }
@@ -100,7 +100,7 @@ public static partial class BoardSimulator
         if (p == null) return "必殺技を使う自分の駒がありません";
         string reason = SpecialBlockReason(s, p);
         if (reason != null) return reason;
-        if (!SpecialCanUse(s, p)) return "今は効果の対象がありません";
+        if (!SpecialCanUse(s, p)) return "今は使えない";
         List<MatchSquare> targets = SpecialTargets(s, p);
         if (targets == null) return a.TargetCount > 0 ? "対象を選ばない技です" : null;
         if (a.TargetCount != 1 || !targets.Contains(a.Target)) return "そのマスは選べません";
@@ -378,14 +378,14 @@ public static partial class BoardSimulator
         SnapshotPlayer p = s.Player(owner);
         if (skill.transcendent)
         {
-            if (p.transcendentUsed) return "使用済み：1対局に1回だけ";
+            if (p.transcendentUsed) return "使用済み";
             if (!p.transcendentUnlocked) return "未解放";
         }
-        if (p.energy < skill.cost) return "エナジー不足";
+        if (p.energy < skill.cost) return "エナジーが足りない";
         if (skill.endsTurn && s.online) return "オンライン対戦ではまだ使えません";
         if (s.timeStopped && skill.kind == MagicKind.DoubleTurn) return "時間停止中は使えません";
         if (s.IsRealtime && skill.kind == MagicKind.DoubleTurn) return "合戦将棋型では使えません（手番がない）";
-        if (!SkillCanUse(s, owner, skill)) return "今は効果の対象がありません";
+        if (!SkillCanUse(s, owner, skill)) return "今は使えない";
         return null;
     }
 

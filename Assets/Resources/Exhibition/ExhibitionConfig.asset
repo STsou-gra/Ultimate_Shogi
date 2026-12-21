@@ -24,6 +24,14 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 67d7161fb0534a459a5a18aed292b292, type: 2}
   defaultOpponent: {fileID: 11400000, guid: 98a34ae0007f4f44a0dcdd9f500d1b4a, type: 2}
   quickStart: 1
+  raidOnly: 1
+  raidBosses:
+  - bossId: akaoni
+    loadout: {fileID: 11400000, guid: 602626e6fdd24bbc9841b7c7f787bf66, type: 2}
+    forgePicks: 090000000b000000
+  - bossId: daishogun
+    loadout: {fileID: 11400000, guid: 7be90df5f73e48c8b27ae40908ddd00b, type: 2}
+    forgePicks: 0900000008000000
   resetEnabled: 1
   resetWithF12: 1
   resetHoldSeconds: 2

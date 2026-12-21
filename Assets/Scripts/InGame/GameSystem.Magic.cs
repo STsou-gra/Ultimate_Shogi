@@ -111,15 +111,15 @@ public partial class GameSystem
         if (skill.rank == SkillRank.Transcendent && match != null)
         {
             // 超常魔法：1 対局に 1 回だけ・解放条件を満たすまで使えない
-            if (match.IsTranscendentUsed(player)) return "使用済み：1対局に1回だけ";
+            if (match.IsTranscendentUsed(player)) return "使用済み";
             if (!match.IsTranscendentUnlocked(player)) return "未解放：相手の駒が自陣にいて、盤上の駒数が相手より少ないときに解放";
         }
-        if (!owner.HasEnoughPoint(skill.cost)) return $"エナジー不足：あと {skill.cost - owner.Energy}";
+        if (!owner.HasEnoughPoint(skill.cost)) return $"エナジーが {skill.cost - owner.Energy} 足りない";
         // 手番を使う魔法・剣などの演出は、まだオンライン対戦の通信に乗せていない
         if (skill.EndsTurn && IsOnlineMatch) return "オンライン対戦ではまだ使えません";
         if (timeStop != null && skill.effect is DoubleTurnEffect) return "時間停止中は使えません";
         if (!Policy.HasTurns && skill.effect is DoubleTurnEffect) return $"{Policy.Ruleset.Name}では使えません（手番がない）";
-        if (!skill.effect.CanUse(new SkillContext(this, gameBoard, player))) return "今は効果の対象がありません";
+        if (!skill.effect.CanUse(new SkillContext(this, gameBoard, player))) return "今は使えない";
         return null;
     }
 
@@ -520,7 +520,7 @@ public partial class GameSystem
     public void OnServerUseSkill(PlayerType activePlayer)
     {
         Debug.Log($"プレイヤー {(activePlayer == PlayerType.Player1 ? "1" : "2")} がスキルを使用しました！");
-        ShowStatus($"【スキル発動！】 プレイヤー{(activePlayer == PlayerType.Player1 ? "1" : "2")}がスキルを使用しました");
+        ShowStatus(NetworkManager.Instance != null && activePlayer == NetworkManager.Instance.MyPlayerType ? "魔法を使った！" : "相手の魔法！");
     }
 
     public void UpdateActivePlayerSkillUI()
@@ -558,7 +558,7 @@ public partial class GameSystem
                     string key = picked ? Seat.Keys.LabelOf(SeatAction.Ok) : Seat.Keys.SkillLabel(i);
                     string name = picked ? $"<color=#FFE14D>{skill.skillName}</color>" : skill.skillName;
                     skillSlotUIs[i].nameText.text = string.IsNullOrEmpty(key) ? name : $"{name} [{key}]";
-                    skillSlotUIs[i].costText.text = $"{skill.cost} Pt";
+                    skillSlotUIs[i].costText.text = RaidLoadoutView.CostText(skill.cost);
                     // エナジーが足りていて、今の盤面で効果の対象がある（盾をかけられる駒がある など）ときだけ押せる
                     // CPU の手番は、CPU の魔法を見せるだけで押せない
                     bool usable = !IsCpuSide(activePlayer.PlayerType) && CanUseSkill(activePlayer.PlayerType, skill);

@@ -41,6 +41,8 @@ public class KifuGameOverPanel : MonoBehaviour
     {
         openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
+        // 展示の「討伐任務だけ」：棋譜の保存・読み込み（ファイルを選ぶ画面が開く）の枠は出さない
+        if (ExhibitionConfig.RaidOnly && saveButton != null && saveButton.transform.parent != null) saveButton.transform.parent.gameObject.SetActive(false);
         // パッド：十字キーで画面のボタンを選んで A で押す（この画面のボタンはどれもマウスで押す作り）
         navigator = GetComponent<PadButtonNavigator>();
         if (navigator == null) navigator = gameObject.AddComponent<PadButtonNavigator>();

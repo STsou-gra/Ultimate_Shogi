@@ -187,7 +187,7 @@ public static partial class BoardSimulator
                 SnapshotPiece p = OwnPieceAt(s, a.from, me);
                 if (p == null) reason = "動かす自分の駒がありません";
                 else if (p.undead) reason = "アンデッドは操作できません";
-                else if (p.frozen) reason = "消失・爆発の予定がある駒は動かせません";
+                else if (p.frozen) reason = "この駒はもう動かせない";
                 else if (IsCoolingDown(s, p)) reason = "動いたばかりの駒です";
                 else if (!a.to.IsOnBoard || !CanMoveTo(s, p, a.to.x, a.to.y)) reason = "そこには移動できません";
                 else if (!IsPromoteChoiceAllowed(s, p, a.to.x, a.to.y, a.promote)) reason = a.promote ? "成れません" : "成らないと行き所がなくなります";
@@ -220,7 +220,7 @@ public static partial class BoardSimulator
             {
                 SnapshotRecipe r = FindRecipe(s, a.piece);
                 if (r == null) reason = "錬成できない駒です";
-                else if (!CanForge(s, me, r)) reason = s.online ? "オンライン対戦ではまだ使えません" : "エナジー不足";
+                else if (!CanForge(s, me, r)) reason = s.online ? "オンライン対戦ではまだ使えません" : "エナジーが足りない";
                 break;
             }
             case MatchActionType.ReleaseTimeStop:
