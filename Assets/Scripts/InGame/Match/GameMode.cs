@@ -50,6 +50,14 @@ public class GameModeDef
     // 手番の始めに得るエナジー（プレイヤーの席。0 なら MatchConfig.PointsPerTurn）。棋士戦は魔法を早く試せるように多め
     public int PlayerTurnEnergy;
 
+    // プレイヤーの席が駒を取ったとき、駒の価値の全額のエナジーを得るか（false なら半分・切り捨て。PieceValues）。
+    // 棋士戦：王将 1 枚で戦い、取った駒が持ち駒にならない代わり。半分だと、いちばんよく取る歩が 0 になってしまう
+    public bool FullCaptureEnergy;
+
+    // ボスの手下を倒したプレイヤーが、手下の種類ごとのエナジー（PieceValues.MinionGain）を得るか。取り・狙撃だけでなく、
+    // 魔法・爆発・炎上などの消失と、防壁の崩壊も。テストで Prototype の棋譜を再生するときは false にする（Prototype では得ない）
+    public bool MinionsGiveEnergy;
+
     // 棋士戦の難易度（KishiLevels：0 = NORMAL・1 = HARD・2 = EX-HARD）。棋士の考え方（CpuPlayer.UseKishiEngine）とルールが変わる
     public int KishiLevel;
 
@@ -88,6 +96,34 @@ public class GameModeDef
     {
         if (PlayerTurnEnergy > 0 && owner == PlayerType.Player1) return PlayerTurnEnergy;
         return MatchConfig.PointsPerTurn;
+    }
+
+    // by の席が type の駒を取ったときに得るエナジー（取られた側の分は、どのモードも PieceValues.CapturedSideGain）
+    public int CaptureEnergy(PlayerType by, PieceType type)
+    {
+        if (PieceRules.IsMinion(type)) return by == PlayerType.Player1 ? MinionEnergy(type) : 0;
+        return FullCaptureEnergy && by == PlayerType.Player1 ? PieceValues.Of(type) : PieceValues.CapturerGain(type);
+    }
+
+    // ボスの手下（type）が倒れたときに、プレイヤーが得るエナジー（手下でなければ 0）
+    public int MinionEnergy(PieceType type)
+    {
+        return MinionsGiveEnergy ? PieceValues.MinionGain(type) : 0;
+    }
+
+    // 本将棋の駒を取ったときに by が得るエナジーの説明：「歩 +1・香桂 +2・銀金 +3・角飛 +5」（同じ値の駒はまとめる）
+    public string CaptureEnergyText(PlayerType by)
+    {
+        PieceType[] types = { PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook };
+        List<string> parts = new List<string>();
+        for (int i = 0; i < types.Length;)
+        {
+            int gain = CaptureEnergy(by, types[i]);
+            string names = "";
+            for (; i < types.Length && CaptureEnergy(by, types[i]) == gain; i++) names += PieceNames.Short(types[i]);
+            parts.Add($"{names} +{gain}");
+        }
+        return string.Join("・", parts);
     }
 
     // 王将 1 枚だけで戦う席か（棋士戦のプレイヤー）：取った駒は持ち駒にならない（錬成できるかは錬成駒の編成で決まる。NORMAL だけ）
@@ -132,6 +168,7 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         TimeStopLimitsMoves = false,
         MoveEnergy = 2,
+        MinionsGiveEnergy = true,
         KingAttackCooldownSec = 0.5f,
         PlayerPlacesForgedPieces = true,
         MagicTargetsKingOnly = true,
@@ -146,6 +183,7 @@ public static class GameModes
         ShogiBoss = true,
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 3,
+        FullCaptureEnergy = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Normal,
@@ -160,6 +198,7 @@ public static class GameModes
         ShogiBoss = true,
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 2,
+        FullCaptureEnergy = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Hard,
@@ -173,6 +212,7 @@ public static class GameModes
         ShogiBoss = true,
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 1,
+        FullCaptureEnergy = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.ExHard,

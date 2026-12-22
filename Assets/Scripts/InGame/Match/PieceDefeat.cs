@@ -15,6 +15,9 @@ public class PieceDefeat
     public bool WasInitial { get; }
     public bool WasUndead { get; }   // アンデッドだった（倒されると「成仏」の演出）
 
+    // 手下を消失で倒した・防壁を崩したときに、プレイヤーが得たエナジー（表示用。取りの分は入れない）
+    public int MinionEnergy { get; set; }
+
     public PieceDefeat(GamePiece piece, DefeatKind kind, PlayerType? by, string reason)
     {
         Piece = piece;

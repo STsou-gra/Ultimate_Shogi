@@ -484,7 +484,30 @@ static partial class SnapshotSuite
         int p2 = s.players[1].energy;
         Check(s.Current == P2 && p2 >= 1, "棋士戦: 後手の手番");
         BoardSimulator.Apply(s, MatchAction.Move(new MatchSquare(8, 4), new MatchSquare(7, 4), false));
-        Check(s.Current == P1 && s.players[0].energy == before + PieceValues.CapturerGain(PieceType.Pawn) + 3, "棋士戦: 先手の手番の始めにエナジー +3");
+        Check(s.Current == P1 && s.players[0].energy == before + 1 + 3, "棋士戦: 歩を取って +1・先手の手番の始めにエナジー +3");
+
+        // 取った駒のエナジー：プレイヤーは駒の価値の全額（駒ごとに違う）。棋士・ほかのモードは半分。版 5 までの棋譜の再生も半分
+        foreach (GameModeDef mode in new[] { GameModes.ShogiRaid, GameModes.ShogiRaidHard, GameModes.ShogiRaidExHard, GameModes.Versus })
+        {
+            foreach (PieceType t in new[] { PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook })
+            {
+                foreach (bool halves in new[] { false, true })
+                {
+                    BoardSnapshot c = KishiEmpty(P1);
+                    c.mode = mode.Id;
+                    c.oldCaptureEnergy = halves;
+                    Put(c, PieceType.King, P1, 0, 4);
+                    Put(c, PieceType.King, P2, 8, 8);
+                    Put(c, t, P2, 1, 4);
+                    c.players[0].energy = 10;
+                    BoardSimulator.Apply(c, MatchAction.Move(new MatchSquare(0, 4), new MatchSquare(1, 4), false));
+                    int want = mode.ShogiBoss && !halves ? PieceValues.Of(t) : PieceValues.Of(t) / 2;
+                    Check(c.players[0].energy == 10 + want, $"取りのエナジー: {mode.Id}・{t}・{(halves ? "版 5 まで" : "今")} は +{want}（{c.players[0].energy - 10}）");
+                }
+            }
+            Check(mode.CaptureEnergy(P2, PieceType.Rook) == 2, $"取りのエナジー: {mode.Id} の後手は半分");
+        }
+        Check(m.CaptureEnergyText(P1) == "歩 +1・香桂 +2・銀金 +3・角飛 +5", $"取りのエナジー: 説明の文（{m.CaptureEnergyText(P1)}）");
 
         // 後手は第 1 ターンでも敵陣に打てる（打ち込みの禁止がない）
         BoardSnapshot d = KishiEmpty(P2);
