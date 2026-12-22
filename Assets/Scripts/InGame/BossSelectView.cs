@@ -14,6 +14,7 @@ using TMPro;
 // 編成がないので魔法スキルの編成の画面（OrganizationScene）へ進む。
 // シーンにカードのないボス（棋士）は、ボスのカードを複製して足す（AddMissingCards）。
 // 操作：マウス、またはキーボード・パッド（← → で選ぶ・↓ で下のボタンへ・Enter / A で決定・Esc / B で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
+// 右下の「ランキング」（キーボード R・パッド Y）で、選んでいるボスの本日のランキングを出す（RaidRankingView。ボタンは実行時に作る）
 // 展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：設定のボス（raidBosses）のカードだけをその順に並べ、
 // ボスを選ぶと駒の配置・錬成駒・魔法を自動で決めてすぐ対局する（ExhibitionSetup.StartRaid）
 public class BossSelectView : MonoBehaviour
@@ -51,10 +52,43 @@ public class BossSelectView : MonoBehaviour
             backButton.onClick.AddListener(Back);
             footer.Add(backButton);
         }
+        AddRankingButton();
         if (notice != null) notice.text = ExhibitionConfig.RaidOnly ? "ボスを選ぶと、おまかせの編成ですぐバトル！" : "";
         focus = System.Array.FindIndex(cards, c => c.Selectable && c.BossId == MatchSetup.LastBossId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
         Refresh();
+    }
+
+    // 「ランキング」のボタンを、「◀ タイトルに戻る」の反対側（右下）に足す
+    void AddRankingButton()
+    {
+        if (backButton == null) return;
+        RectTransform back = (RectTransform)backButton.transform;
+        string key = PadInput.ShowPadLabelsFor(-1) ? PadInput.Name(PadInput.Button.Y) : "R";
+        Button b = RuntimeUi.CreateButton("Ranking", back.parent, RuntimeUi.ArcadeOff, $"ランキング [{key}]", 30f, RuntimeUi.LoadFont(), out _);
+        RectTransform rt = (RectTransform)b.transform;
+        rt.sizeDelta = back.sizeDelta;
+        rt.anchoredPosition = new Vector2(-back.anchoredPosition.x, back.anchoredPosition.y);
+        b.onClick.AddListener(OpenRanking);
+        footer.Add(b); // 十字キーの ↓ でも選べる
+        // 案内文は、2 つのボタンの間に収める
+        if (notice == null) return;
+        notice.rectTransform.anchoredPosition = new Vector2(0f, notice.rectTransform.anchoredPosition.y);
+        notice.rectTransform.sizeDelta = new Vector2(2f * (Mathf.Abs(back.anchoredPosition.x) - back.sizeDelta.x * 0.5f) - 40f, notice.rectTransform.sizeDelta.y);
+    }
+
+    void OpenRanking()
+    {
+        if (leaving) return;
+        List<BossDef> bosses = new List<BossDef>();
+        foreach (BossCardView c in cards) if (c.Selectable) bosses.Add(c.Def);
+        if (bosses.Count == 0) return;
+        leaving = true; // 開いている間は、下の画面の操作を止める
+        RaidRankingView.Open(bosses, cards[focus].BossId, () =>
+        {
+            leaving = false;
+            openedFrame = Time.frameCount; // 閉じたキー（Esc・B）を「タイトルに戻る」として読まない
+        });
     }
 
     // シーンにカードのないボス（BossDefs.All にあるもの）は、ボスのカードを複製して「coming soon！」の前に足し、並びを詰め直す
@@ -149,6 +183,7 @@ public class BossSelectView : MonoBehaviour
             if (footerFocus >= 0) footer[footerFocus].onClick.Invoke();
             else Choose(focus);
         }
+        else if ((k != null && k.rKey.wasPressedThisFrame) || PadInput.Pressed(PadInput.Button.Y)) OpenRanking();
         else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -11,7 +12,8 @@ using UnityEngine;
 //  ・先手（プレイヤー）は王将 1 枚だけ（5九）。錬成できず（レシピがない・ForgeBlockReason）、取った駒は持ち駒にならない（AddPieceToHand）。
 //    魔法スキルは討伐任務で使えるものを編成して使える（超常魔法は最初から解放済み）。手番の始めのエナジーは多め（GameModeDef.PlayerTurnEnergy）
 //  ・魔法スキルのチュートリアルを兼ねる：対局の始めに説明を出し、対局中も場面に合わせて短い助言を出す（KishiTutorialView）
-//  ・結果は討伐任務の結果（GameResult.Raid）として結果画面へ渡す（勝てば討伐成功・負け／引き分けは討伐失敗）
+//  ・結果は討伐任務の結果（GameResult.Raid）として結果画面へ渡す（勝てば討伐成功・負け／引き分けは討伐失敗）。
+//    順位はターン数で決め、実際にかかった時間（CountShogiPlayTime）は参考に残す
 public partial class GameSystem
 {
     private BossDef shogiBoss;   // 棋士戦のボス（棋士戦でなければ null）
@@ -33,6 +35,7 @@ public partial class GameSystem
         raidRecipes = BuildRaidRecipes(shogiFormation);
         if (player2 != null) player2.SetSkillDeck(EmptyDeck("Kishi Seat Deck"));
         match.UnlockTranscendentFromStart(PlayerType.Player1);
+        StartCoroutine(CountShogiPlayTime());
 
         // 錬成・魔法はほかのボスと同じメニュー（Y で錬成・X で魔法 → LB・RB で選んで A。GameSystem.DirectKing.cs）。王将はカーソルで動かす（本将棋型のまま）
         sharedSeat = new InputSeat(null, SeatKeys.ShogiRaid);
@@ -126,6 +129,19 @@ public partial class GameSystem
     // 王手されている王将の上の札（RuleHintView）
     public string CheckLabelText(PlayerType side) => ShogiCheckHeadline(side) ?? "王手中でも\n自由に動かせる！";
 
+    private float shogiPlaySec; // 棋士戦にかかった実時間（秒）
+
+    // 棋士戦の実時間を数える（棋士が考えている間・演出の間も含む）。説明・ルール・棋譜メニューを開いている間は止める
+    IEnumerator CountShogiPlayTime()
+    {
+        while (currentState != GameState.GameOver)
+        {
+            yield return null;
+            if (IsInTurn && !RulesOverlayView.IsBlockingInput && !KifuMenuView.IsBlockingInput && !KishiTutorialView.IsBlockingInput)
+                shogiPlaySec += Time.unscaledDeltaTime;
+        }
+    }
+
     // 結果画面へ渡す棋士戦の結果（勝てば討伐成功。負け・引き分けは討伐失敗）
     RaidResultInfo ShogiBossResult()
     {
@@ -141,6 +157,7 @@ public partial class GameSystem
             Outcome = cleared ? RaidOutcome.Cleared : RaidOutcome.KingLost,
             Shogi = true,
             Turns = match != null ? match.Turn.TurnNumber : 0,
+            TimeTicks = Mathf.RoundToInt(shogiPlaySec * 1000f / MatchConfig.TickMs),
             Reason = reason,
             Level = Policy.KishiLevel,
         };

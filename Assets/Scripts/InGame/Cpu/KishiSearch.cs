@@ -19,7 +19,7 @@ public interface ICpuThinker
 //    局面には盾の有無も入れる。盾の張り直しを読むときは、同じ配置でも相手のエナジーが前より減っていれば千日手と見ない
 //    （「盾を割る → 張り直す」で相手のエナジーを削れるので。これを千日手と読むと、盾の王将を攻撃しなくなる）。張り直せるまでのターンが延びたときも同じ
 //  ・相手の魔法は読まない（相手はふつうの将棋の手だけを指すとして読む）。ただし Options.ReadShield（棋士戦。CpuPlayer.UseKishiEngine）なら、
-//    相手は「手番を使って王将に盾を張り直す」手も指せるとして読む（盾の魔法を編成していて、エナジーが足りるとき。エナジーは相手の手番の始めに増える）。
+//    相手は「手番を使って王将に盾を張り直す」手も指せるとして読む（盾の魔法を編成していて、エナジーが足りるとき。エナジーは相手の手番の始めと、相手が駒を取ったときに増える）。
 //    このときは、盾のある相手の王将に利きがあっても、王将は取られない（盾が割れるだけ）として読む
 //  ・揺らぎ（Options.Jitter）：根の手ごとに 0〜Jitter 点を足して選ぶ（毎局同じ将棋にならないように）。足す点は Seed・局面・手から決まる
 //    （同じ Seed・同じ局面なら同じ手。詰みの評価値には足さない）。Jitter が 0（既定）なら揺らがない
@@ -220,6 +220,7 @@ public sealed class KishiSearch : ICpuThinker
     int energy;
     int turnEnergy;
     int energyMax; // エナジーの上限（0 = 上限なし）
+    readonly int[] captureEnergy = new int[16]; // 盾を張り直す席が駒を取ったときに得るエナジー（添字は駒の種類）
     int shieldCooldown;
     int shieldWait;
 
@@ -382,6 +383,7 @@ public sealed class KishiSearch : ICpuThinker
         energy = sp.energy;
         energyMax = s.energyMax;
         turnEnergy = s.Mode.TurnEnergy((PlayerType)side);
+        for (int k = FU; k <= RY; k++) captureEnergy[k] = s.CaptureEnergy((PlayerType)side, TypeOf(k));
         shieldCooldown = s.Mode.KingShieldCooldown;
         shieldWait = s.KingShieldWait((PlayerType)side);
     }
@@ -390,7 +392,7 @@ public sealed class KishiSearch : ICpuThinker
     bool CanReshield(int side) => side == shieldSide && king[side] >= 0 && !shield[king[side]] && energy >= shieldCost && shieldWait == 0;
 
     // side が手を指し終えた：盾を張り直す席なら、張り直せないターンを 1 つ減らす。
-    // 相手が盾を張り直す席なら、相手の手番の始めのエナジーを足す（BoardSimulator.AddEnergy と同じ上限）
+    // 相手が盾を張り直す席なら、相手の手番の始めのエナジーを足す
     void EndMove(int side)
     {
         if (shieldSide < 0) return;
@@ -399,7 +401,13 @@ public sealed class KishiSearch : ICpuThinker
             if (shieldWait > 0) shieldWait--;
             return;
         }
-        int after = energy + turnEnergy;
+        GainEnergy(turnEnergy);
+    }
+
+    // 盾を張り直す席のエナジーを増やす（BoardSimulator.AddEnergy と同じ上限）
+    void GainEnergy(int amount)
+    {
+        int after = energy + amount;
         if (energyMax > 0 && after > energyMax) after = System.Math.Max(energy, energyMax);
         energy = after;
     }
@@ -693,6 +701,7 @@ public sealed class KishiSearch : ICpuThinker
                 u.CapWing = wing[to];
                 key ^= ZPiece[t, to];
                 int tk = Kind(t);
+                if (side == shieldSide) GainEnergy(captureEnergy[tk]); // 取った駒のエナジーで、盾を張り直せるようになることがある
                 if (tk == OU) king[SideOf(t)] = -1;
                 else if (toHand[side])
                 {
