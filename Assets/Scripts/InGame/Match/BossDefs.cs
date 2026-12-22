@@ -287,7 +287,7 @@ public static class BossDefs
     {
         Id = "daishogun", Name = "大将軍", Title = "鉄壁の陣の主",
         Description = "陣の奥に構える甲冑の武将。弓と大剣で攻め、守りを固め、軍歩兵を出陣させる。銃兵・防壁・歩兵の陣を崩し、兵を全滅させて大将軍を討て。",
-        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 30,
+        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100,
         CooldownSec = 10f,
         HasFixedFacing = true, FixedFacingX = -1, FixedFacingY = 0,
         Attacks = new[]
