@@ -9,7 +9,7 @@ using UnityEngine;
 // 失敗したら CheckFailedException を投げる。メニュー「UltimateShogi/局面の書き出しを確かめる」からも全部を実行できる。
 //
 // Check〜 を足すと、テストにも自動で並ぶ（public static・引数なし・名前が Check で始まるメソッド）。
-// 魔法スキルの編成画面の確認は MatchSnapshotChecks.Loadout.cs、討伐任務の確認は MatchSnapshotChecks.Raid.cs（同じクラスの続き）
+// 魔法スキルの編成画面の確認は MatchSnapshotChecks.Loadout.cs、討伐任務の確認は MatchSnapshotChecks.Raid.cs、カーソルの確認は MatchSnapshotChecks.Cursor.cs（同じクラスの続き）
 public static partial class MatchSnapshotChecks
 {
     public class CheckFailedException : System.Exception

@@ -332,8 +332,10 @@ public partial class GameSystem
                 HandleMagicMenu(s);
                 return true;
             case DirectMenu.Forge:
+                HandleForgeMenu(s);
+                return true;
             case DirectMenu.ForgePlace:
-                CloseDirectMenu(s); // 棋士戦は錬成できない（メニューは開かないが、念のため閉じる）
+                HandleForgePlacement(s); // 置くマスを選ぶ間のカーソルは GameCursor が動かす
                 return true;
         }
 
@@ -342,18 +344,21 @@ public partial class GameSystem
         bool magic = !forge && k.IsPressed(SeatAction.MagicMenu);
         if (!forge && !magic) return false;
 
-        // 王将を選んでいたら、選ぶのをやめてからメニューへ
-        if (selectedPiece != null)
-        {
-            selectedPiece = null;
-            gameBoard.AllDeactivePanel();
-            ClearBoardHighlight();
-            SetDarkOverlayActive(false);
-            currentMovablePositions.Clear();
-        }
+        DeselectForRaidMenu();
         if (magic) OpenMagicMenu(s);
         else OpenForgeMenu(s);
         return true;
+    }
+
+    // 棋士戦：王将などを選んでいたら、選ぶのをやめる（メニュー・置くマスの選択に入る前）
+    void DeselectForRaidMenu()
+    {
+        if (selectedPiece == null) return;
+        selectedPiece = null;
+        gameBoard.AllDeactivePanel();
+        ClearBoardHighlight();
+        SetDarkOverlayActive(false);
+        currentMovablePositions.Clear();
     }
 
     // キーボードの錬成のキーのうち、このフレームに押されたもの（レシピの番号。なければ -1）
@@ -615,7 +620,7 @@ public partial class GameSystem
             ShowForgeMenuPrompt(s);
             return;
         }
-        bool moved = DriveDirectCursor(s);
+        bool moved = DrivesCursor(s) ? DriveDirectCursor(s) : PlacementCursorMoved(s);
         bool changed = RefreshDirectPlacement(s);
         if (OkPressed())
         {
@@ -623,6 +628,16 @@ public partial class GameSystem
             return;
         }
         if (moved || changed) ShowPlacementPrompt(s);
+    }
+
+    // 棋士戦：カーソルは GameCursor が動かすので、前に見たマスから動いたかだけを調べる
+    static bool PlacementCursorMoved(InputSeat s)
+    {
+        if (s.Cursor == null) return false;
+        Vector2Int cursor = new Vector2Int(s.Cursor.X, s.Cursor.Y);
+        if (cursor == s.LastPreviewCursor) return false;
+        s.LastPreviewCursor = cursor;
+        return true;
     }
 
     void ShowPlacementPrompt(InputSeat s)
@@ -659,6 +674,12 @@ public partial class GameSystem
         s.MovablePositions.Clear();
         s.MovablePositions.AddRange(placementBuffer);
         MarkSelectionsDirty();
+        if (!IsRealtime)
+        {
+            // 本将棋型（棋士戦）は RenderSeatSelections が描かないので、ここで光らせる
+            gameBoard.AllDeactivePanel();
+            foreach (Vector2Int pos in placementBuffer) gameBoard.ActivePanel(GameHelper.CalcPanelNum(pos.x, pos.y));
+        }
         return true;
     }
 
@@ -667,6 +688,7 @@ public partial class GameSystem
         if (s.MovablePositions.Count == 0) return;
         s.MovablePositions.Clear();
         MarkSelectionsDirty();
+        if (!IsRealtime) gameBoard.AllDeactivePanel(); // 本将棋型（棋士戦）：光らせたマスを消す
     }
 
     // カーソルのマスに錬成した駒を置く：「錬成」と「打つ」を続けてキューに入れる（次の tick の頭で、錬成 → 打つの順に実行される。
@@ -853,7 +875,7 @@ public partial class GameSystem
         ClearDirectPlacement(s);
         SetDirectCursorVisible(s, false);
         UpdateActivePlayerSkillUI();
-        ShowStatus(notice ?? (s.Keys.DirectKing ? DirectIdleHint(s.Keys) : ShogiRaidIdleHint(s.Keys)));
+        ShowStatus(notice ?? (s.Keys.DirectKing ? DirectIdleHint(s.Keys) : ShogiRaidIdleHint(s.Keys, ForgeRecipes.Count > 0)));
     }
 
     // 局面を読み込んだときなど：席のメニューを閉じる（案内文は変えない。合戦将棋型は両方の席、本将棋型（棋士戦）は共通の席）
@@ -885,10 +907,11 @@ public partial class GameSystem
         return $"{k.KingMoveLabel}：王将を動かす（斜めも） ／ {k.AttackLabel}＋方向：攻撃 ／ {k.LabelOf(SeatAction.ForgeMenu)}：錬成 ／ {k.LabelOf(SeatAction.MagicMenu)}：魔法";
     }
 
-    // 棋士戦の短い案内（メニューを閉じたとき）。王将はカーソルで選んで動かす
-    public static string ShogiRaidIdleHint(SeatKeys k)
+    // 棋士戦の短い案内（メニューを閉じたとき）。王将はカーソルで選んで動かす。forge：この対局で錬成できるか（NORMAL の設定）
+    public static string ShogiRaidIdleHint(SeatKeys k, bool forge)
     {
-        return $"{k.MoveLabel}：カーソル ／ 王将で {k.LabelOf(SeatAction.Ok)} → 光っているマスで {k.LabelOf(SeatAction.Ok)}：王将を動かす ／ {k.LabelOf(SeatAction.MagicMenu)}：魔法";
+        return $"{k.MoveLabel}：カーソル ／ 王将で {k.LabelOf(SeatAction.Ok)} → 光っているマスで {k.LabelOf(SeatAction.Ok)}：王将を動かす ／ " +
+               (forge ? $"{k.LabelOf(SeatAction.ForgeMenu)}：錬成 ／ " : "") + $"{k.LabelOf(SeatAction.MagicMenu)}：魔法";
     }
 
     // 王将の直接操作の操作の一覧（開始時の案内文・HUD・ルール説明）

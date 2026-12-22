@@ -473,6 +473,7 @@ public partial class GameSystem : MonoBehaviour
 
         // 錬成のキー操作（Z・X …：レシピの順。ボタンでも錬成できる）
         HandleForgeKeys(keys);
+        if (Seat.Menu == DirectMenu.ForgePlace) return; // 棋士戦：置くマスの選択を始めた（続きは次のフレームから）
 
         if (isSelectingHand)
         {

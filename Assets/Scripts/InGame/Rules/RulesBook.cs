@@ -122,9 +122,14 @@ public static class RulesBook
     static void ShogiBossSection(RulesPage p, BossDef def, RulesSources src)
     {
         GameModeDef m = GameModes.ShogiRaid;
+        // 錬成できるのは NORMAL だけ（ExhibitionConfig.kishiNormalForge）。この対局の棋士戦なら、錬成できる駒があるかで書き分ける
+        bool here = src.Boss == def;
+        bool forge = here && src.ForgeRecipes != null && src.ForgeRecipes.Count > 0;
+        string forgeRule = forge ? "取った駒は持ち駒にならない（エナジーにはなる）が、錬成した駒は盤に置ける（置くと手番を使う）。戦う手段は王将の移動・魔法スキル・錬成。"
+            : (here ? "錬成はできず、" : "錬成できるのは NORMAL だけで、") + "取った駒は持ち駒にならない（エナジーにはなる）。戦う手段は王将の移動と魔法スキル。";
         p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
          .Text("本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成・必殺技は使わない。取った駒は持ち駒にして打つ）。", 2)
-         .Text("プレイヤー（先手）の駒は王将 1 枚（5九）だけ。錬成はできず、取った駒は持ち駒にならない（エナジーにはなる）。戦う手段は王将の移動と魔法スキル。", 2)
+         .Text("プレイヤー（先手）の駒は王将 1 枚（5九）だけ。" + forgeRule, 2)
          .Text($"エナジー：先手の手番の始めに +{m.TurnEnergy(PlayerType.Player1)}（駒を取ればさらに増える）。超常魔法は最初から解放済み。", 2)
          .Text($"魔法「盾」：王将の盾が割られたら、そのあと {m.KingShieldCooldown} ターンは張り直せない。", 2)
          .Text("棋士は第 1 ターンから敵陣に持ち駒を打てる（打ち込みの禁止がない）。", 2)

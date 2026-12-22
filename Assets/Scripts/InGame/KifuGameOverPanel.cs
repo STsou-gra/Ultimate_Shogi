@@ -12,7 +12,9 @@ using TMPro;
 //    （Prototype の GameOverScene の討伐任務のボタン。「棋譜を保存」は右下のもの）
 //  ・通常対局（2人で対戦・CPU と対戦）の結果なら、画面の真ん中に「▶ もう一度（同じ設定）」と「タイトルへ」を並べる（展示の試遊の導線）。
 //    シーンの RematchButton（今までは「再戦する」の名前でタイトルへ戻っていた）を「もう一度」に作り替え、横に「タイトルへ」を足す。
-//    はじめから「もう一度」を選んだ状態にする（Enter・パッドの A ですぐ押せる。← → で選ぶ）
+//    はじめから「もう一度」を選んだ状態にする（Enter・パッドの A で押せる。← → で選ぶ）
+//  ・出てすぐは決定を受け付けない（OpenWaitSec。対局の攻撃の A・Space の連打で、結果を見る前に次の対局が始まらないように）。
+//    その間はボタンを選んだ印も出さない。マウスのクリックは止めない
 // GameOver シーンのヒエラルキーに置く（右下の棋譜の枠・左下の討伐任務の枠。討伐任務の枠は討伐任務の結果のときだけ出す）
 public class KifuGameOverPanel : MonoBehaviour
 {
@@ -32,20 +34,24 @@ public class KifuGameOverPanel : MonoBehaviour
     [Header("試遊の導線（未設定なら、シーンの RematchButton を名前で探す）")]
     [SerializeField] private Button rematchButton;
 
+    const float OpenWaitSec = 1f;    // 結果画面が出てから、決定を受け付けるまでの秒数
+    const float MashWaitSec = 0.5f;  // その間に決定を押したら、最後に押してからこの秒数は待つ（連打が止まるまで受け付けない）
+
     PadButtonNavigator navigator;
     Button loopTitleButton;   // 通常対局の結果の「タイトルへ」（実行時に足す）
-    int openedFrame;
+    Button firstButton;       // 受け付け始めたときに選んでおくボタン
+    float inputWait = OpenWaitSec; // 決定を受け付けるまでの残り秒数（0 以下なら受け付けている）
     bool leaving;
 
     void Start()
     {
-        openedFrame = Time.frameCount;
         RuntimeUi.EnsureEventSystem();
         // 展示の「討伐任務だけ」：棋譜の保存・読み込み（ファイルを選ぶ画面が開く）の枠は出さない
         if (ExhibitionConfig.RaidOnly && saveButton != null && saveButton.transform.parent != null) saveButton.transform.parent.gameObject.SetActive(false);
         // パッド：十字キーで画面のボタンを選んで A で押す（この画面のボタンはどれもマウスで押す作り）
         navigator = GetComponent<PadButtonNavigator>();
         if (navigator == null) navigator = gameObject.AddComponent<PadButtonNavigator>();
+        navigator.enabled = false; // 受け付け始めるまで止めておく（UpdateInputWait）
 
         KifuFile k = KifuSession.Current;
         if (kifuTitle != null) kifuTitle.text = k != null ? $"棋譜：{k.Count} 手{KifuMenuView.KifuRulesetNote(k)}" : (KifuSession.NoKifuReason ?? "この対局は棋譜を記録していません");
@@ -83,9 +89,8 @@ public class KifuGameOverPanel : MonoBehaviour
         {
             // 討伐任務：左下の枠に「もう一度」「ボス選択へ」「タイトルへ」があるので、真ん中のボタンは出さない
             if (rematchButton != null) rematchButton.gameObject.SetActive(false);
-            Button first = againButton != null && againButton.interactable ? againButton : titleButton;
-            navigator.FirstFocus = () => first;
-            navigator.Focus(first);
+            firstButton = againButton != null && againButton.interactable ? againButton : titleButton;
+            navigator.FirstFocus = () => firstButton;
             return;
         }
         if (rematchButton == null) return;
@@ -112,8 +117,23 @@ public class KifuGameOverPanel : MonoBehaviour
         a.anchoredPosition = home + new Vector2(-half, 0f);
         b.anchoredPosition = home + new Vector2(half, 0f);
 
-        navigator.FirstFocus = () => rematchButton;
-        navigator.Focus(rematchButton);
+        firstButton = rematchButton;
+        navigator.FirstFocus = () => firstButton;
+    }
+
+    // 出てすぐの待ち（OpenWaitSec）。まだ待っていれば true。待ち終わったら、はじめのボタンを選んで受け付け始める
+    bool UpdateInputWait()
+    {
+        if (inputWait <= 0f) return false;
+        inputWait -= Mathf.Min(Time.unscaledDeltaTime, 0.1f); // シーンの読み込みで止まった分は数えない
+        Keyboard k = Keyboard.current;
+        bool ok = PadInput.Pressed(PadInput.Button.A)
+            || (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame));
+        if (ok) inputWait = Mathf.Max(inputWait, MashWaitSec);
+        if (inputWait > 0f) return true;
+        navigator.enabled = true;
+        if (firstButton != null) navigator.Focus(firstButton);
+        return true;
     }
 
     static void SetLabel(Button b, string text)
@@ -144,7 +164,7 @@ public class KifuGameOverPanel : MonoBehaviour
     // キーボード：← →（A D）で「もう一度」「タイトルへ」を選び、Enter・Space で押す（パッドは PadButtonNavigator）
     void Update()
     {
-        if (leaving || Time.frameCount <= openedFrame + 1 || navigator == null || RulesOverlayView.IsBlockingInput) return;
+        if (leaving || navigator == null || UpdateInputWait() || RulesOverlayView.IsBlockingInput) return;
         Keyboard k = Keyboard.current;
         if (k == null) return;
         Button focused = navigator.Focused;

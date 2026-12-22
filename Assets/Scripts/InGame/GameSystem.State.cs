@@ -122,7 +122,7 @@ public partial class GameSystem
         gameBoard.Boss = match.HasBoss ? match.Boss : null;
         gameBoard.Raid = match.HasBoss ? match.Raid : null;
         if (IsRaid && match.Formation != null) raidRecipes = BuildRaidRecipes(match.Formation);
-        if (match.Policy.IsShogiBoss) raidRecipes = new List<ForgeRecipe>(); // 棋士戦：錬成はない
+        if (match.Policy.IsShogiBoss) raidRecipes = BuildRaidRecipes(shogiFormation); // 棋士戦：この対局の編成のまま（錬成駒は NORMAL で使えるときだけ入っている）
         EndBossEffect();
         foreach (PlayerType owner in BothSides)
         {

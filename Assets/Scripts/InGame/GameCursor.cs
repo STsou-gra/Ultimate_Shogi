@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // 盤のカーソル。席（InputSeat）ごとに 1 つ。
@@ -100,45 +101,13 @@ public class GameCursor : MonoBehaviour
 
     void Move(int dx, int dy)
     {
-        // 駒移動の選択中、または持ち駒配置マス選択中
+        // 駒移動の選択中（狙撃の対象選択中も）、または持ち駒配置マス選択中：選べるマスだけを移る
         bool hasConstraint = Seat.SelectedPiece != null || Seat.IsDroppingHand;
         if (hasConstraint && Seat.MovablePositions.Count > 0)
         {
-            Vector2Int bestPos = new Vector2Int(X, Y);
-            float minDistance = float.MaxValue;
-            bool found = false;
-
-            foreach (var pos in Seat.MovablePositions)
-            {
-                // 自分自身のマスはスキップ対象外
-                if (pos.x == X && pos.y == Y) continue;
-
-                bool matchDirection = false;
-
-                // 入力方向(dx, dy)に対するフィルタリング
-                if (dx > 0 && pos.x > X) matchDirection = true;
-                else if (dx < 0 && pos.x < X) matchDirection = true;
-                else if (dy > 0 && pos.y > Y) matchDirection = true;
-                else if (dy < 0 && pos.y < Y) matchDirection = true;
-
-                if (matchDirection)
-                {
-                    // マンハッタン距離を計算
-                    float dist = Mathf.Abs(pos.x - X) + Mathf.Abs(pos.y - Y);
-                    if (dist < minDistance)
-                    {
-                        minDistance = dist;
-                        bestPos = pos;
-                        found = true;
-                    }
-                }
-            }
-
-            if (found)
-            {
-                X = bestPos.x;
-                Y = bestPos.y;
-            }
+            Vector2Int next = NextSelectable(new Vector2Int(X, Y), dx, dy, Seat.MovablePositions);
+            X = next.x;
+            Y = next.y;
         }
         else
         {
@@ -146,6 +115,33 @@ public class GameCursor : MonoBehaviour
             X = Mathf.Clamp(X + dx, 0, 8);
             Y = Mathf.Clamp(Y + dy, 0, 8);
         }
+    }
+
+    // 選べるマス（squares）の中での移動先（その向きに 1 つもなければ from のまま）
+    //  ・上下（dx）：選べるマスのある、いちばん近い段へ。その段の中では、いちばん近い筋のマス
+    //  ・左右（dy）：同じ段の、いちばん近いマスへ。同じ段になければ、いちばん近い筋へ（その筋の中では、いちばん近い段のマス）
+    // 上下で段を 1 つずつ、左右で同じ段のマスを 1 つずつたどれるので、選べるマスには必ず全部行ける
+    // （単に距離が近いマスへ移ると、王将の前と横が自分の駒でふさがっているときなどに、斜めのマスへ行けないことがあった）
+    public static Vector2Int NextSelectable(Vector2Int from, int dx, int dy, IReadOnlyList<Vector2Int> squares)
+    {
+        Vector2Int best = from;
+        int bestCost = int.MaxValue;
+        foreach (Vector2Int pos in squares)
+        {
+            int rows = pos.x - from.x, files = pos.y - from.y;
+            int ahead = dx != 0 ? rows * dx : files * dy; // 押した向きに進む量
+            if (ahead <= 0) continue;
+
+            int aside = Mathf.Abs(dx != 0 ? files : rows); // 横にずれる量
+            int cost = ahead * 10 + aside;                 // 進む量が小さい順。同じなら、ずれが小さい順
+            if (dx == 0 && aside > 0) cost += 100;         // 左右：同じ段のマスを先に
+            if (cost < bestCost)
+            {
+                bestCost = cost;
+                best = pos;
+            }
+        }
+        return best;
     }
 
     void UpdatePosition()

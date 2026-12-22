@@ -140,12 +140,13 @@ public partial class GameSystem
     }
 
     // 錬成する（錬成ボタン・Z・X キー）：「錬成」行動を Dispatch。できたら true。
-    // 王将の直接操作（討伐任務）は、錬成した駒を自分で置くので、その駒を置くマスの選択を始める（GameSystem.DirectKing.cs）
+    // 討伐任務（王将の直接操作・棋士戦）は、錬成した駒を自分で置くので、その駒を置くマスの選択を始める（GameSystem.DirectKing.cs）
     public bool Forge(ForgeRecipe recipe)
     {
         if (!CanForge(recipe)) return false;
-        if (UsesDirectKing(Seat))
+        if (UsesRaidMenus(Seat))
         {
+            if (!UsesDirectKing(Seat)) DeselectForRaidMenu();
             BeginForgePlacement(Seat, recipe);
             return true;
         }

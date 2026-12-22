@@ -19,7 +19,7 @@ using TMPro;
 //
 // 棋士戦（本将棋型の討伐任務）も同じ一覧・説明欄・メニューの操作を使う（ほかのボスと同じ見た目と操作）。違うところ：
 //  ・盤上のボスがいない（ボスのパネルもない）ので、魔法の一覧と説明欄を左の列の上へ詰める
-//  ・錬成できないので、錬成の一覧には「棋士戦では錬成できません」の行だけを出す
+//  ・錬成できないとき（HARD 以上・設定で切ったとき）は、錬成の一覧に「棋士戦では錬成できません」の行だけを出す
 //  ・合戦将棋型の HUD（RealtimeHudView）がないので、プレイヤーのパネル（エナジー・手番・案内文）を RaidSeatSlot にここで作る。
 //    案内文（HandUIManager）は画面の真ん中には出さず、このパネルに出す
 public class RaidLoadoutView : MonoBehaviour
@@ -404,10 +404,12 @@ public class RaidLoadoutView : MonoBehaviour
         string next = pad ? k.LabelOf(SeatAction.MenuNext) : k.LabelOf(SeatAction.Right);
         if (shogi)
         {
-            // 棋士戦：王将はカーソルで選んで動かす（手番制）。錬成はない
+            // 棋士戦：王将はカーソルで選んで動かす（手番制）。錬成は使えるとき（NORMAL の設定）だけ案内する
+            bool forge = gameSystem.ForgeRecipes.Count > 0;
             guideText.text =
                 $"王将の移動　{Key(k.MoveLabel)} でカーソル → 王将で {Key(k.LabelOf(SeatAction.Ok))} → 光っているマスで {Key(k.LabelOf(SeatAction.Ok))}\n" +
-                $"魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}<size=85%><color=#B0B0BC>（錬成はない）</color></size>\n" +
+                (forge ? $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n"
+                       : $"魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}<size=85%><color=#B0B0BC>（錬成はない）</color></size>\n") +
                 $"<size=90%>選ぶ帯の中：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
                 $"取り消し　{Key(k.LabelOf(SeatAction.Cancel))}";
             return;
