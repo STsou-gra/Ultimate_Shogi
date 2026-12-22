@@ -52,6 +52,22 @@ public static partial class BoardSimulator
     // 動いた駒が次の行動をできるようになるまでの tick（MatchPolicy.PieceCooldownTicks）
     static int PieceCooldownTicks(BoardSnapshot s) => s.IsRealtime ? Ticks(s.Ruleset.PieceCooldownSec) : 0;
 
+    // 行動した駒が次の行動をできるようになるまでの tick（MatchPolicy.CooldownTicksAfter）
+    static int CooldownTicksAfter(BoardSnapshot s, bool kingAttack)
+    {
+        int cd = PieceCooldownTicks(s);
+        return s.IsRealtime && kingAttack ? System.Math.Max(cd, Ticks(s.Mode.KingAttackCooldownSec)) : cd;
+    }
+
+    // 駒 p を (x, y) へ動かすと、王将の攻撃になるか（ボス・相手の駒のいるマス。GameSystem.IsKingAttack。動かす前に調べる）
+    static bool IsKingAttack(BoardSnapshot s, SnapshotPiece p, int x, int y)
+    {
+        if (p == null || p.type != PieceType.King) return false;
+        if (s.BossAt(x, y)) return true;
+        SnapshotPiece target = s.At(x, y);
+        return target != null && target.owner != p.owner;
+    }
+
     // 王将だけ操作の対局か（MatchPolicy.PlayersControlKingOnly：合戦将棋型の基本対戦・討伐任務）
     public static bool KingOnly(BoardSnapshot s) => s.IsRealtime && s.Ruleset.KingOnlyControl;
 
@@ -77,12 +93,13 @@ public static partial class BoardSimulator
         return s.IsRealtime && n > 0 && s.clockTime % n == 0;
     }
 
-    // 行動のあと（GameSystem.AfterRealtimeAction・Prototype の afterRealtimeAction）。piece は動いた駒（移動・必殺技・狙撃。なければ null）
-    static void AfterRealtimeAction(BoardSnapshot s, SnapshotPiece piece, MatchActionType type, PlayerType me)
+    // 行動のあと（GameSystem.AfterRealtimeAction・Prototype の afterRealtimeAction）。piece は動いた駒（移動・必殺技・狙撃。なければ null）。
+    // kingAttack は王将の攻撃だったか（IsKingAttack。間隔が長くなる）
+    static void AfterRealtimeAction(BoardSnapshot s, SnapshotPiece piece, MatchActionType type, PlayerType me, bool kingAttack)
     {
         bool forge = type == MatchActionType.Forge;
         s.moveNumber++;
-        int cd = PieceCooldownTicks(s);
+        int cd = CooldownTicksAfter(s, kingAttack);
         if (cd > 0 && piece != null && s.Contains(piece)) piece.cooldownUntil = s.clockTick + cd;
 
         if (s.timeStopped)

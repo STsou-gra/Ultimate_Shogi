@@ -115,6 +115,7 @@ public partial class GameSystem
 
         AddPoint(defeat.Owner, PieceValues.CapturedSideGain(defeat.Type));
         AddPoint(by, PieceValues.CapturerGain(defeat.Type));
+        BeginKingFall(defeat, attacker); // 通常対局の決着なら、スローモーションの演出（GameSystem.KingFall.cs）
         RemoveDefeatedPiece(defeat);
         AddPieceToHand(by, defeat.Type); // 成った駒も元の駒として持ち駒になる
         return true;

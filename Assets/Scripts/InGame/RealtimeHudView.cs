@@ -345,7 +345,7 @@ public class RealtimeHudView : MonoBehaviour
         if (k.DirectKing)
         {
             // 討伐任務：王将の直接操作（GameSystem.DirectKing.cs）。メニューの中の操作は王将の上の選ぶ帯（DirectMenuPickerView）に出る
-            p.Guide = $"<size=85%>王将の移動 {k.KingMoveLabel}（斜めも）\n"
+            p.Guide = $"<size=85%>王将の移動 {k.KingMoveLabel}（斜めも）　攻撃 {k.AttackLabel}＋方向\n"
                 + $"錬成 {k.LabelOf(SeatAction.ForgeMenu)}　魔法 {k.LabelOf(SeatAction.MagicMenu)}　解除 {k.LabelOf(SeatAction.Release)}</size>\n";
             return p.Guide;
         }

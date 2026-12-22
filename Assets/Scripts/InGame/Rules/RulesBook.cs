@@ -192,6 +192,7 @@ public static class RulesBook
         p.Heading("ボスとの戦い")
          .Text("ボスは盤のマスを占める（駒ではないので、取れない・押せない）。走り駒はボスで止まり、持ち駒はボスのマスに打てない。")
          .Text("攻撃：駒をボスのマスへ動かすと攻撃になり、駒は元のマスへ戻る（移動として数える。攻撃したマスが敵陣なら成れる）。")
+         .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
          .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1", 2)
          .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}・ファランクスの槍 {RaidRules.BossDamage(null, BossHit.Phalanx)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）", 2)
@@ -287,6 +288,8 @@ public static class RulesBook
          .Text("プレイヤーが動かすのは王将だけ。ほかの自分の駒は味方の CPU が動かす。")
          .Text(Pad ? "王将はカーソルを使わず直接動かす：左スティック・十字キーを倒している向きへ 1 マスずつ進む。斜めにも動ける。"
                    : "王将はカーソルを使わず直接動かす：左スティック・十字キー（キーボードは WASD・矢印キー）を倒している向きへ 1 マスずつ進む。斜めにも動ける。", 1)
+         .Text(Pad ? "攻撃：A を押しながら敵の方へ倒すと体当たり。"
+                   : $"攻撃：A（キーボードは {SeatKeys.Label(k.Attack, 0)}・{SeatKeys.Label(k.Attack, 1)}）を押しながら敵の方へ倒すと体当たり。", 1)
          .Text("錬成：Y で王将の上に錬成する駒を選ぶ帯が出る（王将は止まる）。帯はコストの安い順で、開いたときはいちばん安い駒が真ん中。LB で左（安い方）・RB で右（高い方）へ動かし、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。選んでいる駒の説明は右下に出る。", 1)
          .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。マスを選ぶ魔法は、使える範囲のマスを選んで A で発動。マスを選ばない魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
          .Text(Pad ? null : $"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。メニューの中は {SeatKeys.Label(k.Left, 0)}・{SeatKeys.Label(k.Right, 0)} で選び、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で戻る。", 1)

@@ -571,10 +571,12 @@ public static partial class BoardSimulator
     static void ApplyRealtime(BoardSnapshot s, MatchAction a, PlayerType me)
     {
         SnapshotPiece piece = null;
+        bool kingAttack = false;
         switch (a.type)
         {
             case MatchActionType.Move:
                 piece = s.At(a.from.x, a.from.y);
+                kingAttack = IsKingAttack(s, piece, a.to.x, a.to.y);
                 ApplyMove(s, piece, a.to.x, a.to.y, a.promote);
                 ResolveCounters(s);
                 break;
@@ -606,7 +608,7 @@ public static partial class BoardSimulator
                 ClearTimeStop(s);
                 break;
         }
-        AfterRealtimeAction(s, piece, a.type, me);
+        AfterRealtimeAction(s, piece, a.type, me, kingAttack);
     }
 
     // 移動（GameSystem.ApplyMove と同じ）

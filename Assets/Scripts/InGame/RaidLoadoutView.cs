@@ -414,6 +414,7 @@ public class RaidLoadoutView : MonoBehaviour
         }
         guideText.text =
             $"王将の移動　{Key(k.KingMoveLabel)}<size=85%>（斜めも）</size>\n" +
+            $"体当たり　{Key(k.AttackLabel)} を押しながら敵の方へ\n" +
             $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n" +
             $"<size=90%>選ぶ帯の中：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
             $"時間停止の解除　{Key(k.LabelOf(SeatAction.Release))}" +

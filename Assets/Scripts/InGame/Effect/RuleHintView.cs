@@ -51,6 +51,11 @@ public class RuleHintView : MonoBehaviour
     }
     readonly Dictionary<object, Targeting> targeting = new Dictionary<object, Targeting>();
 
+    // 短い案内の札（王将の直接操作で、攻撃のボタンを押さずに敵へ進もうとしたとき）
+    const float NoticeSec = 1.2f;
+    TextMeshPro notice;
+    float noticeUntil;
+
     public static RuleHintView Ensure(GameBoard board)
     {
         if (board == null) return null;
@@ -212,6 +217,26 @@ public class RuleHintView : MonoBehaviour
     }
 
     // ------------------------------------------------------------
+    //  短い案内の札
+    // ------------------------------------------------------------
+
+    // マス (x, y) の下に札を出す（上に出すと、目の前の敵と行動の予告に重なる。NoticeSec 秒で消える。出ている間に呼ぶと延ばす）
+    public void ShowNotice(int x, int y, string text)
+    {
+        if (board == null) return;
+        if (notice == null) notice = AddLabel("Notice", 2.6f, OkColor, new Color(0.04f, 0.04f, 0.1f, 0.88f));
+        notice.gameObject.SetActive(true);
+        if (notice.text != text) SetLabel(notice, text);
+        PlaceLabel(notice, x, y, -0.68f);
+        noticeUntil = time + NoticeSec;
+    }
+
+    public void HideNotice()
+    {
+        if (notice != null) notice.gameObject.SetActive(false);
+    }
+
+    // ------------------------------------------------------------
     //  毎フレーム：明滅・札の向き（手番ごとに盤が回るので、文字は画面に合わせる）
     // ------------------------------------------------------------
 
@@ -220,6 +245,7 @@ public class RuleHintView : MonoBehaviour
         time += Time.unscaledDeltaTime;
         if (cam == null) cam = Camera.main;
         PollCheck();
+        if (notice != null && notice.gameObject.activeSelf && time >= noticeUntil) HideNotice();
         if (checkVisible)
         {
             float a = 0.55f + 0.45f * Mathf.Sin(time * 6f);

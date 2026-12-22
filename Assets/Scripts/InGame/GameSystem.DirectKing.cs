@@ -7,6 +7,9 @@ using UnityEngine.InputSystem;
 //  ・プレイヤーが動かすのは王将だけ（王将以外の自分の駒は味方の CPU が動かす。GameSystem.Cpu.cs）。
 //    カーソルで王将を選んで行き先を選ぶのではなく、左スティック・十字キー（キーボードは W・A・S・D／矢印。同時押しで斜め）を
 //    倒した向き（斜めを含む 8 方向）へ王将が 1 マスずつ動く。倒し続けると、連打の間隔（PieceCooldownSec）が過ぎるたびに続けて動く。
+//    ボス・相手の駒のマスへは、A（キーボードは F・Space）を押しながら動かしたときだけ入る（体当たり）。押していなければ壁と同じで進めず、
+//    「A＋方向で攻撃！」の札を出す。攻撃のあとは間隔が長い（GameModeDef.KingAttackCooldownSec）。
+//    メニューの決定などで押した A は、一度離すまで攻撃にならない（InputSeat.AttackWaitsRelease）
 //    斜めの先へ行けなければ、縦・横の向きを試す。王将の見た目は、1 マスを間隔の秒数で等速に滑らせる（続けて動くと途切れずに進む）
 //  ・Y（キーボード H）：錬成メニュー。LB・RB（← →）で錬成する駒を選び、A（F）で決定 → カーソルで盤全体からマスを選び、A で置く
 //    （「錬成」と「打つ」の 2 つの行動を続けて入れる。置けるマスは光る。B で駒の選び直し）。もう一度 Y で閉じる
@@ -247,6 +250,10 @@ public partial class GameSystem
         InputSeat s = Seat;
         SeatKeys k = s.Keys;
 
+        // メニュー・対象選択・LT／RT の間に押した A は、一度離すまで攻撃にしない
+        if (!k.AttackHeld) s.AttackWaitsRelease = false;
+        else if (targetSelection != null || s.Menu != DirectMenu.None || k.PadModifierHeld) s.AttackWaitsRelease = true;
+
         // 魔法の対象を選んでいる（魔法メニューから・魔法のキー・スキルボタンから）
         if (targetSelection != null)
         {
@@ -386,19 +393,30 @@ public partial class GameSystem
 
         // 画面の向き（右 +x・上 +y）→ 盤の向き（段 x は上が +、筋 y は右が +。合戦将棋型は盤を回さない）
         int dx = dir.y, dy = dir.x;
-        if (TryStepKing(king, dx, dy)) return;
-        if (dx != 0 && dy != 0)
+        bool attack = s.Keys.AttackHeld && !s.AttackWaitsRelease;
+        bool enemyAhead = false;
+        bool moved = TryStepKing(king, dx, dy, attack, ref enemyAhead);
+        if (!moved && dx != 0 && dy != 0)
         {
-            // 斜めの先へ行けない（盤の端・自分の駒・壁など）：縦、横の順に試して、壁に沿って滑るように動く
-            if (TryStepKing(king, dx, 0)) return;
-            TryStepKing(king, 0, dy);
+            // 斜めの先へ行けない（盤の端・自分の駒・壁・攻撃しないときの敵など）：縦、横の順に試して、壁に沿って滑るように動く
+            moved = TryStepKing(king, dx, 0, attack, ref enemyAhead) || TryStepKing(king, 0, dy, attack, ref enemyAhead);
         }
+        if (ruleHints == null) return;
+        if (moved) ruleHints.HideNotice();
+        else if (enemyAhead) ruleHints.ShowNotice(king.X, king.Y, $"{s.Keys.AttackLabel}＋方向で攻撃！");
     }
 
-    bool TryStepKing(GamePiece king, int dx, int dy)
+    // 王将を 1 マス動かす。行き先に敵（ボス・相手の駒）がいれば、attack（攻撃のボタンを押している）のときだけ動かす。
+    // 押していなくて止まったら enemyAhead を true にする
+    bool TryStepKing(GamePiece king, int dx, int dy, bool attack, ref bool enemyAhead)
     {
         int tx = king.X + dx, ty = king.Y + dy;
         if (!BoardCells.InBounds(tx, ty) || !CanPieceMoveTo(king, tx, ty)) return false;
+        if (!attack && IsKingAttack(king, tx, ty))
+        {
+            enemyAhead = true;
+            return false;
+        }
         return Dispatch(MatchAction.Move(new Vector2Int(king.X, king.Y), new Vector2Int(tx, ty), false));
     }
 
@@ -864,7 +882,7 @@ public partial class GameSystem
     // 王将の直接操作の短い案内（メニューを閉じたとき）
     public static string DirectIdleHint(SeatKeys k)
     {
-        return $"{k.KingMoveLabel}：王将を動かす（斜めも） ／ {k.LabelOf(SeatAction.ForgeMenu)}：錬成 ／ {k.LabelOf(SeatAction.MagicMenu)}：魔法";
+        return $"{k.KingMoveLabel}：王将を動かす（斜めも） ／ {k.AttackLabel}＋方向：攻撃 ／ {k.LabelOf(SeatAction.ForgeMenu)}：錬成 ／ {k.LabelOf(SeatAction.MagicMenu)}：魔法";
     }
 
     // 棋士戦の短い案内（メニューを閉じたとき）。王将はカーソルで選んで動かす
@@ -876,7 +894,7 @@ public partial class GameSystem
     // 王将の直接操作の操作の一覧（開始時の案内文・HUD・ルール説明）
     public static string DirectKeyHint(SeatKeys k)
     {
-        return $"王将の移動 {k.KingMoveLabel}（斜めも。倒し続けると続けて動く）・錬成 {k.LabelOf(SeatAction.ForgeMenu)}・魔法 {k.LabelOf(SeatAction.MagicMenu)}・" +
+        return $"王将の移動 {k.KingMoveLabel}（斜めも。倒し続けると続けて動く）・攻撃 {k.AttackLabel}＋方向・錬成 {k.LabelOf(SeatAction.ForgeMenu)}・魔法 {k.LabelOf(SeatAction.MagicMenu)}・" +
                $"メニューの中：{k.MenuCycleLabel} で選ぶ／{k.LabelOf(SeatAction.Ok)} で決定／{k.LabelOf(SeatAction.Cancel)} で戻る・時間停止の解除 {k.LabelOf(SeatAction.Release)}";
     }
 }

@@ -313,6 +313,7 @@ public class SpecialMoveFx : MonoBehaviour
     {
         SpecialContext ctx = gameSystem != null ? gameSystem.ActiveSpecial : null;
         if (ctx == null || newPieceFx == null) return;
+        if (gameSystem.KingFallOf(defeat) != null) return; // 決着の王将は BasicMoveFx.KingFall
         if (defeat.Kind == DefeatKind.Vanish && defeat.Reason == GameSystem.ReasonExplosion) return;
         GamePiece source = defeat.Piece;
         if (source == null) return;

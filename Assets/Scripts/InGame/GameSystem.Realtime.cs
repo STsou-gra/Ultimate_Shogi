@@ -207,7 +207,7 @@ public partial class GameSystem
             s.Status = IsRaid
                 ? (Policy.IsPlayerSeat(s.Owner.Value)
                     ? $"【討伐任務】 {(BossDefinition != null ? BossDefinition.Name : "ボス")}を倒せ！ あなたが動かすのは王将だけ（ほかの駒は味方の CPU）。" +
-                      $"駒をボスのマスへ動かすと攻撃（駒は元のマスへ戻る）。赤く光るマスからは逃げよう（{RealtimeKeyHint(s.Keys)}）"
+                      $"{s.Keys.AttackLabel} を押しながらボスや敵の方へ動かすと体当たりで攻撃。赤く光るマスからは逃げよう（{RealtimeKeyHint(s.Keys)}）"
                     : "【ボス】")
                 : IsCpuSide(s.Owner.Value)
                 ? $"【CPU】 {CpuLevels.Label(MatchSetup.CpuLevel)}が {Policy.Ruleset.CpuIntervalSec[CpuLevels.Clamp(MatchSetup.CpuLevel)]:0.0} 秒ごとに動く"
@@ -535,8 +535,9 @@ public partial class GameSystem
                 return;
             }
             TimeStopState stopped = timeStop;
+            bool kingAttack = plan.Action.type == MatchActionType.Move && IsKingAttack(plan.Piece, plan.Action.to.x, plan.Action.to.y);
             ExecutePlan(plan);
-            AfterRealtimeAction(plan, stopped);
+            AfterRealtimeAction(plan, stopped, kingAttack);
             boardChangedThisStep = true;
 
             // ハッシュはこの行動の処理が終わった直後（次の行動・次の tick の前）に取る（Prototype の RealtimeMatch.play の entry.hash）
@@ -579,11 +580,12 @@ public partial class GameSystem
     }
 
     // 行動のあと（Prototype の afterRealtimeAction）：手数 → 連打の間隔 → 停止世界の回数（錬成は数えない）→ 勝敗 → 超常魔法の解放の判定。
-    // 手番はないので交代しない。ファランクス・アンデッドの自動行動・世界の終わりは時間で進む（RealtimeTick）
-    void AfterRealtimeAction(ActionPlan plan, TimeStopState stopped)
+    // 手番はないので交代しない。ファランクス・アンデッドの自動行動・世界の終わりは時間で進む（RealtimeTick）。
+    // kingAttack は王将の攻撃だったか（IsKingAttack。討伐任務は間隔が長くなる）
+    void AfterRealtimeAction(ActionPlan plan, TimeStopState stopped, bool kingAttack)
     {
         match.Turn.AdvanceMove();
-        int cd = Policy.PieceCooldownTicks;
+        int cd = Policy.CooldownTicksAfter(kingAttack);
         if (cd > 0 && plan.Piece != null && IsOnBoard(plan.Piece)) plan.Piece.cooldownUntilTick = match.Clock.Tick + cd;
 
         TimeStopState ts = timeStop;
@@ -618,6 +620,15 @@ public partial class GameSystem
         }
         CheckTranscendentUnlock();
         UpdateActivePlayerSkillUI();
+    }
+
+    // piece を (x, y) へ動かすと、王将の攻撃になるか（ボス・相手の駒のいるマス。動かす前に調べる）
+    bool IsKingAttack(GamePiece piece, int x, int y)
+    {
+        if (piece == null || piece.type != PieceType.King) return false;
+        if (BossAt(x, y)) return true;
+        GamePiece target = gameBoard.GetPieceAt(x, y);
+        return target != null && target.player != piece.player;
     }
 
     // 時間停止を解除して予定をまとめて処理し、両方の席の選択をやめる（盤面が大きく変わるので）

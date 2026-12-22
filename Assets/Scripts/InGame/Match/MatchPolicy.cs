@@ -224,6 +224,14 @@ public class MatchPolicy
     // 動いた駒が次の行動をできるようになるまでの tick（合戦将棋型。0 なら制限なし）
     public int PieceCooldownTicks => IsRealtime ? SecToTicks(Ruleset.PieceCooldownSec) : 0;
 
+    // 行動した駒が次の行動をできるようになるまでの tick。kingAttack は王将の攻撃（ボス・相手の駒のいるマスへの移動）のあとか
+    // （討伐任務は GameModeDef.KingAttackCooldownSec。ふつうの移動より短くはしない）
+    public int CooldownTicksAfter(bool kingAttack)
+    {
+        if (!IsRealtime || !kingAttack) return PieceCooldownTicks;
+        return System.Math.Max(PieceCooldownTicks, SecToTicks(Mode.KingAttackCooldownSec));
+    }
+
     // 駒 p が連打の間隔のために、まだ行動できないか
     public bool IsCoolingDown(GamePiece p)
     {

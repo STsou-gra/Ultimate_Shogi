@@ -28,6 +28,40 @@ static partial class SnapshotSuite
         TestRaidHashAndState();
         TestRaidKifus();
         TestRaidKingOnly();
+        TestRaidKingAttackCooldown();
+    }
+
+    // ------------------------------------------------------------
+    //  討伐任務の王将の攻撃（ボス・相手の駒のマスへの移動）のあとは、0.5 秒動けない（ふつうの移動とほかの駒の攻撃は 0.3 秒のまま）
+    // ------------------------------------------------------------
+    static void TestRaidKingAttackCooldown()
+    {
+        Check(MatchPolicy.SecToTicks(GameModes.BossRaid.KingAttackCooldownSec) == 10 && GameModes.Versus.KingAttackCooldownSec == 0f, "王将の攻撃の間隔: 討伐任務は 10 tick・基本対戦はなし");
+        {
+            BoardSnapshot s = RaidWith((PieceType.King, 4, 3));
+            FreezeAi(s);
+            SnapshotPiece king = PAt(s, 4, 3);
+            int hp = s.boss.hp;
+            Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 2)) && s.boss.hp == hp - 1 && king.cooldownUntil == 10, $"王将の攻撃: ボスに 1 ダメージ・間隔は 10 tick（{king.cooldownUntil}）");
+            BoardSimulator.Advance(s, 9);
+            Check(!BoardSimulator.CanApply(s, PMove(s, 4, 3, 4, 2)) && !BoardSimulator.CanApply(s, PMove(s, 4, 3, 4, 4)), "王将の攻撃: 9 tick では攻撃も移動もできない");
+            BoardSimulator.Advance(s, 1);
+            Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 4)) && king.cooldownUntil == 16, $"王将の移動: 10 tick で動け、移動の間隔は 6 tick（{king.cooldownUntil}）");
+        }
+        {
+            // 相手の駒を取る攻撃（王将は取ったマスへ進む）
+            BoardSnapshot s = RaidWith((PieceType.King, 4, 6));
+            FreezeAi(s);
+            SnapshotPiece king = PAt(s, 4, 6);
+            SnapshotPiece oni = SpawnP(s, 4, 5);
+            Check(BoardSimulator.Apply(s, PMove(s, 4, 6, 4, 5)) && !s.Contains(oni) && PAt(s, 4, 5) == king && king.cooldownUntil == 10, $"王将の攻撃: 手下を倒したあとも 10 tick（{king.cooldownUntil}）");
+        }
+        {
+            BoardSnapshot s = RaidWith((PieceType.Pawn, 4, 3));
+            FreezeAi(s);
+            SnapshotPiece fu = PAt(s, 4, 3);
+            Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 2)) && fu.cooldownUntil == 6, $"王将以外の攻撃: 6 tick のまま（{fu.cooldownUntil}）");
+        }
     }
 
     // ------------------------------------------------------------
@@ -1023,6 +1057,10 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     static void TestRaidKifus()
     {
+        // 王将の攻撃のあとの間隔は Unity 版だけの規則なので、Prototype の棋譜を再生する間は切る（TestRaidKingAttackCooldown で別に確かめる）
+        float keepCooldown = GameModes.BossRaid.KingAttackCooldownSec;
+        GameModes.BossRaid.KingAttackCooldownSec = 0f;
+        using IDisposable restoreCooldown = new Restore(() => GameModes.BossRaid.KingAttackCooldownSec = keepCooldown);
         foreach (string name in new[]
                  {
                      "raid-akaoni-1.json", "raid-akaoni-2.json", "raid-akaoni-3.json", "raid-akaoni-4.json",

@@ -183,6 +183,7 @@ public partial class GameSystem : MonoBehaviour
     {
         OnDestroyRealtime(); // 合戦将棋型の案内文の読み替えを戻す（GameSystem.Realtime.cs）
         OnDestroyKifu();     // 棋譜の再生の速さを戻す（GameSystem.Kifu.cs）
+        OnDestroyKingFall();  // 決着のスローモーションの途中なら、時間の速さを戻す（GameSystem.KingFall.cs）
         OnDestroyRaidClear(); // 討伐成功のスローモーションの途中なら、時間の速さを戻す（GameSystem.Boss.cs）
     }
 
@@ -381,6 +382,8 @@ public partial class GameSystem : MonoBehaviour
                 GameResult.Winner = isDraw ? (PlayerType?)null : winner;
                 // 討伐任務の討伐成功：最後の討伐対象を倒した瞬間から少しの間スローモーションにしてから結果画面へ（GameSystem.Boss.cs）
                 if (WantsRaidClearSlowmo) StartCoroutine(RaidClearSlowmoThenResult());
+                // 通常対局で最後の王将が取られた：スローモーションの演出を見せてから結果画面へ（GameSystem.KingFall.cs）
+                else if (kingFallPlaying) StartCoroutine(ResultAfterKingFall());
                 else sceneManager.GameOver();
                 break;
         }

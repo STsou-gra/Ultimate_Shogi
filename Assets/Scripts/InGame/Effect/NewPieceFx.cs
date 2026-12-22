@@ -276,6 +276,41 @@ public class NewPieceFx : MonoBehaviour
         seq.OnComplete(() => Destroy(root));
     }
 
+    // 叩いた光：白く眩しい芯と、四方へ鋭く伸びる光の筋・火花（火や煙は出さない）。power は大きさ（1 = 約 6 マスに光が伸びる）
+    public void StrikeLight(Vector3 pos, Color color, float power)
+    {
+        GlowBall(pos, color, 0.6f, 5f * power, 0.3f, 0.4f, 0.05f);
+        GlowBall(pos, Color.white, 0.6f, 2.6f * power, 0.2f, 0.3f, 0.05f);
+
+        float turn = Random.Range(-12f, 12f);
+        const int streaks = 6;
+        for (int i = 0; i < streaks; i++)
+        {
+            bool main = i % 3 == 0; // 長い筋は十字に近い 2 本
+            float angle = turn + (main ? i * 30f : i * 30f + Random.Range(-10f, 10f));
+            float length = (main ? 6.5f : Random.Range(2.6f, 4f)) * power;
+            float width = (main ? 0.42f : 0.26f) * power;
+            SpriteRenderer sr = CreateSprite("StrikeRay", glowSprite, pos, fxOrder + 1);
+            sr.color = i % 2 == 0 ? Color.white : Color.Lerp(color, Color.white, 0.4f);
+            Transform t = sr.transform;
+            t.rotation = ScreenRotation * Quaternion.Euler(0f, 0f, angle);
+            t.localScale = new Vector3(length * 0.2f, width, 1f);
+            Sequence seq = DOTween.Sequence().SetLink(sr.gameObject);
+            seq.Insert(0f, t.DOScaleX(length, 0.12f).SetEase(Ease.OutExpo));
+            seq.Insert(0.08f, t.DOScaleY(0f, 0.24f).SetEase(Ease.InQuad));
+            seq.Insert(0.12f, sr.DOFade(0f, 0.2f));
+            seq.OnComplete(() => Destroy(sr.gameObject));
+        }
+
+        fx.Shockwave(pos, Color.white, 5f * power, 0.35f);
+        fx.Shockwave(pos, color, 8f * power, 0.5f);
+
+        PieceFx.BurstOptions sparks = PieceFx.BurstOptions.Default;
+        sparks.count = Mathf.RoundToInt(44 * power); sparks.colors = new[] { Color.white, Hex(0xfff3b0), color }; sparks.speed = 620f * PX * power;
+        sparks.life = 0.5f; sparks.size = 0.2f; sparks.drag = 0.9f;
+        fx.Burst(pos, sparks);
+    }
+
     // 着弾の小さな爆発（火球・衝撃波・火花・煙）
     public void Impact(Vector3 pos, Color color)
     {
@@ -303,6 +338,7 @@ public class NewPieceFx : MonoBehaviour
     {
         GamePiece source = defeat.Piece;
         if (source == null) return;
+        if (gameSystem.KingFallOf(defeat) != null) return; // 決着の王将は BasicMoveFx.KingFall
 
         if (defeat.Kind == DefeatKind.Vanish && defeat.Reason == GameSystem.ReasonExplosion
             && lastExplosion != null && lastExplosionFrame == Time.frameCount)

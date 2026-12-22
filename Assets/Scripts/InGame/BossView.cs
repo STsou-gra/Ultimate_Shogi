@@ -885,7 +885,9 @@ public class BossView : MonoBehaviour
                 }
                 if (def.MinionsOutliveBoss) sb.Append($"<color=#FFD54A>勝ち：HP 0 ＋ 兵の全滅（残り {soldiers} 体。防壁は残ってよい）</color>\n");
             }
-            sb.Append("<color=#B0B0BC>駒をボスのマスへ動かすと攻撃（駒は元のマスへ戻る）</color>");
+            SeatKeys keys = gameSystem.KeysOf(PlayerType.Player1);
+            string attack = keys != null && keys.DirectKing ? $"{keys.AttackLabel} を押しながら敵の方へ：王将の体当たり" : "駒をボスのマスへ動かすと攻撃（駒は元のマスへ戻る）";
+            sb.Append($"<color=#B0B0BC>{attack}</color>");
             listText.text = sb.ToString();
         }
     }

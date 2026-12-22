@@ -52,6 +52,8 @@ public class InputSeat
     public ForgeRecipe PlacingRecipe;    // 置く場所を選んでいる錬成の駒（Menu = ForgePlace のとき）
     public Vector2Int CursorHeldDir;     // カーソルを動かしている向き（倒し続けたときの繰り返し用）
     public float CursorRepeatAt;         // 次にカーソルを繰り返し動かす時刻（Time.unscaledTime）
+    // 攻撃のボタン（A）を一度離すまで攻撃しないか。メニューの決定・RT ＋ A の A を押したままにしても、体当たりにならないようにする
+    public bool AttackWaitsRelease = true;
 
     public InputSeat(PlayerType? owner, SeatKeys keys)
     {
@@ -73,8 +75,9 @@ public class InputSeat
 public enum DirectMenu { None, Forge, ForgePlace, Magic }
 
 // 席の操作（キーボードのキーとパッドのボタンの両方に割り当てる）。
-// ForgeMenu・MagicMenu・MenuPrev・MenuNext は討伐任務のメニュー（SeatKeys.RaidMenus）だけで使う
-public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Snipe, Release, Orient, NoPromote, ForgeMenu, MagicMenu, MenuPrev, MenuNext }
+// ForgeMenu・MagicMenu・MenuPrev・MenuNext は討伐任務のメニュー（SeatKeys.RaidMenus）だけで使う。
+// Attack は王将の直接操作（SeatKeys.DirectKing）だけで使う（押しながら動かすと体当たり）
+public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Snipe, Release, Orient, NoPromote, ForgeMenu, MagicMenu, MenuPrev, MenuNext, Attack }
 
 // 席のキーの割り当て（キーボード）と、パッドの割り当て。
 //
@@ -92,6 +95,7 @@ public class SeatKeys
     public Key[] Ok, Cancel;
     public Key[] Hand, Special, Snipe, Release, Orient, NoPromote;
     public Key[] Forge;  // 錬成（レシピの順）
+    public Key[] Attack; // 押しながら動かすと攻撃（王将の直接操作だけ）
     public Key[] Skills; // 魔法（編成の枠の順。空なら キーでは使えない＝スキルボタンをクリック）
 
     // 決定・取消を GameController（F・Space の押下の検出）で読むか（本将棋型の今までの操作）
@@ -102,6 +106,7 @@ public class SeatKeys
 
     // 王将を直接動かす席か（討伐任務。GameSystem.DirectKing.cs）：
     //   左スティック・十字キー（キーボードは W・A・S・D／矢印。同時押しで斜め）で王将が 8 方向へ 1 マスずつ動く（倒し続けると続けて動く）。
+    //   ボス・相手の駒のマスへは、A（キーボードは F・Enter・Space）を押しながら動かしたときだけ入る（体当たり）。
     //   錬成は Y（キーボード H）でメニュー → LB・RB で駒を選んで A → 盤全体からマスを選んで A で置く。
     //   魔法は X（キーボード E）でメニュー → LB・RB で魔法を選んで A → 対象を選ぶ魔法はマスを選んで A、選ばない魔法はすぐ発動。
     //   メニューを開いている間は王将は動かない（同じボタンをもう一度押すと閉じる）
@@ -180,11 +185,13 @@ public class SeatKeys
 
     // 討伐任務：プレイヤーは 1 人なので、キーボード全体を使う（KassenSolo と同じ）。錬成できる駒が多い（初期配置の駒の種類 ＋ 錬成駒）ので、
     // 錬成のキーを Z・X・C・V・B・N・M・,・.・/・; まで使う（押すとその駒を置く場所の選択へ）。
-    // 王将を直接動かす（DirectKing）：H（持ち駒のキー）で錬成メニュー、E（必殺技のキー）で魔法メニュー
+    // 王将を直接動かす（DirectKing）：H（持ち駒のキー）で錬成メニュー、E（必殺技のキー）で魔法メニュー。
+    // 攻撃は決定のキーと Space（メニューの外では取消を使わない。W・A・S・D を押しながら親指で押せる）
     public static SeatKeys RaidSolo(string name)
     {
         SeatKeys k = KassenSolo(name);
         k.Forge = K(Key.Z, Key.X, Key.C, Key.V, Key.B, Key.N, Key.M, Key.Comma, Key.Period, Key.Slash, Key.Semicolon);
+        k.Attack = K(Key.F, Key.Space, Key.Enter, Key.NumpadEnter);
         k.DirectKing = true;
         k.RaidMenus = true;
         return k;
@@ -242,6 +249,7 @@ public class SeatKeys
             case SeatAction.NoPromote: return NoPromote;
             case SeatAction.ForgeMenu: return Hand;     // 王将の直接操作：持ち駒のキー（H）で錬成メニュー
             case SeatAction.MagicMenu: return Special;  // 王将の直接操作：必殺技のキー（E）で魔法メニュー
+            case SeatAction.Attack: return Attack;
             // MenuPrev・MenuNext はキーボードのキーなし（メニューの中は ← →・A D で選ぶ）
         }
         return null;
@@ -266,6 +274,7 @@ public class SeatKeys
             case SeatAction.MagicMenu: return PadInput.Button.X;
             case SeatAction.MenuPrev: return PadInput.Button.LB;
             case SeatAction.MenuNext: return PadInput.Button.RB;
+            case SeatAction.Attack: return PadInput.Button.A;
         }
         return null;
     }
@@ -293,6 +302,9 @@ public class SeatKeys
         }
         return false;
     }
+
+    // 攻撃のボタン（A）・キーを押しているか（王将の直接操作。LT・RT を押しているかは見ない）
+    public bool AttackHeld => Held(Attack) || PadInput.Held(PadInput.Button.A, PadSlot);
 
     // 操作 a がパッドでこのフレームに押されたか。LT（錬成）・RT（魔法）を押している間は、ふだんの操作にしない
     public bool PadPressed(SeatAction a)
@@ -387,6 +399,9 @@ public class SeatKeys
 
     // 王将を動かす操作の表示名（王将の直接操作。「左スティック・十字キー」／「W・A・S・D」）
     public string KingMoveLabel => ShowsPad ? "左スティック・" + PadInput.DirName : Labels(Up, Left, Down, Right);
+
+    // 攻撃のボタンの表示名（王将の直接操作。「A」／「F・Space」）
+    public string AttackLabel => ShowsPad ? LabelOf(SeatAction.Attack) : $"{Label(Attack, 0)}・{Label(Attack, 1)}";
 
     // 魔法のキーのまとめ（「1〜5」／「RT+A・B・X・Y・RB」。なければ ""）
     public string SkillRangeLabel

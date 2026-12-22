@@ -7,6 +7,7 @@ using DG.Tweening;
 //  成り     … 金色の衝撃波と光の粒、駒が弾んで「成！」
 //  王手     … 画面中央に大きな「王手！」と画面の揺れ
 //  王将を取った … 「王 討ち取り！」（王将が2枚以上あって対局が続くときも出る）
+//  決着     … 通常対局で最後の王将を取った：スローモーションの中で、叩いた光 → 王将が震える → 弾き飛ばされて取られる（KingFall）
 //  手番     … 対局の最初に「対局開始」、2手目からは手番の始まりに「☗ 先手の番」「☖ 後手の番」
 //  打ち込み解禁 … 「敵陣への打ち込み 解禁！」
 //  エナジー … 増減のたびに、そのプレイヤーの側の盤の縁（自陣の奥の辺）に「+N エナジー」「-N エナジー」
@@ -51,6 +52,12 @@ public class BasicMoveFx : MonoBehaviour
         if (defeat.Kind != DefeatKind.Capture || !defeat.By.HasValue || defeat.Piece == null) return;
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         if (newPieceFx == null) return;
+        KingFallInfo fall = gameSystem.KingFallOf(defeat);
+        if (fall != null)
+        {
+            KingFall(fall); // 決着の取り（必殺技・狙撃の取りでも、ここで演出する）
+            return;
+        }
         CaptureEnergy(defeat); // 取ったマスに「+N」（必殺技・狙撃の取りでも出す）
         if (gameSystem.ActiveSpecial != null || gameSystem.IsSnipeCapture) return;
 
@@ -88,6 +95,81 @@ public class BasicMoveFx : MonoBehaviour
         seq.Append(gt.DOLocalMove(end, 0.55f).SetEase(Ease.InQuad));
         seq.Join(gt.DOLocalRotate(new Vector3(0f, 0f, 720f), 0.55f, RotateMode.LocalAxisAdd));
         seq.Join(gt.DOScale(gt.localScale * 0.85f, 0.55f));
+        seq.OnComplete(() => Destroy(ghost));
+    }
+
+    // 決着（通常対局で最後の王将を取った）。時間は Time.timeScale に従う：GameSystem.KingFall.cs のスローモーション（0.25 倍・実時間 5 秒）で
+    // 見せるので、当たってから 1 秒（実時間 4 秒）に収める。
+    //  0 秒 叩いた光・王将が押されて浮き上がる → 震えながら小さな光が 2 回 → KingLaunchAt 秒 もう一度強く光り、
+    //  いつもの取りと同じく、回転しながら取った側の画面端へ飛ばされる →「王 討ち取り！」
+    private const float KingLaunchAt = 0.22f;
+    private const float KingFlyTime = 0.6f;
+
+    void KingFall(KingFallInfo fall)
+    {
+        PieceDefeat defeat = fall.Defeat;
+        PlayerType by = defeat.By.Value;
+        Color color = by == PlayerType.Player1 ? Player1Color : Player2Color;
+        Vector3 cellPos = CellWorld(defeat.X, defeat.Y);
+
+        // 文字は王将のいたマスに出す（端の筋では画面の端に切れないよう、内側へ寄せる）
+        Vector3 textPos = CellWorld(defeat.X, Mathf.Clamp(defeat.Y, 2, 6));
+        DOVirtual.DelayedCall(fall.HitDelay + KingLaunchAt + 0.3f, () =>
+            newPieceFx.PopText("王 討ち取り！", textPos, 72f, Color.white, Hex(0xff1744), Hex(0x2a0000), 24f, 1.2f), false).SetLink(gameObject);
+
+        GameObject ghost = newPieceFx.CreateGhost(defeat.Piece, gameSystem.ActiveSpecial != null);
+        if (ghost == null) return;
+        Transform gt = ghost.transform;
+        Vector2 cell = GameHelper.CalcPanelLocation(defeat.X, defeat.Y);
+        Vector3 home = new Vector3(cell.x, cell.y, gt.localPosition.z);
+        Vector3 pushed = home + (Vector3)(fall.Push * 0.4f);
+        Vector3 baseScale = gt.localScale;
+        Vector2 edge = GameHelper.CalcPanelLocation(defeat.X, defeat.Y - SpecialContext.Forward(by) * 12); // いつもの取りと同じ
+        Vector3 end = new Vector3(edge.x, edge.y, home.z);
+
+        Sequence seq = DOTween.Sequence().SetLink(ghost);
+        if ((gt.localPosition - home).sqrMagnitude > 0.0001f && fall.HitDelay > 0f) seq.Append(gt.DOLocalMove(home, fall.HitDelay).SetEase(Ease.Linear));
+        else seq.AppendInterval(fall.HitDelay);
+        float hit = fall.HitDelay;
+
+        // 叩いた瞬間
+        seq.InsertCallback(hit, () =>
+        {
+            if (ghost == null) return;
+            foreach (SpriteRenderer sr in ghost.GetComponentsInChildren<SpriteRenderer>(true)) sr.sortingOrder += 250; // 取った駒（移動中は +100）と光（NewPieceFx の 210〜211）より手前：光を背に王将が見える
+            newPieceFx.Flash(Hex(0xfffbe6), 0.45f, 0.1f);
+            newPieceFx.StrikeLight(cellPos, Gold, 1f);
+            fx.Shake(12f, 0.2f);
+        });
+        // 押されて、震える
+        seq.Insert(hit, DOVirtual.Float(0f, 1f, KingLaunchAt, k =>
+        {
+            if (gt == null) return;
+            float shake = 0.09f * (1f - 0.4f * k);
+            Vector3 tremble = new Vector3(Mathf.Sin(Time.time * 190f), Mathf.Cos(Time.time * 155f), 0f) * shake;
+            gt.localPosition = Vector3.Lerp(home, pushed, 1f - (1f - k) * (1f - k) * (1f - k)) + tremble;
+            gt.localScale = baseScale * (1f + 0.3f * Mathf.Sin(Mathf.PI * 0.5f * Mathf.Min(1f, k * 2f)));
+        }).SetEase(Ease.Linear));
+        for (int i = 0; i < 2; i++)
+        {
+            Vector3 offset = Quaternion.Euler(0f, 0f, i * 180f + 35f) * Vector3.right * 0.4f;
+            seq.InsertCallback(hit + 0.08f + 0.07f * i, () =>
+            {
+                if (ghost != null) newPieceFx.StrikeLight(gt.position + offset, color, 0.35f);
+            });
+        }
+        // 弾き飛ばされて取られる
+        float launch = hit + KingLaunchAt;
+        seq.InsertCallback(launch, () =>
+        {
+            if (ghost == null) return;
+            newPieceFx.Flash(Color.white, 0.25f, 0.08f);
+            newPieceFx.StrikeLight(gt.position, color, 0.8f);
+            fx.Shake(9f, 0.2f);
+        });
+        seq.Insert(launch, gt.DOLocalMove(end, KingFlyTime).SetEase(Ease.InQuad));
+        seq.Insert(launch, gt.DOLocalRotate(new Vector3(0f, 0f, 720f), KingFlyTime, RotateMode.LocalAxisAdd).SetEase(Ease.InQuad));
+        seq.Insert(launch, gt.DOScale(baseScale * 0.85f, KingFlyTime));
         seq.OnComplete(() => Destroy(ghost));
     }
 
