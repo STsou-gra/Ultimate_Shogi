@@ -954,13 +954,13 @@ public static partial class BoardSimulator
         if (i >= 0) s.Player(owner).hand[i]++;
     }
 
-    // エナジーを加える（GameSystem.AddPoint・EnergyState.Gain と同じ。上限は MatchConfig.EnergyMax）
+    // エナジーを加える（GameSystem.AddPoint・EnergyState.Gain と同じ。上限は BoardSnapshot.energyMax）
     static void AddEnergy(BoardSnapshot s, PlayerType owner, int amount)
     {
         if (amount <= 0) return;
         SnapshotPlayer p = s.Player(owner);
         int after = p.energy + amount;
-        if (MatchConfig.EnergyMax > 0 && after > MatchConfig.EnergyMax) after = System.Math.Max(p.energy, MatchConfig.EnergyMax);
+        if (s.energyMax > 0 && after > s.energyMax) after = System.Math.Max(p.energy, s.energyMax);
         p.energy = after;
     }
 

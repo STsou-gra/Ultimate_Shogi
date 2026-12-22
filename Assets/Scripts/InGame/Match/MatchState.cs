@@ -97,10 +97,11 @@ public class MatchState
     // (x, y) がボスのマスか（倒れたボスはどのマスも占めない）
     public bool BossAt(int x, int y) => Boss != null && Boss.Covers(x, y);
 
-    public MatchState(PlayerType firstPlayer, uint seed, BattleRuleset ruleset = null, GameModeDef mode = null)
+    // energyMax：エナジーの上限（0 = 上限なし。版 4 までの棋譜の再生で使う）
+    public MatchState(PlayerType firstPlayer, uint seed, BattleRuleset ruleset = null, GameModeDef mode = null, int energyMax = MatchConfig.EnergyMax)
     {
         Turn = new TurnState(firstPlayer);
-        Energy = new EnergyState();
+        Energy = new EnergyState(energyMax);
         Rng = new GameRng(seed);
         Policy = new MatchPolicy(ruleset, this, mode);
         if (Policy.IsRealtime) Clock = new MatchClock();

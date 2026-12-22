@@ -219,6 +219,7 @@ public sealed class KishiSearch : ICpuThinker
     int shieldCost;
     int energy;
     int turnEnergy;
+    int energyMax; // エナジーの上限（0 = 上限なし）
     int shieldCooldown;
     int shieldWait;
 
@@ -379,6 +380,7 @@ public sealed class KishiSearch : ICpuThinker
         shieldSide = side;
         shieldCost = System.Math.Max(0, skill.cost);
         energy = sp.energy;
+        energyMax = s.energyMax;
         turnEnergy = s.Mode.TurnEnergy((PlayerType)side);
         shieldCooldown = s.Mode.KingShieldCooldown;
         shieldWait = s.KingShieldWait((PlayerType)side);
@@ -398,7 +400,7 @@ public sealed class KishiSearch : ICpuThinker
             return;
         }
         int after = energy + turnEnergy;
-        if (MatchConfig.EnergyMax > 0 && after > MatchConfig.EnergyMax) after = System.Math.Max(energy, MatchConfig.EnergyMax);
+        if (energyMax > 0 && after > energyMax) after = System.Math.Max(energy, energyMax);
         energy = after;
     }
 

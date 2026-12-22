@@ -445,6 +445,20 @@ static partial class SnapshotSuite
 
     static void TestApply()
     {
+        // エナジーの上限（energyMax）：超えた分は捨てる。0 なら上限なし（Prototype と同じ）
+        foreach (int max in new[] { MatchConfig.EnergyMax, 0 })
+        {
+            BoardSnapshot s = Basic();
+            s.energyMax = max;
+            s.players[0].energy = 50;
+            s.players[1].energy = 48;
+            Put(s, PieceType.Rook, P1, 4, 4);
+            Put(s, PieceType.GoldGeneral, P2, 4, 7);
+            Check(BoardSimulator.Apply(s, Mv(4, 4, 4, 7)), "energyMax: apply");
+            int e1 = max > 0 ? 50 : 51, e2 = max > 0 ? 50 : 48 + 3 + 1;
+            Check(s.players[0].energy == e1 && s.players[1].energy == e2, $"energyMax {max}: エナジー {s.players[0].energy}/{s.players[1].energy}");
+            Check(BoardSnapshot.FromJson(s.ToJson()).energyMax == max, "energyMax: JSON で往復する");
+        }
         // 取り：取られた側が価値の全額、取った側が半分。持ち駒になる。手番が後手へ（ターン数はそのまま、後手 +1）
         {
             BoardSnapshot s = Basic();

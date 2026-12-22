@@ -251,6 +251,7 @@ public static partial class MatchSnapshotChecks
     // 棋譜の版 2 から：討伐任務のボス（config.boss）と編成（setup）を記録し、読み直せる。版 1（基本対戦）も読める。
     // 版 3 から：合戦将棋型の隕石は着弾してから炎上する。版 2 までの棋譜は、発動した時点で炎上する決まりのまま再生する（IgnitesImmediately）。
     // 版 4 から：着弾してから駒・ボスに当たる。版 3 までの棋譜は、発動した時点で当たる決まりのまま再生する（MeteorHitsImmediately）。
+    // 版 5 から：エナジーに上限がある。版 4 までの棋譜は、上限なしのまま再生する（EnergyUncapped）。
     // 知らないボス・正しくない編成の棋譜は読まない
     public static void CheckRaidKifuVersion2()
     {
@@ -258,7 +259,8 @@ public static partial class MatchSnapshotChecks
         KifuFile k = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, BossDefs.Akaoni.Id, formation);
         k.actions.Add(new KifuEntry { type = MatchActionType.Move, owner = 0, t = 12, from = new MatchSquare(2, 4), to = new MatchSquare(3, 4), hash = "0123abcd" });
         k.endTick = 40;
-        Equal(4, k.version, "新しい棋譜の版");
+        Equal(5, k.version, "新しい棋譜の版");
+        True(!k.EnergyUncapped, "新しい棋譜のエナジーに上限がない");
         True(!k.MeteorHitsImmediately, "新しい棋譜の隕石が、発動した時点で当たる決まりになっている");
         True(!k.IgnitesImmediately, "新しい棋譜の隕石がすぐ炎上する決まりになっている");
         string json = k.ToJson();
@@ -272,24 +274,43 @@ public static partial class MatchSnapshotChecks
 
         // 版 1（討伐任務を足す前の棋譜。config.boss・setup がない）も読める
         KifuFile v1 = KifuFile.Create(5u, null, null, BattleRulesets.Honshogi);
-        string old = v1.ToJson().Replace("\"version\": 4", "\"version\": 1");
+        string old = v1.ToJson().Replace("\"version\": 5", "\"version\": 1");
         True(old.Contains("\"version\": 1"), "版 1 の棋譜の JSON を作れない");
         KifuFile readOld = KifuFile.Parse(old);
         True(readOld.config.mode == "versus" && readOld.config.boss == "" && readOld.setup.pieces.Count == 0, "版 1 の棋譜を基本対戦として読めない");
 
-        KifuFile v2 = KifuFile.Parse(json.Replace("\"version\": 4", "\"version\": 2"));
+        KifuFile v2 = KifuFile.Parse(json.Replace("\"version\": 5", "\"version\": 2"));
         True(v2.version == 2 && v2.IgnitesImmediately && readOld.IgnitesImmediately, "版 2 までの棋譜は、隕石がすぐ炎上する決まりで再生する");
 
-        KifuFile v3 = KifuFile.Parse(json.Replace("\"version\": 4", "\"version\": 3"));
+        KifuFile v3 = KifuFile.Parse(json.Replace("\"version\": 5", "\"version\": 3"));
         True(v3.MeteorHitsImmediately && !v3.IgnitesImmediately && v2.MeteorHitsImmediately, "版 3 の棋譜は、隕石が発動した時点で当たり、着弾してから炎上する決まりで再生する");
 
-        ExpectKifuError(json.Replace("\"version\": 4", "\"version\": 5"), "知らない版の棋譜を読めてしまう");
+        KifuFile v4 = KifuFile.Parse(json.Replace("\"version\": 5", "\"version\": 4"));
+        True(v4.EnergyUncapped && !v4.MeteorHitsImmediately && v3.EnergyUncapped, "版 4 までの棋譜は、エナジーの上限なしで再生する");
+
+        ExpectKifuError(json.Replace("\"version\": 5", "\"version\": 6"), "知らない版の棋譜を読めてしまう");
         ExpectKifuError(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"nobody\""), "知らないボスの棋譜を読めてしまう");
         KifuFile dai = KifuFile.Parse(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"daishogun\""));
         Equal("daishogun", dai.config.boss, "大将軍の棋譜のボス");
         KifuFile noKing = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, BossDefs.Akaoni.Id,
             new RaidFormation { pieces = new List<RaidPlacement> { new RaidPlacement(PieceType.Pawn, 2, 4) } });
         ExpectKifuError(noKing.ToJson(), "王将のいない編成の棋譜を読めてしまう");
+    }
+
+    // エナジーの上限：上限を超えた分は捨てる・使えばまた溜まる。上限なし（版 4 までの棋譜の再生）なら超えて溜まる
+    public static void CheckEnergyCap()
+    {
+        Equal(50, MatchConfig.EnergyMax, "エナジーの上限");
+        EnergyState e = new MatchState(PlayerType.Player1, 1u).Energy;
+        Equal(48, e.Gain(PlayerType.Player1, 48), "上限までの増加");
+        Equal(2, e.Gain(PlayerType.Player1, 5), "上限を超える増加は、上限までの分だけ");
+        Equal(0, e.Gain(PlayerType.Player1, 1), "上限のときは増えない");
+        Equal(50, e.Get(PlayerType.Player1), "上限のエナジー");
+        Equal(0, e.Get(PlayerType.Player2), "相手のエナジーは変わらない");
+        True(e.Spend(PlayerType.Player1, 30) && e.Get(PlayerType.Player1) == 20, "上限から 30 使うと 20");
+        EnergyState free = new MatchState(PlayerType.Player1, 1u, energyMax: 0).Energy;
+        free.Gain(PlayerType.Player1, 80);
+        Equal(80, free.Get(PlayerType.Player1), "上限なしのエナジー");
     }
 
     static void ExpectKifuError(string json, string message)

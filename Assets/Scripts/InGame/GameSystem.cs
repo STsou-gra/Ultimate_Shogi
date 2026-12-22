@@ -270,14 +270,17 @@ public partial class GameSystem : MonoBehaviour
         GameModeDef mode = DecideStartMode(out raidBoss, out raidFormation);
         if (raidBoss != null) ruleset = BattleRulesets.ById(raidBoss.RulesetId) ?? BattleRulesets.Kassen;
         PrewarmEffectSprites(raidBoss != null && !raidBoss.IsShogiBoss ? raidBoss : null); // 棋士戦は盤上のボスがいない
-        match = new MatchState(MatchConfig.FirstPlayer, seed, ruleset, mode);
+        int energyMax = IsReplaying && replay.Kifu.EnergyUncapped ? 0 : MatchConfig.EnergyMax; // 版 4 までの棋譜は、上限なしで再生する
+        match = new MatchState(MatchConfig.FirstPlayer, seed, ruleset, mode, energyMax);
         match.Policy.MeteorHitsImmediately = IsReplaying && replay.Kifu.MeteorHitsImmediately; // 版 3 まで
         match.Policy.IgnitesImmediately = IsReplaying && replay.Kifu.IgnitesImmediately; // 版 2 までの棋譜は、今までの決まりで再生する
         // エナジーの増減の「+N エナジー」（BasicMoveFx は Start で作られる。対局の準備の前に作られていなければ探す）
         match.Energy.Changed += (player, value, delta) =>
         {
             if (basicMoveFx == null) basicMoveFx = FindAnyObjectByType<BasicMoveFx>();
-            if (basicMoveFx != null && !match.Energy.IsQuietChange) basicMoveFx.Energy(player, delta); // 合戦将棋型の毎秒の +1 は出さない
+            if (match.Energy.IsQuietChange) return;                 // 合戦将棋型の毎秒の +1 は出さない
+            if (delta > 0 && !match.Policy.ShowsEnergyGain) return; // 討伐任務・棋士戦は、増えた分を出さない
+            if (basicMoveFx != null) basicMoveFx.Energy(player, delta);
         };
         Debug.Log($"対局の乱数のシード: {seed}　戦闘型: {ruleset.Name}");
         match.Turn.RoundEnded += OnRoundEnd;

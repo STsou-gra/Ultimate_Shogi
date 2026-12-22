@@ -84,7 +84,7 @@ public class RaidLoadoutView : MonoBehaviour
     private bool begun;
     private bool shogi;              // 棋士戦（GameSystem.IsShogiBoss）
     private InfoBox shogiSeat;       // 棋士戦のプレイヤーのパネル（説明欄の複製。Bar・Title・Cost・Body・State）
-    private int shownEnergy = -1;
+    private EnergyGaugeView shogiGauge; // 棋士戦のプレイヤーのエナジー（名前のすぐ下）
     private string shownSeatStatus;
     private string shownSeatState;
     private readonly List<int> magicOrder = new List<int>(); // 行 i に出す魔法の枠の番号
@@ -325,6 +325,21 @@ public class RaidLoadoutView : MonoBehaviour
             shogiSeat.body.fontSizeMin = 12f;
             shogiSeat.body.fontSizeMax = 17f;
         }
+        AddShogiGauge();
+    }
+
+    // 棋士戦のプレイヤーのパネル：名前のすぐ下にエナジーのゲージを置き、案内文の欄の上の端をその分下げる（コストの欄は使わない）
+    void AddShogiGauge()
+    {
+        if (shogiSeat.cost != null) shogiSeat.cost.gameObject.SetActive(false);
+        shogiGauge = EnergyGaugeView.Create("EnergyGauge", shogiSeat.root.transform, "エナジー", 19f, shogiSeat.title != null ? shogiSeat.title.font : null);
+        RectTransform rt = shogiGauge.Rect;
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.sizeDelta = new Vector2(-28f, 26f);
+        rt.anchoredPosition = new Vector2(0f, -44f);
+        if (shogiSeat.body != null) shogiSeat.body.rectTransform.offsetMax = new Vector2(shogiSeat.body.rectTransform.offsetMax.x, -76f);
     }
 
     static T FindPart<T>(GameObject root, string name) where T : Component
@@ -356,12 +371,7 @@ public class RaidLoadoutView : MonoBehaviour
     void RefreshShogiSeat()
     {
         if (shogiSeat == null || gameSystem.Match == null) return;
-        int energy = gameSystem.Match.Energy.Get(PlayerType.Player1);
-        if (energy != shownEnergy && shogiSeat.cost != null)
-        {
-            shownEnergy = energy;
-            shogiSeat.cost.text = CostText(energy);
-        }
+        shogiGauge.Show(gameSystem.Match.Energy.Get(PlayerType.Player1), gameSystem.Match.Energy.Max);
         string status = HandUIManager.Instance != null ? HandUIManager.Instance.StatusText : "";
         if (status != shownSeatStatus && shogiSeat.body != null)
         {

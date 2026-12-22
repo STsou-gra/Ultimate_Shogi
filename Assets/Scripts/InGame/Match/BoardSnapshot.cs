@@ -197,6 +197,8 @@ public class BoardSnapshot
     public List<MeteorStrike> meteors = new List<MeteorStrike>();
     // 合戦将棋型：隕石を発動してから炎上し始めるまでの tick（MatchPolicy.MeteorIgniteTicks。0 = すぐ炎上する：本将棋型・Prototype・版 2 までの棋譜）
     public int meteorIgniteTicks;
+    // エナジーの上限（EnergyState.Max。0 = 上限なし：Prototype・版 4 までの棋譜）
+    public int energyMax;
 
     // モード（GameModeDef.Id。"versus" = 基本対戦 ／ "bossRaid" = 討伐任務：後手の席はボスで行動できない。BoardSimulator.Boss.cs）
     public string mode = "versus";

@@ -58,6 +58,11 @@ public class MatchPolicy
     public int TurnEnergy(PlayerType owner) => Mode.TurnEnergy(owner);
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
+    // エナジーが増えたとき、盤の縁に「+N エナジー」を出すか（表示だけ）。討伐任務・棋士戦は、味方の駒が動くたび・手番のたびに
+    // 出続けて気になるので出さない（今の値は席のパネルで分かる。使ったときの「-N エナジー」は出す）
+    public bool ShowsEnergyGain => !IsRaid && !IsShogiBoss;
+    // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない
+    public bool UsesEnergy(PlayerType owner) => !((IsRaid || IsShogiBoss) && owner == PlayerType.Player2);
     // owner が錬成できない席か（棋士戦のプレイヤー）
     public bool IsSoloKingSeat(PlayerType owner) => Mode.IsSoloKingSeat(owner);
 

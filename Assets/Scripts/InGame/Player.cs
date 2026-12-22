@@ -33,7 +33,7 @@ public class Player : MonoBehaviour
         energy = state;
         if (energy == null) return;
         energy.Changed += OnEnergyChanged;
-        if (pointManager != null) pointManager.CurrentPoint = energy.Get(playerType);
+        if (pointManager != null) pointManager.Show(playerType, energy.Get(playerType), energy.Max);
     }
 
     void OnDestroy()
@@ -44,11 +44,11 @@ public class Player : MonoBehaviour
     void OnEnergyChanged(PlayerType owner, int value, int delta)
     {
         if (owner != playerType || pointManager == null) return;
-        pointManager.CurrentPoint = value;
+        pointManager.Show(playerType, value, energy.Max);
     }
 
     // エナジー（旧ポイント）の確認・消費・加算
-    public int Energy => energy != null ? energy.Get(playerType) : (pointManager != null ? pointManager.CurrentPoint : 0);
+    public int Energy => energy != null ? energy.Get(playerType) : 0;
 
     public bool HasEnoughPoint(int amount)
     {
@@ -57,26 +57,12 @@ public class Player : MonoBehaviour
 
     public void ConsumePoint(int amount)
     {
-        if (energy != null)
-        {
-            energy.Spend(playerType, amount);
-        }
-        else if (pointManager != null)
-        {
-            pointManager.CurrentPoint -= amount;
-        }
+        if (energy != null) energy.Spend(playerType, amount);
     }
 
     public void AddPoint(int amount)
     {
-        if (energy != null)
-        {
-            energy.Gain(playerType, amount);
-        }
-        else if (pointManager != null)
-        {
-            pointManager.AddPoint(amount);
-        }
+        if (energy != null) energy.Gain(playerType, amount);
     }
 
     // 持ち駒の追加・削減処理

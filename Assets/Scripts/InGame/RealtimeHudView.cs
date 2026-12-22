@@ -7,9 +7,10 @@ using TMPro;
 
 // 合戦将棋型の HUD（Prototype の Game.js のヘッダーの経過時間・「一時停止」ボタン・両者の PlayerPanel）。
 //  ・画面の上：戦闘型と経過時間・「一時停止 [Esc]」ボタン
-//  ・画面の左：先手（下）・後手（上）の席のパネル。キーの割り当て・エナジー・魔法（キーとコスト。今使えない魔法は暗い）・その席の最後の案内文。
+//  ・画面の左：先手（下）・後手（上）の席のパネル。キーの割り当て・魔法（キーとコスト。今使えない魔法は暗い）・その席の最後の案内文。
 //    操作中の席（スキルボタン・錬成ボタンが指す席）は枠が明るくなる
 //  ・止めている間（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）は画面を暗くして理由を出す
+//  ・エナジーは画面の右の両者のゲージ（PointManager。本将棋型と同じ）に出す。討伐任務では隠れるので、席のパネルにゲージ（EnergyGaugeView）を置く
 //  ・討伐任務は先手（プレイヤー）の席のパネルだけ。右の列の錬成駒の一覧の下（raidSeatSlot）へ移し、魔法は並べない
 //    （左の列はボスのパネル（BossView）・魔法の一覧と説明欄（RaidLoadoutView））
 // 部品は Board シーンに置いてある（RealtimeHud の子の RealtimeHudCanvas。ふだんは隠してあり、合戦将棋型の対局で GameSystem が Begin で出す）
@@ -76,12 +77,12 @@ public class RealtimeHudView : MonoBehaviour
         public TextMeshProUGUI Header;
         public TextMeshProUGUI Body;
         public TextMeshProUGUI Status;
+        public EnergyGaugeView Gauge; // エナジー（討伐任務だけ。見出しのすぐ下。ほかは null）
 
         // 前回の表示に使った値（同じなら文字列を作り直さない・Outline を書き直さない）
         public bool Shown;            // 一度でも書いたか
         public bool Focus;            // 枠（Outline）：操作中の席か
         public string State;          // 見出し：状態の文言（「（CPU）」など。どれも固定の文字列）
-        public int Energy;            // 見出し：エナジー
         public BodyInputs BodyShown;      // 本文：前回の元の値
         public string StatusRaw;      // 案内文：LocalizeKeys に渡す前の文字列
         public SeatKeys StatusKeys;   // 案内文：LocalizeKeys に渡したキー
@@ -114,7 +115,9 @@ public class RealtimeHudView : MonoBehaviour
         gotePanel.rect.gameObject.SetActive(!gameSystem.IsRaid);
         if (!gameSystem.IsRaid) panels.Add(NewSeat(PlayerType.Player2, gotePanel));
         if (gameSystem.IsRaid && raidSeatSlot != null) PlaceForRaid(sentePanel, raidSeatSlot);
-        panels.Add(NewSeat(PlayerType.Player1, sentePanel));
+        SeatPanel sente = NewSeat(PlayerType.Player1, sentePanel);
+        if (gameSystem.IsRaid) sente.Gauge = NewGauge(sentePanel);
+        panels.Add(sente);
         pauseOverlay.SetActive(false);
         canvas.gameObject.SetActive(true);
         nextRefresh = 0f; // 中身は次の Update で書く（対局の準備の途中で呼ばれるので）
@@ -131,18 +134,35 @@ public class RealtimeHudView : MonoBehaviour
         rt.anchoredPosition = slot.anchoredPosition;
         rt.sizeDelta = slot.sizeDelta;
         float h = slot.sizeDelta.y;
-        const float statusHeight = 92f; // メニューの案内（選んでいるもの＋操作の 1 行）が 4 行まで入る
-        PlaceTop(parts.header.rectTransform, 8f, 30f);
-        PlaceTop(parts.body.rectTransform, 42f, h - 42f - statusHeight - 10f);
-        PlaceTop(parts.status.rectTransform, h - statusHeight - 8f, statusHeight);
-        parts.header.enableAutoSizing = true; // 「☗ プレイヤー（操作中）　エナジー 12」が 1 行に入るように縮める
+        const float statusHeight = 72f; // メニューの案内（選んでいるもの＋操作の 1 行）が 4 行まで入る（長ければ字を縮める）
+        const float bodyTop = GaugeTop + GaugeHeight + 6f; // 本文は 2 行（味方の CPU の説明）まで入る
+        PlaceTop(parts.header.rectTransform, 5f, 28f);
+        PlaceTop(parts.body.rectTransform, bodyTop, h - bodyTop - statusHeight - 8f);
+        PlaceTop(parts.status.rectTransform, h - statusHeight - 6f, statusHeight);
+        parts.header.enableAutoSizing = true; // 「☗ プレイヤー（相手の時間停止中は動けない）」が 1 行に入るように縮める
         parts.header.fontSizeMin = 15f;
         parts.header.fontSizeMax = 22f;
-        parts.body.fontSize = 17f;
+        parts.body.fontSize = 16f;
         parts.status.enableAutoSizing = true; // 長い案内は「…」で切らずに縮める
         parts.status.fontSizeMin = 12f;
         parts.status.fontSizeMax = 16f;
         parts.status.fontSize = 16f;
+    }
+
+    const float GaugeTop = 35f;    // 討伐任務の席のパネルの上の辺からゲージまで（見出しのすぐ下）
+    const float GaugeHeight = 22f;
+
+    // 討伐任務の席のパネルのゲージ（左右は見出しと同じ幅）
+    static EnergyGaugeView NewGauge(SeatParts parts)
+    {
+        EnergyGaugeView g = EnergyGaugeView.Create("EnergyGauge", parts.rect, "エナジー", 19f, parts.header.font);
+        RectTransform rt = g.Rect;
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.sizeDelta = new Vector2(parts.header.rectTransform.sizeDelta.x, GaugeHeight);
+        rt.anchoredPosition = new Vector2(0f, -GaugeTop);
+        return g;
     }
 
     // 上の辺から top の位置に高さ height で置く（左右は親いっぱいのまま）
@@ -200,7 +220,8 @@ public class RealtimeHudView : MonoBehaviour
 
     // 0.1 秒ごと。文字列は、元になる値が前回と変わったときだけ作る。比べる値：
     //  枠（Outline）：FocusSide がこの席か
-    //  見出し：状態の文言（棋譜の再生／CPU／操作中／相手の時間停止中。どれも固定の文字列）・エナジー（名前は対局中に変わらない）
+    //  見出し：状態の文言（棋譜の再生／CPU／操作中／相手の時間停止中。どれも固定の文字列。名前は対局中に変わらない）
+    //  ゲージ：エナジー（同じ値なら EnergyGaugeView が何もしない）
     //  本文：BodyInputs（キー（SeatKeys の参照）・編成の魔法・席の操作の種類・CPU の強さと間隔・考え中か・魔法ごとの使える／使用済み／未解放）
     //  案内文：SeatStatus の文字列・キー（SeatKeys の参照）
     void RefreshSeat(SeatPanel p)
@@ -221,16 +242,15 @@ public class RealtimeHudView : MonoBehaviour
         SeatKeys k = gameSystem.KeysOf(owner);
         IRealtimeSeatController ctrl = gameSystem.SeatController(owner);
         bool cpu = ctrl != null;
-        int energy = gameSystem.Match.Energy.Get(owner);
+        if (p.Gauge != null) p.Gauge.Show(gameSystem.Match.Energy.Get(owner), gameSystem.Match.Energy.Max);
         string state = ctrl is RealtimeReplayController ? "（棋譜の再生）" : cpu ? "（CPU）" : focus ? "（操作中）" : "";
         TimeStopState ts = gameSystem.TimeStop;
         if (ts != null && ts.Owner != owner) state = "（相手の時間停止中は動けない）";
-        if (first || state != p.State || energy != p.Energy)
+        if (first || state != p.State)
         {
             p.State = state;
-            p.Energy = energy;
             string name = gameSystem.IsRaid ? "☗ プレイヤー" : owner == PlayerType.Player1 ? "☗ 先手" : "☖ 後手";
-            p.Header.text = $"{name}{state}　エナジー {energy}";
+            p.Header.text = name + state;
         }
 
         SkillDeck deck = gameSystem.GetSkillDeck(owner);

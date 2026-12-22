@@ -10,7 +10,7 @@ using DG.Tweening;
 //  決着     … 通常対局・棋士戦で最後の王将を取った：スローモーションの中で、叩いた光 → 王将が震える → 弾き飛ばされて取られる（KingFall）
 //  手番     … 対局の最初に「対局開始」、2手目からは手番の始まりに「☗ 先手の番」「☖ 後手の番」
 //  打ち込み解禁 … 「敵陣への打ち込み 解禁！」
-//  エナジー … 増減のたびに、そのプレイヤーの側の盤の縁（自陣の奥の辺）に「+N エナジー」「-N エナジー」
+//  エナジー … 増減のたびに、そのプレイヤーの側の盤の縁（自陣の奥の辺）に「+N エナジー」「-N エナジー」（討伐任務・棋士戦は「-N」だけ）
 // 必殺技・魔法の中の取りは SpecialMoveFx、狙撃は NewPieceFx が演出するので、ここでは扱わない。
 // シーンに置かなくても GameSystem が自動で追加する
 public class BasicMoveFx : MonoBehaviour
@@ -174,13 +174,16 @@ public class BasicMoveFx : MonoBehaviour
     }
 
     // 取りのエナジー（3章：取られた側が駒の価値の全額、取った側が半分）を、取ったマスから浮かせて見せる。
-    // 盤の縁の「+N エナジー」（Energy）は今までどおり。こちらは「どこで・誰が・いくつ」得たかを盤の上で分かるようにするもの
+    // 盤の縁の「+N エナジー」（Energy）は今までどおり。こちらは「どこで・誰が・いくつ」得たかを盤の上で分かるようにするもの。
+    // エナジーを使わない席（討伐任務のボス・棋士戦の棋士）の分は出さない
     void CaptureEnergy(PieceDefeat defeat)
     {
         if (defeat.Type == PieceType.King || gameSystem == null || gameSystem.IsTimeStopped) return;
         PlayerType by = defeat.By.Value;
-        int byGain = PieceValues.CapturerGain(defeat.Type);
-        int ownerGain = PieceValues.CapturedSideGain(defeat.Type);
+        MatchPolicy policy = gameSystem.Match.Policy;
+        int byGain = policy.UsesEnergy(by) ? PieceValues.CapturerGain(defeat.Type) : 0;
+        int ownerGain = policy.UsesEnergy(defeat.Owner) ? PieceValues.CapturedSideGain(defeat.Type) : 0;
+        string ownerLabel = policy.UsesEnergy(by) ? "取られた側も" : "取られた"; // 取った側の分を出さないなら「も」は付けない
         if (byGain <= 0 && ownerGain <= 0) return;
         Vector3 at = CellWorld(defeat.X, defeat.Y);
         Color byColor = by == PlayerType.Player1 ? Player1Color : Player2Color;
@@ -190,7 +193,7 @@ public class BasicMoveFx : MonoBehaviour
         {
             if (newPieceFx == null) return;
             if (byGain > 0) newPieceFx.PopText($"取った +{byGain}", at + ScreenUp * (12f * PX), 34f, Color.white, byColor, Hex(0x0a0a1a), 34f, 1.3f);
-            if (ownerGain > 0) newPieceFx.PopText($"取られた側も +{ownerGain}", at - ScreenUp * (22f * PX), 24f, Color.white, ownerColor, Hex(0x0a0a1a), 26f, 1.3f);
+            if (ownerGain > 0) newPieceFx.PopText($"{ownerLabel} +{ownerGain}", at - ScreenUp * (22f * PX), 24f, Color.white, ownerColor, Hex(0x0a0a1a), 26f, 1.3f);
         }, false).SetLink(gameObject);
     }
 

@@ -9,8 +9,9 @@ public static class MatchConfig
     // このターン数以下の間は、敵陣に持ち駒を打てない
     public const int EnemyZoneDropLockTurns = 10;
 
-    // エナジーの上限（0 = 上限なし）。DEVELOPMENT_PLAN の A-3 が決まったら値を入れる
-    public const int EnergyMax = 0;
+    // エナジーの上限（0 = 上限なし）。超えた分は捨てる。討伐任務・通常対局（本将棋型・合戦将棋型）で共通。まず 50 で様子を見る（DEVELOPMENT_PLAN の A-3）。
+    // 一番高い魔法（30）より小さくすると、その魔法が使えなくなる
+    public const int EnergyMax = 50;
 
     // true にすると駒錬成で手番を消費する（Prototype の CONFIG.FORGE_ENDS_TURN）
     public static readonly bool ForgeEndsTurn = false;

@@ -592,8 +592,13 @@ public partial class GameSystem
         Player activePlayer = CurrentPlayer;
         if (activePlayer == null) return;
 
+        // エナジーのゲージ：手番のプレイヤーの枠を目立たせる
+        foreach (Player p in new[] { player1, player2 })
+        {
+            if (p != null && p.PointManager != null) p.PointManager.SetActivePlayer(p == activePlayer);
+        }
+
         SkillDeck activeDeck = activePlayer.SkillDeck;
-        PointManager activePointManager = activePlayer.PointManager;
 
         if (activeDeck == null || skillSlotUIs == null) return;
 

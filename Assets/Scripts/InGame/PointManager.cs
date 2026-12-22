@@ -1,66 +1,54 @@
 using UnityEngine;
 using TMPro; // TextMeshProを使うために必要
-using DG.Tweening; // DOTweenを使うために追加
 
-// エナジーの表示（値は MatchState の EnergyState が持ち、Player.BindEnergy で CurrentPoint に反映される）
+// 通常対局（本将棋型・合戦将棋型）の画面右のエナジーの表示（値は MatchState の EnergyState が持ち、Player.BindEnergy で Show に渡される）。
+// 見た目は共通のゲージ（EnergyGaugeView）。両者の PointManager が同じ scoreText を指しているので、その枠を上下に分けて、
+// 後手を上・先手を下（合戦将棋型の席のパネルと同じ並び）に 1 本ずつ置く。
+// 手番のプレイヤー（合戦将棋型は最後に操作した席）のゲージは枠を太くする。
+// ゲージは scoreText の子に作るので、討伐任務で scoreText を隠すと（RaidLoadoutView の hiddenInRaid）一緒に隠れる
 public class PointManager : MonoBehaviour
 {
-    [SerializeField] private TextMeshProUGUI scoreText; // インスペクターからTextを紐付け
-    [SerializeField] private string label = "エナジー"; // 表示の見出し
-    private int _currentPoint = 0;
+    [SerializeField] private TextMeshProUGUI scoreText; // インスペクターからTextを紐付け（ゲージの置き場所。文字は出さない）
 
-    // ポイントを変更するためのプロパティ
-   public int CurrentPoint
+    const float RowGap = 14f;    // 上下のゲージの間（枠の太さを含む）
+    const float SideInset = 10f; // 左右の余白（上の駒錬成パネルと幅を揃える）
+    const float ShiftDown = 16f; // 駒錬成パネルの影に重ならないように下げる量
+    static readonly Color Player1Frame = RuntimeUi.Hex(0x2f7bff); // 陣営オーラと同じ青
+    static readonly Color Player2Frame = RuntimeUi.Hex(0xff2a4a); // 陣営オーラと同じ赤
+
+    private EnergyGaugeView gauge;
+    private PlayerType owner;
+    private bool? shownActive;
+
+    // owner のエナジーを出す（max は上限。0 = 上限なし）
+    public void Show(PlayerType player, int value, int max)
     {
-        get => _currentPoint;
-        set 
-        { 
-            _currentPoint = value;
-            UpdateDisplay();// 値が変わった時に呼び出される
-            AnimateScore(); // 値が変わった時にアニメーションを実行
-        }
-    }
-
-    void Start()
-    {
-        UpdateDisplay(); // 開始時に0を表示
-    }
-
-    // 表示を更新するメソッド
-    private void UpdateDisplay()
-    {
-        if (scoreText != null)
-        {
-            scoreText.text = $"{label}: {_currentPoint}";
-        }
-    }
-
-    // 外部からポイントを加算したい時に呼ぶメソッド
-    public void AddPoint(int amount)
-    {
-        CurrentPoint += amount;
-    }
-
-    private Color _baseColor;
-    private bool _baseColorSaved;
-
-    private void AnimateScore()
-    {
-        // 表示用テキストが未設定の場合は演出をスキップ
         if (scoreText == null) return;
+        owner = player;
+        if (gauge == null) CreateGauge();
+        gauge.Show(value, max);
+    }
 
-        // 続けて加算されても大きさと色が元に戻るよう、前の演出を止めてから始める
-        if (!_baseColorSaved) { _baseColor = scoreText.color; _baseColorSaved = true; }
-        scoreText.DOKill();
-        scoreText.transform.DOKill();
-        scoreText.transform.localScale = Vector3.one;
+    // 手番のプレイヤーか（枠を太く明るくする）
+    public void SetActivePlayer(bool active)
+    {
+        if (gauge == null || shownActive == active) return;
+        shownActive = active;
+        Color side = owner == PlayerType.Player1 ? Player1Frame : Player2Frame;
+        gauge.SetFrame(active ? Color.Lerp(side, Color.white, 0.35f) : RuntimeUi.WithAlpha(side, 0.45f), active ? 4f : 2f);
+    }
 
-        // 1. 一瞬1.2倍に膨らんでから元のサイズ(1.0)に戻る「パンチ」演出
-        // 2. 一瞬白く光らせてから、シーンで決めた色（黄色）に戻す
-        // 勝敗が決まるとすぐ結果画面へ移り、演出の途中で表示が消えることがあるので、消えたら演出も止める（SetLink）
-        scoreText.transform.DOPunchScale(new Vector3(0.2f, 0.2f, 0.2f), 0.3f).SetLink(scoreText.gameObject);
-        scoreText.DOColor(Color.white, 0.1f).SetLink(scoreText.gameObject).OnComplete(() => {
-            scoreText.DOColor(_baseColor, 0.2f).SetLink(scoreText.gameObject);
-        });
+    void CreateGauge()
+    {
+        scoreText.enabled = false; // 「Point:」の文字は出さない（子のゲージだけ見せる）
+        bool upper = owner == PlayerType.Player2;
+        gauge = EnergyGaugeView.Create(upper ? "EnergyGauge_Player2" : "EnergyGauge_Player1", scoreText.transform,
+            upper ? "☖ 後手　エナジー" : "☗ 先手　エナジー", 24f, scoreText.font);
+        RectTransform rt = gauge.Rect;
+        rt.anchorMin = new Vector2(0f, upper ? 0.5f : 0f);
+        rt.anchorMax = new Vector2(1f, upper ? 1f : 0.5f);
+        rt.offsetMin = new Vector2(SideInset, (upper ? RowGap * 0.5f : 0f) - ShiftDown);
+        rt.offsetMax = new Vector2(-SideInset, (upper ? 0f : -RowGap * 0.5f) - ShiftDown);
+        SetActivePlayer(false);
     }
 }
