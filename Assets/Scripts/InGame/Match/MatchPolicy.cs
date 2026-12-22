@@ -176,14 +176,14 @@ public class MatchPolicy
     {
         get
         {
-            if (!Mode.HasDropLock) return false; // 棋士戦：ふつうの将棋と同じく、いつでも打てる
+            if (!Mode.HasDropLock) return false; // 討伐任務・棋士戦：いつでも打てる
             if (IsRealtime) return Now < SecToTicks(Dur.DropLockSec);
             return match.Turn.IsEnemyZoneDropLocked;
         }
     }
 
-    // 合戦将棋型：ちょうど今、敵陣への打ち込みが解禁されたか（RealtimeTick が見る）
-    public bool IsDropUnlockMoment => IsRealtime && Now == SecToTicks(Dur.DropLockSec);
+    // 合戦将棋型：ちょうど今、敵陣への打ち込みが解禁されたか（RealtimeTick が見る。禁止の期間がない討伐任務では、いつも false）
+    public bool IsDropUnlockMoment => Mode.HasDropLock && IsRealtime && Now == SecToTicks(Dur.DropLockSec);
 
     // 敵陣への打ち込み禁止の期間（ルール説明用。本将棋型：「第10ターンまで」／ 合戦将棋型：「開始から60秒」）
     public string DropLockLabel => IsRealtime ? $"開始から {Dur.DropLockSec:0} 秒" : $"第 {MatchConfig.EnemyZoneDropLockTurns} ターンまで";

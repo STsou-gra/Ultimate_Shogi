@@ -111,8 +111,9 @@ public class GameModeDef
     // 使える魔法を討伐任務の分（RaidRules.IsMagicUsable）に絞るか
     public bool RestrictsMagic => BossSeat || ShogiBoss;
 
-    // 敵陣に持ち駒を打てない期間があるか（棋士戦はふつうの将棋と同じく、ない）
-    public bool HasDropLock => !ShogiBoss;
+    // 敵陣に持ち駒を打てない期間があるか（基本対戦だけ。開幕に相手の王将のそばへ打ち込むのを防ぐ決まりなので、
+    // 討伐任務にはない。棋士戦もふつうの将棋と同じく、ない）。false なら解禁のお知らせも出ない
+    public bool HasDropLock => !BossSeat && !ShogiBoss;
 }
 
 public static class GameModes

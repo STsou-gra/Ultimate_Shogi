@@ -63,10 +63,11 @@ static partial class SnapshotSuite
         ("Kishi", TestKishi),
         ("Fortress", TestFortress),
         ("EditorUi", TestEditorUi),
+        ("RaidBalance", TestRaidBalance),
     };
 
     // 討伐任務の組（dotnet run で TEST_ONLY=boss のとき、これだけ動かす）
-    public static readonly string[] BossSuiteNames = { "Boss", "Daishogun", "Kishi", "Fortress" };
+    public static readonly string[] BossSuiteNames = { "Boss", "Daishogun", "Kishi", "Fortress", "RaidBalance" };
 
     // ------------------------------------------------------------
     //  外から呼ぶ入口（Test Runner の SnapshotSuiteTests・dotnet run の DotnetMain）
@@ -91,12 +92,21 @@ static partial class SnapshotSuite
         checks = fails = 0;
         failures.Clear();
         log.Clear();
+        // 赤鬼王の HP・味方の駒のダメージの上限は Unity 版だけの調整。ほかの組は Prototype の値（HP 30・上限なし）で確かめる（棋譜・ハッシュの照合のため）
+        int keepHp = BossDefs.Akaoni.Hp, keepCap = BossDefs.Akaoni.AllyPieceDamageCap;
+        if (name != "RaidBalance")
+        {
+            BossDefs.Akaoni.Hp = 30;
+            BossDefs.Akaoni.AllyPieceDamageCap = 0;
+        }
         try
         {
             run();
         }
         finally
         {
+            BossDefs.Akaoni.Hp = keepHp;
+            BossDefs.Akaoni.AllyPieceDamageCap = keepCap;
             TestBoards.ReleaseAll();
         }
         checkCount = LastCheckCount = checks;

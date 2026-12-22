@@ -85,6 +85,10 @@ public class BossDef
     // ダメージの倍率（Prototype の damageTaken。なければ 1）。0 以下なら効かない
     public System.Func<BossHit, float> DamageRate;
 
+    // 味方の CPU が動かす駒（王将以外）をボスのマスへ動かして攻撃したときの、ダメージの上限（0 = 上限なし。駒ごとの値のまま）。
+    // 味方の CPU の駒だけでボスが倒れるのを防ぐ。王将の体当たり・魔法・必殺技・爆発・狙撃は変えない（Unity 版だけの規則）
+    public int AllyPieceDamageCap;
+
     // 攻撃の選び方を上書きする（任意。引数はボスの状態と対局の時間。攻撃の Id を返す。例：HP が半分を切ったら変える・テストで攻撃を固定する）。
     // なければ Attacks の重み付きの抽選（対局の乱数。Prototype の chooseAttack）
     public System.Func<BossState, int, string> ChooseAttack;
@@ -253,13 +257,14 @@ public static class BossAttacks
 
 public static class BossDefs
 {
-    // 赤鬼王（Prototype の src/defs/bosses/akaoni.js）：3×3・HP 30・行動ペース 5 秒・攻撃 5 種。
+    // 赤鬼王（Prototype の src/defs/bosses/akaoni.js）：3×3・HP 100（Prototype は 30）・行動ペース 5 秒・攻撃 5 種。
+    // Prototype は人がすべての駒を動かす前提の HP 30。Unity 版は味方の CPU が 1.5 秒ごとに攻撃し続けるので、HP と味方の駒のダメージを調整している
     // 開始位置は盤の奥の中央（Prototype の (3,0)〜(5,2) ＝ Unity の段 6〜8・筋 3〜5）
     public static readonly BossDef Akaoni = new BossDef
     {
         Id = "akaoni", Name = "赤鬼王", Title = "紅蓮の大鬼",
         Description = "金棒を振り回す巨大な赤鬼の王。周りを薙ぎ払い、叩きつけ、小赤鬼を呼び出し、ときに盤上を暴れ回る。",
-        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 30,
+        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100, AllyPieceDamageCap = 1,
         CooldownSec = 5f,
         Attacks = new[]
         {

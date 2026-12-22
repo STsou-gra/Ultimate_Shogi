@@ -400,6 +400,10 @@ public static class RaidRules
     {
         int baseDamage = BaseBossDamage(hit);
         if (baseDamage <= 0) return 0;
+        if (def != null && def.AllyPieceDamageCap > 0 && hit.kind == BossHitKind.Piece && hit.piece != PieceType.King)
+        {
+            baseDamage = System.Math.Min(baseDamage, def.AllyPieceDamageCap);
+        }
         float k = def != null && def.DamageRate != null ? def.DamageRate(hit) : 1f;
         if (k <= 0f) return 0;
         return System.Math.Max(1, (int)System.Math.Floor(baseDamage * k));

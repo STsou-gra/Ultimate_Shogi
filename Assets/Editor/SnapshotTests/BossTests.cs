@@ -275,10 +275,16 @@ static partial class SnapshotSuite
             List<int> ups = Enumerable.Range(0, 7).Where(py => BoardSimulator.CanMoveTo(s, hi, 8 - py, 4)).ToList();
             Check(ups.Min() == 2, $"ボスのマス: 飛はボスのマス (4,2) で止まる（{string.Join(",", ups)}）");
             s.players[0].hand[BoardSnapshot.HandIndex(PieceType.Pawn)] = 1;
-            s.clockTime = MatchPolicy.SecToTicks(K.Durations.DropLockSec);
             bool onBoss = false;
             for (int x = 0; x < 9; x++) for (int y = 0; y < 9; y++) if (s.BossAt(x, y) && BoardSimulator.CanDropTo(s, P1, PieceType.Pawn, x, y)) onBoss = true;
             Check(!onBoss, "ボスのマス: 持ち駒は打てない");
+        }
+        // 討伐任務は、敵陣への打ち込みの禁止がない（開始直後から敵陣にも打てる）
+        {
+            BoardSnapshot s = Raid();
+            s.players[0].hand[BoardSnapshot.HandIndex(PieceType.GoldGeneral)] = 1;
+            Check(!GameModes.BossRaid.HasDropLock && s.clockTime == 0 && !BoardSimulator.IsDropLocked(s), "打ち込み: 討伐任務に禁止の期間はない");
+            Check(BoardSimulator.CanDropTo(s, P1, PieceType.GoldGeneral, 6, 0) && BoardSimulator.CanDropTo(s, P1, PieceType.GoldGeneral, 8, 8), "打ち込み: 討伐任務は開始直後から敵陣に打てる");
         }
         // ボスのマスへの移動は攻撃：ダメージを与えて元のマスへ跳ね返る。移動回数と +2 エナジーは数える
         {
@@ -756,6 +762,21 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     //  状態の往復と決定性（boss.test.js「討伐任務：状態の往復と決定性」）
     // ------------------------------------------------------------
+    // 赤鬼王の Unity 版だけの調整（HP 100・王将以外の駒の攻撃は 1 まで）。この組だけ、本番の値のまま動かす
+    static void TestRaidBalance()
+    {
+        Check(AKAONI.Hp == 100 && AKAONI.AllyPieceDamageCap == 1, $"調整: 赤鬼王は HP 100・味方の駒は 1 まで（{AKAONI.Hp}・{AKAONI.AllyPieceDamageCap}）");
+        BoardSnapshot s = RaidWith((PieceType.Rook, 4, 3));
+        Check(s.boss.hp == 100 && s.boss.maxHp == 100, $"調整: HP 100 で始まる（{s.boss.hp}）");
+        Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 2)) && s.boss.hp == 99 && PAt(s, 4, 3) != null, $"調整: 飛車の攻撃は 1・元のマスへ戻る（HP {s.boss.hp}）");
+        Check(RaidRules.BossDamage(AKAONI, BossHit.OfMagic("Meteor")) == 5 && RaidRules.BossDamage(AKAONI, BossHit.OfMagic("Sword")) == 2
+              && RaidRules.BossDamage(AKAONI, BossHit.OfSpecial(PieceType.Rook)) == 3 && RaidRules.BossDamage(AKAONI, BossHit.Snipe) == 2
+              && RaidRules.BossDamage(AKAONI, BossHit.Explosion) == 3, "調整: 魔法・必殺技・狙撃・爆発は変わらない");
+        BoardSnapshot k = RaidWith((PieceType.King, 4, 3));
+        Check(BoardSimulator.Apply(k, PMove(k, 4, 3, 4, 2)) && k.boss.hp == 99, $"調整: 王将の体当たりは 1（HP {k.boss.hp}）");
+        Check(BossDefs.All.Where(b => b != AKAONI).All(b => b.AllyPieceDamageCap == 0), "調整: ほかのボスには上限がない");
+    }
+
     static List<MatchAction> RandomRaid(uint seed, int ticks, out BoardSnapshot end)
     {
         BoardSnapshot s = Raid(RaidRules.AutoFormation(AKAONI), seed, new[] { PieceType.Gunpowder, PieceType.Sniper });
