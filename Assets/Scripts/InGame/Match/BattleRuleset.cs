@@ -38,6 +38,7 @@ public class RulesetDurations
 {
     public float DropLockSec;          // 敵陣への打ち込み禁止（本将棋型の 10 ターン）
     public float BurnSecPerTurn;       // 炎上 1 ターン = この秒数（隕石の 10 ターン → 20 秒）
+    public float MeteorIgniteSec;      // 隕石：発動してから、着弾して範囲のマスが炎上し始めるまで（0 ならすぐ。隕石の演出 MagicFx.MeteorFallTime ＋ 0.5 秒に合わせる）
     public float WorldEndIntervalSec;  // 世界の終わりの崩壊の間隔（本将棋型は 1 ターンごと）
     public float AutoActSec;           // ファランクス・アンデッドの自動行動の間隔
     public float TimeStopSec;          // 停止世界：回数（MatchConfig.TimeStopMoves）か、この秒数の早いほうで解除
@@ -72,6 +73,7 @@ public static class BattleRulesets
         {
             DropLockSec = 60f,
             BurnSecPerTurn = 2f,
+            MeteorIgniteSec = 1.4f, // Prototype はすぐ炎上する（Unity 版だけの決まり）
             WorldEndIntervalSec = 10f,
             AutoActSec = 3f,
             TimeStopSec = 10f,

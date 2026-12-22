@@ -113,6 +113,68 @@ public class PieceArtSet : ScriptableObject
         };
     }
 
+    // 討伐任務の敵の駒（RaidPieceArtSet.asset）。木の駒（プレイヤーの駒）と見分けやすいように、漆塗りの濃い色の駒にする。
+    // 書き出した絵はゲーム中に名前で読む（Effect/BossSprites.cs の MagicSprites.RaidPiece。ボスは "Boss_" ＋ BossDef.Id）。
+    // Boss_akaoni・Boss_daishogun はボス選択・タイトルのシーンも参照している
+    public void FillRaidDefaults()
+    {
+        FillDefaults();
+        outputFolder = "Assets/Resources/RaidPiece";
+        useLongText = true;
+        pieces = RaidPieces();
+    }
+
+    public static List<PieceArtEntry> RaidPieces()
+    {
+        Color none = new Color(0f, 0f, 0f, 0f);
+        return new List<PieceArtEntry>
+        {
+            Raid("Kooni",   "鬼", 0.88f, PieceArtMark.Horns, new PieceArtColors {
+                outline = Hex(0x2b0505), side = Hex(0x5c0f0f), rim = Hex(0xe8604c), line = Hex(0x4a0a0a),
+                faceLight = Hex(0xc93a30), faceDark = Hex(0x9c1f1c), grain = Hex(0x7a1414), inkTop = Hex(0xfff3d6), inkBottom = Hex(0xffdf9e),
+                glow = none, ornamentTip = Hex(0xfff3d0), ornamentBase = Hex(0xd9a552) }),
+            Raid("GunFu",   "兵", 0.88f, PieceArtMark.None, new PieceArtColors {
+                outline = Hex(0x080d26), side = Hex(0x141b4d), rim = Hex(0x6f83d6), line = Hex(0x0d1335),
+                faceLight = Hex(0x3a4bb0), faceDark = Hex(0x28357f), grain = Hex(0x1c2662), inkTop = Hex(0xffe9a8), inkBottom = Hex(0xffc845), glow = none }),
+            Raid("GunJu",   "銃", 0.88f, PieceArtMark.Scope, new PieceArtColors {
+                outline = Hex(0x0c1114), side = Hex(0x1c262b), rim = Hex(0x90a4ae), line = Hex(0x10181c),
+                faceLight = Hex(0x4f626c), faceDark = Hex(0x34434b), grain = Hex(0x25323a), inkTop = Hex(0xffffff), inkBottom = Hex(0xd5e2e8), glow = none }),
+            Raid("Bouheki", "壁", 0.92f, PieceArtMark.Bricks, new PieceArtColors {
+                outline = Hex(0x2b2320), side = Hex(0x5a4a43), rim = Hex(0xc9b8ae), line = Hex(0x3e322d),
+                faceLight = Hex(0xa8978d), faceDark = Hex(0x85746b), grain = Hex(0x6b5b53), inkTop = Hex(0xfffaf0), inkBottom = Hex(0xe8d9c8), glow = none }, textScale: 0.84f), // 角に HP の数字が入る（PieceSoldier）
+            Raid("Banpei",  "番", 0.88f, PieceArtMark.None, new PieceArtColors {
+                outline = Hex(0x0b0612), side = Hex(0x1d1230), rim = Hex(0x9575cd), line = Hex(0x120a1e),
+                faceLight = Hex(0x4a3a66), faceDark = Hex(0x2f2446), grain = Hex(0x211833), inkTop = Hex(0xff9d9d), inkBottom = Hex(0xff5252), glow = none }),
+            Boss("akaoni",    "鬼", "鬼王", PieceArtMark.Horns, new PieceArtColors {
+                outline = Hex(0x2b0505), side = Hex(0x5c0f0f), rim = Hex(0xffc23d), line = Hex(0x4a0a0a),
+                faceLight = Hex(0xcf2f27), faceDark = Hex(0x8c1515), grain = Hex(0x6a0d0d), inkTop = Hex(0xfff0b8), inkBottom = Hex(0xffc23d),
+                glow = new Color(1f, 0.25f, 0.1f, 0.6f), ornamentTip = Hex(0xfff3d0), ornamentBase = Hex(0xc98a35), crest = Hex(0xffc23d) }),
+            Boss("daishogun", "将", "大将", PieceArtMark.Kuwagata, new PieceArtColors {
+                outline = Hex(0x080d26), side = Hex(0x141b4d), rim = Hex(0xffc23d), line = Hex(0x0d1335),
+                faceLight = Hex(0x2f3fa6), faceDark = Hex(0x1a2468), grain = Hex(0x131b50), inkTop = Hex(0xfff0b8), inkBottom = Hex(0xffc23d),
+                glow = new Color(0.35f, 0.5f, 1f, 0.55f), ornamentTip = Hex(0xfff0a8), ornamentBase = Hex(0xf0b02c), crest = Hex(0xffd35c) }),
+            Boss("yousai",    "魔", "魔王", PieceArtMark.DemonHorns, new PieceArtColors {
+                outline = Hex(0x0d0010), side = Hex(0x2a0a40), rim = Hex(0xc77dff), line = Hex(0x1a0033),
+                faceLight = Hex(0x4d1f73), faceDark = Hex(0x220a38), grain = Hex(0x180526), inkTop = Hex(0xfff59d), inkBottom = Hex(0xff9100),
+                glow = new Color(0.75f, 0.2f, 1f, 0.65f), ornamentTip = Hex(0xefe6ea), ornamentBase = Hex(0x5b4550), crest = Hex(0xe040fb) }),
+        };
+    }
+
+    static PieceArtEntry Raid(string file, string text, float size, PieceArtMark mark, PieceArtColors colors, float textScale = 1f)
+    {
+        return new PieceArtEntry { fileName = file, shortText = text, longText = text, size = size, textScale = textScale, theme = PieceArtTheme.Custom, mark = mark, colors = colors };
+    }
+
+    // ボス（3×3 マス。盤上で BossView が広げる）
+    static PieceArtEntry Boss(string bossId, string shortText, string longText, PieceArtMark mark, PieceArtColors colors)
+    {
+        return new PieceArtEntry
+        {
+            fileName = "Boss_" + bossId, shortText = shortText, longText = longText, textScale = 0.9f, size = 1f, detail = 1.6f,
+            innerLine = true, theme = PieceArtTheme.Custom, mark = mark, colors = colors,
+        };
+    }
+
     static PieceArtEntry Piece(string file, string shortText, string longText, float size,
                                bool promoted = false, PieceArtTheme theme = PieceArtTheme.Wood, PieceArtMark mark = PieceArtMark.None)
     {
@@ -125,11 +187,35 @@ public class PieceArtSet : ScriptableObject
     }
 }
 
-// 駒の地の色の組
-public enum PieceArtTheme { Wood, Ember }
+// 駒の地の色の組（Custom：駒ごとの色 PieceArtEntry.colors。討伐任務の敵の漆塗りの駒）
+public enum PieceArtTheme { Wood, Ember, Custom }
 
-// 文字の下・駒の外に描く飾り（Scope：狙撃手の照準。Fuse：火薬の導火線。先端の火花は GameTickEffects が出す）
-public enum PieceArtMark { None, Scope, Fuse }
+// 文字の下・駒の外に描く飾り。数値で保存しているので末尾に足すこと
+//  Scope：狙撃手の照準。Fuse：火薬の導火線（先端の火花は GameTickEffects が出す）
+//  Horns：肩から伸びる鬼の角。Kuwagata：兜の鍬形と三日月の紋。DemonHorns：外へ反る魔王の角と宝石の紋。Bricks：石積みの目地（防壁）
+public enum PieceArtMark { None, Scope, Fuse, Horns, Kuwagata, DemonHorns, Bricks }
+
+// 駒ごとの色（theme が Custom のとき）
+[System.Serializable]
+public class PieceArtColors
+{
+    public Color outline = Color.black;
+    public Color side = Color.gray;
+    public Color rim = Color.gray;
+    public Color line = Color.black;
+    public Color faceLight = Color.white;
+    public Color faceDark = Color.gray;
+    public Color grain = Color.gray;
+    public Color inkTop = Color.white;
+    public Color inkBottom = Color.white;
+    [Tooltip("駒の外の光（アルファ 0 でなし）")]
+    public Color glow = new Color(0f, 0f, 0f, 0f);
+    [Tooltip("飾り（角・鍬形）の先と根元の色")]
+    public Color ornamentTip = Color.white;
+    public Color ornamentBase = Color.gray;
+    [Tooltip("紋（三日月・宝石）の色")]
+    public Color crest = Color.white;
+}
 
 [System.Serializable]
 public class PieceArtEntry
@@ -148,6 +234,12 @@ public class PieceArtEntry
     public bool promoted;
     public PieceArtTheme theme = PieceArtTheme.Wood;
     public PieceArtMark mark = PieceArtMark.None;
+    [Tooltip("細かさの倍率（盤上で 3×3 マスに広げるボスは大きく）")]
+    [Range(1f, 3f)] public float detail = 1f;
+    [Tooltip("縁の内側にもう 1 本線を入れる（ボスの駒）")]
+    public bool innerLine;
+    [Tooltip("Theme = Custom のときの色")]
+    public PieceArtColors colors = new PieceArtColors();
 
     public string Text(bool useLong)
     {

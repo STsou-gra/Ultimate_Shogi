@@ -680,7 +680,8 @@ public static partial class BoardSimulator
                 List<MatchSquare> area = SquareArea(t0.x, t0.y, 1);
                 foreach (SnapshotPiece q in PiecesIn(s, area)) Vanish(s, q); // 巨人は何マス重なっても 1 回
                 EffectHitBoss(s, area); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
-                foreach (MatchSquare sq in area) SetBurning(s, sq.x, sq.y, MeteorBurnTurns);
+                // 合戦将棋型：着弾してから炎上する（meteorIgniteTicks。Tick の IgniteDue が着火する）
+                foreach (MatchSquare sq in area) SetBurning(s, sq.x, sq.y, MeteorBurnTurns, s.IsRealtime ? s.meteorIgniteTicks : 0);
                 break;
             }
             case MagicKind.Cannon:
@@ -897,18 +898,49 @@ public static partial class BoardSimulator
         if (q != null && q.IsGiant) return; // 巨人のマスは壊れない（巨人への攻撃は呼び出し側で 1 回だけ当てる：破壊砲・世界の終わり）
         c.state = CellState.Broken;
         c.burnUntil = -1;
+        c.igniteAt = 0;
+        c.igniteUntil = 0;
         c.trap = -1;
         c.wall = -1; // 壁は崩れる
         if (q != null && !q.wing) Vanish(s, q); // 魔法「翼」の駒は残る（鳥は消失する）
     }
 
-    static void SetBurning(BoardSnapshot s, int x, int y, int turns)
+    // delayTicks：合戦将棋型で、炎上し始めるまでの tick（0 ならすぐ）。炎上の長さは着火してから数える
+    static void SetBurning(BoardSnapshot s, int x, int y, int turns, int delayTicks)
     {
         SnapshotCell c = s.Cell(x, y);
         if (c == null || c.IsBlocked || turns <= 0) return; // 破壊マス・壁は炎上しない
         int until = BurnUntilFor(s, turns); // 本将棋型：最後のターン ／ 合戦将棋型：期限の clockTime
+        if (delayTicks > 0)
+        {
+            // BoardCells.ScheduleBurning：着火は早い方・期限は遅い方
+            int at = s.clockTime + delayTicks;
+            c.igniteAt = c.igniteAt > 0 ? System.Math.Min(c.igniteAt, at) : at;
+            c.igniteUntil = System.Math.Max(c.igniteUntil, until + delayTicks);
+            return;
+        }
+        BurnUntil(c, until);
+    }
+
+    // BoardCells.SetBurningUntil：すでに炎上中なら、終わるのが遅い方を残す
+    static void BurnUntil(SnapshotCell c, int until)
+    {
+        if (c.IsBlocked) return;
         c.burnUntil = c.IsBurning && c.burnUntil >= 0 ? System.Math.Max(c.burnUntil, until) : until;
         c.state = CellState.Burning;
+    }
+
+    // BoardCells.IgniteDue：着火の時刻が now 以下になったマスを炎上させる（待つ間に壁が建ったマスは炎上しない）
+    static void IgniteDue(BoardSnapshot s, int now)
+    {
+        foreach (SnapshotCell c in s.cells)
+        {
+            if (c.igniteAt <= 0 || c.igniteAt > now) continue;
+            int until = c.igniteUntil;
+            c.igniteAt = 0;
+            c.igniteUntil = 0;
+            BurnUntil(c, until);
+        }
     }
 
     static void SetTrap(BoardSnapshot s, int x, int y, PlayerType owner)

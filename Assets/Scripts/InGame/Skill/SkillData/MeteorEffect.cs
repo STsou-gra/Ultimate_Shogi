@@ -4,7 +4,7 @@ using UnityEngine;
 // 必殺魔法「隕石」（Prototype の src/defs/magic/meteor.js）。
 // 自陣か中立の、破壊されていないマスを中心に 3×3 へ隕石を落とす（3×3 は盤外にはみ出してもよい。はみ出した分は何も起こらない）。
 // 範囲の駒は敵味方問わずすべて消失する（取りではないので盾では防げない。火薬は誘爆せず、そのまま消える）。
-// その後、範囲の破壊されていないマスが 10 ターン炎上する（壁のマスは炎上せず、壁も壊れない。中心に壁のマスを選んでもよい）。どちらかの王将が範囲にいる位置は選べない
+// 着弾したあと、範囲の破壊されていないマスが 10 ターン炎上する（合戦将棋型は発動から MeteorIgniteSec 秒後。それまでに範囲へ入った駒は消えない。壁のマスは炎上せず、壁も壊れない。中心に壁のマスを選んでもよい）。どちらかの王将が範囲にいる位置は選べない
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Meteor")]
 public class MeteorEffect : SkillEffect
 {
@@ -58,7 +58,7 @@ public class MeteorEffect : SkillEffect
     if (tl == null)
     {
       foreach (GamePiece q in MagicKit.PiecesIn(context.GameBoard, area)) system.VanishPiece(q, Reason); // 巨人は何マス重なっても 1 回
-      foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns);
+      foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns, system.Policy.MeteorIgniteTicks);
       return;
     }
     tl.Wait(MagicFx.MeteorFallTime);
@@ -74,10 +74,11 @@ public class MeteorEffect : SkillEffect
     tl.HitBoss(area); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
     tl.Wait(0.5f);
 
-    // 範囲のマスを炎上させる（破壊マスは SetBurning 側で除外される）
+    // 範囲のマスを炎上させる（破壊マスは SetBurning 側で除外される）。本将棋型はこの演出の時刻に、
+    // 合戦将棋型は ScheduleState がすぐ行うので、着火の予定（MeteorIgniteTicks）を入れて対局の時間で待つ
     tl.ScheduleState(() =>
     {
-      foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns);
+      foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns, system.Policy.MeteorIgniteTicks);
     });
     Debug.Log($"({center.x}, {center.y}) に隕石が落下！ {(n > 0 ? $"駒 {n} 個が消失し、" : "")}周囲が {BurnTurns} ターン炎上する！");
     tl.Wait(0.6f);

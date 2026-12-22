@@ -248,7 +248,8 @@ public static partial class MatchSnapshotChecks
         }
     }
 
-    // 棋譜の版 2：討伐任務のボス（config.boss）と編成（setup）を記録し、読み直せる。版 1（基本対戦）も読める。
+    // 棋譜の版 2 から：討伐任務のボス（config.boss）と編成（setup）を記録し、読み直せる。版 1（基本対戦）も読める。
+    // 版 3 から：合戦将棋型の隕石は着弾してから炎上する。版 2 までの棋譜は、発動した時点で炎上する決まりのまま再生する（IgnitesImmediately）。
     // 知らないボス・正しくない編成の棋譜は読まない
     public static void CheckRaidKifuVersion2()
     {
@@ -256,7 +257,8 @@ public static partial class MatchSnapshotChecks
         KifuFile k = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, BossDefs.Akaoni.Id, formation);
         k.actions.Add(new KifuEntry { type = MatchActionType.Move, owner = 0, t = 12, from = new MatchSquare(2, 4), to = new MatchSquare(3, 4), hash = "0123abcd" });
         k.endTick = 40;
-        Equal(2, k.version, "新しい棋譜の版");
+        Equal(3, k.version, "新しい棋譜の版");
+        True(!k.IgnitesImmediately, "新しい棋譜の隕石がすぐ炎上する決まりになっている");
         string json = k.ToJson();
         KifuFile back = KifuFile.Parse(json);
         Equal("bossRaid", back.config.mode, "棋譜のモード");
@@ -268,12 +270,15 @@ public static partial class MatchSnapshotChecks
 
         // 版 1（討伐任務を足す前の棋譜。config.boss・setup がない）も読める
         KifuFile v1 = KifuFile.Create(5u, null, null, BattleRulesets.Honshogi);
-        string old = v1.ToJson().Replace("\"version\": 2", "\"version\": 1");
+        string old = v1.ToJson().Replace("\"version\": 3", "\"version\": 1");
         True(old.Contains("\"version\": 1"), "版 1 の棋譜の JSON を作れない");
         KifuFile readOld = KifuFile.Parse(old);
         True(readOld.config.mode == "versus" && readOld.config.boss == "" && readOld.setup.pieces.Count == 0, "版 1 の棋譜を基本対戦として読めない");
 
-        ExpectKifuError(json.Replace("\"version\": 2", "\"version\": 3"), "知らない版の棋譜を読めてしまう");
+        KifuFile v2 = KifuFile.Parse(json.Replace("\"version\": 3", "\"version\": 2"));
+        True(v2.version == 2 && v2.IgnitesImmediately && readOld.IgnitesImmediately, "版 2 までの棋譜は、隕石がすぐ炎上する決まりで再生する");
+
+        ExpectKifuError(json.Replace("\"version\": 3", "\"version\": 4"), "知らない版の棋譜を読めてしまう");
         ExpectKifuError(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"nobody\""), "知らないボスの棋譜を読めてしまう");
         KifuFile dai = KifuFile.Parse(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"daishogun\""));
         Equal("daishogun", dai.config.boss, "大将軍の棋譜のボス");

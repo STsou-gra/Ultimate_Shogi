@@ -1,0 +1,243 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c8168f4968eb4c889b84de4267a0908, type: 3}
+  m_Name: RaidPieceArtSet
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::PieceArtSet
+  outputFolder: Assets/Resources/RaidPiece
+  pixelsPerUnit: 300
+  font: {fileID: 12800000, guid: 298e0b41db93d4dbfac7610fb58e5ac5, type: 3}
+  useLongText: 1
+  shortTextSize: 0.68
+  longTextSize: 0.5
+  textWeight: -0.004
+  textEmboss: 0.4
+  baseSize: {x: 1.19, y: 1.42}
+  shoulderHeight: 0.79
+  shoulderWidth: 0.81
+  thickness: 0.035
+  outlineWidth: 0.024
+  rimWidth: 0.032
+  lineWidth: 0.01
+  outline: {r: 0.24313726, g: 0.15294118, b: 0.13725491, a: 1}
+  side: {r: 0.5529412, g: 0.3529412, b: 0.16862746, a: 1}
+  rim: {r: 0.78431374, g: 0.60784316, b: 0.36078432, a: 1}
+  line: {r: 0.3647059, g: 0.2509804, b: 0.21568628, a: 1}
+  faceLight: {r: 0.9098039, g: 0.8, b: 0.6039216, a: 1}
+  faceDark: {r: 0.8117647, g: 0.654902, b: 0.42352942, a: 1}
+  grain: {r: 0.65882355, g: 0.4745098, b: 0.2901961, a: 1}
+  ink: {r: 0.16862746, g: 0.078431375, b: 0.02745098, a: 1}
+  promotedInk: {r: 0.7019608, g: 0.14901961, b: 0.11764706, a: 1}
+  emberOutline: {r: 0.101960786, g: 0.05882353, b: 0.050980393, a: 1}
+  emberSide: {r: 0.2901961, g: 0.12156863, b: 0.0627451, a: 1}
+  emberRim: {r: 1, g: 0.5411765, b: 0.101960786, a: 1}
+  emberLine: {r: 0.3529412, g: 0.16470589, b: 0.07058824, a: 1}
+  emberFaceLight: {r: 0.2901961, g: 0.20784314, b: 0.19607843, a: 1}
+  emberFaceDark: {r: 0.18039216, g: 0.1254902, b: 0.12156863, a: 1}
+  emberGrain: {r: 0.13725491, g: 0.09019608, b: 0.08627451, a: 1}
+  emberInkTop: {r: 1, g: 0.8235294, b: 0.47843137, a: 1}
+  emberInkBottom: {r: 1, g: 0.5411765, b: 0.101960786, a: 1}
+  emberGlow: {r: 1, g: 0.55, b: 0.1, a: 0.55}
+  scope: {r: 0.78, g: 0.16, b: 0.16, a: 0.6}
+  fuse: {r: 0.61960787, g: 0.61960787, b: 0.61960787, a: 1}
+  pieces:
+  - fileName: Kooni
+    shortText: "\u9B3C"
+    longText: "\u9B3C"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 3
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.16862746, g: 0.019607844, b: 0.019607844, a: 1}
+      side: {r: 0.36078432, g: 0.05882353, b: 0.05882353, a: 1}
+      rim: {r: 0.9098039, g: 0.3764706, b: 0.29803923, a: 1}
+      line: {r: 0.2901961, g: 0.039215688, b: 0.039215688, a: 1}
+      faceLight: {r: 0.7882353, g: 0.22745098, b: 0.1882353, a: 1}
+      faceDark: {r: 0.6117647, g: 0.12156863, b: 0.10980392, a: 1}
+      grain: {r: 0.47843137, g: 0.078431375, b: 0.078431375, a: 1}
+      inkTop: {r: 1, g: 0.9529412, b: 0.8392157, a: 1}
+      inkBottom: {r: 1, g: 0.8745098, b: 0.61960787, a: 1}
+      glow: {r: 0, g: 0, b: 0, a: 0}
+      ornamentTip: {r: 1, g: 0.9529412, b: 0.8156863, a: 1}
+      ornamentBase: {r: 0.8509804, g: 0.64705884, b: 0.32156864, a: 1}
+      crest: {r: 1, g: 1, b: 1, a: 1}
+  - fileName: GunFu
+    shortText: "\u5175"
+    longText: "\u5175"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 0
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.03137255, g: 0.050980393, b: 0.14901961, a: 1}
+      side: {r: 0.078431375, g: 0.105882354, b: 0.3019608, a: 1}
+      rim: {r: 0.43529412, g: 0.5137255, b: 0.8392157, a: 1}
+      line: {r: 0.050980393, g: 0.07450981, b: 0.20784314, a: 1}
+      faceLight: {r: 0.22745098, g: 0.29411766, b: 0.6901961, a: 1}
+      faceDark: {r: 0.15686275, g: 0.20784314, b: 0.49803922, a: 1}
+      grain: {r: 0.10980392, g: 0.14901961, b: 0.38431373, a: 1}
+      inkTop: {r: 1, g: 0.9137255, b: 0.65882355, a: 1}
+      inkBottom: {r: 1, g: 0.78431374, b: 0.27058825, a: 1}
+      glow: {r: 0, g: 0, b: 0, a: 0}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+      crest: {r: 1, g: 1, b: 1, a: 1}
+  - fileName: GunJu
+    shortText: "\u9283"
+    longText: "\u9283"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 1
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.047058824, g: 0.06666667, b: 0.078431375, a: 1}
+      side: {r: 0.10980392, g: 0.14901961, b: 0.16862746, a: 1}
+      rim: {r: 0.5647059, g: 0.6431373, b: 0.68235296, a: 1}
+      line: {r: 0.0627451, g: 0.09411765, b: 0.10980392, a: 1}
+      faceLight: {r: 0.30980393, g: 0.38431373, b: 0.42352942, a: 1}
+      faceDark: {r: 0.20392157, g: 0.2627451, b: 0.29411766, a: 1}
+      grain: {r: 0.14509805, g: 0.19607843, b: 0.22745098, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.8352941, g: 0.8862745, b: 0.9098039, a: 1}
+      glow: {r: 0, g: 0, b: 0, a: 0}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+      crest: {r: 1, g: 1, b: 1, a: 1}
+  - fileName: Bouheki
+    shortText: "\u58C1"
+    longText: "\u58C1"
+    size: 0.92
+    textScale: 0.84
+    promoted: 0
+    theme: 2
+    mark: 6
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.16862746, g: 0.13725491, b: 0.1254902, a: 1}
+      side: {r: 0.3529412, g: 0.2901961, b: 0.2627451, a: 1}
+      rim: {r: 0.7882353, g: 0.72156864, b: 0.68235296, a: 1}
+      line: {r: 0.24313726, g: 0.19607843, b: 0.1764706, a: 1}
+      faceLight: {r: 0.65882355, g: 0.5921569, b: 0.5529412, a: 1}
+      faceDark: {r: 0.52156866, g: 0.45490196, b: 0.41960785, a: 1}
+      grain: {r: 0.41960785, g: 0.35686275, b: 0.3254902, a: 1}
+      inkTop: {r: 1, g: 0.98039216, b: 0.9411765, a: 1}
+      inkBottom: {r: 0.9098039, g: 0.8509804, b: 0.78431374, a: 1}
+      glow: {r: 0, g: 0, b: 0, a: 0}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+      crest: {r: 1, g: 1, b: 1, a: 1}
+  - fileName: Banpei
+    shortText: "\u756A"
+    longText: "\u756A"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 0
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.043137256, g: 0.023529412, b: 0.07058824, a: 1}
+      side: {r: 0.11372549, g: 0.07058824, b: 0.1882353, a: 1}
+      rim: {r: 0.58431375, g: 0.45882353, b: 0.8039216, a: 1}
+      line: {r: 0.07058824, g: 0.039215688, b: 0.11764706, a: 1}
+      faceLight: {r: 0.2901961, g: 0.22745098, b: 0.4, a: 1}
+      faceDark: {r: 0.18431373, g: 0.14117648, b: 0.27450982, a: 1}
+      grain: {r: 0.12941177, g: 0.09411765, b: 0.2, a: 1}
+      inkTop: {r: 1, g: 0.6156863, b: 0.6156863, a: 1}
+      inkBottom: {r: 1, g: 0.32156864, b: 0.32156864, a: 1}
+      glow: {r: 0, g: 0, b: 0, a: 0}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+      crest: {r: 1, g: 1, b: 1, a: 1}
+  - fileName: Boss_akaoni
+    shortText: "\u9B3C"
+    longText: "\u9B3C\u738B"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 3
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.16862746, g: 0.019607844, b: 0.019607844, a: 1}
+      side: {r: 0.36078432, g: 0.05882353, b: 0.05882353, a: 1}
+      rim: {r: 1, g: 0.7607843, b: 0.23921569, a: 1}
+      line: {r: 0.2901961, g: 0.039215688, b: 0.039215688, a: 1}
+      faceLight: {r: 0.8117647, g: 0.18431373, b: 0.15294118, a: 1}
+      faceDark: {r: 0.54901963, g: 0.08235294, b: 0.08235294, a: 1}
+      grain: {r: 0.41568628, g: 0.050980393, b: 0.050980393, a: 1}
+      inkTop: {r: 1, g: 0.9411765, b: 0.72156864, a: 1}
+      inkBottom: {r: 1, g: 0.7607843, b: 0.23921569, a: 1}
+      glow: {r: 1, g: 0.25, b: 0.1, a: 0.6}
+      ornamentTip: {r: 1, g: 0.9529412, b: 0.8156863, a: 1}
+      ornamentBase: {r: 0.7882353, g: 0.5411765, b: 0.20784314, a: 1}
+      crest: {r: 1, g: 0.7607843, b: 0.23921569, a: 1}
+  - fileName: Boss_daishogun
+    shortText: "\u5C06"
+    longText: "\u5927\u5C06"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 4
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.03137255, g: 0.050980393, b: 0.14901961, a: 1}
+      side: {r: 0.078431375, g: 0.105882354, b: 0.3019608, a: 1}
+      rim: {r: 1, g: 0.7607843, b: 0.23921569, a: 1}
+      line: {r: 0.050980393, g: 0.07450981, b: 0.20784314, a: 1}
+      faceLight: {r: 0.18431373, g: 0.24705882, b: 0.6509804, a: 1}
+      faceDark: {r: 0.101960786, g: 0.14117648, b: 0.40784314, a: 1}
+      grain: {r: 0.07450981, g: 0.105882354, b: 0.3137255, a: 1}
+      inkTop: {r: 1, g: 0.9411765, b: 0.72156864, a: 1}
+      inkBottom: {r: 1, g: 0.7607843, b: 0.23921569, a: 1}
+      glow: {r: 0.35, g: 0.5, b: 1, a: 0.55}
+      ornamentTip: {r: 1, g: 0.9411765, b: 0.65882355, a: 1}
+      ornamentBase: {r: 0.9411765, g: 0.6901961, b: 0.17254902, a: 1}
+      crest: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+  - fileName: Boss_yousai
+    shortText: "\u9B54"
+    longText: "\u9B54\u738B"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 5
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.050980393, g: 0, b: 0.0627451, a: 1}
+      side: {r: 0.16470589, g: 0.039215688, b: 0.2509804, a: 1}
+      rim: {r: 0.78039217, g: 0.49019608, b: 1, a: 1}
+      line: {r: 0.101960786, g: 0, b: 0.2, a: 1}
+      faceLight: {r: 0.3019608, g: 0.12156863, b: 0.4509804, a: 1}
+      faceDark: {r: 0.13333334, g: 0.039215688, b: 0.21960784, a: 1}
+      grain: {r: 0.09411765, g: 0.019607844, b: 0.14901961, a: 1}
+      inkTop: {r: 1, g: 0.9607843, b: 0.6156863, a: 1}
+      inkBottom: {r: 1, g: 0.5686275, b: 0, a: 1}
+      glow: {r: 0.75, g: 0.2, b: 1, a: 0.65}
+      ornamentTip: {r: 0.9372549, g: 0.9019608, b: 0.91764706, a: 1}
+      ornamentBase: {r: 0.35686275, g: 0.27058825, b: 0.3137255, a: 1}
+      crest: {r: 0.8784314, g: 0.2509804, b: 0.9843137, a: 1}

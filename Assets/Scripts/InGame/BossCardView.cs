@@ -52,10 +52,10 @@ public class BossCardView : MonoBehaviour
         // 盤上の絵のないボス（棋士：本将棋型で、盤上にボスの絵を出さない）は、絵の代わりに頭文字を大きく出す
         bool hasArt = ready && !def.IsShogiBoss;
         if (art != null) art.gameObject.SetActive(hasArt);
-        // 要塞はシーンに絵がない（複製したカード）：大魔王の絵（実行時に作る。Effect/FortressSprites.cs）
-        if (art != null && hasArt && def.IsFortress)
+        // 盤上と同じ駒の絵（Effect/BossSprites.cs）。シーンにないボス（要塞）は赤鬼王のカードの複製なので、ここで入れ替わる
+        if (art != null && hasArt)
         {
-            art.sprite = MagicSprites.Maou;
+            art.sprite = MagicSprites.BossSprite(def.Id);
             art.preserveAspect = true;
         }
         if (glyph != null)

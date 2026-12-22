@@ -495,7 +495,8 @@ public partial class GameSystem
                 }
                 else if (e.CellEffect == TimeStopCellEffect.Burn)
                 {
-                    SetBurning(e.At.x, e.At.y, e.Turns);
+                    // 合戦将棋型：この予定の演出の時刻（消える駒が消えたあと）に炎上し始める
+                    SetBurning(e.At.x, e.At.y, e.Turns, Policy.IgniteTicksAfter(tl.Time));
                 }
                 else if (BreakCell(e.At.x, e.At.y))
                 {

@@ -133,6 +133,8 @@ public static partial class BoardSimulator
                 SnapshotCell c = s.cells[i];
                 c.state = open[i] ? CellState.Normal : CellState.Broken;
                 c.burnUntil = -1;
+                c.igniteAt = 0;
+                c.igniteUntil = 0;
                 c.trap = -1;
                 c.wall = -1;
             }

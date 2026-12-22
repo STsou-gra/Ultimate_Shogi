@@ -271,6 +271,7 @@ public partial class GameSystem : MonoBehaviour
         if (raidBoss != null) ruleset = BattleRulesets.ById(raidBoss.RulesetId) ?? BattleRulesets.Kassen;
         PrewarmEffectSprites(raidBoss != null && !raidBoss.IsShogiBoss ? raidBoss : null); // 棋士戦は盤上のボスがいない
         match = new MatchState(MatchConfig.FirstPlayer, seed, ruleset, mode);
+        match.Policy.IgnitesImmediately = IsReplaying && replay.Kifu.IgnitesImmediately; // 版 2 までの棋譜は、今までの決まりで再生する
         // エナジーの増減の「+N エナジー」（BasicMoveFx は Start で作られる。対局の準備の前に作られていなければ探す）
         match.Energy.Changed += (player, value, delta) =>
         {

@@ -22,23 +22,25 @@ public class PieceSoldier : GamePiece
     {
         GameObject obj = new GameObject(type.ToString());
         obj.transform.SetParent(parent, false);
+        obj.transform.localScale = Vector3.one * PieceKooni.BoardScale;
         PieceSoldier piece = obj.AddComponent<PieceSoldier>();
         piece.type = type;
 
         GameObject visual = new GameObject("Normal Visual");
         visual.transform.SetParent(obj.transform, false);
         SpriteRenderer sr = visual.AddComponent<SpriteRenderer>();
-        sr.sprite = type == PieceType.Bouheki ? MagicSprites.Bouheki : type == PieceType.GunJu ? MagicSprites.GunJu
-                  : type == PieceType.Banpei ? MagicSprites.Banpei : MagicSprites.GunFu;
+        sr.sprite = MagicSprites.MinionSprite(type);
         sr.sortingOrder = 10; // ほかの駒のプレハブと同じ
         piece.normalVisual = visual;
 
         if (type == PieceType.Bouheki)
         {
-            // 防壁：残りの HP を数字で出す（Update で hp に合わせる）
+            // 防壁：残りの HP を数字で出す（Update で hp に合わせる）。駒はプレイヤー側へ向けて 180 度回して置く（GameBoard.SpawnPiece）ので、
+            // 数字だけ回し戻して、画面で駒の右上（駒の底の左の角）に置く
             GameObject labelObj = new GameObject("HpLabel", typeof(RectTransform));
             labelObj.transform.SetParent(obj.transform, false);
-            labelObj.transform.localPosition = new Vector3(0f, -0.02f, -0.05f);
+            labelObj.transform.localPosition = new Vector3(-0.4f, -0.49f, -0.05f);
+            labelObj.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
             TextMeshPro t = labelObj.AddComponent<TextMeshPro>();
             TMP_FontAsset font = RuntimeUi.LoadFont();
             if (font != null) t.font = font;

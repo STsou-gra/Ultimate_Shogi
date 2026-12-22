@@ -15,12 +15,17 @@ using UnityEngine.TextCore.LowLevel;
 public static class PieceArtBaker
 {
     public const string SetPath = "Assets/Editor/PieceArt/PieceArtSet.asset";
-    const string LiveFolder = "Assets/Image/Piece";
+    public const string RaidSetPath = "Assets/Editor/PieceArt/RaidPieceArtSet.asset"; // 討伐任務の敵・ボスの駒
+    static readonly string[] LiveFolders = { "Assets/Image/Piece", "Assets/Resources/RaidPiece" };
 
     [MenuItem("Tools/駒の絵/書き出す")]
-    static void BakeMenu()
+    static void BakeMenu() => BakeFromMenu(LoadOrCreateSet());
+
+    [MenuItem("Tools/駒の絵/書き出す（討伐任務の敵）")]
+    static void BakeRaidMenu() => BakeFromMenu(LoadOrCreateRaidSet());
+
+    static void BakeFromMenu(PieceArtSet set)
     {
-        PieceArtSet set = LoadOrCreateSet();
         int count = Bake(set);
         if (count > 0)
         {
@@ -30,21 +35,29 @@ public static class PieceArtBaker
     }
 
     [MenuItem("Tools/駒の絵/定義を開く")]
-    static void OpenSet()
+    static void OpenSet() => Open(LoadOrCreateSet());
+
+    [MenuItem("Tools/駒の絵/定義を開く（討伐任務の敵）")]
+    static void OpenRaidSet() => Open(LoadOrCreateRaidSet());
+
+    static void Open(PieceArtSet set)
     {
-        PieceArtSet set = LoadOrCreateSet();
         Selection.activeObject = set;
         EditorGUIUtility.PingObject(set);
     }
 
     // 定義のアセットを読む（なければ既定の一式で作る）
-    public static PieceArtSet LoadOrCreateSet()
+    public static PieceArtSet LoadOrCreateSet() => LoadOrCreate(SetPath, set => set.FillDefaults());
+
+    public static PieceArtSet LoadOrCreateRaidSet() => LoadOrCreate(RaidSetPath, set => set.FillRaidDefaults());
+
+    static PieceArtSet LoadOrCreate(string assetPath, System.Action<PieceArtSet> fill)
     {
-        PieceArtSet set = AssetDatabase.LoadAssetAtPath<PieceArtSet>(SetPath);
+        PieceArtSet set = AssetDatabase.LoadAssetAtPath<PieceArtSet>(assetPath);
         if (set != null) return set;
         set = ScriptableObject.CreateInstance<PieceArtSet>();
-        set.FillDefaults();
-        AssetDatabase.CreateAsset(set, SetPath);
+        fill(set);
+        AssetDatabase.CreateAsset(set, assetPath);
         AssetDatabase.SaveAssets();
         return set;
     }
@@ -59,15 +72,15 @@ public static class PieceArtBaker
             return 0;
         }
         string folder = set.outputFolder.TrimEnd('/');
-        if (folder == LiveFolder && confirmOverwrite && !Application.isBatchMode &&
-            !EditorUtility.DisplayDialog("駒の絵", $"{LiveFolder} の駒の絵を上書きします（同じ名前のファイルの中身を置き換えます）。", "上書きする", "やめる"))
+        if (System.Array.IndexOf(LiveFolders, folder) >= 0 && confirmOverwrite && !Application.isBatchMode &&
+            !EditorUtility.DisplayDialog("駒の絵", $"{folder} の駒の絵を上書きします（同じ名前のファイルの中身を置き換えます）。", "上書きする", "やめる"))
         {
             return 0;
         }
         Directory.CreateDirectory(folder);
 
         TMP_FontAsset font = CreateFont(set);
-        List<(string path, int width, int height)> written = new List<(string, int, int)>();
+        List<(string path, float pixelsPerUnit, int width, int height)> written = new List<(string, float, int, int)>();
         try
         {
             foreach (PieceArtEntry entry in set.pieces)
@@ -76,7 +89,7 @@ public static class PieceArtBaker
                 Texture2D tex = PieceArtPainter.Paint(set, entry, font, set.useLongText);
                 string path = $"{folder}/{entry.fileName}.png";
                 File.WriteAllBytes(path, tex.EncodeToPNG());
-                written.Add((path, tex.width, tex.height));
+                written.Add((path, set.pixelsPerUnit * entry.detail, tex.width, tex.height));
                 Object.DestroyImmediate(tex);
             }
         }
@@ -86,7 +99,7 @@ public static class PieceArtBaker
         }
 
         AssetDatabase.Refresh();
-        foreach (var f in written) ConfigureSprite(f.path, set.pixelsPerUnit, f.width, f.height);
+        foreach (var f in written) ConfigureSprite(f.path, f.pixelsPerUnit, f.width, f.height);
         return written.Count;
     }
 

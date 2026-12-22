@@ -32,7 +32,7 @@
 | CPU | Prototype の CPU（`src/cpu/evaluate.js`・`search.js`・`CpuController.js`）を移植（5-9）。合法手（移動・打つ・必殺技・狙撃・魔法・解除）を GameObject なしの盤面（`BoardSnapshot`）で 1 つずつ試して評価する。考えている間も画面は止まらない（別スレッド。WebGL は 1 フレームずつ区切る）。対局の結果に関わる乱数は先読みしない。合戦将棋型（手番がない）は CPU の席を手番にした写しの局面で先読みする（Prototype と同じ形） |
 | 行動（Action） | 操作はすべて「行動」（`MatchAction`。移動・打つ・必殺技・狙撃・魔法・錬成・停止世界の解除）にして `GameSystem.Dispatch` で実行する（5-7）。合戦将棋型では行動をキューに入れて次の tick で実行し、行動したプレイヤー（`owner`）と時刻（`t`）を残す。CPU・棋譜・討伐任務の土台 |
 | 局面の書き出し・ハッシュ | 今の局面を `MatchSnapshot`（JSON）に書き出し・読み込みできる（`GameSystem.ExportState` / `ImportState`）。盤面のハッシュ（`MatchHash`）を行動ごとに棋譜（`ActionHistory`）へ残す（5-8）。合戦将棋型は対局の時間・駒の連打の間隔・tick で数える炎上の期限・停止世界の経過も入る（ハッシュには時間と連打の間隔）。討伐任務はモード・ボス・王将の被弾・手下（小赤鬼・軍歩兵）の状態・編成も入る（ハッシュにはモード・ボス・王将の被弾・手下）。大将軍は防壁の HP・軍銃兵の照準と次に撃つ時刻・弓の照準・駒の番号も入る（ハッシュには防壁の HP・軍銃兵・弓の照準） |
-| 棋譜 | Prototype の棋譜を移植（5-10。版 2：討伐任務のボスと編成も記録する。版 1 も読める）。対局中の「棋譜」ボタン（K キー）と結果画面から JSON ファイル（`ultimate-shogi-日時.json`）に保存（合戦将棋型も。行動したプレイヤーと tick を記録し、再生は記録した tick に入れる）。読み込むと編成・シードで対局を始め直して行動を順に再生（等速・4倍速。再生中は操作できない）、各行動のあとの盤面のハッシュがずれたらその手で止める。再生のあとはその局面から続けて指せる。今の局面の書き出し・読み込み（5-8）もメニューから使える。タイトル画面からも「棋譜を読み込んで再生」を開ける（5-14）。ファイルの選択はエディターと Windows ビルド |
+| 棋譜 | Prototype の棋譜を移植（5-10。版 2：討伐任務のボスと編成も記録する。版 3：合戦将棋型の隕石が着弾してから炎上する決まりで記録する。版 1・2 も読める）。対局中の「棋譜」ボタン（K キー）と結果画面から JSON ファイル（`ultimate-shogi-日時.json`）に保存（合戦将棋型も。行動したプレイヤーと tick を記録し、再生は記録した tick に入れる）。読み込むと編成・シードで対局を始め直して行動を順に再生（等速・4倍速。再生中は操作できない）、各行動のあとの盤面のハッシュがずれたらその手で止める。再生のあとはその局面から続けて指せる。今の局面の書き出し・読み込み（5-8）もメニューから使える。タイトル画面からも「棋譜を読み込んで再生」を開ける（5-14）。ファイルの選択はエディターと Windows ビルド |
 
 **オンライン対戦のサーバー側**には、王手・詰み・千日手などの判定はまだ入っていない（クライアント側で判定している）。
 
@@ -78,6 +78,7 @@
 | 壁 | 敵味方に関係なく移動先にも通過にもできない。持ち駒も打てない。走り駒・突進技（突撃・貫通槍）は手前で止まり、光線（光芒四射・龍王旋風）は壁に当たって止まる。押し出された駒（金剛衝）は壁にぶつかって止まる。ファランクスの前進・アンデッドの自動行動も通れない。桂の跳躍（通常の移動・天馬跳躍）は飛び越せる。狙撃はさえぎらない。対局終了まで残る（取り・爆発・隕石・炎上では壊れない。炎上しない）。マスが破壊されると壁ごと崩れる。天変地異ではマスと一緒に動く | 石を3段積んだ壁（段ごとに継ぎ目をずらす）＋建てた側の色の縁取り。建つときは下からせり上がる。マスが壊れると石くれを散らし、抜け落ちるマスに載ったまま落ちる |
 
 - 炎上のターン数は、炎上させたターンを1ターン目として数える（3ターンなら、そのターンを含めて3ターン目の終わりに鎮火）。炎上中に重ねたら、終わるのが遅い方を残す。合戦将棋型は 1 ターン = 2 秒（期限は対局の時間。毎 tick に鎮火を調べる。5-11）。
+- 合戦将棋型の隕石は、**着弾してから炎上する**（2026-12-23。発動から `MeteorIgniteSec` 1.4 秒 = 28 tick 後。演出の炎と同時）。それまでは通常のマスで、入った駒は消えない（炎上し始めてもその駒は無事）。炎上の長さは着火してから数える。範囲の駒の消失・ボスへのダメージは今までどおり発動した時点。停止世界の間は対局の時間が止まるので着火も待ち、停止世界の中で撃った隕石は解除の演出で炎が出る時刻に着火する。詳しくは 5-11。
 - 炎上のマスに持ち駒を打つことはできる（打った駒はすぐ消失する。Prototype と同じ）。
 - 王手・詰み・打ち歩詰めの判定もマスの状態を見る（走り駒の利きは破壊・壁・炎上・落とし穴で止まる。桂馬の利きは壁を飛び越す。壁・破壊マスへ動く手・打つ手はない。炎上・落とし穴に入る手・打つ手では王手を防げない）。千日手の「同じ局面」にもマスの状態（壁と建てた側を含む）を含める。
 - **翼状態の駒**（錬成駒「鳥」・通常魔法「翼」。5-5 の「翼状態の決まり」）はマスの効果を受けない：破壊マスにも入れ（鳥は打てる）、炎上・落とし穴で消失せず（落とし穴は残る）、走り駒なら破壊・炎上・落とし穴を通り抜ける（壁は翼状態でも入れない・通れない）。マスの効果を見るときは駒ごとの `PieceRules.IsBlockedFor` / `IsHazardFor` を使う（下の実装メモ）。
@@ -864,7 +865,7 @@ Prototype の棋譜（`src/game/kifu.js`・`src/core/hash.js`・`src/controller/
 | 連打の間隔 | 動いた駒（移動・必殺技・狙撃をした駒）は 0.3 秒（6 tick）次の行動ができない。ほかの駒は動かせる |
 | 演出 | 全画面のカットイン（必殺技・魔法・時よ止まれ・超常魔法の解放・自動行動の小さなカットイン）は出さない。スキルごとの演出（魔法陣・必殺技の構え・各魔法の演出・ガラスが割れる演出など）は出す。演出の再生でゲームの進行は止めない（演出は重ねて再生する） |
 | 敵陣への打ち込み禁止 | 開始から 60 秒（本将棋型の 10 ターン）。討伐任務にはない（`GameModeDef.HasDropLock`） |
-| 炎上 | 1 ターン = 2 秒（隕石の 10 ターン → 20 秒）。マスの数字は残り秒 |
+| 炎上 | 1 ターン = 2 秒（隕石の 10 ターン → 20 秒）。マスの数字は残り秒。隕石は発動から 1.4 秒後（着弾のあと）に炎上し始める |
 | 世界の終わり | 10 秒ごとに 3 マス崩れる（発動の瞬間にも 3 マス。両者が発動すると重なる） |
 | ファランクス・アンデッド | 3 秒ごとに自動で行動する（先手のファランクス → 先手のアンデッド → 後手のファランクス → 後手のアンデッド） |
 | 停止世界 | 10 回行動か 10 秒の早いほうで解除。その間、相手は操作できず（カーソルも動かない）、対局の時間（エナジー・炎上・世界の終わり・自動行動）も止まる。画面の上に「残り N 回／あと M 秒」 |
@@ -935,6 +936,7 @@ Prototype の棋譜（`src/game/kifu.js`・`src/core/hash.js`・`src/controller/
 **棋譜（2026-11-16。Prototype の `src/match/RealtimeMatch.js`・`RealtimeReplayController.js`・`src/game/kifu.js` の版 2）**
 - 記録：`RecordAction` が行動に `owner` と `t`（`Clock.Tick`）を付けて `ActionHistory` と棋譜（`KifuEntry.t`）に残す。ハッシュは `RunRealtimeAction` が行動の処理（`AfterRealtimeAction`）の直後、次の行動・次の tick の前に取る（Prototype の `entry.hash = hashState(s)`。フレームの長さに左右されない）。棋譜の `config.ruleset` は `kassen`、保存した時点の tick は `endTick`。
 - 再生：`ReplayKifu` → Board シーンを読み込み直し、`GameSystem.Start` が棋譜の戦闘型（`ReplayRuleset`）・シード・編成で対局を始め、`BeginRealtimeReplay` が両方の席に `RealtimeReplayController` を付ける。記録した tick に記録した順で行動を入れ（`PlanAction` は `replayDispatching` で通す）、行動ごとに `OnAction` でハッシュを照らし合わせる。ずれた・実行できない（`OnRejected`）・記録した tick を過ぎた・最後まで再生した・途中で対局が終わったら `EndReplay`：再生の Controller を外し、CPU と対戦なら CPU の席に CPU を付け直す（その局面から続けて指せる）。
+- 版 3（2026-12-23）：隕石の着火の予定（`BoardCell.IgniteAt`・`IgniteUntil`）を足した。`GameSystem.SetBurning` の `igniteTicks` → `BoardCells.ScheduleBurning` が予定を入れ、`RealtimeTick` の `BoardCells.IgniteDue` が着火する。先読み（`BoardSimulator` の `IgniteDue`・`BoardSnapshot.meteorIgniteTicks`）・局面（`CellSnapshot.igniteAt` / `igniteUntil`）・ハッシュ（予定があるときだけ最後に `["ignite", [x, y, 着火, 期限], …]`）にも入る。版 2 までの棋譜は、発動した時点で炎上する決まり（`MatchPolicy.IgnitesImmediately`）で再生するので、今までの棋譜もずれない。Prototype はすぐ炎上するまま（Prototype の棋譜の単体テストは `meteorIgniteTicks = 0` で照合する）。
 - 早送りは時間の進み方（1 フレームの上限 250ms をかけてから 4 倍。Prototype の `speed`）と `Time.timeScale`。棋譜メニューを開いている間は時間も止まる。
 - `IRealtimeSeatController` に `OnAction`（実行した行動。ハッシュつき）と `OnRejected` の理由を足した。
 
@@ -1061,10 +1063,10 @@ GameObject に依存しない対局の状態（`BoardSnapshot`）と、それに
 - 王将の体当たり：王将を直接動かす討伐任務（赤鬼王・大将軍・要塞）は、A（キーボードは F・Space・Enter）を押しながら動かしたときだけ、ボス・相手の駒のマスへ入る（`GameSystem.DirectKing.cs` の `MoveKingByInput`）。攻撃のあとは 0.5 秒動けない（`GameModeDef.KingAttackCooldownSec`・`MatchPolicy.CooldownTicksAfter`。`BoardSimulator.Realtime.cs` にも同じ処理）。Prototype にはない、Unity 版だけの規則。この規則の前に保存した討伐任務の棋譜は、攻撃から 0.5 秒たつ前に王将を動かした所で再生できなくなる。
 - 対局本体：`GameSystem.Boss.cs`（対局の準備 `SetupRaid`・`TickBoss`・`DamageBoss`・`EffectHitBoss`（必殺技・魔法 1 回につき 1 回）・`ResolveRaid`）。つなぎ込みは `MovePieceCore`・`MoveGiant`・`Explode`・狙撃・`SpecialContext.Step`（突進・跳躍・押し出し）・`SpecialKit`（光線・突進の道）・金剛衝・剣・隕石・破壊砲・ボム・`PhalanxAdvance`・`UndeadMarch`・`BaseMoveRule`／`EmptyCellDropRule`・`GameSystem.Realtime.cs`（毎 tick・行動のあと・席）・`GameSystem.TimeStop.cs`。
 - **CPU 用のシミュレーションにも同じ決まりを入れた**（`BoardSimulator.cs`・`BoardSimulator.Skills.cs`・`BoardSimulator.Realtime.cs`・`BoardSimulator.Boss.cs`・`BoardSnapshot`）。`GameSystem.Boss.cs` や上のつなぎ込みを変えたら、こちらも同じように変える。討伐任務に CPU はいないが、エディターの照合（`[Snapshot]`）と単体テスト・Prototype の棋譜の再生に使う。
-- 見た目：`BossView`（盤上のボス・予告・矢印・ダメージの数字・ボスのパネル。毎フレーム `BossState` を読んで描くので、局面の読み込み・棋譜の再生でもそのまま合う）。ボス・小赤鬼・金棒・矢印の絵は `Effect/BossSprites.cs` が実行時に図形で作る（画像のアセット・プレハブ・シーンの変更なし）。小赤鬼はプレハブがないので `PieceKooni.Create` で作る。
+- 見た目：`BossView`（盤上のボス・予告・矢印・ダメージの数字・ボスのパネル。毎フレーム `BossState` を読んで描くので、局面の読み込み・棋譜の再生でもそのまま合う）。ボスと手下は**将棋の駒の絵**（2026-12-23 から。それまでは図形で描いた顔）：`Assets/Resources/RaidPiece` の PNG を `Effect/BossSprites.cs`（`MagicSprites.BossSprite`・`MinionSprite`）が名前で読む。文字・色・飾り（角・鍬形・石積み）の定義は `Assets/Editor/PieceArt/RaidPieceArtSet.asset` で、メニューの Tools > 駒の絵 > 書き出す（討伐任務の敵）で書き出す。後手の駒と同じくプレイヤー側へ向けて置く。金棒・矢印は実行時に図形で作る。小赤鬼はプレハブがないので `PieceKooni.Create` で作る。
 - 画面：`TitleView`（「討伐任務」のカード。5-14。2026-11-17 までは `ModeSelectView` の 3 つ目のボタン）・`BossSelectView`・`FormationView`・`DeckSelectController`（討伐任務の候補・後手の枠を隠す）・`GameResultDisplay`／`KifuGameOverPanel`（結果とボタン）・`RealtimeHudView`（後手の席のパネルを出さない）・`ForgePanelView`（駒が多いときの並べ方）。どれも実行時に Canvas を作る（シーンは変えていない）。
 - ルール説明：`RulesBook.RaidPage`（「討伐任務」のページ。ボス・攻撃・ダメージ・コストは定義から作るので、ボスや攻撃を足すと自動で出る）。
-- **ボスを足すとき**：`BossDefs` に定義を足し（`All` に入れるとボス選択・タイトル画面の説明・ルール説明に並ぶ）、新しい攻撃は `BossAttacks` と `BossEngine`（範囲 `AttackCells`・発動 `ApplyAttack`）に足す。絵は `BossSprites`（`MagicSprites.BossSprite`）。2 体目の大将軍は 5-13。
+- **ボスを足すとき**：`BossDefs` に定義を足し（`All` に入れるとボス選択・タイトル画面の説明・ルール説明に並ぶ）、新しい攻撃は `BossAttacks` と `BossEngine`（範囲 `AttackCells`・発動 `ApplyAttack`）に足す。絵は `RaidPieceArtSet.asset` に `Boss_（ボスの Id）` の駒を足して書き出し、`MagicSprites.BossSprite` に Id を足す。2 体目の大将軍は 5-13。
 
 **Prototype との違い（討伐任務）**
 - **入口**：2026-11-17 にタイトル画面を作り直し、Prototype と同じく「通常対局」「討伐任務」がタイトル画面に並ぶようにした（5-14。違いはなくなった。それまでは対戦モードの画面の 3 つ目のボタン）。
@@ -1134,11 +1136,11 @@ GameObject に依存しない対局の状態（`BoardSnapshot`）と、それに
   - 必殺技（`SpecialContext.CanLandOn`・`Step`・`Push`、`SpecialKit.ChargePath`・`BeamPlan` ／ `BoardSimulator.Skills.cs` の同じ名前）・破壊砲（`CannonEffect` ／ `ApplyMagicEffect`）・アンデッドの進軍（`UndeadMarch` ／ `RunUndeadRaid`）
   - 防壁への攻撃は `GameSystem.HitWall` ／ `BoardSimulator.HitWall`、守りの判定は `GameBoard.IsShieldedByWall` ／ `BoardSnapshot.IsShieldedByWall`（どちらも `WallRules.IsShielded`）。
 - 対局の準備：`GameBoard.UseLayout` は盤の準備（Start）の前でもすぐ編成を並べるようにした（そのあとで陣を置き、軍銃兵が照準を選ぶため）。駒の番号は `GameBoard.SpawnPiece`・`SetupInitialPieces` が振る（局面の読み込みの間は振らず、読み込んだ番号を使う。番号のない古い局面は読み込んだ順に振る）。
-- 見た目：軍歩兵・軍銃兵・防壁はプレハブを持たず `PieceSoldier.Create` で作る（防壁は HP の数字つき）。大将軍・兵・防壁・大剣・照準・守りの輪の絵は `Effect/BossSprites.cs` が実行時に図形で作る。`BossView` に、ボスごとの絵と向きの印（金棒／大剣）・照準（弓：予告のマスと十字。軍銃兵：兵から照準への線と十字。追っている間は黄・固まったら赤）・守備のバリア・出陣命令の青い予告・防壁のダメージの数字・撃った瞬間の線・パネルの「残りの兵」を足した。
+- 見た目：軍歩兵・軍銃兵・防壁はプレハブを持たず `PieceSoldier.Create` で作る（防壁は HP の数字つき）。大将軍・兵・防壁は駒の絵（5-12 の「見た目」）、大剣・照準・守りの輪は `Effect/BossSprites.cs` が実行時に図形で作る。`BossView` に、ボスごとの絵と向きの印（金棒／大剣）・照準（弓：予告のマスと十字。軍銃兵：兵から照準への線と十字。追っている間は黄・固まったら赤）・守備のバリア・出陣命令の青い予告・防壁のダメージの数字・撃った瞬間の線・パネルの「残りの兵」を足した。
 - ルール説明：`RulesBook.RaidPage` が、ボスの定義から大将軍の攻撃（重み・続けない・照準・守備）・陣・軍歩兵・軍銃兵・防壁・勝ちの条件を出す。
 
 **Prototype との違い（大将軍）**
-- **見た目**：大将軍・兵・防壁の絵と演出は Unity で作り直した簡単なもの（図形の武将・陣笠の兵・石積みの壁、照準の十字と線、青い輪のバリア、ダメージの数字）。Prototype の攻撃ごとの演出（矢の軌跡・大剣の斬撃・防壁の崩れる破片など）は移していない。
+- **見た目**：大将軍・兵・防壁の絵と演出は Unity で作り直した簡単なもの（「大将」「兵」「銃」「壁」の駒、照準の十字と線、青い輪のバリア、ダメージの数字）。Prototype の攻撃ごとの演出（矢の軌跡・大剣の斬撃・防壁の崩れる破片など）は移していない。
 - **爆発と王将**：5-12 と同じく、Unity は「王将は爆発では倒せない」のまま（Prototype は巻き込まれた王将も消える）。軍銃兵が火薬を撃つ・軍歩兵が火薬を攻撃すると爆発するのは同じ。
 - **停止世界のシミュレーション**：対局本体は Prototype と同じく、時間停止中の防壁への攻撃を予定（`TimeStopKind.Wall`）にして解除のときに HP を減らす。CPU 用のシミュレーションは 5-12 と同じ「すぐ起こす近似」で、時間停止中はエディターの照合をしない。
 - **駒の番号**：Prototype の駒の id は対局をまたいで増え続ける（`nextId`）。Unity は対局ごとに 1 から振る（棋譜の再生・局面の読み込みで同じ番号になる。Prototype の回帰棋譜も 1 から始まるので、ハッシュは一致する）。
@@ -1153,7 +1155,7 @@ GameObject に依存しない対局の状態（`BoardSnapshot`）と、それに
 
 **Unity エディターで確かめる手順（大将軍）**
 1. 開いて、Console にコンパイルエラーがないこと（新しいスクリプト `PieceSoldier`・`TitleView`・`TitleCardHover`・`TitleSprites` の .meta が読み込まれること）。Test Runner の EditMode テストに `CheckDaishogunStateRoundTrip`・`CheckWallRules` が出て通ること（今までのテストも通ること）。
-2. タイトル画面の「討伐任務」→ ボス選択で大将軍のカード（甲冑の武将の絵・「鉄壁の陣の主」・HP 30）を選べること。編成・錬成駒・魔法スキルの画面は赤鬼王と同じ（上限 50）。
+2. タイトル画面の「討伐任務」→ ボス選択で大将軍のカード（「大将」の駒の絵・「鉄壁の陣の主」・HP 30）を選べること。編成・錬成駒・魔法スキルの画面は赤鬼王と同じ（上限 50）。
 3. 対局開始：盤の奥の中央に大将軍（3×3）、一段の左右 3 マスずつに軍銃兵、その手前の二段に防壁（「3」の数字）、四段に軍歩兵 9 体が並ぶこと。左上のパネルに「大将軍」・攻撃 4 種（守備は「予告なし」）・「勝ち：HP 0 ＋ 兵の全滅（残り 15 体…）」。
 4. 軍歩兵：3 秒ごとに 1 マス前へ進み、1 秒前に矢印が出ること。前のマスの駒が撃破される（盾は割れて残る・王将は被弾）こと、塞がれたら進まないこと、いちばん手前の段で止まること。取れること（持ち駒にならない）。
 5. 軍銃兵：各兵から自分の駒へ黄色の線と十字が出て駒を追い、撃つ 3 秒前に赤く固まってマスも光り、8 秒ごとに撃つこと（固まってから逃げれば当たらない）。防壁越しにも撃たれること。

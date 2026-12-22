@@ -131,8 +131,11 @@ public partial class GameSystem
         }
         // 合戦将棋型も記録する（行動に owner と t が付く。再生は RealtimeReplayController）
         // 討伐任務は、ボスと編成も残す（版 2 の config.boss・setup）
-        KifuSession.SetCurrent(KifuFile.Create(seed, GetSkillDeck(PlayerType.Player1), GetSkillDeck(PlayerType.Player2), match.Ruleset,
-            match.Mode, IsRaid ? match.Boss.id : IsShogiBoss ? shogiBoss.Id : null, IsRaid ? match.Formation : IsShogiBoss ? shogiFormation : null), null);
+        KifuFile file = KifuFile.Create(seed, GetSkillDeck(PlayerType.Player1), GetSkillDeck(PlayerType.Player2), match.Ruleset,
+            match.Mode, IsRaid ? match.Boss.id : IsShogiBoss ? shogiBoss.Id : null, IsRaid ? match.Formation : IsShogiBoss ? shogiFormation : null);
+        // 古い版の棋譜を再生しているときは、その版の決まりで進めているので、保存し直しても同じ版にする
+        if (IsReplaying && replay.Kifu.IgnitesImmediately) file.version = replay.Kifu.version;
+        KifuSession.SetCurrent(file, null);
     }
 
     // シーンを離れる（GameSystem.OnDestroy から）

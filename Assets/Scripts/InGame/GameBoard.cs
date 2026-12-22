@@ -335,7 +335,7 @@ public class GameBoard : MonoBehaviour
         }
         else if (PieceRules.IsMinion(type))
         {
-            // ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）はプレハブを持たない：実行時に絵を作る（Piece/PieceKooni.cs・PieceSoldier.cs）
+            // ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）はプレハブを持たない：実行時に作る（Piece/PieceKooni.cs・PieceSoldier.cs）
             piece = type == PieceType.Kooni ? (GamePiece)PieceKooni.Create(transform) : PieceSoldier.Create(transform, type);
         }
         else
@@ -349,8 +349,8 @@ public class GameBoard : MonoBehaviour
         piece.Cells = Cells;
         piece.transform.localPosition = GameHelper.CalcPanelLocation(x, y);
 
-        // 後手の駒は逆向き（手下は顔の絵なので回さない）
-        if (piece.player == PlayerType.Player2 && !PieceRules.IsMinion(type))
+        // 後手の駒は逆向き（討伐任務の手下も）
+        if (piece.player == PlayerType.Player2)
         {
             piece.transform.localRotation = Quaternion.Euler(0, 0, 180);
         }

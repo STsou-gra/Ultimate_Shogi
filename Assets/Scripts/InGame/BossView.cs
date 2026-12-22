@@ -6,7 +6,7 @@ using TMPro;
 using DG.Tweening;
 
 // 討伐任務のボスの見た目（Prototype の src/view/bossView.js・BossPanel.js）。
-//  ・盤上：ボスの絵（3×3 マス。動くときは滑らかに追う。赤鬼王・大将軍）・向きの印（金棒／大剣）・攻撃の予告の範囲（赤く光るマス。
+//  ・盤上：ボスの駒（3×3 マスの大きな将棋の駒。動くときは滑らかに追う。赤鬼王・大将軍）・向きの印（金棒／大剣）・攻撃の予告の範囲（赤く光るマス。
 //    駒に当てない出陣命令は青）と「技の名前 ＋ 残り秒数」・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
 //    手下（小赤鬼・軍歩兵）の次の行き先の矢印（動く 1 秒前から）・弓と軍銃兵の照準（駒を追う間は黄・固まったら赤）・
 //    守備のバリア（青い輪）・ダメージの数字・攻撃が当たった瞬間の光・倒れたときの爆発（小さな爆発が続いてから大爆発して消える）
@@ -15,7 +15,7 @@ using DG.Tweening;
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // 一瞬の演出（ダメージ・攻撃の瞬間）だけ GameSystem.BossEventRaised で受ける。
 // Board シーンに置いてある。ボスのパネル（BossHudCanvas）はシーンの部品で、討伐任務の対局のときだけ出す。
-// 盤上の表示はボスや盤に合わせて実行時に作る（絵は MagicSprites が実行時に作る）
+// 盤上の表示はボスや盤に合わせて実行時に作る（駒の絵は Resources/RaidPiece、印は MagicSprites が実行時に作る。Effect/BossSprites.cs）
 // GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
 [DefaultExecutionOrder(100)]
 public class BossView : MonoBehaviour
@@ -49,6 +49,7 @@ public class BossView : MonoBehaviour
     private int layer;
     private int baseOrder;
 
+    private const float BossPieceScale = 2f; // 駒の絵（王将の大きさ。幅 1.19・高さ 1.42）を 3×3 マスに広げる倍率
     private SpriteRenderer bossSr;
     private SpriteRenderer clubSr;
     private readonly SpriteRenderer[] cellSr = new SpriteRenderer[BoardCells.Size * BoardCells.Size];
@@ -167,7 +168,8 @@ public class BossView : MonoBehaviour
         }
 
         // ボス（駒と同じ高さ。駒の下に隠れないように少し手前）
-        bossSr = NewSprite("Boss", MagicSprites.Akaoni, 10);
+        bossSr = NewSprite("Boss", MagicSprites.BossSprite("akaoni"), 10); // 実際のボスの絵は UpdateBoss で
+        bossSr.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);   // 後手の駒と同じく、プレイヤー側へ向ける
         clubSr = NewSprite("Club", MagicSprites.Club, 11);
         stepArrow = NewSprite("StepArrow", MagicSprites.BossArrow, 12);
         stepArrow.gameObject.SetActive(false);
@@ -299,7 +301,7 @@ public class BossView : MonoBehaviour
         bossSr.transform.localPosition = bossPos + shake;
         float breathe = 1f + 0.015f * Mathf.Sin(Time.unscaledTime * 2.2f);
         if (dying) breathe = 1f + 0.1f * (deathTime / DeathBlastAt);
-        bossSr.transform.localScale = new Vector3(b.w / 3f * 0.97f * breathe, b.h / 3f * 0.97f * breathe, 1f);
+        bossSr.transform.localScale = new Vector3(b.w / 3f * BossPieceScale * breathe, b.h / 3f * BossPieceScale * breathe, 1f);
 
         // 色：ダメージで白く光る・範囲を出さない予告（暴れ回り）と行動中は赤く光る・倒れたら消えていく
         Color c = Color.white;

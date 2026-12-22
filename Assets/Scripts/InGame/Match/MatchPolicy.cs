@@ -196,6 +196,16 @@ public class MatchPolicy
         return match.Turn.TurnNumber + turns - 1;
     }
 
+    // 合戦将棋型：隕石を発動してから範囲のマスが炎上し始めるまでの tick（着弾するまでは炎上マスにならない）。
+    // 本将棋型は 0（演出の時刻に SetBurning が呼ばれ、手番の交代はそれを待つ）
+    public int MeteorIgniteTicks => IgniteTicksAfter(Dur.MeteorIgniteSec);
+
+    // 合戦将棋型：sec 秒後に炎上させるときの tick。本将棋型・版 2 までの棋譜の再生は 0（すぐ炎上する）
+    public int IgniteTicksAfter(float sec) => IsRealtime && !IgnitesImmediately ? System.Math.Max(0, SecToTicks(sec)) : 0;
+
+    // 版 2 までの棋譜の再生：隕石を発動した時点で炎上する、今までの決まりで進める（KifuFile.IgnitesImmediately）
+    public bool IgnitesImmediately { get; set; }
+
     // 炎上の残り（表示用。本将棋型：残りターン ／ 合戦将棋型：残り秒（切り上げ））
     public int BurnRemaining(BoardCell cell)
     {

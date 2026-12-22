@@ -38,6 +38,7 @@ public partial class GameSystem
             s.clockTick = match.Clock.Tick;
             s.clockTime = match.Clock.Time;
         }
+        s.meteorIgniteTicks = match.Policy.MeteorIgniteTicks;
         // モードと、討伐任務のボス・王将の被弾（BoardSimulator.Boss.cs。手下の状態は駒ごと）
         s.mode = match.Mode.Id;
         if (match.HasBoss)
@@ -93,6 +94,8 @@ public partial class GameSystem
                 sc.burnUntil = c.IsBurning && c.BurnUntil.HasValue ? c.BurnUntil.Value : -1;
                 sc.trap = c.Trap.HasValue ? (int)c.Trap.Value : -1;
                 sc.wall = c.IsWall && c.WallOwner.HasValue ? (int)c.WallOwner.Value : -1;
+                sc.igniteAt = c.IgniteAt;
+                sc.igniteUntil = c.IgniteUntil;
             }
         }
 

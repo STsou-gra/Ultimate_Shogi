@@ -18,7 +18,8 @@ using System.Text;
 //   防壁・軍銃兵・弓の照準のどれかがあるときだけ、さらに [[防壁 [x, y, HP]…], [軍銃兵 [x, y, 次に撃つ時刻, 照準]…], 弓の照準 [照準, 範囲] か null]
 //   （照準 = [追う駒の番号, [x, y], 固まったか]。Prototype の raidExtraParts。赤鬼王の棋譜のハッシュは変わらない）
 //   基本対戦のハッシュは変えない）・
-//   巨人の HP（盤上に巨人がいるときだけ、いちばん最後に [[x, y, HP], …]（段 → 筋の順）。Prototype の hash.js の giantPart）
+//   巨人の HP（盤上に巨人がいるときだけ、[[x, y, HP], …]（段 → 筋の順）。Prototype の hash.js の giantPart）・
+//   着火の予定（合戦将棋型の隕石が着弾するまでの間だけ、いちばん最後に ["ignite", [x, y, 着火の時刻, 炎上の期限], …]（段 → 筋の順）。Unity 版だけ）
 // 巨人は盤の駒の 9 マス全部に同じ駒の値が入る（Prototype の board と同じ）。持ち駒の巨人は、持っているプレイヤーの分だけ入れる
 // （Prototype の handPart。巨人がいない局面のハッシュは、巨人を足す前と同じ）
 // 盤は Prototype と同じく「段ごとに筋を並べた」9×9 の配列にする。本編の座標は x = 段・y = 筋で、Prototype（x = 筋・y = 段）とは
@@ -349,6 +350,21 @@ public static class MatchHash
             }
             sb.Append(']');
         }
+
+        // 着火の予定（あるときだけ）
+        bool anyIgnite = false;
+        for (int x = 0; x < BoardCells.Size; x++)
+        {
+            for (int y = 0; y < BoardCells.Size; y++)
+            {
+                CellSnapshot? c = cells[GameHelper.CalcPanelNum(x, y)];
+                if (!c.HasValue || c.Value.igniteAt <= 0) continue;
+                if (!anyIgnite) sb.Append(",[\"ignite\"");
+                anyIgnite = true;
+                sb.Append(",[").Append(x).Append(',').Append(y).Append(',').Append(c.Value.igniteAt).Append(',').Append(c.Value.igniteUntil).Append(']');
+            }
+        }
+        if (anyIgnite) sb.Append(']');
         sb.Append(']');
         return sb.ToString();
     }

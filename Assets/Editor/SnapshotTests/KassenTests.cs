@@ -206,6 +206,7 @@ static partial class SnapshotSuite
             BoardSimulator.Tick(s);
             Check(!c.IsBurning && c.burnUntil == -1, "炎上: 20 秒で鎮火");
         }
+        TestKassenMeteorIgnite();
         // ファランクスは 3 秒ごとに自動で前進する（両者とも）
         {
             BoardSnapshot s = Kassen();
@@ -236,6 +237,97 @@ static partial class SnapshotSuite
             BoardSimulator.Advance(s, n);
             Check(Broken() == 9, "世界の終わり: 20 秒でさらに 3 マス");
         }
+    }
+
+    // 隕石は着弾してから炎上する（MeteorIgniteSec。Unity 版だけの決まり。meteorIgniteTicks = 0 なら Prototype と同じくすぐ炎上する）
+    static void TestKassenMeteorIgnite()
+    {
+        int delay = MatchPolicy.SecToTicks(K.Durations.MeteorIgniteSec), burn = 10 * MatchPolicy.SecToTicks(K.Durations.BurnSecPerTurn);
+        Check(delay == 28, $"着弾: 発動から 1.4 秒 = 28 tick（{delay}）");
+        BoardSnapshot Cast()
+        {
+            BoardSnapshot s = Kassen(1, new[] { "Meteor" }, new string[0]);
+            ClearToKings(s);
+            s.meteorIgniteTicks = delay;
+            BoardSimulator.Advance(s, 7);
+            s.players[0].energy = 10;
+            Check(BoardSimulator.Apply(s, Own(Mg("Meteor", (4, 4)), P1)), "着弾: 隕石");
+            return s;
+        }
+        {
+            BoardSnapshot s = Cast();
+            SnapshotCell c = s.Cell(4, 4);
+            Check(!c.IsBurning && c.igniteAt == 7 + delay && c.igniteUntil == 7 + delay + burn, "着弾: 発動した時点では炎上せず、予定だけ入る");
+            BoardSnapshot back = BoardSnapshot.FromJson(s.ToJson());
+            Check(back.Diff(s, true).Count == 0 && back.meteorIgniteTicks == delay && back.Cell(4, 4).igniteAt == c.igniteAt, "着弾: 予定が JSON で往復する");
+            // 着弾するまでに入った駒は消えず、炎上したあとも残る。あとから入った駒は消える
+            Put(s, PieceType.GoldGeneral, P1, 2, 4);
+            Put(s, PieceType.GoldGeneral, P1, 2, 5);
+            Check(BoardSimulator.ApplyForSearch(s, KMv(P1, 2, 4, 3, 4)) && s.At(3, 4) != null, "着弾: 着弾の前に入った駒は消えない");
+            BoardSimulator.Advance(s, delay - 1);
+            Check(!c.IsBurning, "着弾: 1.35 秒ではまだ炎上していない");
+            BoardSimulator.Tick(s);
+            Check(s.cells.Count(q => q.IsBurning) == 9 && c.burnUntil == 7 + delay + burn && c.igniteAt == 0, "着弾: 1.4 秒で 9 マスが炎上し、予定は消える");
+            Check(s.At(3, 4) != null, "着弾: すでにいる駒は無事");
+            Check(BoardSimulator.ApplyForSearch(s, KMv(P1, 2, 5, 3, 5)) && s.At(3, 5) == null, "着弾: 炎上したあとに入った駒は消える");
+            BoardSimulator.Advance(s, burn - 1);
+            Check(c.IsBurning, "着弾: 着火から 19.95 秒はまだ燃えている");
+            BoardSimulator.Tick(s);
+            Check(!c.IsBurning, "着弾: 着火から 20 秒で鎮火");
+        }
+        // ゲーム本体の BoardCells と先読みの着火・鎮火が、毎 tick 同じになる（重ねた隕石・待つ間に建った壁・破壊も）
+        {
+            BoardSnapshot s = Cast();
+            BoardCells cells = new BoardCells();
+            for (int x = 3; x <= 5; x++)
+            {
+                for (int y = 3; y <= 5; y++) cells.ScheduleBurning(x, y, 7 + delay, 7 + delay + burn);
+            }
+            cells.SetWall(3, 3, P1); s.Cell(3, 3).state = CellState.Wall; s.Cell(3, 3).wall = 0;
+            cells.Break(5, 5); s.Cell(5, 5).state = CellState.Broken; s.Cell(5, 5).igniteAt = 0; s.Cell(5, 5).igniteUntil = 0;
+            BoardSimulator.Advance(s, 10);
+            s.players[0].energy = 10;
+            Check(BoardSimulator.Apply(s, Own(Mg("Meteor", (5, 4)), P1)), "着弾: 重ねて撃つ");
+            for (int x = 4; x <= 6; x++)
+            {
+                for (int y = 3; y <= 5; y++) cells.ScheduleBurning(x, y, 17 + delay, 17 + delay + burn);
+            }
+            Check(s.Cell(4, 4).igniteAt == 7 + delay && s.Cell(4, 4).igniteUntil == 17 + delay + burn, "着弾: 重ねたら着火は早い方・期限は遅い方");
+            bool same = true;
+            int litMax = 0;
+            for (int t = 0; t < delay + burn + 20; t++)
+            {
+                BoardSimulator.Tick(s);
+                cells.IgniteDue(s.clockTime);
+                cells.ExtinguishExpired(s.clockTime);
+                for (int x = 0; x < 9; x++)
+                {
+                    for (int y = 0; y < 9; y++)
+                    {
+                        BoardCell a = cells.At(x, y); SnapshotCell b = s.Cell(x, y);
+                        same &= a.State == b.state && (a.BurnUntil ?? -1) == b.burnUntil && a.IgniteAt == b.igniteAt && a.IgniteUntil == b.igniteUntil;
+                    }
+                }
+                litMax = Math.Max(litMax, s.cells.Count(q => q.IsBurning));
+            }
+            Check(same, "着弾: BoardCells と先読みが毎 tick 同じ");
+            Check(litMax == 10 && s.cells.All(q => !q.IsBurning && q.igniteAt == 0) && s.Cell(3, 3).IsWall, $"着弾: 壁・破壊のマスは炎上しない・最後は全部鎮火（{litMax}）");
+        }
+        // 停止世界の間は対局の時間が進まないので、着弾も待つ
+        {
+            BoardSnapshot s = Cast();
+            BoardSimulator.Advance(s, 5);
+            s.timeStopped = true; s.timeStopOwner = 0; s.timeStopRemaining = -1;
+            BoardSimulator.Advance(s, 40);
+            Check(!s.Cell(4, 4).IsBurning && s.clockTime == 12, "着弾: 停止世界の間は炎上しない");
+            BoardSimulator.Advance(s, 500);
+            Check(s.clockTime > 7 + delay && s.Cell(4, 4).igniteAt == 0, "着弾: 解除のあとに着火する");
+        }
+        // 戦闘型ごとの tick：本将棋型と、版 2 までの棋譜の再生は 0
+        MatchPolicy policy = new MatchPolicy(K, null);
+        Check(policy.MeteorIgniteTicks == delay && new MatchPolicy(BattleRulesets.Honshogi, null).MeteorIgniteTicks == 0, "着弾: 遅らせるのは合戦将棋型だけ");
+        policy.IgnitesImmediately = true;
+        Check(policy.MeteorIgniteTicks == 0 && policy.IgniteTicksAfter(3f) == 0, "着弾: 版 2 までの棋譜はすぐ炎上する");
     }
 
     // ------------------------------------------------------------

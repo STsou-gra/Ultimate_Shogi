@@ -120,6 +120,8 @@ public class SnapshotCell
     public int burnUntil = -1;     // 炎上が終わるターン（合戦将棋型は対局の時間 clockTime の tick。炎上中でなければ -1）
     public int trap = -1;          // 落とし穴の持ち主（(int)PlayerType。なければ -1）
     public int wall = -1;          // 壁を建てた側（(int)PlayerType。壁でなければ -1）
+    public int igniteAt;           // 着火の予定（合戦将棋型の隕石。BoardCell.IgniteAt）：炎上し始める clockTime（なければ 0）
+    public int igniteUntil;        // 〃：そのときの炎上の期限
 
     public bool IsBroken => state == CellState.Broken;
     public bool IsWall => state == CellState.Wall;
@@ -137,6 +139,7 @@ public class SnapshotCell
     {
         if (IsWall) return $"壁（{(wall == 0 ? "先手" : "後手")}）";
         string s = state == CellState.Broken ? "破壊" : state == CellState.Burning ? $"炎上（第{burnUntil}ターンまで）" : "通常";
+        if (igniteAt > 0) s += $"・着火の予定（{igniteAt} → {igniteUntil}）";
         return HasTrap ? $"{s}・落とし穴（{(trap == 0 ? "先手" : "後手")}）" : s;
     }
 }
@@ -188,6 +191,8 @@ public class BoardSnapshot
     public int clockTick;
     public int clockTime;
     public int timeStopElapsed;    // 合戦将棋型：時間停止してからの tick（TimeStopSec 秒で解除）
+    // 合戦将棋型：隕石を発動してから炎上し始めるまでの tick（MatchPolicy.MeteorIgniteTicks。0 = すぐ炎上する：本将棋型・Prototype・版 2 までの棋譜）
+    public int meteorIgniteTicks;
 
     // モード（GameModeDef.Id。"versus" = 基本対戦 ／ "bossRaid" = 討伐任務：後手の席はボスで行動できない。BoardSimulator.Boss.cs）
     public string mode = "versus";
@@ -599,7 +604,8 @@ public class BoardSnapshot
                 string a = PieceKey(At(x, y), all), b = PieceKey(other.At(x, y), all);
                 if (a != b) d.Add($"({x}, {y}) の駒: {Describe(At(x, y))} ／ {Describe(other.At(x, y))}");
                 SnapshotCell ca = Cell(x, y), cb = other.Cell(x, y);
-                if (ca.state != cb.state || ca.trap != cb.trap || (ca.IsWall && ca.wall != cb.wall) || (ca.IsBurning && ca.burnUntil != cb.burnUntil))
+                if (ca.state != cb.state || ca.trap != cb.trap || (ca.IsWall && ca.wall != cb.wall) || (ca.IsBurning && ca.burnUntil != cb.burnUntil)
+                    || ca.igniteAt != cb.igniteAt || ca.igniteUntil != cb.igniteUntil)
                 {
                     d.Add($"({x}, {y}) のマス: {ca.Describe()} ／ {cb.Describe()}");
                 }

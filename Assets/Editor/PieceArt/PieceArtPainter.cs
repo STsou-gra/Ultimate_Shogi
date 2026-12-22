@@ -10,16 +10,20 @@ public static class PieceArtPainter
     // 絵を描いて返す（呼んだ側が Object.DestroyImmediate で消す）。font には entry の文字が入っていること（PieceArtBaker.CreateFont）
     public static Texture2D Paint(PieceArtSet set, PieceArtEntry entry, TMP_FontAsset font, bool useLongText)
     {
-        float px = 1f / set.pixelsPerUnit;
+        float ppu = set.pixelsPerUnit * entry.detail;
+        float px = 1f / ppu;
         Shape shape = new Shape(set, entry.size);
         Palette pal = new Palette(set, entry);
 
         // 絵の大きさ：駒の形（側面・外の線まで）に 2 ピクセルの余裕。光・導火線があればそこまで。駒の中心が絵の中心
         Vector2 half = new Vector2(shape.Width * 0.5f, shape.Top) + Vector2.one * 2f * px;
-        if (pal.glow.a > 0f) half += Vector2.one * 0.1f;
+        if (pal.glow.a > 0f) half += Vector2.one * (entry.theme == PieceArtTheme.Custom ? 0.18f : 0.1f); // ボスは大きく広げるので、光が端で切れて見えないように広めに
         if (entry.mark == PieceArtMark.Fuse) half = Vector2.Max(half, FuseTip + Vector2.one * 0.03f);
-        int w = Mathf.CeilToInt(half.x * 2f * set.pixelsPerUnit);
-        int h = Mathf.CeilToInt(half.y * 2f * set.pixelsPerUnit);
+        Vector2[][] ornaments = Ornaments(entry.mark, entry.size);
+        foreach (Vector2[] poly in ornaments)
+            foreach (Vector2 v in poly) half = Vector2.Max(half, new Vector2(Mathf.Abs(v.x), Mathf.Abs(v.y)) + Vector2.one * (set.outlineWidth + 2f * px));
+        int w = Mathf.CeilToInt(half.x * 2f * ppu);
+        int h = Mathf.CeilToInt(half.y * 2f * ppu);
         Vector2 canvas = new Vector2(w, h) * px;
         List<Glyph> glyphs = Layout(set, entry, font, shape, useLongText);
         Vector2 textCenter = glyphs.Count > 0 ? (glyphs[0].center + glyphs[glyphs.Count - 1].center) * 0.5f : new Vector2(0f, shape.TextY);
@@ -32,7 +36,7 @@ public static class PieceArtPainter
             for (int x = 0; x < w; x++)
             {
                 Vector2 p = new Vector2((x + 0.5f) * px - canvas.x * 0.5f, (y + 0.5f) * px - canvas.y * 0.5f);
-                pixels[y * w + x] = Shade(p, px, set, entry, shape, pal, glyphs, textCenter, fuse, seed);
+                pixels[y * w + x] = Shade(p, px, set, entry, shape, pal, glyphs, textCenter, fuse, ornaments, seed);
             }
         }
 
@@ -43,7 +47,7 @@ public static class PieceArtPainter
     }
 
     static Color Shade(Vector2 p, float px, PieceArtSet set, PieceArtEntry entry, Shape shape, Palette pal,
-                       List<Glyph> glyphs, Vector2 textCenter, Vector2[] fuse, float seed)
+                       List<Glyph> glyphs, Vector2 textCenter, Vector2[] fuse, Vector2[][] ornaments, float seed)
     {
         Color c = new Color(0f, 0f, 0f, 0f);
         float body = shape.Distance(p);                                  // 駒の表
@@ -59,6 +63,17 @@ public static class PieceArtPainter
             float d = PolylineDistance(p, fuse);
             c = Over(c, pal.outline, Cover(d - 0.016f, px));
             c = Over(c, set.fuse, Cover(d - 0.009f, px));
+        }
+
+        // 角・鍬形（肩の後ろから出る。根元は駒の下に隠れる）
+        foreach (Vector2[] poly in ornaments)
+        {
+            float d = PolygonDistance(p, poly);
+            c = Over(c, pal.outline, Cover(d - set.outlineWidth * 0.8f, px));
+            float along = Mathf.InverseLerp(OrnamentBaseY * entry.size, OrnamentTipY * entry.size, p.y);
+            Color horn = Color.Lerp(pal.ornamentBase, pal.ornamentTip, along);
+            horn = Shade(horn, 1f - 0.22f * Mathf.Clamp01(1f + d / 0.02f)); // 縁に近いほど暗く（丸み）
+            c = Over(c, horn, Cover(d, px));
         }
 
         // 外の濃い線 → 側面 → 縁の帯 → 細い線 → 地
@@ -87,6 +102,22 @@ public static class PieceArtPainter
         face = Color.Lerp(face, pal.grain, Mathf.Clamp01(stripe * 0.22f + blotch * 0.12f));
         face = Shade(face, 1f - 0.12f * Mathf.Clamp01(1f + faceEdge / 0.03f));
         c = Over(c, face, faceMask);
+
+        // 石積みの目地（防壁。段ごとに半分ずらす）
+        if (entry.mark == PieceArtMark.Bricks)
+        {
+            const float BrickW = 0.36f, BrickH = 0.2f;
+            float row = Mathf.Floor(p.y / BrickH);
+            float bx = p.x / BrickW + (((int)row & 1) == 0 ? 0f : 0.5f);
+            float fx = bx - Mathf.Floor(bx), fy = p.y / BrickH - row;
+            float joint = Mathf.Min(Mathf.Min(fx, 1f - fx) * BrickW, Mathf.Min(fy, 1f - fy) * BrickH);
+            c = Over(c, pal.line, Cover(joint - 0.009f, px) * faceMask * 0.75f);
+        }
+
+        // 縁の内側のもう 1 本の線と、頂点の下の紋（ボス）
+        if (entry.innerLine) c = Over(c, pal.rim, Cover(Mathf.Abs(faceEdge + 0.03f) - 0.006f, px) * faceMask * 0.9f);
+        float crest = CrestDistance(p, entry, shape);
+        if (crest < 1f) c = Over(c, pal.crest, Cover(crest, px) * faceMask);
 
         // 飾り（文字の下。地からはみ出さない）
         if (entry.mark == PieceArtMark.Scope)
@@ -127,8 +158,8 @@ public static class PieceArtPainter
 
         bool single = text.Length <= 1;
         float em = shape.Width * (single ? set.shortTextSize : set.longTextSize) * entry.textScale;
-        float step = em * 0.97f;
-        float top = shape.TextY + step * (text.Length - 1) * 0.5f + (single ? 0f : shape.Height * 0.03f);
+        float step = em * (entry.innerLine ? 0.9f : 0.97f); // ボスの駒は頂点の下に紋が入るので、字の間を詰める
+        float top = shape.TextY + step * (text.Length - 1) * 0.5f + (single ? 0f : shape.Height * (entry.innerLine ? 0.01f : 0.03f));
         for (int i = 0; i < text.Length; i++)
         {
             if (!font.characterLookupTable.TryGetValue(text[i], out TMP_Character ch) || ch.glyph == null)
@@ -303,16 +334,96 @@ public static class PieceArtPainter
         return best;
     }
 
+    // ---- 角・鍬形・紋 ----
+
+    // 飾りの根元と先の高さ（大きさ 1 の駒で。色の移り変わりに使う）
+    const float OrnamentBaseY = 0.42f, OrnamentTipY = 0.76f;
+
+    // 駒の後ろに描く飾りの形（左右 1 本ずつ）。先は駒の頂点の高さ（約 0.73）の近くまで：盤上のマスから大きくはみ出さないように
+    static Vector2[][] Ornaments(PieceArtMark mark, float size)
+    {
+        switch (mark)
+        {
+            case PieceArtMark.Horns: return Pair(new Vector2(0.36f, 0.46f), new Vector2(0.56f, 0.52f), new Vector2(0.55f, 0.76f), 0.085f, size);
+            case PieceArtMark.Kuwagata: return Pair(new Vector2(0.12f, 0.60f), new Vector2(0.40f, 0.60f), new Vector2(0.44f, 0.81f), 0.05f, size);
+            case PieceArtMark.DemonHorns: return Pair(new Vector2(0.38f, 0.40f), new Vector2(0.80f, 0.44f), new Vector2(0.52f, 0.80f), 0.10f, size);
+            default: return new Vector2[0][];
+        }
+    }
+
+    // a → b（曲げる点）→ c の曲線に沿って、先へ細くなる形を左右に作る。width は根元の太さの半分
+    static Vector2[][] Pair(Vector2 a, Vector2 b, Vector2 c, float width, float size)
+    {
+        const int N = 28;
+        Vector2[] right = new Vector2[N * 2 + 1], left = new Vector2[N * 2 + 1];
+        for (int i = 0; i < N; i++)
+        {
+            float t = i / (float)N;
+            Vector2 at = (1 - t) * (1 - t) * a + 2 * (1 - t) * t * b + t * t * c;
+            Vector2 dir = ((1 - t) * (b - a) + t * (c - b)).normalized;
+            Vector2 n = new Vector2(-dir.y, dir.x) * width * Mathf.Pow(1f - t, 0.75f);
+            right[i] = (at + n) * size;
+            right[N * 2 - i] = (at - n) * size;
+        }
+        right[N] = c * size;
+        for (int i = 0; i < right.Length; i++) left[i] = new Vector2(-right[i].x, right[i].y);
+        return new[] { right, left };
+    }
+
+    // 頂点の下の紋までの距離（紋のない駒は大きな値）。ボスの駒だけに入れる
+    static float CrestDistance(Vector2 p, PieceArtEntry entry, Shape shape)
+    {
+        if (!entry.innerLine) return float.MaxValue;
+        Vector2 q = (p - (shape.Apex - new Vector2(0f, 0.205f * entry.size))) / entry.size;
+        switch (entry.mark)
+        {
+            case PieceArtMark.Kuwagata: // 三日月（上が開く）
+                return Mathf.Max(q.magnitude - 0.075f, 0.062f - (q - new Vector2(0f, 0.035f)).magnitude) * entry.size;
+            case PieceArtMark.DemonHorns: // 縦長のひし形の宝石
+                return (Mathf.Abs(q.x) * 1.5f + Mathf.Abs(q.y) - 0.085f) * 0.55f * entry.size;
+            default: // 丸い玉
+                return (q.magnitude - 0.05f) * entry.size;
+        }
+    }
+
+    // 多角形までの距離（内側が負）
+    static float PolygonDistance(Vector2 p, Vector2[] pts)
+    {
+        float d = float.MaxValue;
+        bool inside = false;
+        for (int i = 0, j = pts.Length - 1; i < pts.Length; j = i++)
+        {
+            Vector2 ab = pts[i] - pts[j];
+            float t = Mathf.Clamp01(Vector2.Dot(p - pts[j], ab) / Mathf.Max(1e-9f, ab.sqrMagnitude));
+            d = Mathf.Min(d, (p - (pts[j] + ab * t)).magnitude);
+            if ((pts[i].y > p.y) != (pts[j].y > p.y) &&
+                p.x < (pts[j].x - pts[i].x) * (p.y - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) inside = !inside;
+        }
+        return inside ? -d : d;
+    }
+
     // ---- 色 ----
 
     struct Palette
     {
-        public Color outline, side, rim, line, faceLight, faceDark, grain, inkTop, inkBottom, glow, textGlow;
+        public Color outline, side, rim, line, faceLight, faceDark, grain, inkTop, inkBottom, glow, textGlow, ornamentTip, ornamentBase, crest;
         public bool emboss; // 文字の右下の明るい縁（火薬は光らせるので入れない）
 
         public Palette(PieceArtSet s, PieceArtEntry e)
         {
-            if (e.theme == PieceArtTheme.Ember)
+            ornamentTip = ornamentBase = crest = s.rim;
+            if (e.theme == PieceArtTheme.Custom)
+            {
+                PieceArtColors k = e.colors;
+                outline = k.outline; side = k.side; rim = k.rim; line = k.line;
+                faceLight = k.faceLight; faceDark = k.faceDark; grain = k.grain;
+                inkTop = k.inkTop; inkBottom = k.inkBottom;
+                glow = k.glow;
+                textGlow = new Color(k.outline.r, k.outline.g, k.outline.b, 0.7f); // 濃い地の上の文字を縁取って読みやすく
+                ornamentTip = k.ornamentTip; ornamentBase = k.ornamentBase; crest = k.crest;
+                emboss = false;
+            }
+            else if (e.theme == PieceArtTheme.Ember)
             {
                 outline = s.emberOutline; side = s.emberSide; rim = s.emberRim; line = s.emberLine;
                 faceLight = s.emberFaceLight; faceDark = s.emberFaceDark; grain = s.emberGrain;

@@ -17,7 +17,7 @@ using UnityEngine;
 //  players          … プレイヤーごと（添字 = (int)PlayerType）：エナジー・持ち駒・魔法の編成・超常魔法・世界の終わり・倒された初期配置の駒
 //  pieces           … 駒。盤上の駒と、時間停止の「予定の駒」（held = true。盤のデータから外してその場に残している駒）。
 //                     id は書き出すたびに振り直す番号（1 から。盤の添字の順 → 予定の駒）。時間停止の予定から駒を指すのに使う
-//  cells            … 通常でないマス（破壊・炎上・落とし穴）だけ。盤の添字の順
+//  cells            … 通常でないマス（破壊・炎上・落とし穴・壁）と、着火の予定があるマス（合戦将棋型の隕石。版 1 のまま足した項目）だけ。盤の添字の順
 //  timeStop         … 時間停止（停止世界）中なら active = true
 //  positions        … 千日手の判定用に記録した局面（手番の始まりごと）
 //  ruleset          … 戦闘型（BattleRuleset.Id。"honshogi" / "kassen"。版 1 のまま足した項目：ない JSON は本将棋型）
@@ -257,6 +257,8 @@ public struct CellSnapshot
     public int burnUntil; // 炎上が終わるターン（合戦将棋型は対局の時間の tick。なければ -1）
     public int trap;      // 落とし穴の持ち主（(int)PlayerType。なければ -1）
     public int wall;      // 壁を建てた側（(int)PlayerType。state が Wall のときだけ使う）
+    public int igniteAt;    // 合戦将棋型の隕石：炎上し始める対局の時間（tick。予定がなければ 0 ＝ この項目のない JSON と同じ）
+    public int igniteUntil; // 〃：そのときの炎上の期限（burnUntil になる）
 }
 
 // 時間停止の状態（TimeStopState）。駒は PieceSnapshot.id、移動は moves の添字で指す（なければ -1）

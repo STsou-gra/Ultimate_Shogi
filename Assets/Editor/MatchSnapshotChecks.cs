@@ -206,6 +206,9 @@ public static partial class MatchSnapshotChecks
             pawn.cooldownUntilTick = 350;
             f.NewPiece(PieceType.Pawn, PlayerType.Player2, 5, 6).cooldownUntilTick = 120; // 間隔が終わった駒も記録は残る（Prototype の p.cd）
             f.cells.SetBurningUntil(4, 4, f.match.Policy.BurnUntilFor(10));
+            string beforeIgnite = MatchHash.BuildText(f.Export());
+            True(!beforeIgnite.Contains("ignite"), "着火の予定がない局面のハッシュに、予定の項目が入った");
+            f.cells.ScheduleBurning(4, 5, 310, 710); // 着弾を待っている隕石（通常のマスのまま予定だけ持つ）
             f.timeStop = new TimeStopState(PlayerType.Player1, MatchConfig.TimeStopMoves) { Remaining = 7, Elapsed = 55 };
 
             MatchSnapshot s = f.Export();
@@ -213,6 +216,9 @@ public static partial class MatchSnapshotChecks
             True(s.clock.active && s.clock.tick == 345 && s.clock.time == 300, "局面の時間");
             Equal(350, s.pieces.Find(p => p.type == PieceType.Pawn && p.owner == 0).cooldownUntil, "駒の連打の間隔");
             Equal(300 + 400, s.cells.Find(c => c.x == 4 && c.y == 4).burnUntil, "炎上の期限（対局の時間 + 20 秒）");
+            CellSnapshot waiting = s.cells.Find(c => c.x == 4 && c.y == 5);
+            True(waiting.state == CellState.Normal && waiting.igniteAt == 310 && waiting.igniteUntil == 710, "着火の予定が局面に入る");
+            True(MatchHash.BuildText(s).EndsWith(",[\"ignite\",[4,5,310,710]]]"), "着火の予定がハッシュに入る");
             Equal(55, s.timeStop.elapsed, "停止世界の経過");
             True(MatchHash.BuildText(s).Contains("[\"versus\",\"kassen\",null],[345,300],[[3,2,350],[5,6,120]]"), "ハッシュに時間・連打の間隔が入る");
 

@@ -1032,8 +1032,8 @@ public static partial class MagicSprites
         if (raidBossId == null) return;
         // 討伐任務：ボスと武器・手下・照準・王将の盾・矢印（BossSprites.cs）
         _ = BossSprite(raidBossId); _ = BossWeapon(raidBossId);
-        _ = Kooni; _ = GunFu; _ = GunJu; _ = Bouheki; _ = Reticle; _ = GuardRing; _ = BossArrow;
-        if (raidBossId == "yousai") _ = Banpei; // 要塞の番兵（FortressSprites.cs）
+        _ = Reticle; _ = GuardRing; _ = BossArrow;
+        foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type)) _ = MinionSprite(type);
     }
 
     // 光の粒（中心が白く外側が透明な円。幅 64px。Prototype の TEX.glow）

@@ -37,6 +37,12 @@ public class BoardCell
     // 炎上が終わるターン（このターンの終わりに鎮火する）。炎上中でなければ null
     public int? BurnUntil { get; internal set; }
 
+    // 着火の予定（合戦将棋型の隕石：着弾するまでは炎上マスではない）。IgniteAt は炎上し始める対局の時間（tick。予定がなければ 0）、
+    // IgniteUntil はそのときの炎上の期限（BurnUntil になる）。予定があるだけのマスは、移動・打ち込みでは通常のマスと同じ
+    public int IgniteAt { get; internal set; }
+    public int IgniteUntil { get; internal set; }
+    public bool WillIgnite => IgniteAt > 0;
+
     // 落とし穴の持ち主（仕掛けたプレイヤー）。落とし穴がなければ null。
     // 穴は両プレイヤーに見え、敵味方に関係なく入った駒が落ちる
     public PlayerType? Trap { get; internal set; }
@@ -55,10 +61,17 @@ public class BoardCell
     // 入った駒が消失するマス（炎上・落とし穴）。移動先には選べるが、走り駒はここで止まる
     public bool IsHazard => IsBurning || HasTrap;
 
+    internal void ClearIgnite()
+    {
+        IgniteAt = 0;
+        IgniteUntil = 0;
+    }
+
     internal void Reset()
     {
         State = CellState.Normal;
         BurnUntil = null;
+        ClearIgnite();
         Trap = null;
         WallOwner = null;
     }
@@ -141,6 +154,7 @@ public class BoardCells
         if (cell == null || cell.IsBroken) return false;
         cell.State = CellState.Broken;
         cell.BurnUntil = null;
+        cell.ClearIgnite();
         cell.Trap = null;
         cell.WallOwner = null;
         Changed?.Invoke(x, y, CellChange.Broken);
@@ -166,6 +180,36 @@ public class BoardCells
         cell.State = CellState.Burning;
         Changed?.Invoke(x, y, CellChange.Burning);
         return true;
+    }
+
+    // at になったらマスを炎上させる予定を入れる（期限は until。合戦将棋型の隕石。IgniteDue が着火する）。破壊マス・壁には入れない。
+    // すでに予定があれば、着火は早い方・期限は遅い方にする。入れたら true（マスの状態はまだ変わらないので Changed は出さない）
+    public bool ScheduleBurning(int x, int y, int at, int until)
+    {
+        BoardCell cell = At(x, y);
+        if (cell == null || cell.IsBlocked || at <= 0) return false;
+        cell.IgniteAt = cell.WillIgnite ? Mathf.Min(cell.IgniteAt, at) : at;
+        cell.IgniteUntil = Mathf.Max(cell.IgniteUntil, until);
+        return true;
+    }
+
+    // 着火の時刻（IgniteAt）が now 以下になったマスを炎上させる。すでにいる駒には影響しない。
+    // 待つ間に壁が建ったマスは炎上しない（予定は消える）。炎上させたマスを返す
+    public List<Vector2Int> IgniteDue(int now)
+    {
+        List<Vector2Int> lit = new List<Vector2Int>();
+        for (int x = 0; x < Size; x++)
+        {
+            for (int y = 0; y < Size; y++)
+            {
+                BoardCell cell = At(x, y);
+                if (!cell.WillIgnite || cell.IgniteAt > now) continue;
+                int until = cell.IgniteUntil;
+                cell.ClearIgnite();
+                if (SetBurningUntil(x, y, until)) lit.Add(new Vector2Int(x, y));
+            }
+        }
+        return lit;
     }
 
     // 落とし穴を仕掛ける。通常のマス（破壊・炎上でない）で、まだ穴がないときだけ。仕掛けたら true。
@@ -243,7 +287,7 @@ public class BoardCells
     public bool ClearForDebug(int x, int y)
     {
         BoardCell cell = At(x, y);
-        if (cell == null || (cell.State == CellState.Normal && !cell.HasTrap)) return false;
+        if (cell == null || (cell.State == CellState.Normal && !cell.HasTrap && !cell.WillIgnite)) return false;
         cell.Reset();
         Changed?.Invoke(x, y, CellChange.Cleared);
         return true;
@@ -253,14 +297,14 @@ public class BoardCells
     //  局面の書き出し・読み込み（MatchSnapshot.cells。GameSystem.ExportState / ImportState）
     // ------------------------------------------------------------
 
-    // 通常でないマス（破壊・炎上・落とし穴・壁）を、添字の順に書き出す
+    // 通常でないマス（破壊・炎上・落とし穴・壁）と着火の予定があるマスを、添字の順に書き出す
     public List<CellSnapshot> Capture()
     {
         List<CellSnapshot> list = new List<CellSnapshot>();
         for (int i = 0; i < cells.Length; i++)
         {
             BoardCell cell = cells[i];
-            if (cell.State == CellState.Normal && !cell.HasTrap) continue;
+            if (cell.State == CellState.Normal && !cell.HasTrap && !cell.WillIgnite) continue;
             int x, y;
             GameHelper.CalcPanelPosition(out x, out y, i);
             list.Add(new CellSnapshot
@@ -271,6 +315,8 @@ public class BoardCells
                 burnUntil = cell.BurnUntil ?? -1,
                 trap = cell.Trap.HasValue ? (int)cell.Trap.Value : -1,
                 wall = cell.WallOwner.HasValue ? (int)cell.WallOwner.Value : -1,
+                igniteAt = cell.IgniteAt,
+                igniteUntil = cell.IgniteUntil,
             });
         }
         return list;
@@ -293,6 +339,11 @@ public class BoardCells
                 cell.Trap = hasTrap ? (PlayerType)c.trap : (PlayerType?)null;
                 bool hasWall = c.state == CellState.Wall && (c.wall == (int)PlayerType.Player1 || c.wall == (int)PlayerType.Player2);
                 cell.WallOwner = hasWall ? (PlayerType)c.wall : (PlayerType?)null;
+                if (c.state != CellState.Broken && c.igniteAt > 0)
+                {
+                    cell.IgniteAt = c.igniteAt;
+                    cell.IgniteUntil = c.igniteUntil;
+                }
             }
         }
         Reloaded?.Invoke();

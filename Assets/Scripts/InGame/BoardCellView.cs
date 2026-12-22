@@ -8,7 +8,9 @@ using TMPro;
 // destroyed（落とし穴に吸い込まれる）、view/fx.js の fallingTile・implode）
 //
 //  破壊   … 盤のマスが縮みながら抜け落ち、暗い穴（割れた縁）が残る
-//  炎上   … 焦げ跡＋揺らめく炎＋立ち上る火の粉。マスの右上に残りターン数
+//  炎上   … 焦げ跡＋揺らめく炎＋立ち上る火の粉。マスの右上に残りターン数。
+//            合戦将棋型の隕石は着弾してからデータが変わる（BoardCell.IgniteAt）。本将棋型の時間停止の解除・版 2 までの棋譜の再生では
+//            データが演出より先に変わるので、炎は演出の時刻まで待って出す
 //  落とし穴 … 仕掛けたプレイヤーの色で縁取った暗い穴と、回る渦
 //  壁     … マスいっぱいに石を積んだ壁（3 段・継ぎ目をずらす）＋建てたプレイヤーの色の縁取り。建つときはせり上がり、
 //            マスが破壊されると石くれを散らして、抜け落ちるマスと一緒に落ちる
@@ -101,6 +103,8 @@ public class BoardCellView : MonoBehaviour
         public readonly List<Vector3> flameBaseScale = new List<Vector3>();
         public TextMeshPro label;
         public int shownRemaining = int.MinValue;
+        public Tween ignite;        // 演出の時刻を待っている着火（待っていなければ null）
+        public bool fireHidden;     // 着火を待つ間、データが炎上でも炎を出さない（もう燃えているマスは出したまま）
 
         public GameObject trap;
         public SpriteRenderer trapGlow;
@@ -280,14 +284,7 @@ public class BoardCellView : MonoBehaviour
             }
 
             case CellChange.Burning:
-                Refresh(x, y);
-                if (fx != null)
-                {
-                    PieceFx.BurstOptions burst = PieceFx.BurstOptions.Default;
-                    burst.count = 18; burst.colors = IgniteColors; burst.speed = 160f * PX; burst.life = 0.6f;
-                    burst.size = 0.25f; burst.gravity = -120f * PX;
-                    fx.Burst(center, burst);
-                }
+                IgniteAfter(x, y, StateFxDelay);
                 break;
 
             case CellChange.Extinguished:
@@ -363,6 +360,58 @@ public class BoardCellView : MonoBehaviour
         }
     }
 
+    // マスの炎上を見せるまでの秒数。魔法などの処理の途中でデータがすぐ変わったとき（本将棋型の時間停止の解除・版 2 までの棋譜の再生）は、
+    // その演出の時刻まで待つ。本将棋型の ScheduleState・合戦将棋型の着火（IgniteDue）は演出の時刻に呼ばれる（ActiveSpecial は null）ので 0
+    float StateFxDelay
+    {
+        get
+        {
+            SpecialContext ctx = gameSystem != null ? gameSystem.ActiveSpecial : null;
+            return ctx != null ? Mathf.Max(0f, ctx.Time) : 0f;
+        }
+    }
+
+    // (x, y) のマスの炎を delay 秒後に出す（データはもう炎上している）
+    void IgniteAfter(int x, int y, float delay)
+    {
+        CellVisual v = GetVisual(x, y);
+        if (delay <= 0f)
+        {
+            CancelIgnite(v);
+            Ignite(v);
+            return;
+        }
+        if (v.ignite != null) return; // 先に落ちる隕石の着火で燃え始める
+        v.fireHidden = v.burning == null || !v.burning.activeSelf;
+        v.ignite = DOVirtual.DelayedCall(delay, () =>
+        {
+            v.ignite = null;
+            v.fireHidden = false;
+            Ignite(v);
+        }, false).SetLink(gameObject);
+        Refresh(x, y);
+    }
+
+    // 炎を出して、火の粉を散らす（待つ間に天変地異で動いていれば今のマスで。鎮火・破壊されていれば何も出さない）
+    void Ignite(CellVisual v)
+    {
+        Refresh(v.x, v.y);
+        BoardCell cell = cells.At(v.x, v.y);
+        if (fx == null || cell == null || !cell.IsBurning) return;
+        PieceFx.BurstOptions burst = PieceFx.BurstOptions.Default;
+        burst.count = 18; burst.colors = IgniteColors; burst.speed = 160f * PX; burst.life = 0.6f;
+        burst.size = 0.25f; burst.gravity = -120f * PX;
+        fx.Burst(CellWorldCenter(v.x, v.y), burst);
+    }
+
+    // 待っている着火をやめる（炎はデータどおりに出す）
+    static void CancelIgnite(CellVisual v)
+    {
+        if (v.ignite != null) v.ignite.Kill();
+        v.ignite = null;
+        v.fireHidden = false;
+    }
+
     // ------------------------------------------------------------
     //  マスの状態が入れ替わった（天変地異）：from[i] の表示を to[i] へ付け替えて、新しいマスに置く。
     //  演出で飛ばすときは MagicFx が VisualRoot で表示を受け取り、元のマスから動かして、最後に SnapVisuals で戻す
@@ -400,6 +449,7 @@ public class BoardCellView : MonoBehaviour
         {
             if (v == null) continue;
             v.trapClosing = false;
+            CancelIgnite(v);
             v.shownRemaining = int.MinValue;
             if (v.trap != null)
             {
@@ -451,11 +501,12 @@ public class BoardCellView : MonoBehaviour
         if (cell.IsBroken && v.hole == null) v.hole = CreateHole(v);
         if (v.hole != null) v.hole.SetActive(cell.IsBroken);
 
-        // 炎上
-        if (cell.IsBurning && v.burning == null) CreateBurning(v);
+        // 炎上（着火の演出を待っている間は出さない）
+        bool showFire = cell.IsBurning && !v.fireHidden;
+        if (showFire && v.burning == null) CreateBurning(v);
         if (v.burning != null)
         {
-            v.burning.SetActive(cell.IsBurning);
+            v.burning.SetActive(showFire);
             v.shownRemaining = int.MinValue; // 残りターン数を書き直す
         }
 
