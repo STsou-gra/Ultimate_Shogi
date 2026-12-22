@@ -10,6 +10,7 @@ using UnityEngine.UI;
 //  ・オンライン対戦は本将棋型だけ（GameSystem がオンラインなら本将棋型にする）
 //  ・CPU と対戦でも出す。合戦将棋型なら、CPU が動く間隔（BattleRuleset.CpuIntervalSec）も説明に出す
 //  ・討伐任務は戦闘型がボスで決まる（合戦将棋型）ので、パネルごと隠す
+//  ・パッド：LB・RB で切り替える。編成画面（DeckSelectController）の十字キーでもボタンを選んで A で押せる（Buttons・SetFocused）
 //  ・SetCovered(true) で隠せる（編成画面は 1 人ずつのステップになったので、今は討伐任務のときだけ隠れる）
 public class BattleRulesetPicker : MonoBehaviour
 {
@@ -25,6 +26,11 @@ public class BattleRulesetPicker : MonoBehaviour
 
     [SerializeField] private Option[] options;
     [SerializeField] private TMPro.TextMeshProUGUI description;
+
+    // 十字キーで選んでいるボタン（なければ null）と、そのボタンのもとの枠
+    private Button focused;
+    private Color focusedLineColor;
+    private Vector2 focusedLineDistance;
 
     void Start()
     {
@@ -68,6 +74,39 @@ public class BattleRulesetPicker : MonoBehaviour
         if (list.Count == 0) return;
         int next = currentIndex < 0 ? 0 : ((currentIndex + step) % list.Count + list.Count) % list.Count;
         Select(list[next]);
+    }
+
+    // 今押せるボタン（左から順。討伐任務などでパネルを隠しているときは空）
+    public System.Collections.Generic.List<Button> Buttons()
+    {
+        System.Collections.Generic.List<Button> list = new System.Collections.Generic.List<Button>();
+        foreach (Option o in options)
+        {
+            if (o.button != null && o.button.isActiveAndEnabled && o.button.interactable && BattleRulesets.ById(o.rulesetId) != null) list.Add(o.button);
+        }
+        return list;
+    }
+
+    // 十字キーで選んでいるボタンを、黄色の太枠で少し大きく見せる（null で外す）
+    public void SetFocused(Button b)
+    {
+        if (focused == b) return;
+        Outline line = focused != null ? focused.GetComponent<Outline>() : null;
+        if (focused != null) focused.transform.localScale = Vector3.one;
+        if (line != null)
+        {
+            line.effectColor = focusedLineColor;
+            line.effectDistance = focusedLineDistance;
+        }
+        focused = b;
+        if (focused == null) return;
+        focused.transform.localScale = new Vector3(1.06f, 1.06f, 1f);
+        line = focused.GetComponent<Outline>();
+        if (line == null) return;
+        focusedLineColor = line.effectColor;
+        focusedLineDistance = line.effectDistance;
+        line.effectColor = RuntimeUi.ArcadeYellow;
+        line.effectDistance = new Vector2(6f, -6f);
     }
 
     // ほかの UI（魔法スキルの選択パネル）が開いている間は隠す。討伐任務では隠したまま

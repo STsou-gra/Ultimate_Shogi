@@ -17,7 +17,7 @@ using TMPro;
 //  ・前の対局で選んだ魔法（DeckTransferManager）があれば、それを選んだ状態で開く（Prototype の prev）
 //  ・カード：ランク・名前・説明の書き出し・コスト・「詳細」（説明の全文と補足を SkillDetailPopup で出す。ルール説明と同じ文）
 //  ・キーボード：← → ↑ ↓（W A S D）でカードを選ぶ（金色の枠）・Enter（F）で選ぶ／外す・I で「詳細」・Esc で詳細を閉じる（後手なら先手へ戻る）。
-//    一番下の段から ↓ で「決定」「戻る」のボタンに移り、Enter で押す
+//    一番下の段から ↓ で「決定」「戻る」のボタンに、一番上の段から ↑ で「おすすめ」・右上の「戦闘型」のボタンに移り、Enter で押す（パッドの十字キー・A も同じ）
 //  ・デバッグ用の魔法（SkillDefinition.debugOnly。魔力の火花）は候補に出さない（Prototype の RETIRED_SKILLS）
 //  ・討伐任務の候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable）。戦闘型はボスの定義のもの（合戦将棋型）なので、戦闘型の選択は出さない
 // 討伐任務では「決定」で最終確認（RaidReviewView）を出し、そこで「出撃」を押すと対局を始める。最終確認の「変更」で
@@ -88,8 +88,11 @@ public class DeckSelectController : MonoBehaviour
     readonly Dictionary<SkillRank, List<SkillDefinition>> candidates = new Dictionary<SkillRank, List<SkillDefinition>>();
     readonly List<SkillCardView> cards = new List<SkillCardView>();
     readonly List<SkillRank> cardRank = new List<SkillRank>();
-    int focusIndex = -1;                                    // 0〜cards.Count-1：カード。FocusPlay・FocusBack：下のボタン
+    int focusIndex = -1;                                    // 0〜cards.Count-1：カード。FocusPlay・FocusBack：下のボタン。FocusPreset - i・FocusRuleset - i：上のボタン（左から i 番目）
     const int FocusPlay = -2, FocusBack = -3;
+    const int FocusPreset = -100, FocusRuleset = -200;
+    int PresetFocus => focusIndex <= FocusPreset && focusIndex > FocusRuleset ? FocusPreset - focusIndex : -1;    // 選んでいるおすすめ編成（なければ -1）
+    int RulesetFocus => focusIndex <= FocusRuleset ? FocusRuleset - focusIndex : -1;                              // 選んでいる戦闘型（なければ -1）
     int openedFrame;
     bool leaving;
     bool editingFromReview;                                 // 討伐任務の最終確認から、魔法スキルを直しに来ている
@@ -483,6 +486,7 @@ public class DeckSelectController : MonoBehaviour
         if (backLabel != null) backLabel.text = editingFromReview ? "◀ 変更せずに最終確認へ" : step > 0 ? "◀ 先手の編成に戻る" : MatchSetup.IsShogiBoss ? "◀ ボス選択へ" : "◀ 駒の編成に戻る";
         PaintFocus(playButton, focusIndex == FocusPlay);
         PaintFocus(backButton, focusIndex == FocusBack);
+        if (rulesetPicker != null) rulesetPicker.SetFocused(FocusedRulesetButton());
         RefreshPresets();
         RefreshKeyHint();
     }
@@ -583,7 +587,7 @@ public class DeckSelectController : MonoBehaviour
     {
         if (presetButtons.Count == 0) return;
         LoadoutPreset matching = MatchingPreset(Current);
-        for (int i = 0; i < presetButtons.Count; i++) RuntimeUi.PaintChoice(presetButtons[i], presets[i] == matching, false);
+        for (int i = 0; i < presetButtons.Count; i++) RuntimeUi.PaintChoice(presetButtons[i], presets[i] == matching, i == PresetFocus);
         if (presetNote != null)
         {
             presetNote.text = matching != null
@@ -598,7 +602,7 @@ public class DeckSelectController : MonoBehaviour
         if (keyHint == null) return;
         hintForPad = PadInput.ShowPadLabels;
         keyHint.text = hintForPad
-            ? "十字キー：選ぶ　A：選ぶ／外す・ボタンを押す　Y：詳細" + (CanGoBack ? "　B：戻る" : "") + (UsesPresets ? "　X：おすすめ編成" : "") + "　（一番下の段から↓で「決定」）"
+            ? "十字キー：選ぶ　A：選ぶ／外す・ボタンを押す　Y：詳細" + (CanGoBack ? "　B：戻る" : "") + (UsesPresets ? "　X：おすすめ編成" : "") + "　（↓の先：決定" + (MatchSetup.IsBossRaid ? "" : UsesPresets ? "・↑の先：おすすめ／戦闘型" : "・↑の先：戦闘型") + "）"
             : "クリックで選ぶ／外す・「詳細」で説明　｜　← → ↑ ↓：選ぶ　Enter：選ぶ／外す・ボタンを押す　I：詳細" + (CanGoBack ? "　Esc：戻る" : "")
               + (UsesPresets ? $"　1〜{presets.Count}：おすすめ編成" : "");
     }
@@ -700,8 +704,69 @@ public class DeckSelectController : MonoBehaviour
         return best;
     }
 
+    // 右上の「戦闘型」のボタン（討伐任務では空）
+    List<Button> RulesetButtons() => rulesetPicker != null ? rulesetPicker.Buttons() : new List<Button>();
+
+    Button FocusedRulesetButton()
+    {
+        int i = RulesetFocus;
+        if (i < 0) return null;
+        List<Button> list = RulesetButtons();
+        return i < list.Count ? list[i] : null;
+    }
+
+    // from から上の段へ：おすすめ編成（includePresets のとき）→ 右上の戦闘型。どちらもなければ動かない
+    void FocusAbove(Transform from, bool includePresets)
+    {
+        int i = includePresets ? RuntimeUi.NearestByX(presetButtons, from) : -1;
+        if (i >= 0) { focusIndex = FocusPreset - i; return; }
+        i = RuntimeUi.NearestByX(RulesetButtons(), from);
+        if (i >= 0) focusIndex = FocusRuleset - i;
+    }
+
+    // from から下へ：カードの一番上の段の、横の位置がいちばん近いカード
+    void FocusTopCard(Transform from)
+    {
+        if (cards.Count == 0) { focusIndex = FocusPlay; return; }
+        List<int> rows = CardRows();
+        List<Button> top = new List<Button>();
+        for (int i = 0; i < cards.Count && rows[i] == 0; i++) top.Add(cards[i].Button);
+        focusIndex = Mathf.Max(0, RuntimeUi.NearestByX(top, from));
+    }
+
+    // 上のボタン（おすすめ編成・戦闘型）を選んでいるときの移動
+    void MoveTopFocus(int dx, int dy)
+    {
+        int preset = PresetFocus;
+        if (preset >= 0)
+        {
+            Transform from = presetButtons[Mathf.Min(preset, presetButtons.Count - 1)].transform;
+            if (dx != 0) focusIndex = FocusPreset - Mathf.Clamp(preset + dx, 0, presetButtons.Count - 1);
+            else if (dy < 0) FocusAbove(from, false);
+            else FocusTopCard(from);
+            return;
+        }
+        List<Button> rulesets = RulesetButtons();
+        Button now = FocusedRulesetButton();
+        if (now == null) { focusIndex = cards.Count > 0 ? 0 : FocusPlay; return; } // 選んでいたボタンが隠れた
+        if (dx != 0) focusIndex = FocusRuleset - Mathf.Clamp(RulesetFocus + dx, 0, rulesets.Count - 1);
+        else if (dy > 0)
+        {
+            int i = RuntimeUi.NearestByX(presetButtons, now.transform);
+            if (i >= 0) focusIndex = FocusPreset - i;
+            else FocusTopCard(now.transform);
+        }
+    }
+
     void MoveFocus(int dx, int dy)
     {
+        if (PresetFocus >= 0 || RulesetFocus >= 0)
+        {
+            MoveTopFocus(dx, dy);
+            ScrollToFocus();
+            Refresh();
+            return;
+        }
         List<int> rows = CardRows();
         int lastRow = cards.Count > 0 ? rows[cards.Count - 1] : -1;
         if (focusIndex == FocusPlay || focusIndex == FocusBack)
@@ -728,6 +793,7 @@ public class DeckSelectController : MonoBehaviour
         {
             int row = rows[focusIndex] + dy;
             if (row > lastRow) focusIndex = FocusPlay;
+            else if (row < 0) FocusAbove(cards[focusIndex].transform, true);
             else
             {
                 int next = NearestInRow(rows, row);
@@ -741,6 +807,7 @@ public class DeckSelectController : MonoBehaviour
     // キーボードで選んだカードが見えるように縦にスクロールする
     void ScrollToFocus()
     {
+        if (board != null && PresetFocus >= 0) board.verticalNormalizedPosition = 1f; // おすすめ編成は一番上にある
         if (board == null || boardContent == null || focusIndex < 0 || focusIndex >= cards.Count) return;
         RectTransform viewport = board.viewport != null ? board.viewport : (RectTransform)board.transform;
         float contentH = boardContent.rect.height, viewH = viewport.rect.height;
@@ -801,6 +868,8 @@ public class DeckSelectController : MonoBehaviour
             if (focused != null) ToggleCard(focused);
             else if (focusIndex == FocusPlay && playButton != null && playButton.interactable) Next();
             else if (focusIndex == FocusBack && CanGoBack) Back();
+            else if (PresetFocus >= 0 && PresetFocus < presets.Count) ApplyPreset(presets[PresetFocus]);
+            else if (FocusedRulesetButton() != null) FocusedRulesetButton().onClick.Invoke();
         }
         else if (esc && CanGoBack) Back();
     }

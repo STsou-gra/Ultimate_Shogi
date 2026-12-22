@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 //  ・「CPU と対戦」：CPU 対戦の設定の画面（CpuSetup シーン）へ
 //  ・討伐任務（ボスバトル）は、タイトル画面の「討伐任務」から入る（Prototype と同じ。この画面には置かない）
 // ボタンなどの部品はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ。
-// 操作：マウス、またはキーボード（← → で選ぶ・Enter で決定・Esc で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
+// 操作：マウス、またはキーボード・パッド（← → で選ぶ・↓ で「タイトルに戻る」へ・Enter / A で決定・Esc / B で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 public class ModeSelectView : MonoBehaviour
 {
 
@@ -20,6 +20,7 @@ public class ModeSelectView : MonoBehaviour
 
     Button[] modeButtons;
     int modeFocus;             // 0 = 2人で対戦、1 = CPU と対戦
+    bool backFocused;          // 下の「タイトルに戻る」を選んでいる（↑ で modeFocus のボタンへ戻る）
     int openedFrame;
     bool leaving;
 
@@ -40,12 +41,20 @@ public class ModeSelectView : MonoBehaviour
         Keyboard k = Keyboard.current;
         if (leaving || Time.frameCount == openedFrame) return; // 開いたキー（Enter・A）を決定として読まない
         int n = modeButtons.Length;
-        // パッド：十字キー・左スティックの左右（上下でも）で選んで A、B で戻る
-        bool prev = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft || PadInput.MenuUp;
-        bool next = (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight || PadInput.MenuDown;
-        if (prev) { modeFocus = (modeFocus + n - 1) % n; Refresh(); }
-        if (next) { modeFocus = (modeFocus + 1) % n; Refresh(); }
-        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) ChooseMode(modeFocus);
+        // パッド：十字キー・左スティックの左右で選んで A。下で「タイトルに戻る」へ、上で戻る。B でも戻る
+        bool prev = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft;
+        bool next = (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight;
+        bool up = (k != null && (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame)) || PadInput.MenuUp;
+        bool down = (k != null && (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame)) || PadInput.MenuDown;
+        if (down && !backFocused && backButton != null) { backFocused = true; Refresh(); }
+        else if (up && backFocused) { backFocused = false; Refresh(); }
+        if (prev && !backFocused) { modeFocus = (modeFocus + n - 1) % n; Refresh(); }
+        if (next && !backFocused) { modeFocus = (modeFocus + 1) % n; Refresh(); }
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk)
+        {
+            if (backFocused) Back();
+            else ChooseMode(modeFocus);
+        }
         else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 
@@ -53,6 +62,7 @@ public class ModeSelectView : MonoBehaviour
     {
         if (leaving) return;
         modeFocus = index;
+        backFocused = false;
         leaving = true;
         if (index == 0)
         {
@@ -72,7 +82,8 @@ public class ModeSelectView : MonoBehaviour
 
     void Refresh()
     {
-        for (int i = 0; i < modeButtons.Length; i++) Paint(modeButtons[i], i == modeFocus, i == modeFocus);
+        for (int i = 0; i < modeButtons.Length; i++) Paint(modeButtons[i], !backFocused && i == modeFocus, !backFocused && i == modeFocus);
+        Paint(backButton, backFocused, backFocused);
         RuntimeUi.ClearUiSelection();
     }
 
