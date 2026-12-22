@@ -118,6 +118,18 @@ public static class RulesBook
         return pages;
     }
 
+    // 討伐任務の手下を倒したときのエナジー：「小赤鬼 +2／軍歩兵 +1／…」
+    static string MinionEnergyText()
+    {
+        List<string> parts = new List<string>();
+        foreach (PieceType t in PieceNames.All)
+        {
+            int gain = GameModes.BossRaid.MinionEnergy(t);
+            if (gain > 0) parts.Add($"{PieceNames.Full(t)} +{gain}");
+        }
+        return string.Join("／", parts);
+    }
+
     // 本将棋型のボス（棋士。BossDefs.Kishi・GameModes.ShogiRaid）の節
     static void ShogiBossSection(RulesPage p, BossDef def, RulesSources src)
     {
@@ -130,7 +142,7 @@ public static class RulesBook
         p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
          .Text("本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成・必殺技は使わない。取った駒は持ち駒にして打つ）。", 2)
          .Text("プレイヤー（先手）の駒は王将 1 枚（5九）だけ。" + forgeRule, 2)
-         .Text($"エナジー：先手の手番の始めに +{m.TurnEnergy(PlayerType.Player1)}（駒を取ればさらに増える）。超常魔法は最初から解放済み。", 2)
+         .Text($"エナジー：先手の手番の始めに +{m.TurnEnergy(PlayerType.Player1)}。駒を取ると、駒の種類に応じて増える（{m.CaptureEnergyText(PlayerType.Player1)}）。超常魔法は最初から解放済み。", 2)
          .Text($"魔法「盾」：王将の盾が割られたら、そのあと {m.KingShieldCooldown} ターンは張り直せない。", 2)
          .Text("棋士は第 1 ターンから敵陣に持ち駒を打てる（打ち込みの禁止がない）。", 2)
          .Text("勝ち：棋士の王将を詰ませる・取る。負け：王将が詰む・取られる。千日手は引き分け。王手の放置もでき、放置した王将は取られる。", 2)
@@ -205,6 +217,7 @@ public static class RulesBook
          .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）", 2)
          .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}（駒を動かす・必殺技を使うだけでは増えない）。")
+         .Text($"手下を倒したときのエナジー … {MinionEnergyText()}（取る・狙撃・魔法・爆発など、どの倒し方でも）", 2)
          .Text("ボスの攻撃：範囲を予告の秒数だけ前から赤く光らせ、技の名前と残り秒数を出す。範囲は予告の始めに決まり、そのあと動かない（弓の照準だけは、固まるまで駒を追う）。")
          .Text("当たった駒 … 盾があれば盾が割れて残る／火薬は爆発する（ボスにも当たる）／巨人は HP -1／それ以外は撃破（盤から消え、駒の価値ぶんのエナジーを得る。持ち駒にはならない）", 2)
          .Text("王将には HP がある（ボスごと。ボスのパネルにバーで出る）。ボスの攻撃を受けるたびに 1 減り、0 でゲームオーバー（盾があれば盾が先に割れる）。王将が取られる・消失するのも負け。", 2)
@@ -272,7 +285,7 @@ public static class RulesBook
                            "（移動回数・移動のエナジーは数える）、走り駒は止まる。", 2)
                      .Text("防壁が残っている間、同じ筋で防壁より奥にいる兵は、移動・跳躍の着地・狙撃・魔法・爆発・光線・押し出しのどれも受けない。その筋の防壁を崩せば攻撃できる。", 2);
                 }
-                p.Text("兵・防壁は取る・狙撃・魔法・爆発で倒せる（持ち駒にもエナジーにもならない）。", 2);
+                p.Text("兵・防壁は取る・狙撃・魔法・爆発で倒せる（持ち駒にはならないが、エナジーになる）。", 2);
             }
             if (def.MinionsOutliveBoss)
             {
@@ -417,7 +430,7 @@ public static class RulesBook
 
         int energyMax = MatchConfig.EnergyMax; // 0 = 上限なし（定数のまま比べると「到達できないコード」の警告が出るので変数に入れる）
         p.Heading("エナジー")
-         .Text($"自分の手番の開始時に +{MatchConfig.PointsPerTurn}。駒が取られると、取られた側が駒の価値の全額、取った側がその半分（切り捨て）を得る。")
+         .Text($"自分の手番の開始時に +{MatchConfig.PointsPerTurn}。駒が取られると、取られた側が駒の価値の全額、取った側がその半分（切り捨て）を得る（棋士戦のプレイヤーは、取った側でも全額）。")
          .Text($"駒の価値：{string.Join(" ／ ", values)}（{example}）")
          .Text(energyMax > 0
              ? $"エナジーは駒錬成と魔法スキルに使う（最大 {energyMax}）。"
@@ -789,8 +802,8 @@ public static class RulesBook
         p.Heading("タイトル・メニューの画面")
          .Text("十字キー・左スティックで選んで A で決定、B で戻る。左右に並んだ項目は LB・RB でも選べる。")
          .Text("タイトル画面：「通常対局」（対戦モードの画面へ）／「討伐任務」（ボスバトル。ボス選択の画面へ。「討伐任務」のページ）を選ぶ。", 2)
-         .Text("タイトル画面の下のボタン：「ルール」（この説明）・「棋譜を読み込んで再生」（棋譜のファイルを選んで、最初から再生する）・「クレジット」（使っているフォント・アイコン・ライブラリとそのライセンス。Y でも開く）", 2)
-         .Text("対戦モード・ボス選択の画面の「◀ タイトルに戻る」（B）で、タイトル画面へ戻る。", 2)
+         .Text("タイトル画面の下のボタン：「ルール」（この説明）・「棋譜を読み込んで再生」（棋譜のファイルを選んで、最初から再生する）・「クレジット」（使っているフォント・アイコン・ライブラリとそのライセンス。Y でも開く）。十字キーの下で移って A で押す", 2)
+         .Text("対戦モード・ボス選択の画面の「◀ タイトルに戻る」（B。十字キーの下で選んで A でも）で、タイトル画面へ戻る。", 2)
          .Text("どの画面でも Menu でルール説明（この画面）を開く。", 2);
         p.Heading("対戦モード")
          .Text("タイトル画面の「通常対局」で選ぶ：「2人で対戦」（1 台の画面で交代に操作）／「CPU と対戦」（自分が先手か後手か・CPU の強さを選ぶ）");

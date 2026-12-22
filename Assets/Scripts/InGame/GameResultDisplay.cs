@@ -8,24 +8,10 @@ public class GameResultDisplay : MonoBehaviour
     void Start()
     {
         TextMeshProUGUI resultText = GetComponent<TextMeshProUGUI>();
-        // 討伐任務：討伐成功（クリアタイム）／討伐失敗
-        RaidResultInfo raid = GameResult.Raid;
-        if (raid != null && raid.Shogi)
+        // 討伐任務の結果は RaidResultView が出す
+        if (GameResult.Raid != null)
         {
-            // 棋士戦（本将棋型のボス）：決着したターン数と理由
-            resultText.richText = true;
-            resultText.text = raid.Cleared
-                ? $"討伐成功!\n<size=55%>{raid.LevelLabel}　{raid.Reason}（第 {raid.Turns} ターン）</size>"
-                : $"討伐失敗…\n<size=55%>{raid.LevelLabel}　{raid.Reason}（第 {raid.Turns} ターン）</size>";
-            return;
-        }
-        if (raid != null)
-        {
-            resultText.richText = true;
-            resultText.text = raid.Cleared
-                ? $"討伐成功!\n<size=55%>{raid.BossName}を倒した　クリアタイム {raid.TimeLabel}</size>"
-                : $"討伐失敗…\n<size=55%>{(raid.Outcome == RaidOutcome.KingLost ? "王将が倒れた" : "王将の HP が尽きた")}" +
-                  $"（{raid.BossName}の残り HP {raid.BossHp} / {raid.BossMaxHp}・{raid.TimeLabel}）</size>";
+            resultText.text = "";
             return;
         }
         if (GameResult.IsDraw)

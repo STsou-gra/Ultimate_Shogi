@@ -51,6 +51,7 @@
     <Compile Include="../../Assets/Scripts/InGame/Match/BossEngine.cs" Link="Game/BossEngine.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.Boss.cs" Link="Game/BoardSimulator.Boss.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/FortressEngine.cs" Link="Game/FortressEngine.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/Match/RaidScore.cs" Link="Game/RaidScore.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/GameRng.cs" Link="Game/GameRng.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/RepetitionTracker.cs" Link="Game/RepetitionTracker.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/SnapshotRules.cs" Link="Game/SnapshotRules.cs" />

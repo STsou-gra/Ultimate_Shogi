@@ -118,7 +118,7 @@ public static partial class BoardSimulator
             }
         }
         if (ResolveKingLoss(s)) return;
-        // Prototype・版 5 までの討伐任務の棋譜だけ：盤上の駒の移動・必殺技（ボスへの攻撃を含む）ごとに +2 エナジー（打つ・魔法・錬成・狙撃は対象外）
+        // Prototype・版 6 までの討伐任務の棋譜だけ：盤上の駒の移動・必殺技（ボスへの攻撃を含む）ごとに +2 エナジー（打つ・魔法・錬成・狙撃は対象外）
         int moveEnergy = s.moveEnergy;
         if (moveEnergy > 0 && (type == MatchActionType.Move || type == MatchActionType.Special))
         {

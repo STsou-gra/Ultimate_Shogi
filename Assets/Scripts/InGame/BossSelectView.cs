@@ -13,7 +13,8 @@ using TMPro;
 // ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は、難易度を選んでから（KishiLevelPicker）、
 // 編成がないので魔法スキルの編成の画面（OrganizationScene）へ進む。
 // シーンにカードのないボス（棋士）は、ボスのカードを複製して足す（AddMissingCards）。
-// 操作：マウス、またはキーボード（← → で選ぶ・Enter で決定・Esc で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
+// 操作：マウス、またはキーボード・パッド（← → で選ぶ・↓ で下のボタンへ・Enter / A で決定・Esc / B で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
+// 右下の「ランキング」（キーボード R・パッド Y）で、選んでいるボスの本日のランキングを出す（RaidRankingView。ボタンは実行時に作る）
 // 展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：設定のボス（raidBosses）のカードだけをその順に並べ、
 // ボスを選ぶと駒の配置・錬成駒・魔法を自動で決めてすぐ対局する（ExhibitionSetup.StartRaid）
 public class BossSelectView : MonoBehaviour
@@ -25,7 +26,9 @@ public class BossSelectView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI notice;
     [SerializeField] private Button backButton;
 
-    int focus;
+    int focus;                                         // 選んでいるカード
+    readonly List<Button> footer = new List<Button>(); // カードの下のボタン（左から順に）。十字キーの ↓ で移り、A で押す
+    int footerFocus = -1;                              // 選んでいる下のボタン（-1 = カードを選んでいる）
     int openedFrame;
     float shakeTime;
     int shakeIndex = -1;
@@ -44,11 +47,48 @@ public class BossSelectView : MonoBehaviour
             cards[i].Bind();
             cards[i].Button.onClick.AddListener(() => Choose(index));
         }
-        if (backButton != null) backButton.onClick.AddListener(Back);
+        if (backButton != null)
+        {
+            backButton.onClick.AddListener(Back);
+            footer.Add(backButton);
+        }
+        AddRankingButton();
         if (notice != null) notice.text = ExhibitionConfig.RaidOnly ? "ボスを選ぶと、おまかせの編成ですぐバトル！" : "";
         focus = System.Array.FindIndex(cards, c => c.Selectable && c.BossId == MatchSetup.LastBossId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
         Refresh();
+    }
+
+    // 「ランキング」のボタンを、「◀ タイトルに戻る」の反対側（右下）に足す
+    void AddRankingButton()
+    {
+        if (backButton == null) return;
+        RectTransform back = (RectTransform)backButton.transform;
+        string key = PadInput.ShowPadLabelsFor(-1) ? PadInput.Name(PadInput.Button.Y) : "R";
+        Button b = RuntimeUi.CreateButton("Ranking", back.parent, RuntimeUi.ArcadeOff, $"ランキング [{key}]", 30f, RuntimeUi.LoadFont(), out _);
+        RectTransform rt = (RectTransform)b.transform;
+        rt.sizeDelta = back.sizeDelta;
+        rt.anchoredPosition = new Vector2(-back.anchoredPosition.x, back.anchoredPosition.y);
+        b.onClick.AddListener(OpenRanking);
+        footer.Add(b); // 十字キーの ↓ でも選べる
+        // 案内文は、2 つのボタンの間に収める
+        if (notice == null) return;
+        notice.rectTransform.anchoredPosition = new Vector2(0f, notice.rectTransform.anchoredPosition.y);
+        notice.rectTransform.sizeDelta = new Vector2(2f * (Mathf.Abs(back.anchoredPosition.x) - back.sizeDelta.x * 0.5f) - 40f, notice.rectTransform.sizeDelta.y);
+    }
+
+    void OpenRanking()
+    {
+        if (leaving) return;
+        List<BossDef> bosses = new List<BossDef>();
+        foreach (BossCardView c in cards) if (c.Selectable) bosses.Add(c.Def);
+        if (bosses.Count == 0) return;
+        leaving = true; // 開いている間は、下の画面の操作を止める
+        RaidRankingView.Open(bosses, cards[focus].BossId, () =>
+        {
+            leaving = false;
+            openedFrame = Time.frameCount; // 閉じたキー（Esc・B）を「タイトルに戻る」として読まない
+        });
     }
 
     // シーンにカードのないボス（BossDefs.All にあるもの）は、ボスのカードを複製して「coming soon！」の前に足し、並びを詰め直す
@@ -127,12 +167,32 @@ public class BossSelectView : MonoBehaviour
 
         Keyboard k = Keyboard.current;
         if (leaving || Time.frameCount == openedFrame || cards.Length == 0) return; // 開いたキー（Enter・A）を決定として読まない
-        int n = cards.Length;
-        // パッド：十字キー・左スティックの左右で選んで A、B で戻る
-        if ((k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft) { focus = (focus + n - 1) % n; Refresh(); }
-        if ((k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight) { focus = (focus + 1) % n; Refresh(); }
-        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) Choose(focus);
+        // パッド：十字キー・左スティックの左右で選んで A。下で下のボタンへ、上でカードへ戻る。B でも戻る
+        if ((k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft) MoveSide(-1);
+        if ((k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight) MoveSide(1);
+        if ((k != null && (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame)) || PadInput.MenuDown)
+        {
+            if (footerFocus < 0) { footerFocus = RuntimeUi.NearestByX(footer, cards[focus].transform); Refresh(); }
+        }
+        else if ((k != null && (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame)) || PadInput.MenuUp)
+        {
+            if (footerFocus >= 0) { footerFocus = -1; Refresh(); }
+        }
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk)
+        {
+            if (footerFocus >= 0) footer[footerFocus].onClick.Invoke();
+            else Choose(focus);
+        }
+        else if ((k != null && k.rKey.wasPressedThisFrame) || PadInput.Pressed(PadInput.Button.Y)) OpenRanking();
         else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
+    }
+
+    // 左右：カードは端から反対の端へ回る。下のボタンは並びの中だけで動く
+    void MoveSide(int d)
+    {
+        if (footerFocus >= 0) footerFocus = Mathf.Clamp(footerFocus + d, 0, footer.Count - 1);
+        else focus = (focus + d + cards.Length) % cards.Length;
+        Refresh();
     }
 
     // ------------------------------------------------------------
@@ -143,6 +203,7 @@ public class BossSelectView : MonoBehaviour
     {
         if (leaving) return;
         focus = index;
+        footerFocus = -1;
         Refresh();
         BossCardView card = cards[index];
         BossDef def = card.Def;
@@ -221,10 +282,11 @@ public class BossSelectView : MonoBehaviour
     {
         for (int i = 0; i < cards.Length; i++)
         {
-            bool on = i == focus;
+            bool on = footerFocus < 0 && i == focus;
             cards[i].Line.effectColor = on ? Focus : new Color(1f, 1f, 1f, 0.25f);
             cards[i].Line.effectDistance = on ? new Vector2(5f, -5f) : new Vector2(2f, -2f);
         }
+        for (int i = 0; i < footer.Count; i++) RuntimeUi.PaintChoice(footer[i], i == footerFocus, i == footerFocus);
         RuntimeUi.ClearUiSelection();
     }
 }

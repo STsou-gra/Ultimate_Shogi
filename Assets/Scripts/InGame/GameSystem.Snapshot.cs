@@ -42,6 +42,7 @@ public partial class GameSystem
         s.meteorIgniteTicks = match.Policy.MeteorIgniteTicks;
         s.energyMax = match.Energy.Max;
         s.moveEnergy = match.Policy.MoveEnergy;
+        s.oldCaptureEnergy = match.Policy.OldCaptureEnergy;
         s.meteors = MeteorStrike.CloneAll(match.Meteors);
         // モードと、討伐任務のボス・王将の被弾（BoardSimulator.Boss.cs。手下の状態は駒ごと）
         s.mode = match.Mode.Id;

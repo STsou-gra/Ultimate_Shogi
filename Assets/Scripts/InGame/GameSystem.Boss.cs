@@ -411,7 +411,7 @@ public partial class GameSystem
     }
 
     // 防壁 w がプレイヤーの攻撃を受けた：何で当てても 1 回につき WallRules.DamagePerHit だけ HP が減り、0 になったら崩れて盤から消える
-    // （持ち駒にもエナジーにもならない）。by は攻撃の名前（演出・ログ用）。崩れたら true。
+    // （持ち駒にならない。プレイヤーがエナジーを得る）。by は攻撃の名前（演出・ログ用）。崩れたら true。
     // 時間停止中は予定（TimeStopKind.Wall）にして、時間が動き出してから HP を減らす
     public bool HitWall(GamePiece w, string by)
     {
@@ -428,7 +428,9 @@ public partial class GameSystem
         OnBossEvent(new BossEvent { Type = BossEventType.WallHit, Piece = w, At = at, Hp = w.hp, MaxHp = WallRules.MaxHp, Text = by, Sec = delay });
         if (w.hp > 0) return false;
         OnBossEvent(new BossEvent { Type = BossEventType.WallBroken, Piece = w, At = at, Sec = delay });
-        RemoveDefeatedPiece(new PieceDefeat(w, DefeatKind.Vanish, null, ReasonWallBroken));
+        PieceDefeat defeat = new PieceDefeat(w, DefeatKind.Vanish, null, ReasonWallBroken);
+        GainMinionEnergy(defeat);
+        RemoveDefeatedPiece(defeat);
         return true;
     }
 

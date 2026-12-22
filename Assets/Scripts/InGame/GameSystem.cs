@@ -272,7 +272,8 @@ public partial class GameSystem : MonoBehaviour
         PrewarmEffectSprites(raidBoss != null && !raidBoss.IsShogiBoss ? raidBoss : null); // 棋士戦は盤上のボスがいない
         int energyMax = IsReplaying && replay.Kifu.EnergyUncapped ? 0 : MatchConfig.EnergyMax; // 版 4 までの棋譜は、上限なしで再生する
         match = new MatchState(MatchConfig.FirstPlayer, seed, ruleset, mode, energyMax);
-        match.Policy.MoveEnergy = IsReplaying ? replay.Kifu.MoveEnergy : 0; // 版 5 までの討伐任務の棋譜は、移動ごとの +2 ありで再生する
+        match.Policy.MoveEnergy = IsReplaying ? replay.Kifu.MoveEnergy : 0; // 版 6 までの討伐任務の棋譜は、移動ごとの +2 ありで再生する
+        match.Policy.OldCaptureEnergy = IsReplaying && replay.Kifu.OldCaptureEnergy; // 版 5 まで
         match.Policy.MeteorHitsImmediately = IsReplaying && replay.Kifu.MeteorHitsImmediately; // 版 3 まで
         match.Policy.IgnitesImmediately = IsReplaying && replay.Kifu.IgnitesImmediately; // 版 2 までの棋譜は、今までの決まりで再生する
         // エナジーの増減の「+N エナジー」（BasicMoveFx は Start で作られる。対局の準備の前に作られていなければ探す）

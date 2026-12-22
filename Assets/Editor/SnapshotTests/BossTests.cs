@@ -26,6 +26,7 @@ static partial class SnapshotSuite
         TestMinions();
         TestRaidTranscendent();
         TestRaidHashAndState();
+        TestMinionEnergy();
         TestRaidKifus();
         TestRaidKingOnly();
         TestRaidKingAttackCooldown();
@@ -295,7 +296,7 @@ static partial class SnapshotSuite
             BoardSnapshot old = BoardSnapshot.FromJson(s.ToJson());
             old.moveEnergy = RaidRules.OldMoveEnergy;
             old = BoardSnapshot.FromJson(old.ToJson());
-            Check(BoardSimulator.Apply(old, PMove(old, 4, 3, 4, 2)) && old.players[0].energy == 2, "攻撃: 版 5 までの棋譜の決まりなら +2 エナジー");
+            Check(BoardSimulator.Apply(old, PMove(old, 4, 3, 4, 2)) && old.players[0].energy == 2, "攻撃: 版 6 までの棋譜の決まりなら +2 エナジー");
             Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 2)), "攻撃: ボスのマスへ動かせる");
             Check(s.boss.hp == 29 && PAt(s, 4, 3) == fu && fu.moveCount == 1 && s.players[0].energy == 0, $"攻撃: HP 29・元のマス・移動回数 1・エナジーは増えない（HP {s.boss.hp}・エナジー {s.players[0].energy}）");
             Check(fu.promoted, "攻撃: 攻撃したマスが敵陣なら成る");
@@ -1002,7 +1003,7 @@ static partial class SnapshotSuite
             SnapshotPiece a = SpawnP(s, 4, 4), b = SpawnP(s, 7, 4);
             Check(PieceRules.IsMinion(a.type) && BoardSimulator.CanMoveTo(s, PAt(s, 4, 6), 8 - 4, 4), "小赤鬼: 飛で取りに行ける");
             Check(BoardSimulator.Apply(s, PMove(s, 4, 6, 4, 4)) && !s.Contains(a) && s.players[0].hand.All(h => h == 0), "小赤鬼: 取れる（持ち駒にならない）");
-            Check(s.players[0].energy == 0 && s.players[1].energy == 0, "小赤鬼: 取ってもエナジーは増えない");
+            Check(s.players[0].energy == 2 && s.players[1].energy == 0, "小赤鬼: 取ると +2 エナジー");
             Check(BoardSimulator.SnipeTargets(s, PAt(s, 0, 8)).Contains(PS(7, 4)), "小赤鬼: 狙撃できる");
             BoardSnapshot s2 = Raid();
             FreezeAi(s2);
@@ -1144,6 +1145,41 @@ static partial class SnapshotSuite
               && back.pieces.Count(p => p.minion) == 2 && MatchHash.Compute(back) == MatchHash.Compute(m), "MatchSnapshot: ボス・王将の被弾・手下が JSON で往復し、ハッシュも同じ");
     }
 
+    // 手下を倒したエナジー：種類ごとに違う。取り・狙撃・消失（爆発）のどれでも得る。ボスの席は得ない。
+    // 階層の片づけ（IBossHost.Destroy）と、版 5 までの棋譜の決まり（oldCaptureEnergy）では得ない
+    static void TestMinionEnergy()
+    {
+        foreach ((PieceType type, int gain) in new[] { (PieceType.Banpei, 1), (PieceType.GunFu, 1), (PieceType.Kooni, 2), (PieceType.Bouheki, 2), (PieceType.GunJu, 3) })
+        {
+            foreach (bool old in new[] { false, true })
+            {
+                int want = old ? 0 : gain;
+                foreach (string how in new[] { "取り", "狙撃", "爆発", "片づけ" })
+                {
+                    BoardSnapshot s = RaidWith((PieceType.Rook, 0, 6), (PieceType.Sniper, 0, 8), (PieceType.Gunpowder, 1, 5));
+                    FreezeAi(s);
+                    s.oldCaptureEnergy = old;
+                    SnapshotPiece m = EnemyP(s, type, 0, 4);
+                    if (m.IsWallPiece) m.hp = 1; // 次の攻撃で崩れる
+                    int before = s.players[0].energy;
+                    if (how == "取り")
+                    {
+                        Check(BoardSimulator.Apply(s, PMove(s, 0, 6, 0, 4)), $"手下のエナジー: {type} を取れる");
+                    }
+                    else if (how == "狙撃")
+                    {
+                        s.Remove(PAt(s, 0, 6));
+                        Check(BoardSimulator.Apply(s, Own(MatchAction.Snipe(new Vector2Int(0, 0), new Vector2Int(4, 0)), P1)), $"手下のエナジー: {type} を狙撃できる");
+                    }
+                    else if (how == "爆発") Host(s).Explode(PAt(s, 1, 5));
+                    else Host(s).Destroy(m);
+                    int got = s.players[0].energy - before, expect = how == "片づけ" ? 0 : want;
+                    Check(!s.Contains(m) && got == expect && s.players[1].energy == 0, $"手下のエナジー: {type}・{how}{(old ? "・版 5 まで" : "")} は +{expect}（{got}）");
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------
     //  Prototype の棋譜（tests/kifus/raid-akaoni-*.json）の再生
     // ------------------------------------------------------------
@@ -1156,6 +1192,13 @@ static partial class SnapshotSuite
         // 魔法を王将だけにかけられるのも Unity 版だけの規則（TestRaidMagicKingOnly で別に確かめる）
         GameModes.BossRaid.MagicTargetsKingOnly = false;
         using IDisposable restoreMagic = new Restore(() => GameModes.BossRaid.MagicTargetsKingOnly = true);
+        // 手下を倒したエナジーも Unity 版だけの規則（TestMinionEnergy で別に確かめる）
+        GameModes.BossRaid.MinionsGiveEnergy = false;
+        using IDisposable restoreEnergy = new Restore(() => GameModes.BossRaid.MinionsGiveEnergy = true);
+        // 大将軍の HP は Unity 版で 100 にした。Prototype の棋譜は HP 30 のときの記録なので、再生する間は 30 に戻す
+        int keepHp = BossDefs.Daishogun.Hp;
+        BossDefs.Daishogun.Hp = 30;
+        using IDisposable restoreHp = new Restore(() => BossDefs.Daishogun.Hp = keepHp);
         foreach (string name in new[]
                  {
                      "raid-akaoni-1.json", "raid-akaoni-2.json", "raid-akaoni-3.json", "raid-akaoni-4.json",

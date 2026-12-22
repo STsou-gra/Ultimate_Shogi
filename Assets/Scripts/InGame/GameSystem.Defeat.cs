@@ -52,7 +52,7 @@ public partial class GameSystem
         defeatInterceptors.Remove(interceptor);
     }
 
-    // 取り：by が piece を取る。エナジーは取られた側が駒の価値の全額、取った側が半分（切り捨て）を得る。
+    // 取り：by が piece を取る。エナジーは取られた側が駒の価値の全額、取った側が半分（切り捨て。棋士戦のプレイヤーは全額）を得る。
     // 取った駒は by の持ち駒になる（王将・火薬は持ち駒にならない）。取れたら true（盾などで防がれたら false）。
     // attacker は取ろうとした駒（演出・ログ用。わからなければ null）。
     // 王将が全部取られたかの判定は呼び出し側で行う（ResolveKingLoss）
@@ -114,7 +114,7 @@ public partial class GameSystem
         }
 
         AddPoint(defeat.Owner, PieceValues.CapturedSideGain(defeat.Type));
-        AddPoint(by, PieceValues.CapturerGain(defeat.Type));
+        AddPoint(by, Policy.CaptureEnergy(by, defeat.Type)); // 棋士戦のプレイヤーは全額
         BeginKingFall(defeat, attacker); // 通常対局・棋士戦の決着なら、スローモーションの演出（GameSystem.KingFall.cs）
         RemoveDefeatedPiece(defeat);
         AddPieceToHand(by, defeat.Type); // 成った駒も元の駒として持ち駒になる
@@ -323,8 +323,17 @@ public partial class GameSystem
         PieceDefeat defeat = new PieceDefeat(piece, DefeatKind.Vanish, null, reason);
         if (IsDefeatIntercepted(defeat)) return false;
 
+        GainMinionEnergy(defeat);
         RemoveDefeatedPiece(defeat);
         return true;
+    }
+
+    // 討伐任務：手下が消失で倒れた・防壁が崩れた：プレイヤーが種類ごとのエナジーを得る（手下でなければ何もしない。
+    // 取りの分は CapturePiece の Policy.CaptureEnergy。階層の片づけ・ボスの攻撃で消えた駒はここを通らない）
+    void GainMinionEnergy(PieceDefeat defeat)
+    {
+        defeat.MinionEnergy = Policy.MinionEnergy(defeat.Type);
+        AddPoint(PlayerType.Player1, defeat.MinionEnergy);
     }
 
     bool IsOnBoard(GamePiece piece)
