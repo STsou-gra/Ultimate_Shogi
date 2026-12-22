@@ -36,8 +36,9 @@ public static class PadInput
     static int updatedFrame = -1;
 
     // 画面の操作の案内を、いつも Xbox のコントローラーのボタンの名前で出すか（パッドをつないでいなくても、キーボードで操作しても）。
-    // false なら、最後に触ったのがパッドのときだけボタンの名前にする
-    public static readonly bool AlwaysPadLabels = true;
+    // trueならXboxコントローラー用の説明になる
+    // false なら、最後に触ったのがパッドのときだけボタンの名前にする(キーボード版の案内にする)
+    public static readonly bool AlwaysPadLabels = false;
 
     // 画面のキーの案内をパッドのボタンの名前にするか（AlwaysPadLabels。そうでなければ、最後に触ったのがパッド。パッドが外れたら戻す）
     public static bool ShowPadLabels => AlwaysPadLabels || lastUsedPad;

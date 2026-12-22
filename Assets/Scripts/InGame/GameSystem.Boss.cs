@@ -14,7 +14,7 @@ using UnityEngine;
 //  ・勝敗：ボスの HP 0 → 討伐成功 ／ 王将が倒れた・王将の被弾がボスの上限 → 討伐失敗（ResolveKingLoss から ResolveRaid）
 //    討伐成功なら、最後の討伐対象（ボス。大将軍は最後の兵）を倒した瞬間から RaidClearSlowmoSec 秒（実時間）スローモーションにしてから
 //    結果画面へ移る（RaidClearSlowmoThenResult。ボスが倒れたときの爆発は BossView）
-//  ・エナジー：1 秒ごとの +1 は先手だけ。盤上の駒の移動・必殺技ごとに +2（AfterRealtimeAction）
+//  ・エナジー：1 秒ごとに +1（先手だけ）。移動・必殺技では増えない
 //  ・見た目（盤上のボス・予告の範囲と残り秒・小赤鬼の矢印・HP のパネル）は BossView が BossEventRaised を受けて出す
 // ここ（ダメージの当て方・勝敗・行動のあとの処理）を変えたら、BoardSimulator.Boss.cs も同じように変えること
 public partial class GameSystem

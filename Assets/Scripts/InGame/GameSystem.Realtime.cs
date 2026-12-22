@@ -610,7 +610,7 @@ public partial class GameSystem
             if (ts.Ending && timeStop == ts) ResolveTimeStopAndReset();
         }
         if (ResolveKingLoss()) return;
-        // 討伐任務：盤上の駒の移動・必殺技（ボスへの攻撃を含む）ごとに +2 エナジー（打つ・魔法・錬成・狙撃は対象外。時間停止中も入る）
+        // 版 5 までの討伐任務の棋譜の再生だけ：盤上の駒の移動・必殺技（ボスへの攻撃を含む）ごとに +2 エナジー（打つ・魔法・錬成・狙撃は対象外。時間停止中も入る）
         int moveEnergy = Policy.MoveEnergy;
         if (moveEnergy > 0 && (plan.Action.type == MatchActionType.Move || plan.Action.type == MatchActionType.Special))
         {

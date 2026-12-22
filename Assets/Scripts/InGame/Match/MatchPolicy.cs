@@ -45,8 +45,9 @@ public class MatchPolicy
     public bool TimeStopLimitsMoves => Mode.TimeStopLimitsMoves && !PlayersControlKingOnly;
     // 超常魔法を対局の開始時点から解放済みにするか（討伐任務）
     public bool TranscendentUnlockedFromStart => Mode.TranscendentUnlockedFromStart;
-    // 盤上の駒の移動・必殺技ごとに得るエナジー（討伐任務は +2）
-    public int MoveEnergy => Mode.MoveEnergy;
+    // 盤上の駒の移動・必殺技ごとに得るエナジー。今の決まりは 0（エナジーは 1 秒ごとの EnergyPerSec で増える）。
+    // 版 5 までの討伐任務の棋譜の再生だけ +2（KifuFile.MoveEnergy）
+    public int MoveEnergy { get; set; }
     // 棋士戦（本将棋型のボス。後手の席は棋士の CPU、先手は王将 1 枚と魔法だけ）か
     public bool IsShogiBoss => Mode.ShogiBoss;
     public int KishiLevel => Mode.KishiLevel;                // 棋士戦の難易度（KishiLevels）
@@ -58,7 +59,7 @@ public class MatchPolicy
     public int TurnEnergy(PlayerType owner) => Mode.TurnEnergy(owner);
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
-    // エナジーが増えたとき、盤の縁に「+N エナジー」を出すか（表示だけ）。討伐任務・棋士戦は、味方の駒が動くたび・手番のたびに
+    // エナジーが増えたとき、盤の縁に「+N エナジー」を出すか（表示だけ）。討伐任務・棋士戦は、駒を倒すたび・手番のたびに
     // 出続けて気になるので出さない（今の値は席のパネルで分かる。使ったときの「-N エナジー」は出す）
     public bool ShowsEnergyGain => !IsRaid && !IsShogiBoss;
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない

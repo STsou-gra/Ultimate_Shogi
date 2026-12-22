@@ -112,7 +112,8 @@ public class KifuFile
     // 版 3：合戦将棋型の隕石が、着弾してから炎上するようになった（形式は同じ）。版 2 までの棋譜は、発動した時点で炎上する決まりで再生する
     // 版 4：合戦将棋型の隕石が、着弾してから駒・ボスに当たるようになった（形式は同じ）。版 3 までの棋譜は、発動した時点で当たる決まりで再生する
     // 版 5：エナジーに上限（MatchConfig.EnergyMax）が付いた（形式は同じ）。版 4 までの棋譜は、上限なしで再生する
-    public const int Version = 5;
+    // 版 6：討伐任務で、駒の移動・必殺技ごとの +2 エナジーがなくなった（形式は同じ）。版 5 までの棋譜は、+2 ありで再生する
+    public const int Version = 6;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -153,6 +154,8 @@ public class KifuFile
     public bool MeteorHitsImmediately => version < 4;
     // エナジーに上限がない決まりの棋譜か（版 4 まで）
     public bool EnergyUncapped => version < 5;
+    // 盤上の駒の移動・必殺技ごとに得るエナジー（版 5 までの討伐任務の棋譜だけ +2。MatchPolicy.MoveEnergy）
+    public int MoveEnergy => version < 6 && config != null && config.mode == GameModes.BossRaid.Id ? RaidRules.OldMoveEnergy : 0;
 
     public string ToJson()
     {

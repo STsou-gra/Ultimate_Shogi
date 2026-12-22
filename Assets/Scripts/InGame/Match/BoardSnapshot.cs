@@ -199,6 +199,8 @@ public class BoardSnapshot
     public int meteorIgniteTicks;
     // エナジーの上限（EnergyState.Max。0 = 上限なし：Prototype・版 4 までの棋譜）
     public int energyMax;
+    // 盤上の駒の移動・必殺技ごとに得るエナジー（MatchPolicy.MoveEnergy。今の決まりは 0。Prototype・版 5 までの討伐任務の棋譜は 2）
+    public int moveEnergy;
 
     // モード（GameModeDef.Id。"versus" = 基本対戦 ／ "bossRaid" = 討伐任務：後手の席はボスで行動できない。BoardSimulator.Boss.cs）
     public string mode = "versus";

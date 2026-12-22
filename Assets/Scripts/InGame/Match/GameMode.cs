@@ -32,9 +32,6 @@ public class GameModeDef
     // 停止世界に行動回数の上限（MatchConfig.TimeStopMoves）があるか。false なら合戦将棋型の TimeStopSec 秒だけ止まる（Prototype の timeStopMoveLimit）
     public bool TimeStopLimitsMoves = true;
 
-    // 盤上の駒の移動・必殺技（ボスへの攻撃を含む）ごとに得るエナジー（打つ・魔法・錬成・狙撃は対象外。Prototype の afterAction・CONFIG.RAID_MOVE_ENERGY）
-    public int MoveEnergy;
-
     // 合戦将棋型で、王将が攻撃した（ボス・相手の駒のいるマスへ動いた）あと、次の行動をできるまでの秒数（0 なら BattleRuleset.PieceCooldownSec のまま）。
     // 王将を直接動かす討伐任務で、体当たりの連打だけで勝ててしまわないように、ふつうの移動より長くする
     public float KingAttackCooldownSec;
@@ -131,7 +128,6 @@ public static class GameModes
         BossSeat = true,
         TranscendentUnlockedFromStart = true,
         TimeStopLimitsMoves = false,
-        MoveEnergy = 2,
         KingAttackCooldownSec = 0.5f,
         PlayerPlacesForgedPieces = true,
         MagicTargetsKingOnly = true,

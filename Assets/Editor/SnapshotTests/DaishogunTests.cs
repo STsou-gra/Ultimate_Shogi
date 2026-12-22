@@ -197,14 +197,14 @@ static partial class SnapshotSuite
             BoardSimulator.Advance(s, 10 * Sec);
             Check(PAt(s, 0, 1) == w, "防壁: 動かない");
         }
-        // 駒が入ろうとすると攻撃して跳ね返る（HP -1）。移動回数と +2 エナジーは数える。打てない
+        // 駒が入ろうとすると攻撃して跳ね返る（HP -1）。移動回数は数える。打てない
         {
             BoardSnapshot s = RaidWith((PieceType.Pawn, 0, 2));
             FreezeAi(s);
             SnapshotPiece w = EnemyP(s, PieceType.Bouheki, 0, 1), fu = PAt(s, 0, 2);
             Check(BoardSimulator.Apply(s, PMove(s, 0, 2, 0, 1), out string why), $"防壁: 防壁のマスへ動かせる（{why}）");
             Check(w.hp == 2 && PAt(s, 0, 2) == fu && PAt(s, 0, 1) == w, "防壁: 攻撃して跳ね返る（HP -1）");
-            Check(fu.moveCount == 1 && s.players[0].energy == 2, $"防壁: 移動回数と +2 エナジーは数える（移動 {fu.moveCount}・エナジー {s.players[0].energy}）");
+            Check(fu.moveCount == 1 && s.players[0].energy == 0, $"防壁: 移動回数は数える・エナジーは増えない（移動 {fu.moveCount}・エナジー {s.players[0].energy}）");
             Check(fu.promoted, "防壁: 攻撃したマスが敵陣なら成る");
             Check(!BoardSimulator.CanDropTo(s, P1, PieceType.GoldGeneral, 8 - 1, 0), "防壁: 防壁のマスには打てない");
         }
@@ -226,7 +226,7 @@ static partial class SnapshotSuite
                 BoardSimulator.Apply(s, PMove(s, 0, 2, 0, 1));
             }
             Check(w.hp == 0 && PAt(s, 0, 1) == null && !s.Contains(w), "防壁: 3 回で崩れる");
-            Check(s.players[0].hand.All(n => n == 0) && s.players[0].energy == 6 && s.players[1].energy == 0, "防壁: 持ち駒にもエナジーにもならない（移動の +2 × 3 だけ）");
+            Check(s.players[0].hand.All(n => n == 0) && s.players[0].energy == 0 && s.players[1].energy == 0, "防壁: 持ち駒にもエナジーにもならない");
             Check(PAt(s, 0, 2) != null && PAt(s, 0, 2).type == PieceType.GoldGeneral, "防壁: 崩した回も跳ね返る");
         }
         // 狙撃・光線・金剛衝・爆発も 1 回につき 1 減る
@@ -431,7 +431,7 @@ static partial class SnapshotSuite
             BossEngine<SnapshotPiece>.HitCells(Host(s), new List<MatchSquare> { PS(4, 5) }, "sweep");
             Check(s.Contains(m), "軍歩兵: ボスの攻撃は当たらない");
             BoardSimulator.Apply(s, PMove(s, 4, 6, 4, 5));
-            Check(!s.Contains(m) && s.players[0].hand.All(n => n == 0) && s.players[0].energy == 2, "軍歩兵: 取れば倒せる（持ち駒・エナジーにならない。移動の +2 だけ）");
+            Check(!s.Contains(m) && s.players[0].hand.All(n => n == 0) && s.players[0].energy == 0, "軍歩兵: 取れば倒せる（持ち駒・エナジーにならない）");
         }
         // 歩と別の種類なので、二歩にならない（軍歩兵のいる筋にも歩を打てる）
         {
