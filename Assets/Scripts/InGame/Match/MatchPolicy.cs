@@ -196,6 +196,13 @@ public class MatchPolicy
         return match.Turn.TurnNumber + turns - 1;
     }
 
+    // 合戦将棋型：隕石を発動してから着弾して、範囲の駒・ボスに当たるまでの tick（MatchState.Meteors に予定を入れて待つ）。
+    // 本将棋型（手番の交代が演出を待つ）・版 3 までの棋譜の再生は 0（発動した時点で当たる）
+    public int MeteorImpactTicks => IsRealtime && !MeteorHitsImmediately ? System.Math.Max(0, SecToTicks(Dur.MeteorImpactSec)) : 0;
+
+    // 版 3 までの棋譜の再生：隕石を発動した時点で駒・ボスに当たる、今までの決まりで進める（KifuFile.MeteorHitsImmediately）
+    public bool MeteorHitsImmediately { get; set; }
+
     // 合戦将棋型：隕石を発動してから範囲のマスが炎上し始めるまでの tick（着弾するまでは炎上マスにならない）。
     // 本将棋型は 0（演出の時刻に SetBurning が呼ばれ、手番の交代はそれを待つ）
     public int MeteorIgniteTicks => IgniteTicksAfter(Dur.MeteorIgniteSec);

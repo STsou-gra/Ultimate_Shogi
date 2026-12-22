@@ -643,7 +643,7 @@ public partial class GameSystem
     //  1. Tick++。停止世界の間は止まっている時間だけ数え、TimeStopSec 秒で解除して予定を処理する（対局の時間は進めない。2〜6 も行わない）
     //  2. Time++
     //  3. 毎秒：エナジー +EnergyPerSec（両者）・経過時間の表示
-    //  4. 敵陣への打ち込みの解禁（DropLockSec 秒）・着弾した隕石の着火（MeteorIgniteSec 秒後）・期限切れの炎上の鎮火
+    //  4. 敵陣への打ち込みの解禁（DropLockSec 秒）・隕石の着弾（MeteorImpactSec 秒後。駒・ボスに当たる）・着弾した隕石の着火（MeteorIgniteSec 秒後）・期限切れの炎上の鎮火
     //  5. 世界の終わり（WorldEndIntervalSec 秒ごと）・ファランクスとアンデッドの自動行動（AutoActSec 秒ごと。先手 → 後手）
     //  6. 勝敗 → 超常魔法の解放の判定（UnlockCheckSec 秒ごと）
     void RealtimeTick()
@@ -684,6 +684,7 @@ public partial class GameSystem
             ShowSeatNotice(PlayerType.Player2, notice);
         }
 
+        if (LandMeteors() && ResolveKingLoss()) return;
         if (Cells != null && Cells.IgniteDue(Policy.Now).Count > 0) boardChangedThisStep = true;
         if (Cells != null && Cells.ExtinguishExpired(Policy.Now).Count > 0) boardChangedThisStep = true;
 
@@ -719,6 +720,53 @@ public partial class GameSystem
 
         if (Policy.IsEveryUnlockCheck) CheckTranscendentUnlock();
     }
+
+    // ------------------------------------------------------------
+    //  隕石の着弾（BoardSimulator の LandMeteors と同じ）
+    // ------------------------------------------------------------
+
+    // 隕石を落とし始める（MeteorEffect から）。着弾は MatchPolicy.MeteorImpactTicks 後の RealtimeTick（対局の時間なので、停止世界の間は落ちてこない）。
+    // 着弾を待たないとき（本将棋型・時間停止中・版 3 までの棋譜の再生）は null（呼び出し側がその場で当てる）
+    public MeteorStrike LaunchMeteor(int x, int y, PlayerType owner)
+    {
+        int ticks = Policy.MeteorImpactTicks;
+        if (ticks <= 0 || timeStop != null) return null;
+        MeteorStrike m = new MeteorStrike { at = Policy.Now + ticks, x = x, y = y, owner = (int)owner };
+        match.Meteors.Add(m);
+        return m;
+    }
+
+    // 着弾の時刻になった隕石を、発動した順に着弾させる。1 つでも着弾したら true
+    bool LandMeteors()
+    {
+        bool any = false;
+        for (int i = 0; i < match.Meteors.Count;)
+        {
+            MeteorStrike m = match.Meteors[i];
+            if (m.at > Policy.Now)
+            {
+                i++;
+                continue;
+            }
+            match.Meteors.RemoveAt(i);
+            m.landed = true; // 落下の演出も、このフレームで着弾する（MagicFx.MeteorFall）
+            RunRealtimeAuto((PlayerType)m.owner, ctx => MeteorEffect.Land(this, gameBoard, new Vector2Int(m.x, m.y), ctx.Timeline));
+            any = true;
+        }
+        return any;
+    }
+
+    // 落下の演出の進み具合（0 = 落ち始め 〜 1 = 着弾）。対局の時間に合わせるので、一時停止・停止世界の間は止まり、早送りなら速くなる
+    public float MeteorProgress(MeteorStrike m)
+    {
+        int ticks = Policy.MeteorImpactTicks;
+        if (m.landed || ticks <= 0) return 1f;
+        float part = timeStop != null ? 0f : Mathf.Clamp01(realtimeAccMs / MatchConfig.TickMs);
+        return Mathf.Clamp01(1f - (m.at - Policy.Now - part) / ticks);
+    }
+
+    // 隕石がまだ落下中か（着弾した・階層の移動や局面の読み込みで消えたら false）
+    public bool IsMeteorFalling(MeteorStrike m) => match != null && match.Meteors.Contains(m);
 
     // 自動行動 1 つ（ファランクス・アンデッド・世界の終わりの崩壊）をその場で行う。小さなカットインは出さず、演出は待たない
     void RunRealtimeAuto(PlayerType side, System.Action<TurnEndContext> run)

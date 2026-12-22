@@ -3,8 +3,9 @@ using UnityEngine;
 
 // 必殺魔法「隕石」（Prototype の src/defs/magic/meteor.js）。
 // 自陣か中立の、破壊されていないマスを中心に 3×3 へ隕石を落とす（3×3 は盤外にはみ出してもよい。はみ出した分は何も起こらない）。
+// 合戦将棋型は、着弾するまで（発動から MeteorImpactSec 秒）何も起こらず、着弾した時点で範囲にいる駒・ボスに当たる（Land）。
 // 範囲の駒は敵味方問わずすべて消失する（取りではないので盾では防げない。火薬は誘爆せず、そのまま消える）。
-// 着弾したあと、範囲の破壊されていないマスが 10 ターン炎上する（合戦将棋型は発動から MeteorIgniteSec 秒後。それまでに範囲へ入った駒は消えない。壁のマスは炎上せず、壁も壊れない。中心に壁のマスを選んでもよい）。どちらかの王将が範囲にいる位置は選べない
+// 着弾したあと、範囲の破壊されていないマスが 10 ターン炎上する（合戦将棋型は発動から MeteorIgniteSec 秒後。着弾してから炎上するまでに範囲へ入った駒は消えない。壁のマスは炎上せず、壁も壊れない。中心に壁のマスを選んでもよい）。どちらかの王将が範囲にいる位置は選べない
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Meteor")]
 public class MeteorEffect : SkillEffect
 {
@@ -53,8 +54,18 @@ public class MeteorEffect : SkillEffect
     GameSystem system = context.GameSystem;
     List<Vector2Int> area = MagicKit.SquareArea(center.x, center.y, 1);
 
+    // 合戦将棋型：着弾の予定を入れて、対局の時間で待つ（着弾は GameSystem.LandMeteors → Land）
+    MeteorStrike strike = system.LaunchMeteor(center.x, center.y, context.Player);
+
     // 落下予告（範囲が赤く明滅）→ 術者の側の斜め上から落下 → 着弾
-    if (context.Fx != null) context.Fx.MeteorFall(center, area, context.Player, context.Time);
+    if (context.Fx != null) context.Fx.MeteorFall(center, area, context.Player, context.Time, strike);
+    if (strike != null)
+    {
+      // 着弾したあとの炎上も予定にする（MeteorIgniteTicks）
+      foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns, system.Policy.MeteorIgniteTicks);
+      Debug.Log($"({center.x}, {center.y}) へ隕石が落ちてくる（{system.Policy.Ruleset.Durations.MeteorImpactSec:0.0} 秒後に着弾）");
+      return;
+    }
     if (tl == null)
     {
       foreach (GamePiece q in MagicKit.PiecesIn(context.GameBoard, area)) system.VanishPiece(q, Reason); // 巨人は何マス重なっても 1 回
@@ -62,25 +73,34 @@ public class MeteorEffect : SkillEffect
       return;
     }
     tl.Wait(MagicFx.MeteorFallTime);
-
-    // 範囲の駒はすべて消失（火薬も誘爆せず、そのまま消える）。駒は中心から外へ吹き飛ぶ。
-    // 巨人は何マス重なっても 1 回の攻撃（生き残った巨人は数えない）
-    int n = 0;
-    foreach (GamePiece q in MagicKit.PiecesIn(context.GameBoard, area))
-    {
-      Vector2Int dir = new Vector2Int(System.Math.Sign(q.X - center.x), System.Math.Sign(q.Y - center.y));
-      if (tl.Vanish(q, Reason, dir)) n++;
-    }
-    tl.HitBoss(area); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
+    Land(system, context.GameBoard, center, tl);
     tl.Wait(0.5f);
 
     // 範囲のマスを炎上させる（破壊マスは SetBurning 側で除外される）。本将棋型はこの演出の時刻に、
-    // 合戦将棋型は ScheduleState がすぐ行うので、着火の予定（MeteorIgniteTicks）を入れて対局の時間で待つ
+    // 合戦将棋型（時間停止中・版 3 までの棋譜）は ScheduleState がすぐ行うので、着火の予定（MeteorIgniteTicks）を入れて対局の時間で待つ
     tl.ScheduleState(() =>
     {
       foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns, system.Policy.MeteorIgniteTicks);
     });
-    Debug.Log($"({center.x}, {center.y}) に隕石が落下！ {(n > 0 ? $"駒 {n} 個が消失し、" : "")}周囲が {BurnTurns} ターン炎上する！");
     tl.Wait(0.6f);
+  }
+
+  // 着弾：今の時刻 tl.Time に、center を中心とした 3×3 の駒・ボスに当てる（炎上は別）。BoardSimulator.LandMeteor と同じ。
+  // 選ぶときに王将を巻き込めないのと同じで、落下中に範囲へ入ってきた王将は残る
+  public static void Land(GameSystem system, GameBoard board, Vector2Int center, SpecialContext tl)
+  {
+    List<Vector2Int> area = MagicKit.SquareArea(center.x, center.y, 1);
+
+    // 範囲の駒はすべて消失（火薬も誘爆せず、そのまま消える）。駒は中心から外へ吹き飛ぶ。
+    // 巨人は何マス重なっても 1 回の攻撃（生き残った巨人は数えない）
+    int n = 0;
+    foreach (GamePiece q in MagicKit.PiecesIn(board, area))
+    {
+      if (q.type == PieceType.King) continue;
+      Vector2Int dir = new Vector2Int(System.Math.Sign(q.X - center.x), System.Math.Sign(q.Y - center.y));
+      if (tl.Vanish(q, Reason, dir)) n++;
+    }
+    system.HitBossCells(area, BossHit.OfMagic(RaidRules.MeteorId)); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
+    Debug.Log($"({center.x}, {center.y}) に隕石が落下！ {(n > 0 ? $"駒 {n} 個が消失し、" : "")}周囲が {BurnTurns} ターン炎上する！");
   }
 }

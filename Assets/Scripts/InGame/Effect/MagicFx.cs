@@ -51,7 +51,8 @@ public partial class MagicFx : MonoBehaviour
     public static readonly Color MeteorColor = Hex(0xff5722);
     public static readonly Color CannonColor = Hex(0x00e5ff);
 
-    // 隕石が落ち始めてから着弾するまで（MeteorEffect はこの分待ってから範囲の駒を消す）
+    // 隕石が落ち始めてから着弾するまで（MeteorEffect はこの分待ってから範囲の駒を消す）。
+    // 合戦将棋型は対局の時間で着弾するので、これと同じ長さの RulesetDurations.MeteorImpactSec を使う
     public const float MeteorFallTime = 0.9f;
     private static readonly Color Player1Color = Hex(0x4fc3ff);
     private static readonly Color Player2Color = Hex(0xff5277);
@@ -558,7 +559,9 @@ public partial class MagicFx : MonoBehaviour
     //  落下予告（範囲が赤く明滅）→ 術者の側の斜め上から光の尾を引いて落下 → 着弾（爆発・閃光・衝撃波・土くれ・大きなシェイク）
     // ------------------------------------------------------------
 
-    public void MeteorFall(Vector2Int center, List<Vector2Int> cells, PlayerType owner, float time)
+    // strike は合戦将棋型の着弾の予定（MatchState.Meteors）：対局の時間に合わせて落ち、盤面に当たったフレームで着弾する。
+    // null（本将棋型など）なら MeteorFallTime 秒で落ちる
+    public void MeteorFall(Vector2Int center, List<Vector2Int> cells, PlayerType owner, float time, MeteorStrike strike = null)
     {
         List<Vector2Int> area = new List<Vector2Int>(cells);
         float dir = owner == PlayerType.Player1 ? 1f : -1f; // 1 = 右上から / -1 = 左上から（画面の向き）
@@ -573,11 +576,11 @@ public partial class MagicFx : MonoBehaviour
                 foreach (SpriteRenderer sr in warnCells) sr.color = WithAlpha(Hex(0xff1744), 0.35f * a);
             }).SetLoops(-1, LoopType.Yoyo).SetLink(warn.gameObject);
 
-            Meteor(target, dir, MeteorColor, MeteorFallTime, () =>
+            Meteor(target, dir, MeteorColor, MeteorFallTime, strike, landed =>
             {
                 blink.Kill();
                 if (warn != null) Destroy(warn.gameObject);
-                MeteorImpact(target, area);
+                if (landed) MeteorImpact(target, area);
             });
         });
     }
@@ -605,8 +608,8 @@ public partial class MagicFx : MonoBehaviour
         PopText("隕石落下!!", pos + ScreenUp * (20f * PX), 76f, Hex(0xfff59d), Hex(0xd50000), Hex(0x2a0000), 40f, 1.1f);
     }
 
-    // 隕石の落下（斜め上から光の尾を引き、拡大しながら target へ落ちる）。着弾したら onImpact
-    void Meteor(Vector3 target, float dir, Color color, float duration, System.Action onImpact)
+    // 隕石の落下（斜め上から光の尾を引き、拡大しながら target へ落ちる）。終わったら onEnd（着弾したら true ／ 予定が消えて落ちなかったら false）
+    void Meteor(Vector3 target, float dir, Color color, float duration, MeteorStrike strike, System.Action<bool> onEnd)
     {
         Vector3 start = target + ScreenRight * (dir * 460f * PX) + ScreenUp * (620f * PX);
         Vector3 u = target - start;
@@ -636,7 +639,7 @@ public partial class MagicFx : MonoBehaviour
         coreGlow.transform.localScale = Vector3.one * 1.1f;
 
         Color[] sparkColors = { color, Hex(0xffab00), Hex(0xffd54a), Color.white };
-        Tween fall = DOVirtual.Float(0f, 1f, duration, t =>
+        void Fall(float t)
         {
             if (root == null) return;
             float s = 0.35f + 0.9f * t; // 近づくにつれて拡大
@@ -657,12 +660,48 @@ public partial class MagicFx : MonoBehaviour
                 o.size = Random.Range(0.15f, 0.35f) * s;
                 fx.Particle(hp + (Vector3)(new Vector2(Random.Range(-12f, 12f), Random.Range(-12f, 12f)) * s * PX), o);
             }
-        }).SetEase(Ease.InQuad).SetLink(root.gameObject);
-        fall.OnComplete(() =>
+        }
+        void End(bool landed)
         {
             if (root != null) Destroy(root.gameObject);
-            onImpact?.Invoke();
-        });
+            onEnd?.Invoke(landed);
+        }
+
+        if (strike != null && gameSystem != null) StartCoroutine(FollowMeteor(strike, duration, Fall, End));
+        else DOVirtual.Float(0f, 1f, duration, Fall).SetEase(Ease.InQuad).SetLink(root.gameObject).OnComplete(() => End(true));
+    }
+
+    // 合戦将棋型の隕石：対局の時間（GameSystem.MeteorProgress）に合わせて落とす。一時停止・停止世界の間は空中で止まる。
+    // 盤面に当たったら（strike.landed）同じフレームで着弾する（コルーチンは GameSystem の Update のあとに動く）
+    System.Collections.IEnumerator FollowMeteor(MeteorStrike strike, float duration, System.Action<float> fall, System.Action<bool> end)
+    {
+        float shown = 0f;
+        fall(0f);
+        while (true)
+        {
+            yield return null;
+            if (strike.landed) break;
+            float p;
+            if (gameSystem.IsInTurn)
+            {
+                if (!gameSystem.IsMeteorFalling(strike))
+                {
+                    end(false); // 着弾する前に予定が消えた（要塞の階層の移動・局面の読み込み）
+                    yield break;
+                }
+                p = gameSystem.MeteorProgress(strike);
+            }
+            else
+            {
+                // 落ちている間に対局が終わった：対局の時間はもう進まないので、演出だけ最後まで見せる
+                p = shown + Time.deltaTime / duration;
+                if (p >= 1f) break;
+            }
+            if (p <= shown) continue;
+            shown = p;
+            fall(p * p); // Ease.InQuad と同じ
+        }
+        end(true);
     }
 
     // ------------------------------------------------------------

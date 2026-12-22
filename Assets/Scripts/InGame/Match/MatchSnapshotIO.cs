@@ -37,6 +37,7 @@ public static class MatchSnapshotIO
                 s.clock.tick = match.Clock.Tick;
                 s.clock.time = match.Clock.Time;
             }
+            s.meteors = MeteorStrike.CloneAll(match.Meteors);
             // モード・ボス・討伐任務（写しを入れる）
             s.mode = match.Mode.Id;
             s.boss = match.Boss != null ? match.Boss.Clone() : new BossState();
@@ -238,6 +239,7 @@ public static class MatchSnapshotIO
             match.RestoreFallenInitial(owner, fallen);
         }
 
+        match.RestoreMeteors(s.meteors);
         match.RestoreRaid(s.boss, s.raid, s.formation);
         if (cells != null) cells.Restore(s.cells);
         pieces = new Dictionary<int, GamePiece>();
@@ -389,6 +391,13 @@ public static class MatchSnapshotIO
         if (ruleset == null) return $"知らない戦闘型です（{s.ruleset}）";
         if (ruleset.Realtime && (s.clock == null || !s.clock.active)) return "合戦将棋型の局面に、対局の時間がありません";
         if (ruleset.Realtime && (s.clock.tick < 0 || s.clock.time < 0 || s.clock.time > s.clock.tick)) return "対局の時間が正しくありません";
+        if (s.meteors != null)
+        {
+            foreach (MeteorStrike m in s.meteors)
+            {
+                if (m == null || !ruleset.Realtime || !BoardCells.InBounds(m.x, m.y) || !IsPlayer(m.owner)) return "落下中の隕石の情報が正しくありません";
+            }
+        }
         if (s.turnNumber < 0 || s.moveNumber < 1) return "ターン数・手数が正しくありません";
         if (s.Mode.Id != (string.IsNullOrEmpty(s.mode) ? GameModes.Versus.Id : s.mode)) return $"知らないモードです（{s.mode}）";
         if (s.Mode.BossSeat)

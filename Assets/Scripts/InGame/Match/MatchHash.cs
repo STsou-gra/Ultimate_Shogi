@@ -19,7 +19,8 @@ using System.Text;
 //   （照準 = [追う駒の番号, [x, y], 固まったか]。Prototype の raidExtraParts。赤鬼王の棋譜のハッシュは変わらない）
 //   基本対戦のハッシュは変えない）・
 //   巨人の HP（盤上に巨人がいるときだけ、[[x, y, HP], …]（段 → 筋の順）。Prototype の hash.js の giantPart）・
-//   着火の予定（合戦将棋型の隕石が着弾するまでの間だけ、いちばん最後に ["ignite", [x, y, 着火の時刻, 炎上の期限], …]（段 → 筋の順）。Unity 版だけ）
+//   着火の予定（合戦将棋型の隕石が着弾するまでの間だけ、["ignite", [x, y, 着火の時刻, 炎上の期限], …]（段 → 筋の順）。Unity 版だけ）・
+//   落下中の隕石（合戦将棋型。あるときだけ、いちばん最後に ["meteor", [x, y, 着弾の時刻, 発動したプレイヤー], …]（発動した順）。Unity 版だけ）
 // 巨人は盤の駒の 9 マス全部に同じ駒の値が入る（Prototype の board と同じ）。持ち駒の巨人は、持っているプレイヤーの分だけ入れる
 // （Prototype の handPart。巨人がいない局面のハッシュは、巨人を足す前と同じ）
 // 盤は Prototype と同じく「段ごとに筋を並べた」9×9 の配列にする。本編の座標は x = 段・y = 筋で、Prototype（x = 筋・y = 段）とは
@@ -365,6 +366,17 @@ public static class MatchHash
             }
         }
         if (anyIgnite) sb.Append(']');
+
+        // 落下中の隕石（あるときだけ）
+        if (s.meteors != null && s.meteors.Count > 0)
+        {
+            sb.Append(",[\"meteor\"");
+            foreach (MeteorStrike m in s.meteors)
+            {
+                sb.Append(",[").Append(m.x).Append(',').Append(m.y).Append(',').Append(m.at).Append(',').Append(m.owner).Append(']');
+            }
+            sb.Append(']');
+        }
         sb.Append(']');
         return sb.ToString();
     }

@@ -374,6 +374,21 @@ static partial class SnapshotSuite
             Check(BoardSimulator.Apply(s, PMagic("Meteor", 4, 3)) && s.boss.hp == 25, $"隕石: 敵陣寄りの中心でも当たる・HP 25（{s.boss.hp}）");
             Check(PCell(s, 4, 2).IsBurning && s.boss.hp == 25, "隕石: ボスのマスも炎上するが、ボスには効かない");
 
+            // 着弾を待つ決まり（対局と同じ）：ボスのダメージも着弾した時点で入り、そこで HP 0 なら討伐成功
+            BoardSnapshot w = RaidWith((PieceType.SilverGeneral, 4, 3));
+            FreezeAi(w);
+            w.players[0].energy = 100;
+            w.meteorImpactTicks = MatchPolicy.SecToTicks(BattleRulesets.Kassen.Durations.MeteorImpactSec);
+            Check(BoardSimulator.Apply(w, PMagic("Meteor", 4, 3)) && w.boss.hp == 30, $"隕石: 発動した時点ではボスに当たらない（{w.boss.hp}）");
+            BoardSimulator.Advance(w, w.meteorImpactTicks - 1);
+            Check(w.boss.hp == 30 && PAt(w, 4, 3) != null, $"隕石: 着弾の 1 tick 前もまだ当たらない（{w.boss.hp}）");
+            BoardSnapshot w2 = w.Clone();
+            w2.boss.hp = 5;
+            BoardSimulator.Tick(w);
+            Check(w.boss.hp == 25 && PAt(w, 4, 3) == null && !w.gameOver, $"隕石: 着弾した時点でボスに 5（{w.boss.hp}）");
+            BoardSimulator.Tick(w2);
+            Check(w2.boss.hp == 0 && w2.gameOver && w2.winner == 0, "隕石: 着弾でボスを倒したら討伐成功");
+
             BoardSnapshot s2 = Raid(null, 1, null, new[] { "Shield", "Cannon" });
             FreezeAi(s2);
             s2.players[0].energy = 100;

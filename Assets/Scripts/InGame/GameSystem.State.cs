@@ -173,6 +173,14 @@ public partial class GameSystem
             foreach (GamePiece q in ts.Held) PieceHeldChanged?.Invoke(q, true, MatchSnapshotIO.IsGrayHeld(ts, q));
             TimeStopUpdated?.Invoke(ts, false);
         }
+        // 落下中の隕石の演出を、読み込んだ続きから出す
+        if (magicFx != null)
+        {
+            foreach (MeteorStrike m in match.Meteors)
+            {
+                magicFx.MeteorFall(new Vector2Int(m.x, m.y), MagicKit.SquareArea(m.x, m.y, 1), (PlayerType)m.owner, 0f, m);
+            }
+        }
         ShowIdleStatus();
         string when = IsRealtime ? $"{Policy.ProgressLabel}・tick {match.Clock.Tick}" : $"{match.Turn.Label}・{TurnEndAction.SideName(side)}の手番";
         Debug.Log($"局面を読み込みました（{when}・盤面のハッシュ {StateHash()}）");

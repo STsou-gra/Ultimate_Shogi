@@ -209,6 +209,8 @@ public static partial class MatchSnapshotChecks
             string beforeIgnite = MatchHash.BuildText(f.Export());
             True(!beforeIgnite.Contains("ignite"), "着火の予定がない局面のハッシュに、予定の項目が入った");
             f.cells.ScheduleBurning(4, 5, 310, 710); // 着弾を待っている隕石（通常のマスのまま予定だけ持つ）
+            True(!MatchHash.BuildText(f.Export()).Contains("meteor"), "落下中の隕石がない局面のハッシュに、隕石の項目が入った");
+            f.match.Meteors.Add(new MeteorStrike { at = 305, x = 5, y = 5, owner = 0 });
             f.timeStop = new TimeStopState(PlayerType.Player1, MatchConfig.TimeStopMoves) { Remaining = 7, Elapsed = 55 };
 
             MatchSnapshot s = f.Export();
@@ -218,7 +220,7 @@ public static partial class MatchSnapshotChecks
             Equal(300 + 400, s.cells.Find(c => c.x == 4 && c.y == 4).burnUntil, "炎上の期限（対局の時間 + 20 秒）");
             CellSnapshot waiting = s.cells.Find(c => c.x == 4 && c.y == 5);
             True(waiting.state == CellState.Normal && waiting.igniteAt == 310 && waiting.igniteUntil == 710, "着火の予定が局面に入る");
-            True(MatchHash.BuildText(s).EndsWith(",[\"ignite\",[4,5,310,710]]]"), "着火の予定がハッシュに入る");
+            True(MatchHash.BuildText(s).EndsWith(",[\"ignite\",[4,5,310,710]],[\"meteor\",[5,5,305,0]]]"), "着火の予定・落下中の隕石がハッシュに入る");
             Equal(55, s.timeStop.elapsed, "停止世界の経過");
             True(MatchHash.BuildText(s).Contains("[\"versus\",\"kassen\",null],[345,300],[[3,2,350],[5,6,120]]"), "ハッシュに時間・連打の間隔が入る");
 
@@ -227,6 +229,7 @@ public static partial class MatchSnapshotChecks
                 MatchSnapshot back = g.Load(MatchSnapshot.FromJson(s.ToJson()));
                 Equal(s.ToJson(), back.ToJson(), "書き出し → 読み込み → 書き出しで JSON が変わった（合戦将棋型）");
                 Equal(MatchHash.Compute(s), MatchHash.Compute(back), "読み込んだあとのハッシュ");
+                True(g.match.Meteors.Count == 1 && g.match.Meteors[0].at == 305 && g.match.Meteors[0].x == 5, "読み込んだあとの落下中の隕石");
                 True(g.match.Clock.Tick == 345 && g.match.Clock.Time == 300, "読み込んだあとの時間");
                 True(g.timeStop != null && g.timeStop.Elapsed == 55 && g.timeStop.Remaining == 7, "読み込んだあとの停止世界");
                 GamePiece q = g.board[GameHelper.CalcPanelNum(3, 2)];

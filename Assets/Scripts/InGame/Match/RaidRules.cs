@@ -367,6 +367,9 @@ public static class RaidRules
     public const int SnipeBossDamage = 2;      // 狙撃
     public const int PhalanxBossDamage = 1;    // ファランクスの突き
 
+    // 隕石の魔法の Id（着弾は発動のあとなので、ダメージの種類をここから作る）
+    public const string MeteorId = "Meteor";
+
     // 魔法のダメージ（魔法の Id = SkillDefinition.Id。ボスに効かない魔法は 0）：剣 2・ボム 3・隕石 5・破壊砲 8
     public static int MagicBossDamage(string skillId)
     {
@@ -374,7 +377,7 @@ public static class RaidRules
         {
             case "Sword": return 2;
             case "Bomb": return 3;
-            case "Meteor": return 5;
+            case MeteorId: return 5;
             case "Cannon": return 8;
             default: return 0;
         }

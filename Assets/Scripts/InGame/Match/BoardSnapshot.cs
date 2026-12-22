@@ -191,6 +191,10 @@ public class BoardSnapshot
     public int clockTick;
     public int clockTime;
     public int timeStopElapsed;    // 合戦将棋型：時間停止してからの tick（TimeStopSec 秒で解除）
+    // 合戦将棋型：隕石を発動してから着弾して駒・ボスに当たるまでの tick（MatchPolicy.MeteorImpactTicks。0 = すぐ当たる：本将棋型・Prototype・版 3 までの棋譜）
+    public int meteorImpactTicks;
+    // 落下中の隕石（MatchState.Meteors）
+    public List<MeteorStrike> meteors = new List<MeteorStrike>();
     // 合戦将棋型：隕石を発動してから炎上し始めるまでの tick（MatchPolicy.MeteorIgniteTicks。0 = すぐ炎上する：本将棋型・Prototype・版 2 までの棋譜）
     public int meteorIgniteTicks;
 
@@ -533,6 +537,7 @@ public class BoardSnapshot
         foreach (MatchAction a in skillActions) s.skillActions.Add(a.Clone());
         s.grid = null;
         s.counters = null; // 反撃の予定は 1 つの行動の中だけ（行動と行動のあいだには残らない）
+        s.meteors = MeteorStrike.CloneAll(meteors);
         s.boss = boss != null ? boss.Clone() : new BossState();
         s.raid = raid != null ? raid.Clone() : new RaidState();
         s.bossEffectActive = false;
@@ -555,6 +560,7 @@ public class BoardSnapshot
             BoardSnapshot s = JsonUtility.FromJson<BoardSnapshot>(json);
             if (s == null || s.version > CurrentVersion) return null;
             s.grid = null;
+            if (s.meteors == null) s.meteors = new List<MeteorStrike>();
             if (s.boss == null) s.boss = new BossState();
             if (s.boss.ai == null) s.boss.ai = new BossAiState();
             if (s.boss.ai.cells == null) s.boss.ai.cells = new List<MatchSquare>();
@@ -591,6 +597,7 @@ public class BoardSnapshot
         Same(d, "援軍", reinforce, other.reinforce);
         Same(d, "戦闘型", ruleset, other.ruleset);
         Same(d, "時間（tick / 対局の時間）", $"{clockTick}/{clockTime}", $"{other.clockTick}/{other.clockTime}");
+        Same(d, "落下中の隕石", string.Join(" ", meteors), string.Join(" ", other.meteors));
         Same(d, "終局", gameOver, other.gameOver);
         Same(d, "勝者", winner, other.winner);
         Same(d, "モード", mode, other.mode);

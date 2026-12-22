@@ -678,8 +678,10 @@ public static partial class BoardSimulator
             case MagicKind.Meteor:
             {
                 List<MatchSquare> area = SquareArea(t0.x, t0.y, 1);
-                foreach (SnapshotPiece q in PiecesIn(s, area)) Vanish(s, q); // 巨人は何マス重なっても 1 回
-                EffectHitBoss(s, area); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
+                MeteorStrike strike = new MeteorStrike { at = s.clockTime + s.meteorImpactTicks, x = t0.x, y = t0.y, owner = (int)owner };
+                // 合戦将棋型：着弾してから当たる（Tick の LandMeteors）。時間停止中は予定になる（近似ですぐ起こす）
+                if (s.IsRealtime && s.meteorImpactTicks > 0 && !s.timeStopped) s.meteors.Add(strike);
+                else LandMeteor(s, strike);
                 // 合戦将棋型：着弾してから炎上する（meteorIgniteTicks。Tick の IgniteDue が着火する）
                 foreach (MatchSquare sq in area) SetBurning(s, sq.x, sq.y, MeteorBurnTurns, s.IsRealtime ? s.meteorIgniteTicks : 0);
                 break;
@@ -747,6 +749,43 @@ public static partial class BoardSimulator
             case MagicKind.Spark:
                 break; // 魔力の火花（SparkEffect）：盤面への効果はない（動作確認用）
         }
+    }
+
+    // 隕石の着弾（MeteorEffect.Land）：その時点で 3×3 にいる駒がすべて消失し、ボスに重なれば当たる。
+    // 選ぶときに王将を巻き込めないのと同じで、落下中に入ってきた王将は残る
+    static void LandMeteor(BoardSnapshot s, MeteorStrike m)
+    {
+        List<MatchSquare> area = SquareArea(m.x, m.y, 1);
+        foreach (SnapshotPiece q in PiecesIn(s, area)) // 巨人は何マス重なっても 1 回
+        {
+            if (q.type != PieceType.King) Vanish(s, q);
+        }
+        HitBossCells(s, area, BossHit.OfMagic(RaidRules.MeteorId)); // 炎上はボスに効かない
+    }
+
+    // 着弾の時刻が now 以下になった隕石を、発動した順に着弾させる（GameSystem.LandMeteors）。1 つでも着弾したら true
+    static bool LandMeteors(BoardSnapshot s, int now)
+    {
+        bool any = false;
+        for (int i = 0; i < s.meteors.Count;)
+        {
+            MeteorStrike m = s.meteors[i];
+            if (m.at > now)
+            {
+                i++;
+                continue;
+            }
+            s.meteors.RemoveAt(i);
+            LandMeteor(s, m);
+            any = true;
+        }
+        return any;
+    }
+
+    // CPU の先読み用：落下中の隕石を今すぐ着弾させる（時間を進めずに、当たったあとの局面を評価する）
+    public static void LandAllMeteors(BoardSnapshot s)
+    {
+        if (!s.gameOver && LandMeteors(s, int.MaxValue)) ResolveKingLoss(s);
     }
 
     // MeteorEffect.BurnTurns

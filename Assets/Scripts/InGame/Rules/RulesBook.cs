@@ -376,7 +376,8 @@ public static class RulesBook
              .Text("ターン数で決まる規則は秒に読み替える：")
              .Text($"敵陣への打ち込み禁止 … 開始から {d.DropLockSec:0} 秒（討伐任務にはない）", 2)
              .Text($"炎上 … 1 ターン = {d.BurnSecPerTurn:0} 秒（隕石は {10 * d.BurnSecPerTurn:0} 秒。マスの数字は残り秒）", 2)
-             .Text($"隕石の炎上は着弾してから始まる（発動から {d.MeteorIgniteSec:0.0} 秒後）。それまでに範囲へ入った駒は消えない", 2)
+             .Text($"隕石 … 発動から {d.MeteorImpactSec:0.0} 秒後に着弾し、その時点で範囲にいる駒・ボスに当たる（落下中に入ってきた王将は残る）", 2)
+             .Text($"隕石の炎上は着弾のあとに始まる（発動から {d.MeteorIgniteSec:0.0} 秒後）。着弾してから炎上するまでに範囲へ入った駒は消えない", 2)
              .Text($"世界の終わり … {d.WorldEndIntervalSec:0} 秒ごとに {MatchConfig.WorldEndCells} マス", 2)
              .Text($"ファランクス・アンデッドの自動行動 … {d.AutoActSec:0} 秒ごと（先手 → 後手の順）", 2)
              .Text(r.KingOnlyControl

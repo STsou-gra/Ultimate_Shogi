@@ -24,6 +24,7 @@ using UnityEngine;
 //  clock            … 合戦将棋型の時間（MatchClock の tick と対局の時間。本将棋型は active = false）。
 //                     合戦将棋型では、駒の連打の間隔（PieceSnapshot.cooldownUntil。tick）・炎上の期限（CellSnapshot.burnUntil。対局の時間の tick）・
 //                     世界の終わりの発動時刻（PlayerSnapshot.worldEndSince。対局の時間）・停止世界の経過（TimeStopSnapshot.elapsed。tick）も時間で入る
+//  meteors          … 合戦将棋型の、落下中の隕石（着弾する対局の時間・中心のマス・発動したプレイヤー。発動した順。版 1 のまま足した項目：ない JSON はなし）
 //  mode             … モード（GameModeDef.Id。"versus" = 基本対戦 ／ "bossRaid" = 討伐任務。版 1 のまま足した項目：ない JSON は基本対戦）
 //  boss / raid      … 討伐任務だけ（BossState・RaidState。それ以外は active = false）：ボスの位置・HP・向き・AI のフェーズと期限・予告の範囲・
 //                     暴れ回りの次の 1 歩・弓の照準、王将の被弾の数・手下の番号・駒の番号。手下の動き（小赤鬼・軍歩兵：次に動く時刻・行き先 ／
@@ -60,6 +61,7 @@ public class MatchSnapshot
     public List<PositionSnapshot> positions = new List<PositionSnapshot>();
     public string ruleset = BattleRulesets.Honshogi.Id;
     public ClockSnapshot clock = new ClockSnapshot();
+    public List<MeteorStrike> meteors = new List<MeteorStrike>();
     public string mode = "versus";
     public BossState boss = new BossState();
     public RaidState raid = new RaidState();
@@ -127,6 +129,7 @@ public class MatchSnapshot
         if (positions == null) positions = new List<PositionSnapshot>();
         if (string.IsNullOrEmpty(ruleset)) ruleset = BattleRulesets.Honshogi.Id;
         if (clock == null) clock = new ClockSnapshot();
+        if (meteors == null) meteors = new List<MeteorStrike>();
         if (string.IsNullOrEmpty(mode)) mode = GameModes.Versus.Id;
         if (boss == null) boss = new BossState();
         if (boss.ai == null) boss.ai = new BossAiState();

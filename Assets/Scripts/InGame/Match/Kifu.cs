@@ -110,7 +110,8 @@ public class KifuFile
     public const string Format = "ultimate-shogi-unity-kifu";
     // 版 2：討伐任務（config.boss と setup）を足した。版 1（基本対戦だけ）も読める。
     // 版 3：合戦将棋型の隕石が、着弾してから炎上するようになった（形式は同じ）。版 2 までの棋譜は、発動した時点で炎上する決まりで再生する
-    public const int Version = 3;
+    // 版 4：合戦将棋型の隕石が、着弾してから駒・ボスに当たるようになった（形式は同じ）。版 3 までの棋譜は、発動した時点で当たる決まりで再生する
+    public const int Version = 4;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -147,6 +148,8 @@ public class KifuFile
 
     // 合戦将棋型の隕石が、発動した時点で炎上する決まりの棋譜か（版 2 まで。MatchPolicy.IgnitesImmediately）
     public bool IgnitesImmediately => version < 3;
+    // 合戦将棋型の隕石が、発動した時点で駒・ボスに当たる決まりの棋譜か（版 3 まで。MatchPolicy.MeteorHitsImmediately）
+    public bool MeteorHitsImmediately => version < 4;
 
     public string ToJson()
     {

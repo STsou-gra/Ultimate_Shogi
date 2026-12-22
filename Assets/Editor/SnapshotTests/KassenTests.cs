@@ -206,6 +206,7 @@ static partial class SnapshotSuite
             BoardSimulator.Tick(s);
             Check(!c.IsBurning && c.burnUntil == -1, "炎上: 20 秒で鎮火");
         }
+        TestKassenMeteorImpact();
         TestKassenMeteorIgnite();
         // ファランクスは 3 秒ごとに自動で前進する（両者とも）
         {
@@ -237,6 +238,64 @@ static partial class SnapshotSuite
             BoardSimulator.Advance(s, n);
             Check(Broken() == 9, "世界の終わり: 20 秒でさらに 3 マス");
         }
+    }
+
+    // 隕石は着弾した時点で範囲にいる駒に当たる（MeteorImpactSec。Unity 版だけの決まり。meteorImpactTicks = 0 なら Prototype と同じくすぐ当たる）
+    static void TestKassenMeteorImpact()
+    {
+        int fall = MatchPolicy.SecToTicks(K.Durations.MeteorImpactSec);
+        Check(fall == 18 && fall < MatchPolicy.SecToTicks(K.Durations.MeteorIgniteSec), $"隕石の落下: 発動から 0.9 秒 = 18 tick（{fall}）・炎上はそのあと");
+        BoardSnapshot Cast(int ticks)
+        {
+            BoardSnapshot s = Kassen(1, new[] { "Meteor" }, new string[0]);
+            ClearToKings(s);
+            s.meteorImpactTicks = ticks;
+            s.meteorIgniteTicks = MatchPolicy.SecToTicks(K.Durations.MeteorIgniteSec);
+            Put(s, PieceType.Pawn, P2, 4, 4);
+            Put(s, PieceType.GoldGeneral, P2, 5, 5);
+            Put(s, PieceType.GoldGeneral, P2, 6, 3);
+            BoardSimulator.Advance(s, 7);
+            s.players[0].energy = 10;
+            Check(BoardSimulator.Apply(s, Own(Mg("Meteor", (4, 4)), P1)), "隕石の落下: 発動");
+            return s;
+        }
+        Check(Cast(0).At(4, 4) == null && Cast(0).meteors.Count == 0, "隕石の落下: 0 tick ならすぐ当たる");
+        {
+            BoardSnapshot s = Cast(fall);
+            Check(s.At(4, 4) != null && s.At(5, 5) != null && s.meteors.Count == 1 && s.meteors[0].at == 7 + fall, "隕石の落下: 発動した時点では当たらない");
+            BoardSnapshot back = BoardSnapshot.FromJson(s.ToJson());
+            Check(back.Diff(s, true).Count == 0 && back.meteorImpactTicks == fall && back.meteors.Count == 1, "隕石の落下: 予定が JSON で往復する");
+            BoardSnapshot copy = s.Clone();
+            // 落下中に出た駒は助かり、入った駒は消える。王将は落下中に入っても残る
+            Check(BoardSimulator.ApplyForSearch(s, KMv(P2, 5, 5, 6, 5)) && BoardSimulator.ApplyForSearch(s, KMv(P2, 6, 3, 5, 3)), "隕石の落下: 落下中も駒は動ける");
+            SnapshotPiece king = s.pieces.First(p => p.type == PieceType.King && p.Owner == P1);
+            s.MovePiece(king, 3, 4);
+            BoardSimulator.Advance(s, fall - 1);
+            Check(s.At(4, 4) != null && s.At(5, 3) != null, "隕石の落下: 0.85 秒ではまだ当たらない");
+            BoardSimulator.Tick(s);
+            Check(s.At(4, 4) == null && s.At(5, 3) == null && s.At(6, 5) != null && s.meteors.Count == 0, "隕石の落下: 着弾した時点で範囲にいる駒だけが消える");
+            Check(s.At(3, 4) == king && !s.gameOver, "隕石の落下: 落下中に入ってきた王将は残る");
+            Check(copy.meteors.Count == 1 && copy.At(4, 4) != null, "隕石の落下: 写しは変わらない");
+            // CPU の先読み：時間を進めずに、当たったあとの局面にする
+            BoardSimulator.LandAllMeteors(copy);
+            Check(copy.At(4, 4) == null && copy.At(5, 5) == null && copy.meteors.Count == 0 && copy.clockTime == 7, "隕石の落下: 先読みは当たったあとで評価する");
+        }
+        // 停止世界の間は落ちてこない
+        {
+            BoardSnapshot s = Cast(fall);
+            BoardSimulator.Advance(s, 5);
+            s.timeStopped = true; s.timeStopOwner = 0; s.timeStopRemaining = -1;
+            BoardSimulator.Advance(s, 40);
+            Check(s.At(4, 4) != null && s.meteors.Count == 1, "隕石の落下: 停止世界の間は当たらない");
+            s.timeStopped = false;
+            BoardSimulator.Advance(s, fall - 5);
+            Check(s.At(4, 4) == null && s.meteors.Count == 0, "隕石の落下: 時間が動き出したあとに当たる");
+        }
+        // 戦闘型ごとの tick：本将棋型と、版 3 までの棋譜の再生は 0
+        MatchPolicy policy = new MatchPolicy(K, null);
+        Check(policy.MeteorImpactTicks == fall && new MatchPolicy(BattleRulesets.Honshogi, null).MeteorImpactTicks == 0, "隕石の落下: 待つのは合戦将棋型だけ");
+        policy.MeteorHitsImmediately = true;
+        Check(policy.MeteorImpactTicks == 0 && policy.MeteorIgniteTicks > 0, "隕石の落下: 版 3 までの棋譜はすぐ当たり、炎上は待つ");
     }
 
     // 隕石は着弾してから炎上する（MeteorIgniteSec。Unity 版だけの決まり。meteorIgniteTicks = 0 なら Prototype と同じくすぐ炎上する）

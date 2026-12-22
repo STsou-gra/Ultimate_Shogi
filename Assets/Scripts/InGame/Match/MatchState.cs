@@ -15,6 +15,35 @@ public struct FallenPieceRecord
     public int TurnNumber; // 倒されたターン
 }
 
+// 落下中の隕石（合戦将棋型。必殺魔法「隕石」）：対局の時間（MatchClock.Time）が at になったら着弾し、その時点で (x, y) を中心とした
+// 3×3 にいる駒・ボスに当たる。MatchState.Meteors・BoardSnapshot.meteors・MatchSnapshot.meteors に、発動した順に入る
+[System.Serializable]
+public class MeteorStrike
+{
+    public int at;      // 着弾する対局の時間（tick）
+    public int x;       // 中心のマス
+    public int y;
+    public int owner;   // 発動したプレイヤー（(int)PlayerType）
+
+    // 着弾したか（落下の演出 MagicFx.MeteorFall が見る。JSON には入れない）
+    [System.NonSerialized] public bool landed;
+
+    public MeteorStrike Clone() => new MeteorStrike { at = at, x = x, y = y, owner = owner };
+
+    public override string ToString() => $"({x}, {y}) t{at} {(owner == 0 ? "先手" : "後手")}";
+
+    public static List<MeteorStrike> CloneAll(List<MeteorStrike> list)
+    {
+        List<MeteorStrike> res = new List<MeteorStrike>();
+        if (list == null) return res;
+        foreach (MeteorStrike m in list)
+        {
+            if (m != null) res.Add(m.Clone());
+        }
+        return res;
+    }
+}
+
 // 対局の状態のうち、新しいルール（ターン・エナジー・倒された初期配置の駒・乱数・超常魔法）の分。
 // MonoBehaviour に依存しないので、後で棋譜・CPU・オンラインの同期に使える。
 // 盤面と持ち駒は今のところ GameBoard・Player が持っている
@@ -45,6 +74,15 @@ public class MatchState
 
     // 王将の盾が割れたあと、また王将に盾を張れるようになるターン（棋士戦。GameModeDef.KingShieldCooldown。制限がなければ 0）
     private readonly int[] kingShieldReadyTurn = new int[2];
+
+    // 落下中の隕石（合戦将棋型。発動した順。GameSystem.LaunchMeteor が足し、LandMeteors が着弾させる）
+    public List<MeteorStrike> Meteors { get; private set; } = new List<MeteorStrike>();
+
+    // 局面の読み込み（MatchSnapshotIO.Restore）
+    public void RestoreMeteors(List<MeteorStrike> meteors)
+    {
+        Meteors = MeteorStrike.CloneAll(meteors);
+    }
 
     // モード（基本対戦・討伐任務）
     public GameModeDef Mode => Policy.Mode;
