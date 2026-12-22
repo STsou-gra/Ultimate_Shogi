@@ -73,6 +73,7 @@ public class RulesOverlayView : MonoBehaviour
     private List<RulesPage> pages = new List<RulesPage>();
     private int pageIndex;
     private bool isOpen;
+    private int openedFrame = -10;
     private int closedFrame = -10;
 
     public bool IsOpen => isOpen;
@@ -138,6 +139,7 @@ public class RulesOverlayView : MonoBehaviour
             if (open && !KifuMenuView.IsOpenAny && !CreditsOverlayView.IsBlockingInput) Open(); // 棋譜メニュー・クレジットを開いている間は開かない
             return;
         }
+        if (Time.frameCount == openedFrame) return; // 開いたキー（タイトルの「ルール」を選んで Space など）で、すぐ閉じないように
 
         if ((keyboard != null && (keyboard[toggleKey].wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
             || padToggle || PadInput.Pressed(PadInput.Button.B))
@@ -171,6 +173,7 @@ public class RulesOverlayView : MonoBehaviour
     {
         if (isOpen || overlayCanvas == null) return;
         isOpen = true;
+        openedFrame = Time.frameCount;
 
         // 開くたびに定義データから作り直す（この対局の編成の印も付ける）
         overlayCanvas.gameObject.SetActive(true);

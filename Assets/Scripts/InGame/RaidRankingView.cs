@@ -7,7 +7,7 @@ using TMPro;
 
 // 本日のランキングの一覧。ボス選択の画面（BossSelectView）の「ランキング」で、重ねて出す。ボスごと・難易度ごとに 1 枚ずつ見る。
 // 実行時に作る（シーンに部品は置かない）。
-// 操作：マウス、またはキーボード（← →・A D で切り替え・Esc で戻る）、パッド（十字キー・スティック・LB RB で切り替え、B で戻る）
+// 操作：マウス、またはキーボード（← →・A D で切り替え・Enter・Esc で戻る）、パッド（十字キー・スティック・LB RB で切り替え、A・B で戻る）
 public class RaidRankingView : MonoBehaviour
 {
     // 1 枚（ボスと難易度）
@@ -59,6 +59,7 @@ public class RaidRankingView : MonoBehaviour
         Button close = RuntimeUi.CreateButton("Close", root, RuntimeUi.ArcadeOff, "◀ 戻る", 34f, font, out _);
         RuntimeUi.Place((RectTransform)close.transform, new Vector2(0f, 0f), new Vector2(90f, 60f), new Vector2(300f, 80f));
         close.onClick.AddListener(Close);
+        RuntimeUi.PaintChoice(close, true, true); // 選べるボタンはこれだけなので、いつも選んでいる（A・Enter で押す）
 
         pageText = RuntimeUi.CreateText("Page", root, "", 26f, RuntimeUi.WithAlpha(Color.white, 0.8f), TextAlignmentOptions.Center, font);
         RuntimeUi.Place(pageText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(1100f, 40f));
@@ -86,7 +87,7 @@ public class RaidRankingView : MonoBehaviour
     {
         Page p = pages[index];
         panel.Show(p.Boss, p.Level, RaidScoreStore.Today(p.Boss.Id, p.Level));
-        string keys = PadInput.ShowPadLabelsFor(-1) ? "十字キー・LB RB で切り替え　　B：戻る" : "← → で切り替え　　Esc：戻る";
+        string keys = PadInput.ShowPadLabelsFor(-1) ? "十字キー・LB RB で切り替え　　A・B：戻る" : "← → で切り替え　　Enter・Esc：戻る";
         pageText.text = $"{index + 1} / {pages.Count}　　{keys}";
     }
 
@@ -96,7 +97,7 @@ public class RaidRankingView : MonoBehaviour
         Keyboard k = Keyboard.current;
         if ((k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft) Turn(-1);
         else if ((k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight) Turn(1);
-        else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Close();
+        else if ((k != null && (k.escapeKey.wasPressedThisFrame || k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuBack || PadInput.MenuOk) Close();
     }
 
     void Close()
