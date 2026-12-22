@@ -139,7 +139,7 @@ public class KishiTutorialView : MonoBehaviour
 
         pages.Add(("魔法スキルとは",
             $"魔法スキルは、<color={Accent}>エナジーを払って使う特別な行動</color>です。駒が王将 1 枚でも、魔法で守り・攻め・盤面を変えられます。\n\n" +
-            $"・エナジーは<color={Accent}>あなたの手番の始めに +{energy}</color>。駒を取るとさらに増えます（右のパネルに今の値）。\n" +
+            $"・エナジーは<color={Accent}>あなたの手番の始めに +{energy}</color>。駒を取るとさらに増えます（{mode.CaptureEnergyText(PlayerType.Player1)}）。今の値は右のパネルに出ます。\n" +
             "・編成で選んだ魔法が画面の左の一覧に並びます（名前とコスト）。<color=#ff6b6b>地が赤い行＝今使える</color>。黒い行はエナジー不足か、今は対象がない魔法です。\n" +
             "・魔法には 3 つのランクがあります：通常魔法・必殺魔法・超常魔法。\n" +
             $"・<color={Pink}>超常魔法</color>は 1 対局に 1 回だけの切り札。ふだんは解放条件がありますが、<color={Accent}>この戦いでは最初から解放済み</color>です。"));

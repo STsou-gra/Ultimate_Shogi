@@ -49,6 +49,7 @@ public class BasicMoveFx : MonoBehaviour
     // ------------------------------------------------------------
     void OnPieceDefeated(PieceDefeat defeat)
     {
+        if (defeat.MinionEnergy > 0) MinionEnergy(defeat);
         if (defeat.Kind != DefeatKind.Capture || !defeat.By.HasValue || defeat.Piece == null) return;
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         if (newPieceFx == null) return;
@@ -173,7 +174,7 @@ public class BasicMoveFx : MonoBehaviour
         seq.OnComplete(() => Destroy(ghost));
     }
 
-    // 取りのエナジー（3章：取られた側が駒の価値の全額、取った側が半分）を、取ったマスから浮かせて見せる。
+    // 取りのエナジー（3章：取られた側が駒の価値の全額、取った側が半分。棋士戦のプレイヤーは取った側でも全額）を、取ったマスから浮かせて見せる。
     // 盤の縁の「+N エナジー」（Energy）は今までどおり。こちらは「どこで・誰が・いくつ」得たかを盤の上で分かるようにするもの。
     // エナジーを使わない席（討伐任務のボス・棋士戦の棋士）の分は出さない
     void CaptureEnergy(PieceDefeat defeat)
@@ -181,7 +182,7 @@ public class BasicMoveFx : MonoBehaviour
         if (defeat.Type == PieceType.King || gameSystem == null || gameSystem.IsTimeStopped) return;
         PlayerType by = defeat.By.Value;
         MatchPolicy policy = gameSystem.Match.Policy;
-        int byGain = policy.UsesEnergy(by) ? PieceValues.CapturerGain(defeat.Type) : 0;
+        int byGain = policy.UsesEnergy(by) ? policy.CaptureEnergy(by, defeat.Type) : 0;
         int ownerGain = policy.UsesEnergy(defeat.Owner) ? PieceValues.CapturedSideGain(defeat.Type) : 0;
         string ownerLabel = policy.UsesEnergy(by) ? "取られた側も" : "取られた"; // 取った側の分を出さないなら「も」は付けない
         if (byGain <= 0 && ownerGain <= 0) return;
@@ -194,6 +195,20 @@ public class BasicMoveFx : MonoBehaviour
             if (newPieceFx == null) return;
             if (byGain > 0) newPieceFx.PopText($"取った +{byGain}", at + ScreenUp * (12f * PX), 34f, Color.white, byColor, Hex(0x0a0a1a), 34f, 1.3f);
             if (ownerGain > 0) newPieceFx.PopText($"{ownerLabel} +{ownerGain}", at - ScreenUp * (22f * PX), 24f, Color.white, ownerColor, Hex(0x0a0a1a), 26f, 1.3f);
+        }, false).SetLink(gameObject);
+    }
+
+    // 討伐任務：手下を魔法・爆発などの消失で倒した・防壁を崩したエナジーを、そのマスから浮かせて見せる（取りの分は CaptureEnergy）
+    void MinionEnergy(PieceDefeat defeat)
+    {
+        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
+        if (newPieceFx == null || gameSystem.IsTimeStopped) return;
+        Vector3 at = CellWorld(defeat.X, defeat.Y) + ScreenUp * (12f * PX);
+        float hit = gameSystem.ActiveSpecial != null ? gameSystem.ActiveSpecial.HitTime : gameSystem.CaptureFxDelay;
+        int gain = defeat.MinionEnergy;
+        DOVirtual.DelayedCall(Mathf.Max(0.15f, hit) + 0.1f, () =>
+        {
+            if (newPieceFx != null) newPieceFx.PopText($"撃破 +{gain}", at, 34f, Color.white, Player1Color, Hex(0x0a0a1a), 34f, 1.3f);
         }, false).SetLink(gameObject);
     }
 

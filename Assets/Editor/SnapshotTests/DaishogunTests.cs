@@ -40,7 +40,7 @@ static partial class SnapshotSuite
         m.raid = new RaidState { active = true, minionSerial = 2, nextPieceId = 4 };
         m.pieces.Add(new PieceSnapshot { id = 1, type = PieceType.King, owner = 0, x = 0, y = 4, serial = 1 });
         string plain = MatchHash.BuildText(m);
-        Check(plain.EndsWith(",[\"daishogun\",6,3,30,-1,0,\"cooldown\",200,null,null],[0]]"), $"MatchHash: 防壁・軍銃兵・照準がなければ項目を足さない（{plain.Substring(Math.Max(0, plain.Length - 70))}）");
+        Check(plain.EndsWith($",[\"daishogun\",6,3,{DAI.Hp},-1,0,\"cooldown\",200,null,null],[0]]"), $"MatchHash: 防壁・軍銃兵・照準がなければ項目を足さない（{plain.Substring(Math.Max(0, plain.Length - 70))}）");
         m.pieces.Add(new PieceSnapshot { id = 2, type = PieceType.GunJu, owner = 1, x = 8, y = 0, serial = 2, gunner = true, gunNext = 320, aim = new AimData { active = true, target = 1, hasCell = true, x = 0, y = 4 } });
         m.pieces.Add(new PieceSnapshot { id = 3, type = PieceType.Bouheki, owner = 1, x = 7, y = 0, serial = 3, hp = 2, minionSerial = 1 });
         string text = MatchHash.BuildText(m);
@@ -215,7 +215,7 @@ static partial class SnapshotSuite
             EnemyP(s, PieceType.Bouheki, 0, 2);
             Check(PCanMove(s, 0, 6, 0, 2) && PCanMove(s, 0, 6, 0, 3) && !PCanMove(s, 0, 6, 0, 1), "防壁: 走り駒は防壁で止まる（防壁のマスは選べる）");
         }
-        // 3 回攻撃すると崩れて盤から消える（持ち駒にもエナジーにもならない）
+        // 3 回攻撃すると崩れて盤から消える（持ち駒にならない。崩すと +2 エナジー）
         {
             BoardSnapshot s = RaidWith((PieceType.GoldGeneral, 0, 2));
             FreezeAi(s);
@@ -226,7 +226,7 @@ static partial class SnapshotSuite
                 BoardSimulator.Apply(s, PMove(s, 0, 2, 0, 1));
             }
             Check(w.hp == 0 && PAt(s, 0, 1) == null && !s.Contains(w), "防壁: 3 回で崩れる");
-            Check(s.players[0].hand.All(n => n == 0) && s.players[0].energy == 6 && s.players[1].energy == 0, "防壁: 持ち駒にもエナジーにもならない（移動の +2 × 3 だけ）");
+            Check(s.players[0].hand.All(n => n == 0) && s.players[0].energy == 6 + 2 && s.players[1].energy == 0, "防壁: 持ち駒にならない・崩すと +2 エナジー（移動の +2 × 3 とは別）");
             Check(PAt(s, 0, 2) != null && PAt(s, 0, 2).type == PieceType.GoldGeneral, "防壁: 崩した回も跳ね返る");
         }
         // 狙撃・光線・金剛衝・爆発も 1 回につき 1 減る
@@ -423,7 +423,7 @@ static partial class SnapshotSuite
             BoardSimulator.Advance(s, 6 * Sec);
             Check(PAt(s, 0, 8) == m, "軍歩兵: 九段で止まる");
         }
-        // 取れば倒せる（持ち駒・エナジーにならない）。ボスの攻撃は当たらない
+        // 取れば倒せる（持ち駒にならない。+1 エナジー）。ボスの攻撃は当たらない
         {
             BoardSnapshot s = RaidWith((PieceType.GoldGeneral, 4, 6));
             FreezeAi(s);
@@ -431,7 +431,7 @@ static partial class SnapshotSuite
             BossEngine<SnapshotPiece>.HitCells(Host(s), new List<MatchSquare> { PS(4, 5) }, "sweep");
             Check(s.Contains(m), "軍歩兵: ボスの攻撃は当たらない");
             BoardSimulator.Apply(s, PMove(s, 4, 6, 4, 5));
-            Check(!s.Contains(m) && s.players[0].hand.All(n => n == 0) && s.players[0].energy == 2, "軍歩兵: 取れば倒せる（持ち駒・エナジーにならない。移動の +2 だけ）");
+            Check(!s.Contains(m) && s.players[0].hand.All(n => n == 0) && s.players[0].energy == 2 + 1, "軍歩兵: 取れば倒せる（持ち駒にならない。移動の +2 と、倒した +1）");
         }
         // 歩と別の種類なので、二歩にならない（軍歩兵のいる筋にも歩を打てる）
         {
@@ -529,9 +529,9 @@ static partial class SnapshotSuite
     static void TestDaishogunStart()
     {
         Check(BossDefs.Validate(DAI).Count == 0, "大将軍: 定義の検査を通る");
-        Check(DAI.Name == "大将軍" && DAI.RulesetId == "kassen" && DAI.Hp == 30 && DAI.W == 3 && DAI.H == 3 && DAI.StartX == 6 && DAI.StartY == 3 && DAI.CooldownSec == 10f
+        Check(DAI.Name == "大将軍" && DAI.RulesetId == "kassen" && DAI.Hp == 100 && DAI.W == 3 && DAI.H == 3 && DAI.StartX == 6 && DAI.StartY == 3 && DAI.CooldownSec == 10f
               && DAI.HasFixedFacing && DAI.FixedFacingX == -1 && DAI.FixedFacingY == 0 && DAI.KingMaxHits == 3 && DAI.CostLimit == 50 && DAI.ForgeSlots == 2 && DAI.Implemented,
-            "大将軍: 合戦将棋型・HP 30・3×3・行動ペース 10 秒・向きはプレイヤー側で固定・コスト上限 50・錬成駒 2 種");
+            "大将軍: 合戦将棋型・HP 100・3×3・行動ペース 10 秒・向きはプレイヤー側で固定・コスト上限 50・錬成駒 2 種");
         Check(DAI.ClearRequireNoMinions.SequenceEqual(new[] { PieceType.GunFu, PieceType.GunJu }) && DAI.MinionsOutliveBoss && !AKAONI.MinionsOutliveBoss, "大将軍: 勝ちの条件に軍歩兵・軍銃兵の全滅");
         Check(string.Join(" ", DAI.Attacks.Select(a => $"{a.Id}:{a.Weight}:{(a.NoRepeat ? 1 : 0)}")) == "bow:3:0 greatsword:3:0 guard:2:1 deploy:2:1", "大将軍: 攻撃 4 種（弓 3・大剣斬り 3・守備 2・出陣命令 2。守備・出陣命令は続けない）");
         Check(BossAttacks.Bow.TelegraphSec == 5f && BossAttacks.Bow.LockSecBefore == 2f && BossAttacks.Bow.Retarget && BossAttacks.Greatsword.TelegraphSec == 3f
@@ -539,7 +539,7 @@ static partial class SnapshotSuite
               && BossAttacks.Deploy.TelegraphSec == 2f && BossAttacks.Deploy.Harmless, "大将軍の攻撃: 予告の秒数（弓 5・大剣斬り 3・守備なし・出陣命令 2）");
 
         BoardSnapshot s = RaidD();
-        Check(s.boss.id == "daishogun" && s.boss.y == 3 && 9 - s.boss.x - s.boss.h == 0 && s.boss.hp == 30 && FacingP(s.boss) == "0,1", "大将軍: 4一〜6三・HP 30・下向き");
+        Check(s.boss.id == "daishogun" && s.boss.y == 3 && 9 - s.boss.x - s.boss.h == 0 && s.boss.hp == DAI.Hp && FacingP(s.boss) == "0,1", $"大将軍: 4一〜6三・HP {DAI.Hp}・下向き");
         Check(EnemyKey(s, PieceType.GunJu) == PKey((6, 0), (7, 0), (8, 0), (0, 0), (1, 0), (2, 0)), "大将軍の陣: 軍銃兵は 1一〜3一・7一〜9一");
         Check(EnemyKey(s, PieceType.Bouheki) == PKey((6, 1), (7, 1), (8, 1), (0, 1), (1, 1), (2, 1)), "大将軍の陣: 防壁は 1二〜3二・7二〜9二");
         Check(EnemyKey(s, PieceType.GunFu) == PKey(Enumerable.Range(0, 9).Select(x => (x, 3)).ToArray()), "大将軍の陣: 軍歩兵は 1四〜9四");
@@ -632,14 +632,14 @@ static partial class SnapshotSuite
             Check(BossEngine<SnapshotPiece>.IsInvulnerable(s.boss), "守備: 構えている間はダメージを受けない");
             s.bossEvents = new List<BossEvent>();
             Check(BoardSimulator.Apply(s, PMove(s, 4, 4, 4, 2), out string why), $"守備: 守備中もボスのマスへ動かせる（{why}）");
-            Check(s.boss.hp == 30 && PAt(s, 4, 4) == hi && s.bossEvents.Any(e => e.Type == BossEventType.Guarded), "守備: 0 ダメージで駒は跳ね返る（防いだ通知）");
+            Check(s.boss.hp == DAI.Hp && PAt(s, 4, 4) == hi && s.bossEvents.Any(e => e.Type == BossEventType.Guarded), "守備: 0 ダメージで駒は跳ね返る（防いだ通知）");
             s.bossEvents = null;
-            Check(BossEngine<SnapshotPiece>.Damage(Host(s), BossHit.OfMagic("Cannon"), PS(4, 1)) == 0 && s.boss.hp == 30, "守備: 破壊砲も 0 ダメージ");
+            Check(BossEngine<SnapshotPiece>.Damage(Host(s), BossHit.OfMagic("Cannon"), PS(4, 1)) == 0 && s.boss.hp == DAI.Hp, "守備: 破壊砲も 0 ダメージ");
             using (FixedOn(DAI, "greatsword")) ev = AdvanceEv(s, 5 * Sec);
             Check(s.boss.ai.phase == BossAiState.Cooldown && s.boss.ai.until == 25 * Sec && s.boss.ai.last == "guard" && ev.Any(e => e.Type == BossEventType.GuardEnd), "守備: 5 秒で終わり、休憩なしで行動ペース 10 秒");
             hi.cooldownUntil = 0;
             BoardSimulator.Apply(s, PMove(s, 4, 4, 4, 2));
-            Check(s.boss.hp == 26 && hi.promoted, $"守備: 終わったらまた当たる（守備中の攻撃で成った竜王の 4 ダメージ。HP {s.boss.hp}）");
+            Check(s.boss.hp == DAI.Hp - 4 && hi.promoted, $"守備: 終わったらまた当たる（守備中の攻撃で成った竜王の 4 ダメージ。HP {s.boss.hp}）");
         }
         // 守備は防壁・兵を守らない
         using (FixedOn(DAI, "guard"))

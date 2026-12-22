@@ -1,5 +1,6 @@
 // 駒の価値（エナジー配分の基準。Prototype の src/defs/pieces.js の value）
 // 駒が取られると、取られた側が価値の全額、取った側が価値の半分（切り捨て）のエナジーを得る。
+// 棋士戦のプレイヤーは、取った側でも全額を得る（GameModeDef.CaptureEnergy）。
 // 各駒プレハブの piecePoint は使わない（値をここ1か所で管理し、CPU・棋譜・サーバーからも引けるようにする）
 public static class PieceValues
 {
@@ -19,11 +20,26 @@ public static class PieceValues
             case PieceType.Sniper: return 3;
             case PieceType.Bird: return 1;      // Prototype の TORI の value
             case PieceType.Giant: return 5;     // Prototype の KYOJIN の value
-            case PieceType.Kooni: return 0;     // ボスの手下（倒しても誰もエナジーを得ない）
+            case PieceType.Kooni: return 0;     // ボスの手下（倒したプレイヤーが得る分は MinionGain）
             case PieceType.GunFu: return 0;     // 大将軍の兵・防壁も同じ
             case PieceType.GunJu: return 0;
             case PieceType.Bouheki: return 0;
             case PieceType.Banpei: return 0;    // 要塞の番兵（倒すと歩が持ち駒に入る。FortressEngine）
+            default: return 0;
+        }
+    }
+
+    // ボスの手下（ボスの席の駒）を倒したプレイヤーが得るエナジー（討伐任務。GameModeDef.MinionEnergy）。強さに合わせて決めた値。
+    // 手下の駒の価値（Of）は 0 のまま：取られた側（ボス）は何も得ない
+    public static int MinionGain(PieceType type)
+    {
+        switch (type)
+        {
+            case PieceType.Banpei: return 1;   // 番兵（倒すと歩も持ち駒に入る）
+            case PieceType.GunFu: return 1;    // 軍歩兵
+            case PieceType.Kooni: return 2;    // 小赤鬼
+            case PieceType.Bouheki: return 2;  // 防壁（3 回攻撃して崩したとき）
+            case PieceType.GunJu: return 3;    // 軍銃兵
             default: return 0;
         }
     }
@@ -34,7 +50,7 @@ public static class PieceValues
         return Of(type);
     }
 
-    // 駒を取った側が得るエナジー
+    // 駒を取った側が得るエナジー（モードによる違いは GameModeDef.CaptureEnergy。ふつうはそちらを呼ぶ）
     public static int CapturerGain(PieceType type)
     {
         return Of(type) / 2; // 0 以上なので切り捨てになる

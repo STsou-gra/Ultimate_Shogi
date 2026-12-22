@@ -56,6 +56,12 @@ public class MatchPolicy
     public bool MagicTargetsKingOnly => Mode.MagicTargetsKingOnly;
     // 手番の始めに owner が得るエナジー（本将棋型）
     public int TurnEnergy(PlayerType owner) => Mode.TurnEnergy(owner);
+    // by が type の駒を取ったときに得るエナジー（棋士戦のプレイヤーは駒の価値の全額。ほかは半分。ボスの手下は種類ごとの値）
+    public int CaptureEnergy(PlayerType by, PieceType type) => OldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);
+    // ボスの手下（type）が消失・崩壊で倒れたときに、プレイヤーが得るエナジー（手下でなければ 0）
+    public int MinionEnergy(PieceType type) => OldCaptureEnergy ? 0 : Mode.MinionEnergy(type);
+    // 版 5 までの棋譜の再生：棋士戦でも取った側のエナジーは半分・ボスの手下はエナジーなしのまま、今までの決まりで進める（KifuFile.OldCaptureEnergy）
+    public bool OldCaptureEnergy { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // エナジーが増えたとき、盤の縁に「+N エナジー」を出すか（表示だけ）。討伐任務・棋士戦は、味方の駒が動くたび・手番のたびに

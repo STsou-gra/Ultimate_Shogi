@@ -34,7 +34,7 @@ public static class PieceRules
     }
 
     // ボスの手下（討伐任務。ボスの席＝後手の駒。Prototype の駒の定義の minion）：ボスの攻撃は当たらず、ボスの AI と一緒に時間で動く。
-    // プレイヤーの駒で取れる・魔法や爆発で倒せる（持ち駒にもエナジーにもならない）。自分では動けない・成らない
+    // プレイヤーの駒で取れる・魔法や爆発で倒せる（持ち駒にならない。倒すとエナジーを得る：PieceValues.MinionGain）。自分では動けない・成らない
     // 小赤鬼（赤鬼王）・軍歩兵・軍銃兵・防壁（大将軍）・番兵（要塞）。動き方は MinionRules.PatternOf
     public static bool IsMinion(PieceType type)
     {

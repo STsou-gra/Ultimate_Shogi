@@ -830,7 +830,7 @@ public static partial class BoardSimulator
             return false;
         }
         AddEnergy(s, target.Owner, PieceValues.CapturedSideGain(target.type));
-        AddEnergy(s, by, PieceValues.CapturerGain(target.type));
+        AddEnergy(s, by, s.CaptureEnergy(by, target.type)); // 棋士戦のプレイヤーは全額
         Kill(s, target);
         if (s.Mode.CapturesGoToHand(by)) AddToHand(s, by, target.type); // 成った駒も元の駒として持ち駒になる（王将・火薬はならない。棋士戦のプレイヤーは持ち駒にしない）
         return true;
@@ -862,7 +862,7 @@ public static partial class BoardSimulator
     }
 
     // 防壁がプレイヤーの攻撃を受けた（討伐任務。GameSystem.HitWall と同じ。Prototype の effects.js の hitWall）：何で当てても 1 回につき
-    // WallRules.DamagePerHit だけ HP が減り、0 になったら崩れて盤から消える（持ち駒にもエナジーにもならない）。崩れたら true
+    // WallRules.DamagePerHit だけ HP が減り、0 になったら崩れて盤から消える（持ち駒にならない。プレイヤーがエナジーを得る）。崩れたら true
     static bool HitWall(BoardSnapshot s, SnapshotPiece w)
     {
         if (!s.Contains(w) || !w.IsWallPiece) return false;
@@ -870,6 +870,7 @@ public static partial class BoardSimulator
         w.hp = System.Math.Max(0, w.hp - WallRules.DamagePerHit);
         if (w.hp > 0) return false;
         Kill(s, w);
+        AddEnergy(s, PlayerType.Player1, s.MinionEnergy(w.type));
         return true;
     }
 
@@ -885,7 +886,9 @@ public static partial class BoardSimulator
         }
         if (s.IsUntouchable(p)) return false;
         if (p.IsGiant && !HitGiant(p)) return false;
-        return Kill(s, p);
+        if (!Kill(s, p)) return false;
+        AddEnergy(s, PlayerType.Player1, s.MinionEnergy(p.type)); // 討伐任務：手下は消失で倒してもエナジーになる（手下でなければ 0）
+        return true;
     }
 
     // 盤から取り除く（取り・消失の共通。初期配置の駒なら記録する）
