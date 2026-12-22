@@ -43,6 +43,9 @@ public class MatchState
     // 超常魔法「世界の終わり」を発動したターン（未発動なら null。Prototype の state.worldEndSince）
     private readonly int?[] worldEndSince = new int?[2];
 
+    // 王将の盾が割れたあと、また王将に盾を張れるようになるターン（棋士戦。GameModeDef.KingShieldCooldown。制限がなければ 0）
+    private readonly int[] kingShieldReadyTurn = new int[2];
+
     // モード（基本対戦・討伐任務）
     public GameModeDef Mode => Policy.Mode;
 
@@ -175,6 +178,25 @@ public class MatchState
     }
 
     // ------------------------------------------------------------
+    //  王将の盾の張り直し（棋士戦。GameModeDef.KingShieldCooldown。BoardSnapshot.KingShieldWait と同じ）
+    // ------------------------------------------------------------
+
+    public int KingShieldReadyTurn(PlayerType owner) => kingShieldReadyTurn[(int)owner];
+
+    // owner の王将の盾が割れた（制限のないモードでは何もしない）
+    public void MarkKingShieldBroken(PlayerType owner)
+    {
+        kingShieldReadyTurn[(int)owner] = Mode.KingShieldReadyTurn(Turn.TurnNumber);
+    }
+
+    // owner が王将に盾を張れるまで、あと何ターンか（0 なら張れる）
+    public int KingShieldWait(PlayerType owner)
+    {
+        int next = Turn.Current != owner && owner == Turn.FirstPlayer ? Turn.TurnNumber + 1 : Turn.TurnNumber;
+        return Mode.KingShieldWait(kingShieldReadyTurn[(int)owner], next);
+    }
+
+    // ------------------------------------------------------------
     //  局面の読み込み（MatchSnapshotIO.Restore。GameSystem.ImportState から）。通知は出さない
     // ------------------------------------------------------------
 
@@ -182,6 +204,11 @@ public class MatchState
     {
         transcendentUnlocked[(int)owner] = unlocked;
         transcendentUsed[(int)owner] = used;
+    }
+
+    public void RestoreKingShield(PlayerType owner, int readyTurn)
+    {
+        kingShieldReadyTurn[(int)owner] = readyTurn;
     }
 
     public void RestoreWorldEnd(PlayerType owner, int? since)
@@ -207,6 +234,8 @@ public class MatchState
             sb.Append(transcendentUsed[i] ? 'x' : '-');
             sb.Append(worldEndSince[i].HasValue ? worldEndSince[i].Value.ToString() : "-").Append(',');
             foreach (FallenPieceRecord f in fallenInitial[i]) sb.Append((int)f.Type).Append('.');
+            int wait = KingShieldWait((PlayerType)i);
+            if (wait > 0) sb.Append('k').Append(wait); // 王将に盾を張り直せない間は、使える手が違うので別の局面
             sb.Append(';');
         }
     }

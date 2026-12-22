@@ -29,6 +29,47 @@ static partial class SnapshotSuite
         TestRaidKifus();
         TestRaidKingOnly();
         TestRaidKingAttackCooldown();
+        TestRaidMagicKingOnly();
+    }
+
+    // ------------------------------------------------------------
+    //  討伐任務の魔法：自分の駒にかける魔法（盾・剣・ボムなど）は王将だけ（GameModeDef.MagicTargetsKingOnly）。ファランクスは使えない
+    // ------------------------------------------------------------
+    static void TestRaidMagicKingOnly()
+    {
+        Check(GameModes.All.All(m => m.MagicTargetsKingOnly == m.RestrictsMagic) && !GameModes.Versus.MagicTargetsKingOnly, "王将だけの魔法: 討伐任務（棋士戦も）だけ");
+        string[] deck = { "Shield", "Sword", "Bomb", "Phalanx" };
+        // 王将 (4, 4) と、同じ段の銀 (6, 4)。前に手下がいて、どちらからも剣を振るえる
+        BoardSnapshot Scene()
+        {
+            BoardSnapshot s = Raid(null, 1, null, deck);
+            FreezeAi(s);
+            s.Remove(PAt(s, 4, 8));
+            PPut(s, PieceType.King, 4, 4);
+            PPut(s, PieceType.SilverGeneral, 6, 4).shield = false;
+            PPut(s, PieceType.GoldGeneral, 8, 6).shield = true;
+            SpawnP(s, 4, 3);
+            SpawnP(s, 6, 3);
+            s.players[0].energy = 99;
+            return s;
+        }
+        MatchSquare king = PS(4, 4);
+        BoardSnapshot raid = Scene();
+        List<MatchAction> legal = BoardSimulator.LegalActions(raid, P1).FindAll(a => a.type == MatchActionType.Magic);
+        foreach (string id in new[] { "Shield", "Sword", "Bomb" })
+        {
+            List<MatchAction> of = legal.FindAll(a => a.skill == id);
+            Check(of.Count > 0 && of.TrueForAll(a => a.Target == king), $"王将だけの魔法: {id} の対象は王将だけ（{of.Count} 手）");
+        }
+        Check(legal.Count(a => a.skill == "Shield") == 1 && legal.Count(a => a.skill == "Sword") == 1, "王将だけの魔法: 盾・剣は 1 通りだけ（対象を選ばない）");
+        Check(!legal.Any(a => a.skill == "Phalanx"), "王将だけの魔法: ファランクスは盾の味方がいても使えない");
+        Check(!BoardSimulator.CanApply(raid, PMagic("Shield", 6, 4)) && !BoardSimulator.CanApply(raid, PMagic("Sword", 6, 4)), "王将だけの魔法: 味方の銀にはかけられない");
+        Check(BoardSimulator.Apply(raid, PMagic("Shield", 4, 4)) && PAt(raid, 4, 4).shield && !PAt(raid, 6, 4).shield, "王将だけの魔法: 盾は王将にかかる");
+        Check(!BoardSimulator.LegalActions(raid, P1).Any(a => a.skill == "Shield"), "王将だけの魔法: 王将が盾状態なら盾は使えない（味方が盾なしでも）");
+        // 基本対戦は今までどおり、味方の駒にもかけられる
+        BoardSnapshot versus = Kassen(1, new[] { "Shield" }, new string[0]);
+        versus.players[0].energy = 99;
+        Check(BoardSimulator.LegalActions(versus, P1).Count(a => a.skill == "Shield") > 1, "王将だけの魔法: 基本対戦の盾は味方の駒にもかけられる");
     }
 
     // ------------------------------------------------------------
@@ -316,12 +357,16 @@ static partial class SnapshotSuite
         }
         // 剣の前方 1×3・隕石の 3×3・破壊砲の帯がボスに重なれば、それぞれ 1 回だけ
         {
+            BoardSnapshot k = RaidWith((PieceType.King, 4, 3)); // 剣を振るうのは王将だけ
+            FreezeAi(k);
+            k.players[0].energy = 100;
+            Check(BoardSimulator.Apply(k, PMagic("Sword", 4, 3)) && k.boss.hp == 28, $"剣: HP 28（{k.boss.hp}）");
+
             BoardSnapshot s = RaidWith((PieceType.SilverGeneral, 4, 3));
             FreezeAi(s);
             s.players[0].energy = 100;
-            Check(BoardSimulator.Apply(s, PMagic("Sword", 4, 3)) && s.boss.hp == 28, $"剣: HP 28（{s.boss.hp}）");
-            Check(BoardSimulator.Apply(s, PMagic("Meteor", 4, 3)) && s.boss.hp == 23, $"隕石: 敵陣寄りの中心でも当たる・HP 23（{s.boss.hp}）");
-            Check(PCell(s, 4, 2).IsBurning && s.boss.hp == 23, "隕石: ボスのマスも炎上するが、ボスには効かない");
+            Check(BoardSimulator.Apply(s, PMagic("Meteor", 4, 3)) && s.boss.hp == 25, $"隕石: 敵陣寄りの中心でも当たる・HP 25（{s.boss.hp}）");
+            Check(PCell(s, 4, 2).IsBurning && s.boss.hp == 25, "隕石: ボスのマスも炎上するが、ボスには効かない");
 
             BoardSnapshot s2 = Raid(null, 1, null, new[] { "Shield", "Cannon" });
             FreezeAi(s2);
@@ -335,9 +380,10 @@ static partial class SnapshotSuite
         {
             BoardSnapshot s = Raid(null, 1, null, new[] { "Bomb" });
             FreezeAi(s);
-            PPut(s, PieceType.SilverGeneral, 4, 4);
+            s.Remove(PAt(s, 4, 8)); // 爆弾を投げるのは王将だけなので、王将をボスの前へ
+            PPut(s, PieceType.King, 4, 4);
             s.players[0].energy = 10;
-            // 銀 (4,4) の 2 マス先の前 (4,2) はボスのマス
+            // 王将 (4,4) の 2 マス先の前 (4,2) はボスのマス
             Check(BoardSimulator.Apply(s, Own(MgTo("Bomb", 4, 4, 6, 4), P1)) && s.boss.hp == 27, $"ボム: HP 27（{s.boss.hp}）");
         }
         // ファランクスはボスの前で前進せず、槍でボスを突く
@@ -349,7 +395,7 @@ static partial class SnapshotSuite
             BoardSimulator.Advance(s, MatchPolicy.SecToTicks(3f));
             Check(PAt(s, 4, 3) == gi && s.boss.hp == 29, $"ファランクス: 前進せずに突く・HP 29（{s.boss.hp}）");
         }
-        // 討伐任務で使える魔法（落とし穴・カウンター・天変地異・世界の終わりと、Unity だけの魔法は使えない。停止世界は使える）
+        // 討伐任務で使える魔法（落とし穴・カウンター・天変地異・世界の終わり・ファランクスと、Unity だけの魔法は使えない。停止世界は使える）
         {
             BoardSnapshot s = Raid(null, 1, null, new[] { "Pitfall", "Shield", "Explosion", "DoubleTurn", "WorldEnd" });
             s.players[0].energy = 50;
@@ -361,9 +407,9 @@ static partial class SnapshotSuite
             BoardSnapshot u = Raid(null, 1, null, new[] { "Shield", "TimeStop" });
             u.players[0].energy = 50;
             Check(BoardSimulator.LegalActions(u, P1).Any(a => a.skill == "TimeStop"), "魔法: 停止世界は使える");
-            foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Wing", "Phalanx", "Meteor", "Cannon", "TimeStop", "UndeadParadise" })
+            foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise" })
                 Check(RaidRules.IsMagicUsable(id), $"魔法: {id} は討伐任務で使える");
-            foreach (string id in new[] { "Pitfall", "Counter", "Cataclysm", "WorldEnd", "DoubleTurn", "SwapPiece", "Explosion", "ReplicateKing" })
+            foreach (string id in new[] { "Phalanx", "Pitfall", "Counter", "Cataclysm", "WorldEnd", "DoubleTurn", "SwapPiece", "Explosion", "ReplicateKing" })
                 Check(!RaidRules.IsMagicUsable(id), $"魔法: {id} は討伐任務で使えない");
         }
         // 隕石の中心マス（raid-meteor.test.js）
@@ -1061,6 +1107,9 @@ static partial class SnapshotSuite
         float keepCooldown = GameModes.BossRaid.KingAttackCooldownSec;
         GameModes.BossRaid.KingAttackCooldownSec = 0f;
         using IDisposable restoreCooldown = new Restore(() => GameModes.BossRaid.KingAttackCooldownSec = keepCooldown);
+        // 魔法を王将だけにかけられるのも Unity 版だけの規則（TestRaidMagicKingOnly で別に確かめる）
+        GameModes.BossRaid.MagicTargetsKingOnly = false;
+        using IDisposable restoreMagic = new Restore(() => GameModes.BossRaid.MagicTargetsKingOnly = true);
         foreach (string name in new[]
                  {
                      "raid-akaoni-1.json", "raid-akaoni-2.json", "raid-akaoni-3.json", "raid-akaoni-4.json",

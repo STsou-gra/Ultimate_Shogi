@@ -13,6 +13,7 @@ public class SwordEffect : SkillEffect
   public const float SweepTime = 0.18f;
 
   public override int TargetCount => 1;
+  public override bool PicksOwnPiece => true;
 
   public override string GetTargetPrompt(int index)
   {

@@ -113,6 +113,7 @@ public partial class GameSystem
             sp.transcendentUsed = match.IsTranscendentUsed(side);
             int? since = match.WorldEndSince(side);
             sp.worldEndSince = since.HasValue ? since.Value : -1;
+            sp.kingShieldReadyTurn = match.KingShieldReadyTurn(side);
         }
 
         // 対局の決まり

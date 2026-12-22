@@ -382,7 +382,7 @@ public partial class GameSystem : MonoBehaviour
                 GameResult.Winner = isDraw ? (PlayerType?)null : winner;
                 // 討伐任務の討伐成功：最後の討伐対象を倒した瞬間から少しの間スローモーションにしてから結果画面へ（GameSystem.Boss.cs）
                 if (WantsRaidClearSlowmo) StartCoroutine(RaidClearSlowmoThenResult());
-                // 通常対局で最後の王将が取られた：スローモーションの演出を見せてから結果画面へ（GameSystem.KingFall.cs）
+                // 通常対局・棋士戦で最後の王将が取られた：スローモーションの演出を見せてから結果画面へ（GameSystem.KingFall.cs）
                 else if (kingFallPlaying) StartCoroutine(ResultAfterKingFall());
                 else sceneManager.GameOver();
                 break;

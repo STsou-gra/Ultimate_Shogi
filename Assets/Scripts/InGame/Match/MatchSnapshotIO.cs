@@ -62,6 +62,7 @@ public static class MatchSnapshotIO
                 p.transcendentUnlocked = match.IsTranscendentUnlocked(owner);
                 p.transcendentUsed = match.IsTranscendentUsed(owner);
                 p.worldEndSince = match.WorldEndSince(owner) ?? -1;
+                p.kingShieldReadyTurn = match.KingShieldReadyTurn(owner);
                 foreach (FallenPieceRecord f in match.FallenInitial(owner))
                 {
                     p.fallenInitial.Add(new FallenSnapshot { type = f.Type, kind = f.Kind, turn = f.TurnNumber });
@@ -231,6 +232,7 @@ public static class MatchSnapshotIO
             match.Energy.Restore(owner, p.energy);
             match.RestoreTranscendent(owner, p.transcendentUnlocked, p.transcendentUsed);
             match.RestoreWorldEnd(owner, p.worldEndSince >= 0 ? p.worldEndSince : (int?)null);
+            match.RestoreKingShield(owner, p.kingShieldReadyTurn);
             List<FallenPieceRecord> fallen = new List<FallenPieceRecord>();
             foreach (FallenSnapshot f in p.fallenInitial) fallen.Add(new FallenPieceRecord { Type = f.type, Kind = f.kind, TurnNumber = f.turn });
             match.RestoreFallenInitial(owner, fallen);

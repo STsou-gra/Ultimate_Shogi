@@ -126,6 +126,7 @@ public static class RulesBook
          .Text("本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成・必殺技は使わない。取った駒は持ち駒にして打つ）。", 2)
          .Text("プレイヤー（先手）の駒は王将 1 枚（5九）だけ。錬成はできず、取った駒は持ち駒にならない（エナジーにはなる）。戦う手段は王将の移動と魔法スキル。", 2)
          .Text($"エナジー：先手の手番の始めに +{m.TurnEnergy(PlayerType.Player1)}（駒を取ればさらに増える）。超常魔法は最初から解放済み。", 2)
+         .Text($"魔法「盾」：王将の盾が割られたら、そのあと {m.KingShieldCooldown} ターンは張り直せない。", 2)
          .Text("棋士は第 1 ターンから敵陣に持ち駒を打てる（打ち込みの禁止がない）。", 2)
          .Text("勝ち：棋士の王将を詰ませる・取る。負け：王将が詰む・取られる。千日手は引き分け。王手の放置もでき、放置した王将は取られる。", 2)
          .Text("魔法スキルのチュートリアルを兼ねる：対局の始めに魔法の使い方の説明が出て、王手をかけられたときなどにヒントが出る。", 2);
@@ -187,14 +188,15 @@ public static class RulesBook
         }
         p.Text("錬成：初期配置に置いた駒の種類（王将を除く）は、対局中に錬成できる。それに加えて「錬成駒」を選べる（数はボスごと。初期配置に置いていない種類から）。")
          .Text($"錬成のコスト（エナジー）… {string.Join("・", forge)}", 2)
-         .Text("魔法スキル：討伐任務で使えるものだけを編成できる（相手の駒・王将を前提にした魔法は使えない）。超常魔法は最初から解放済み。", 1);
+         .Text("魔法スキル：討伐任務で使えるものだけを編成できる（相手の駒・王将を前提にした魔法は使えない）。超常魔法は最初から解放済み。", 1)
+         .Text("盾・剣・翼・ワープ・ボムは王将だけにかかる（ほかの味方の駒にはかけられない）。ファランクスは王将にかけられないので、討伐任務では使えない。", 1);
 
         p.Heading("ボスとの戦い")
          .Text("ボスは盤のマスを占める（駒ではないので、取れない・押せない）。走り駒はボスで止まり、持ち駒はボスのマスに打てない。")
          .Text("攻撃：駒をボスのマスへ動かすと攻撃になり、駒は元のマスへ戻る（移動として数える。攻撃したマスが敵陣なら成れる）。")
          .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
          .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1", 2)
-         .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}・ファランクスの槍 {RaidRules.BossDamage(null, BossHit.Phalanx)}", 2)
+         .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）", 2)
          .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}。盤上の駒を動かす・必殺技を使うたびに +{GameModes.BossRaid.MoveEnergy}（ボスへの攻撃も含む）。")
          .Text("ボスの攻撃：範囲を予告の秒数だけ前から赤く光らせ、技の名前と残り秒数を出す。範囲は予告の始めに決まり、そのあと動かない（弓の照準だけは、固まるまで駒を追う）。")
@@ -264,7 +266,7 @@ public static class RulesBook
                            "（移動回数・移動のエナジーは数える）、走り駒は止まる。", 2)
                      .Text("防壁が残っている間、同じ筋で防壁より奥にいる兵は、移動・跳躍の着地・狙撃・魔法・爆発・光線・押し出しのどれも受けない。その筋の防壁を崩せば攻撃できる。", 2);
                 }
-                p.Text("兵・防壁は取る・狙撃・魔法・爆発・ファランクスで倒せる（持ち駒にもエナジーにもならない）。", 2);
+                p.Text("兵・防壁は取る・狙撃・魔法・爆発で倒せる（持ち駒にもエナジーにもならない）。", 2);
             }
             if (def.MinionsOutliveBoss)
             {
@@ -291,7 +293,7 @@ public static class RulesBook
          .Text(Pad ? "攻撃：A を押しながら敵の方へ倒すと体当たり。"
                    : $"攻撃：A（キーボードは {SeatKeys.Label(k.Attack, 0)}・{SeatKeys.Label(k.Attack, 1)}）を押しながら敵の方へ倒すと体当たり。", 1)
          .Text("錬成：Y で王将の上に錬成する駒を選ぶ帯が出る（王将は止まる）。帯はコストの安い順で、開いたときはいちばん安い駒が真ん中。LB で左（安い方）・RB で右（高い方）へ動かし、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。選んでいる駒の説明は右下に出る。", 1)
-         .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。マスを選ぶ魔法は、使える範囲のマスを選んで A で発動。マスを選ばない魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
+         .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。盾・剣・翼は決定するとすぐ王将にかかる。ワープ・ボムは行き先（狙うマス）を、壁・隕石・破壊砲は使うマスを選んで A で発動。超常魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
          .Text(Pad ? null : $"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。メニューの中は {SeatKeys.Label(k.Left, 0)}・{SeatKeys.Label(k.Right, 0)} で選び、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で戻る。", 1)
          .Text("画面の左上にボスのパネル（HP・今の行動と残り秒数・王将の耐久・攻撃の一覧・大将軍は残りの兵の数）。")
          .Text("画面の左に魔法スキル、右に錬成駒の一覧（編成で選んだもの。アイコンとコスト、コストの安い順）。今使えるものは地が赤、使えないものは黒。右の列の錬成駒の一覧の下に操作方法、その下にプレイヤーのパネル（エナジー・今の状況）。")

@@ -115,7 +115,7 @@ public partial class GameSystem
 
         AddPoint(defeat.Owner, PieceValues.CapturedSideGain(defeat.Type));
         AddPoint(by, PieceValues.CapturerGain(defeat.Type));
-        BeginKingFall(defeat, attacker); // 通常対局の決着なら、スローモーションの演出（GameSystem.KingFall.cs）
+        BeginKingFall(defeat, attacker); // 通常対局・棋士戦の決着なら、スローモーションの演出（GameSystem.KingFall.cs）
         RemoveDefeatedPiece(defeat);
         AddPieceToHand(by, defeat.Type); // 成った駒も元の駒として持ち駒になる
         return true;
@@ -281,6 +281,7 @@ public partial class GameSystem
     void BreakShield(GamePiece piece, GamePiece attacker, PlayerType by)
     {
         piece.hasShield = false;
+        if (piece.type == PieceType.King && match != null) match.MarkKingShieldBroken(piece.player); // 棋士戦：しばらく張り直せない
         float delay = ActiveSpecial != null ? Mathf.Max(0f, ActiveSpecial.HitTime) : captureFxDelay;
         pendingActionFxTime = Mathf.Max(pendingActionFxTime, delay + ShieldBreakFxDuration);
         string by2 = attacker != null ? $"{HandUIManager.GetJapaneseName(attacker.type)}の" : "";

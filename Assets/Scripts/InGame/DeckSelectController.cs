@@ -245,7 +245,7 @@ public class DeckSelectController : MonoBehaviour
         else if (MatchSetup.IsShogiBoss) text += MatchSetup.Formation != null && MatchSetup.Formation.forgePicks.Count > 0
             ? $"\n<size=85%>棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。魔法と錬成（特殊な駒）で戦います（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>"
             : $"\n<size=85%>棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。錬成もできないので、魔法が唯一の武器です（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>";
-        else if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます（超常魔法は最初から解放済み）。</size>";
+        else if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます。盾・剣などは王将だけにかかります（超常魔法は最初から解放済み）。</size>";
         return text;
     }
 

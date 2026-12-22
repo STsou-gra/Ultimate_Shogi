@@ -150,6 +150,7 @@ public class SnapshotPlayer
     public bool transcendentUnlocked;                             // 超常魔法を解放した（シミュレーションでは変えない）
     public bool transcendentUsed;                                 // 超常魔法を使った（〃）
     public int worldEndSince = -1;                                // 世界の終わりを発動したターン（合戦将棋型は clockTime。未発動なら -1）
+    public int kingShieldReadyTurn;                               // 王将の盾が割れたあと、また王将に張れるターン（棋士戦。制限がなければ 0）
     public List<SnapshotSkill> skills = new List<SnapshotSkill>();   // 編成した魔法（編成の枠の順。空の枠は入れない）
 
     public SnapshotPlayer Clone()
@@ -435,6 +436,13 @@ public class BoardSnapshot
         return System.Array.IndexOf(PieceRules.HandOrder, type);
     }
 
+    // owner が王将に盾を張れるまで、あと何ターンか（0 なら張れる。MatchState.KingShieldWait と同じ）
+    public int KingShieldWait(PlayerType owner)
+    {
+        int next = Current != owner && owner == FirstPlayer ? turnNumber + 1 : turnNumber;
+        return Mode.KingShieldWait(Player(owner).kingShieldReadyTurn, next);
+    }
+
     public int KingCount(PlayerType owner)
     {
         int n = 0;
@@ -614,6 +622,7 @@ public class BoardSnapshot
                 Same(d, $"{who}の超常魔法の解放", pa.transcendentUnlocked, pb.transcendentUnlocked);
                 Same(d, $"{who}の超常魔法の使用", pa.transcendentUsed, pb.transcendentUsed);
                 Same(d, $"{who}の世界の終わり", pa.worldEndSince, pb.worldEndSince);
+                Same(d, $"{who}の王将に盾を張れるターン", pa.kingShieldReadyTurn, pb.kingShieldReadyTurn);
             }
         }
 

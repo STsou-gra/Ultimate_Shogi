@@ -52,6 +52,8 @@ public class MatchPolicy
     public int KishiLevel => Mode.KishiLevel;                // 棋士戦の難易度（KishiLevels）
     // 使える魔法を討伐任務の分に絞るか（討伐任務・棋士戦）
     public bool RestrictsMagic => Mode.RestrictsMagic;
+    // 自分の駒にかける魔法を、王将だけにかけられるか（討伐任務・棋士戦）
+    public bool MagicTargetsKingOnly => Mode.MagicTargetsKingOnly;
     // 手番の始めに owner が得るエナジー（本将棋型）
     public int TurnEnergy(PlayerType owner) => Mode.TurnEnergy(owner);
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）

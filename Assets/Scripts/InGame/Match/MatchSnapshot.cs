@@ -170,6 +170,7 @@ public class PlayerSnapshot
     public bool transcendentUnlocked;    // 超常魔法が解放されたか
     public bool transcendentUsed;        // 超常魔法を使ったか
     public int worldEndSince = -1;       // 世界の終わりを発動したターン（合戦将棋型は対局の時間。未発動なら -1）
+    public int kingShieldReadyTurn;      // 王将の盾が割れたあと、また王将に張れるターン（棋士戦。制限がなければ 0）
     public List<FallenSnapshot> fallenInitial = new List<FallenSnapshot>(); // 倒された初期配置の駒（倒された順）
 
     public int HandCountOf(PieceType type)

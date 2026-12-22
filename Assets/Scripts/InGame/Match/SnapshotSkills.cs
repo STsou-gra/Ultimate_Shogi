@@ -82,6 +82,27 @@ public class SnapshotSkill
         }
     }
 
+    // 自分の駒を対象・起点に選ぶ魔法か（SkillEffect.PicksOwnPiece と同じ）
+    public bool PicksOwnPiece
+    {
+        get
+        {
+            switch (kind)
+            {
+                case MagicKind.Shield:
+                case MagicKind.Counter:
+                case MagicKind.Sword:
+                case MagicKind.Phalanx:
+                case MagicKind.Bomb:
+                case MagicKind.Swap:
+                case MagicKind.Spark:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
     // 範囲の向きの数（SkillEffect.OrientCount。今の魔法はすべて 1）
     public int OrientCount => 1;
 

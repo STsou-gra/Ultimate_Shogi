@@ -14,6 +14,7 @@ public class BombEffect : SkillEffect
   public const string Reason = "ボム";
 
   public override int TargetCount => 1;
+  public override bool PicksOwnPiece => true;
   public override bool UsesDestination => true;
 
   public override string GetTargetPrompt(int index)

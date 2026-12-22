@@ -75,6 +75,10 @@ public abstract class SkillEffect : ScriptableObject
   // 発動前にプレイヤーが選ぶマスの数（0ならすぐ発動）
   public virtual int TargetCount => 0;
 
+  // 選ぶ対象が自分の駒か（盾をかける駒・剣を振るう駒・ワープさせる駒など。判定は MagicKit.IsOwnPiece）。
+  // 討伐任務では王将だけが対象なので、対象選びを省いて王将にかける（GameSystem.AutoTargetsKing）
+  public virtual bool PicksOwnPiece => false;
+
   // そのマスを次の対象として選べるか（選択済みの対象は context.Targets に入っている）。
   // 範囲を選ぶスキル（UsesArea）は、範囲が空でなく、選べない原因のマスがないときに選べる
   public virtual bool IsValidTarget(SkillContext context, Vector2Int pos)

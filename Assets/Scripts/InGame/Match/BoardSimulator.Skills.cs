@@ -424,9 +424,11 @@ public static partial class BoardSimulator
     static bool IsValidTarget(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, List<MatchSquare> chosen, int x, int y)
     {
         SnapshotPiece p = s.At(x, y);
+        // 討伐任務：自分の駒にかける魔法は王将だけ（MagicKit.IsOwnPiece と同じ）
+        if (skill.PicksOwnPiece && s.Mode.MagicTargetsKingOnly && (p == null || p.type != PieceType.King)) return false;
         switch (skill.kind)
         {
-            case MagicKind.Shield: return IsOwnPiece(owner, p) && !p.shield;
+            case MagicKind.Shield: return IsOwnPiece(owner, p) && !p.shield && !(p.type == PieceType.King && s.KingShieldWait(owner) > 0);
             case MagicKind.Counter: return IsOwnPiece(owner, p) && !p.counter;
             case MagicKind.Spark: return IsOwnPiece(owner, p);
             case MagicKind.Sword: return IsOwnPiece(owner, p) && (FrontEnemies(s, p).Count > 0 || FrontHasBoss(s, p));

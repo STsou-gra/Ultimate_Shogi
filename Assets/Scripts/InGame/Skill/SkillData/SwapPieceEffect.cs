@@ -5,6 +5,7 @@ public class SwapPieceEffect : SkillEffect
 {
   // 入れ替える自分の駒を2つ選ぶ
   public override int TargetCount => 2;
+  public override bool PicksOwnPiece => true;
 
   public override string GetTargetPrompt(int index)
   {

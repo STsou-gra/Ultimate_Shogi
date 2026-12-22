@@ -439,7 +439,7 @@ public class RaidLoadoutView : MonoBehaviour
                 PaintBase(magicRows[r], usable == 1);
             }
             string key = keys != null ? keys.SkillLabel(slot) : "";
-            string note = TranscendentNote(skill);
+            string note = StatusNote(skill);
             string sub = key.Length > 0 ? $"[{key}]" + note : note;
             if (sub != magicKeys[r])
             {
@@ -466,9 +466,14 @@ public class RaidLoadoutView : MonoBehaviour
         }
     }
 
-    // 超常魔法の状態（使用済み・未解放。それ以外は ""）
-    string TranscendentNote(SkillDefinition skill)
+    // 魔法の状態（盾：王将に張り直せるまでのターン数／超常魔法：使用済み・未解放。それ以外は ""）
+    string StatusNote(SkillDefinition skill)
     {
+        if (skill.effect is ShieldEffect)
+        {
+            int wait = gameSystem.KingShieldWait(PlayerType.Player1);
+            return wait > 0 ? $"（王将はあと {wait} ターン）" : "";
+        }
         if (skill.rank != SkillRank.Transcendent) return "";
         if (gameSystem.IsTranscendentUsed(PlayerType.Player1)) return "（使用済み）";
         return gameSystem.IsTranscendentUnlocked(PlayerType.Player1) ? "" : "（未解放）";
@@ -542,7 +547,10 @@ public class RaidLoadoutView : MonoBehaviour
             magicInfo.bar.color = skill.color;
             magicInfo.title.text = $"<size=70%><color=#{ColorUtility.ToHtmlStringRGB(SkillRanks.ColorOf(skill.rank))}>{SkillRanks.Label(skill.rank)}</color></size>  {skill.skillName}";
             magicInfo.cost.text = CostText(skill.cost);
-            string how = skill.effect != null && skill.effect.TargetCount > 0 ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
+            bool picks = skill.effect != null && skill.effect.TargetCount > 0;
+            string how = gameSystem.AutoTargetsKing(skill)
+                ? (skill.effect.UsesDestination ? "対象は王将・決定のあと、行き先を選ぶ" : "対象は王将・決定するとすぐ発動")
+                : picks ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
             magicInfo.body.text = $"{RulesBook.MagicDescription(skill)}\n<color=#B0B0BC><size=90%>{how}</size></color>";
         }
         if (changed || refresh)

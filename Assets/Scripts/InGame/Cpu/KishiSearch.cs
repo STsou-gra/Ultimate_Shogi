@@ -15,8 +15,10 @@ public interface ICpuThinker
 //  ・王手の延長・遅い静かな手の縮小（LMR）
 //  ・詰み：王手で、王手を外す手（移動・打つ）が 1 つもなければ負け（GameSystem.IsCheckmated と同じ）。打ち歩詰め・二歩・行き所のない駒は指さない
 //  ・評価：駒の価値 ＋ 相手の王将への寄せ（駒の近さ・王将の周りの利き・逃げ道の少なさ・王手）＋ 自分の王将の守り（守りの金銀・相手の王将の近さ）
-//  ・千日手を避ける：今までの棋士の手番の局面（History）に戻る手は引き分け（0 点）として読む（駒得している棋士には損になる）
-//  ・相手の魔法は読まない（相手はふつうの将棋の手だけを指すとして読む）。ただし Options.ReadShield（棋士戦の HARD 以上）なら、
+//  ・千日手を避ける：今までの棋士の手番の局面（History）に戻る手は引き分け（0 点）として読む（駒得している棋士には損になる）。
+//    局面には盾の有無も入れる。盾の張り直しを読むときは、同じ配置でも相手のエナジーが前より減っていれば千日手と見ない
+//    （「盾を割る → 張り直す」で相手のエナジーを削れるので。これを千日手と読むと、盾の王将を攻撃しなくなる）。張り直せるまでのターンが延びたときも同じ
+//  ・相手の魔法は読まない（相手はふつうの将棋の手だけを指すとして読む）。ただし Options.ReadShield（棋士戦。CpuPlayer.UseKishiEngine）なら、
 //    相手は「手番を使って王将に盾を張り直す」手も指せるとして読む（盾の魔法を編成していて、エナジーが足りるとき。エナジーは相手の手番の始めに増える）。
 //    このときは、盾のある相手の王将に利きがあっても、王将は取られない（盾が割れるだけ）として読む
 //  ・揺らぎ（Options.Jitter）：根の手ごとに 0〜Jitter 点を足して選ぶ（毎局同じ将棋にならないように）。足す点は Seed・局面・手から決まる
@@ -34,11 +36,56 @@ public sealed class KishiSearch : ICpuThinker
         public double TimeLimitMs = 2500;         // 考える時間の上限（反復深化は、この半分を過ぎたら次の深さに進まない）
         public int MaxDepth = 32;
         public System.Func<double> Now;           // 経過時間（ミリ秒）。省略すると Stopwatch
-        public HashSet<ulong> History;            // 今までの棋士の手番の局面（KeyOf）。この局面に戻る手は引き分けとして読む
+        public PositionHistory History;           // 今までの棋士の手番の局面。この局面に戻る手は引き分けとして読む
         public Table Table;                       // 置換表（対局の間、使い回す。省略すると作る）
         public int Jitter;                        // 揺らぎ：根の手に足す点の上限（歩 = 100。0 なら揺らがない）
         public uint Seed;                         // 揺らぎの種（対局ごとに変える。CpuPlayer は対局の乱数の種を渡す）
-        public bool ReadShield;                   // 相手の盾の張り直しを読む（棋士戦の HARD 以上。相手の魔法の編成とエナジーはスナップショットから）
+        public bool ReadShield;                   // 相手の盾の張り直しを読む（棋士戦のどの難易度でも。相手の魔法の編成とエナジーはスナップショットから）
+    }
+
+    // 今までの棋士の手番の局面（対局の間、覚えておく。別スレッドで読むときは Clone した写しを渡す）
+    public sealed class PositionHistory
+    {
+        // この回数出た局面には、相手のエナジーが減っていても戻らない（4 回で千日手になるので、その手前で別の手を探す）
+        const int MaxVisits = 2;
+
+        struct Visit
+        {
+            public int Count;
+            public int MinEnergy;   // その局面での相手のエナジー（いちばん少なかったとき）
+            public int MaxWait;     // その局面で、相手が王将に盾を張り直せるまでのターン数（いちばん長かったとき）
+        }
+
+        readonly Dictionary<ulong, Visit> visits = new Dictionary<ulong, Visit>();
+
+        // 棋士の手番の局面 state を覚える
+        public void Add(BoardSnapshot state)
+        {
+            KishiSearch s = new KishiSearch(state);
+            int opp = s.stm ^ 1;
+            int e = state.players != null && opp < state.players.Length && state.players[opp] != null ? state.players[opp].energy : 0;
+            int wait = state.KingShieldWait((PlayerType)opp);
+            if (visits.TryGetValue(s.key, out Visit v))
+            {
+                e = System.Math.Min(e, v.MinEnergy);
+                wait = System.Math.Max(wait, v.MaxWait);
+            }
+            visits[s.key] = new Visit { Count = v.Count + 1, MinEnergy = e, MaxWait = wait };
+        }
+
+        public PositionHistory Clone()
+        {
+            PositionHistory h = new PositionHistory();
+            foreach (KeyValuePair<ulong, Visit> v in visits) h.visits.Add(v.Key, v.Value);
+            return h;
+        }
+
+        // 局面 key に戻ると千日手と見るか（readsEnergy：盾の張り直しを読んでいる。energy・wait は相手の今のエナジー・盾を張り直せるまでのターン数）
+        internal bool Repeats(ulong key, bool readsEnergy, int energy, int wait)
+        {
+            if (!visits.TryGetValue(key, out Visit v)) return false;
+            return !readsEnergy || v.Count >= MaxVisits || (energy >= v.MinEnergy && wait <= v.MaxWait);
+        }
     }
 
     // 置換表（2^bits 個）
@@ -106,6 +153,9 @@ public sealed class KishiSearch : ICpuThinker
     static readonly ulong[,] ZPiece = new ulong[32, N];
     static readonly ulong[,,] ZHand = new ulong[2, 8, 20];
     static readonly ulong ZSide;
+    static readonly ulong[] ZShield = new ulong[N];
+    static readonly ulong[] ZEnergy = new ulong[64];
+    static readonly ulong[] ZWait = new ulong[16];
 
     static KishiSearch()
     {
@@ -142,6 +192,9 @@ public sealed class KishiSearch : ICpuThinker
         for (int c = 0; c < 32; c++) for (int i = 0; i < N; i++) ZPiece[c, i] = Next();
         for (int s = 0; s < 2; s++) for (int k = 0; k < 8; k++) for (int n = 0; n < 20; n++) ZHand[s, k, n] = Next();
         ZSide = Next();
+        for (int i = 0; i < N; i++) ZShield[i] = Next();
+        for (int i = 0; i < ZEnergy.Length; i++) ZEnergy[i] = Next();
+        for (int i = 1; i < ZWait.Length; i++) ZWait[i] = Next(); // 0 ターンは 0 のまま
     }
 
     // ------------------------------------------------------------
@@ -158,17 +211,20 @@ public sealed class KishiSearch : ICpuThinker
     readonly int[] king = { -1, -1 };
     readonly bool[] toHand = { true, true }; // 取った駒が持ち駒になる席か（棋士戦のプレイヤーはならない）
     int stm;
-    ulong key;
+    ulong key;   // 局面の鍵（駒・盾・持ち駒・手番。エナジーは入れない）
 
-    // 盾の張り直し（Options.ReadShield）：張り直せる席（-1 = 読まない）・盾のコスト・その席のエナジー・手番の始めに増えるエナジー
+    // 盾の張り直し（Options.ReadShield）：張り直せる席（-1 = 読まない）・盾のコスト・その席のエナジー・手番の始めに増えるエナジー・
+    // 王将の盾が割れたあと張り直せないターン数（GameModeDef.KingShieldCooldown）・その席があと何回の手番、張り直せないか
     int shieldSide = -1;
     int shieldCost;
     int energy;
     int turnEnergy;
+    int shieldCooldown;
+    int shieldWait;
 
     struct Undo
     {
-        public int Energy;
+        public int Energy, Wait;
         public int Move, Captured, Moved;
         public bool CapShield, CapWing, MovedShield, MovedWing, Bounced, Vanished;
         public ulong Key;
@@ -178,6 +234,8 @@ public sealed class KishiSearch : ICpuThinker
     readonly Undo[] undo = new Undo[MaxPly + 16];
     int undoTop;
     readonly ulong[] path = new ulong[MaxPly + 16];
+    readonly int[] pathEnergy = new int[MaxPly + 16];   // path の局面での、盾を張り直す席のエナジー
+    readonly int[] pathWait = new int[MaxPly + 16];     // 〃、盾を張り直せるまでのターン数
 
     // ------------------------------------------------------------
     //  探索の状態
@@ -186,7 +244,7 @@ public sealed class KishiSearch : ICpuThinker
     readonly Options o;
     readonly System.Func<double> now;
     readonly Table table;
-    readonly HashSet<ulong> history;
+    readonly PositionHistory history;
     readonly List<MatchAction> rootLegal;
     readonly int rootSide;
     double deadline;
@@ -242,7 +300,7 @@ public sealed class KishiSearch : ICpuThinker
         PrepareRoot();
     }
 
-    // 鍵だけを作る（KeyOf）
+    // 鍵だけを作る（PositionHistory.Add）
     KishiSearch(BoardSnapshot state)
     {
         o = new Options();
@@ -259,12 +317,6 @@ public sealed class KishiSearch : ICpuThinker
     public void Run()
     {
         while (Step()) { }
-    }
-
-    // 局面の鍵（千日手を避けるための History に入れる）
-    public static ulong KeyOf(BoardSnapshot state)
-    {
-        return new KishiSearch(state).key;
     }
 
     // ------------------------------------------------------------
@@ -328,15 +380,23 @@ public sealed class KishiSearch : ICpuThinker
         shieldCost = System.Math.Max(0, skill.cost);
         energy = sp.energy;
         turnEnergy = s.Mode.TurnEnergy((PlayerType)side);
+        shieldCooldown = s.Mode.KingShieldCooldown;
+        shieldWait = s.KingShieldWait((PlayerType)side);
     }
 
-    // side が王将に盾を張り直せるか（盾のない王将がいて、エナジーが足りる）
-    bool CanReshield(int side) => side == shieldSide && king[side] >= 0 && !shield[king[side]] && energy >= shieldCost;
+    // side が王将に盾を張り直せるか（盾のない王将がいて、エナジーが足り、割れてから張り直せないターンが過ぎた）
+    bool CanReshield(int side) => side == shieldSide && king[side] >= 0 && !shield[king[side]] && energy >= shieldCost && shieldWait == 0;
 
-    // side が手を指し終えた：相手が盾を張り直す席なら、相手の手番の始めのエナジーを足す（BoardSimulator.AddEnergy と同じ上限）
-    void GainTurnEnergy(int side)
+    // side が手を指し終えた：盾を張り直す席なら、張り直せないターンを 1 つ減らす。
+    // 相手が盾を張り直す席なら、相手の手番の始めのエナジーを足す（BoardSimulator.AddEnergy と同じ上限）
+    void EndMove(int side)
     {
-        if (shieldSide < 0 || side == shieldSide) return;
+        if (shieldSide < 0) return;
+        if (side == shieldSide)
+        {
+            if (shieldWait > 0) shieldWait--;
+            return;
+        }
         int after = energy + turnEnergy;
         if (MatchConfig.EnergyMax > 0 && after > MatchConfig.EnergyMax) after = System.Math.Max(energy, MatchConfig.EnergyMax);
         energy = after;
@@ -376,11 +436,21 @@ public sealed class KishiSearch : ICpuThinker
     ulong ComputeKey()
     {
         ulong k = 0;
-        for (int i = 0; i < N; i++) if (bd[i] != 0) k ^= ZPiece[bd[i], i];
+        for (int i = 0; i < N; i++)
+        {
+            if (bd[i] != 0) k ^= ZPiece[bd[i], i];
+            if (shield[i]) k ^= ZShield[i];
+        }
         for (int s = 0; s < 2; s++) for (int t = FU; t <= HI; t++) k ^= ZHand[s, t, hand[s, t]];
         if (stm == 1) k ^= ZSide;
         return k;
     }
+
+    // 盾の張り直しを読んでいるか（読んでいれば、相手のエナジーで指せる手が変わる）
+    bool ReadsEnergy => shieldSide >= 0;
+
+    // 置換表の鍵：盾の張り直しを読むときは、相手のエナジーと張り直せるまでのターン数も入れる（同じ配置でも、張り直せる回数で評価が変わる）
+    ulong TableKey => ReadsEnergy ? key ^ ZEnergy[System.Math.Max(0, System.Math.Min(energy, ZEnergy.Length - 1))] ^ ZWait[System.Math.Min(shieldWait, ZWait.Length - 1)] : key;
 
     // ------------------------------------------------------------
     //  マスに入れるか
@@ -569,12 +639,14 @@ public sealed class KishiSearch : ICpuThinker
         u.Captured = 0;
         u.CapShield = false;
         u.Energy = energy;
+        u.Wait = shieldWait;
         int side = stm;
         int to = To(m);
         if (IsShieldMove(m))
         {
             // 盾を張り直す：エナジーを使い、手番を終える
             shield[to] = true;
+            key ^= ZShield[to];
             energy -= shieldCost;
             u.Moved = 0;
             stm ^= 1;
@@ -607,9 +679,11 @@ public sealed class KishiSearch : ICpuThinker
                     u.Bounced = true;
                     u.CapShield = true;
                     shield[to] = false;
+                    key ^= ZShield[to];
+                    if (Kind(t) == OU && SideOf(t) == shieldSide) shieldWait = shieldCooldown;
                     stm ^= 1;
                     key ^= ZSide;
-                    GainTurnEnergy(side);
+                    EndMove(side);
                     return;
                 }
                 u.Captured = t;
@@ -627,6 +701,7 @@ public sealed class KishiSearch : ICpuThinker
                 }
             }
             key ^= ZPiece[c, from];
+            if (u.MovedShield) key ^= ZShield[from];
             bd[from] = 0;
             shield[from] = false;
             wing[from] = false;
@@ -643,12 +718,13 @@ public sealed class KishiSearch : ICpuThinker
                 shield[to] = u.MovedShield;
                 wing[to] = u.MovedWing;
                 key ^= ZPiece[nc, to];
+                if (u.MovedShield) key ^= ZShield[to];
                 if (Kind(c) == OU) king[side] = to;
             }
         }
         stm ^= 1;
         key ^= ZSide;
-        GainTurnEnergy(side);
+        EndMove(side);
     }
 
     void Unmake()
@@ -662,6 +738,7 @@ public sealed class KishiSearch : ICpuThinker
         king[0] = u.King0;
         king[1] = u.King1;
         energy = u.Energy;
+        shieldWait = u.Wait;
         if (IsShieldMove(m))
         {
             shield[to] = false;
@@ -805,7 +882,8 @@ public sealed class KishiSearch : ICpuThinker
     bool TimeUp()
     {
         if (abort) return true;
-        if (depth > 1 && (nodes & 1023) == 0 && now() > deadline) abort = true;
+        // 深さ 1 も打ち切る（盾の攻防が長く続く局面で、考えが終わらなくならないように）。そのときは、読み終えた手のうちいちばん良い手を指す
+        if ((nodes & 1023) == 0 && now() > deadline) abort = true;
         return abort;
     }
 
@@ -817,23 +895,26 @@ public sealed class KishiSearch : ICpuThinker
         // 相手の王将が取れる（相手が王手を放置した）
         if (king[opp] >= 0 && !shield[king[opp]] && Attacked(king[opp], stm)) return Mate - ply;
         if (king[stm] < 0) return -(Mate - ply);
-        // 千日手：棋士の手番の局面が、今までの局面・読んでいる途中の局面に戻った
+        // 千日手：棋士の手番の局面が、今までの局面・読んでいる途中の局面に戻った（盾の張り直しで相手のエナジーが減っていれば、戻ったと見ない）
         if (ply > 0)
         {
-            if (stm == rootSide && history != null && history.Contains(key)) return 0;
-            for (int i = ply - 2; i >= 0; i -= 2) if (path[i] == key) return 0;
+            if (stm == rootSide && history != null && history.Repeats(key, ReadsEnergy, energy, shieldWait)) return 0;
+            for (int i = ply - 2; i >= 0; i -= 2) if (path[i] == key && (!ReadsEnergy || (energy >= pathEnergy[i] && shieldWait <= pathWait[i]))) return 0;
         }
         if (ply >= MaxPly) return Evaluate();
         path[ply] = key;
+        pathEnergy[ply] = energy;
+        pathWait[ply] = shieldWait;
 
         bool inCheck = InCheck(stm);
         if (inCheck) d++;
         if (d <= 0) return Quiesce(alpha, beta, ply, 0);
 
         // 置換表
-        ref Entry e = ref table.Entries[key & table.Mask];
+        ulong tableKey = TableKey;
+        ref Entry e = ref table.Entries[tableKey & table.Mask];
         int ttMove = 0;
-        if (e.Key == key)
+        if (e.Key == tableKey)
         {
             ttMove = e.Move;
             if (e.Depth >= d && ply > 0)
@@ -904,7 +985,7 @@ public sealed class KishiSearch : ICpuThinker
         }
         if (legal == 0) return -(Mate - ply); // 詰み（王手でなくても、王将を取られない手がない）
 
-        e.Key = key;
+        e.Key = tableKey;
         e.Move = bestM;
         e.Depth = (short)d;
         e.Score = ToTt(best, ply);
@@ -919,7 +1000,7 @@ public sealed class KishiSearch : ICpuThinker
         int opp = stm ^ 1;
         if (king[opp] >= 0 && !shield[king[opp]] && Attacked(king[opp], stm)) return Mate - ply;
         if (king[stm] < 0) return -(Mate - ply);
-        bool inCheck = InCheck(stm);
+        bool inCheck = KingCapturable(stm); // 盾の張り直しを読むときは、盾のある王将は取られないので王手と見ない
         if (ply >= MaxPly || qd > 10) return Evaluate();
         int best = -Inf;
         if (!inCheck)
@@ -938,6 +1019,8 @@ public sealed class KishiSearch : ICpuThinker
         {
             PickNext(buf, sc, i, n);
             int m = buf[i];
+            // 盾を割る → 張り直すの繰り返しは、静止探索では追わない（手が増えすぎる。Search で読む）
+            if (ReadsEnergy && !inCheck && shield[To(m)]) continue;
             Make(m);
             if (!LastMoveLegal() || (inCheck && IsUchifuzume(m, ply)))
             {
@@ -1080,6 +1163,8 @@ public sealed class KishiSearch : ICpuThinker
             iterBest = -1;
             iterBestScore = -Inf;
             path[0] = key;
+            pathEnergy[0] = energy;
+            pathWait[0] = shieldWait;
         }
         int i = rootIndex;
         int m = rootMoves[i];

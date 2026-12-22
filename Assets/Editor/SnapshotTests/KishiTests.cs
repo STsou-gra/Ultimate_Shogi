@@ -19,7 +19,11 @@ static partial class SnapshotSuite
         TestKishiJitter();
         TestKishiLevels();
         TestKishiReinforce();
-        TestKishiReadShield();
+        WithoutShieldCooldown(TestKishiReadShield);     // 張り直しの読み・千日手は、すぐ張り直せるルールで確かめる
+        WithoutShieldCooldown(TestKishiAttacksShield);
+        WithoutShieldCooldown(TestKishiShieldThinkTime);
+        TestKishiShieldThinkTime();
+        TestKishiShieldCooldown();
         TestKishiShieldGuard();
     }
 
@@ -50,10 +54,10 @@ static partial class SnapshotSuite
         Check(BoardSimulator.CanGuardByMagic(a, P1) && !BoardSimulator.CanGuardByMagic(a, P2), "盾と詰み: 魔法で守れるのは棋士戦のプレイヤーだけ");
         Check(BoardSimulator.Apply(a, MatchAction.Magic("Shield", new[] { new UnityEngine.Vector2Int(0, 4) })), "盾と詰み: 王将に盾を張れる");
         Check(!SnapshotRules.IsInCheck(a, P1) && a.Current == P2, "盾と詰み: 盾を張った王将は王手ではない");
-        // 棋士が金で王将を取ろうとしても盾が防ぐ（金は跳ね返る）。次の先手の手番も +3 で張り直せる
+        // 棋士が金で王将を取ろうとしても盾が防ぐ（金は跳ね返る）。割れた盾は 3 ターン張り直せないので、逃げ場がなければ詰み
         Check(BoardSimulator.Apply(a, MatchAction.Move(new UnityEngine.Vector2Int(1, 4), new UnityEngine.Vector2Int(0, 4), false)), "盾と詰み: 棋士が王将を取りに来る");
-        Check(!a.gameOver && a.Current == P1 && a.At(0, 4) != null && a.At(0, 4).type == PieceType.King && !a.At(0, 4).shield,
-            "盾と詰み: 盾が取りを防いで割れ、王将は残る");
+        Check(a.At(0, 4) != null && a.At(0, 4).type == PieceType.King && !a.At(0, 4).shield, "盾と詰み: 盾が取りを防いで割れ、王将は残る");
+        Check(a.gameOver && a.winner == (int)P2, "盾と詰み: 盾が割れて張り直せず、逃げ場もなければ詰み");
 
         // 盾を張ってある王将：エナジーも魔法もなくても王手ではなく、詰みにならない
         BoardSnapshot b = Mated(GameModes.ShogiRaid.Id, true, false);
@@ -161,7 +165,92 @@ static partial class SnapshotSuite
         Check(!SnapshotRules.DropGivesCheck(c, P2, PieceType.Rook, 5, 4), "援軍: 間に駒があれば飛車は王手でない");
     }
 
-    // 盾の張り直しを読む（HARD 以上）：1 手詰みの形でも、相手が盾を張り直せるなら詰みとは読まない。エナジーが足りなければ詰みと読む
+    // 王将の盾の張り直しの制限（GameModeDef.KingShieldCooldown）をなくして test を動かす
+    static void WithoutShieldCooldown(Action test)
+    {
+        GameModeDef[] modes = { GameModes.ShogiRaid, GameModes.ShogiRaidHard, GameModes.ShogiRaidExHard };
+        int[] before = modes.Select(m => m.KingShieldCooldown).ToArray();
+        try
+        {
+            foreach (GameModeDef m in modes) m.KingShieldCooldown = 0;
+            test();
+        }
+        finally
+        {
+            for (int i = 0; i < modes.Length; i++) modes[i].KingShieldCooldown = before[i];
+        }
+    }
+
+    // 王将の盾が割れたら、そのあと 3 ターンは王将に張り直せない（棋士戦のどの難易度でも。盾は王将だけにかかるので、ほかの駒にも張れない）
+    static void TestKishiShieldCooldown()
+    {
+        MatchAction Shield(int x, int y) => MatchAction.Magic("Shield", new[] { new UnityEngine.Vector2Int(x, y) });
+        MatchAction Go(int x, int y, int tx, int ty) => MatchAction.Move(new MatchSquare(x, y), new MatchSquare(tx, ty), false);
+        Check(GameModes.ShogiRaid.KingShieldCooldown == 3 && GameModes.ShogiRaidHard.KingShieldCooldown == 3 && GameModes.ShogiRaidExHard.KingShieldCooldown == 3
+              && GameModes.Versus.KingShieldCooldown == 0 && GameModes.BossRaid.KingShieldCooldown == 0, "盾の制限: 棋士戦だけ 3 ターン");
+
+        // 棋士の飛車が盾の王将を攻撃して、盾が割れる
+        BoardSnapshot Broken(string mode, bool hasGold = true)
+        {
+            BoardSnapshot s = KishiEmpty(P2);
+            s.mode = mode;
+            Put(s, PieceType.King, P1, 0, 4).shield = true;
+            if (hasGold) Put(s, PieceType.GoldGeneral, P1, 0, 0);
+            Put(s, PieceType.King, P2, 8, 8);
+            Put(s, PieceType.Rook, P2, 5, 4);
+            s.players[0].energy = 30;
+            s.players[0].skills.Add(new SnapshotSkill { id = "Shield", kind = MagicKind.Shield, cost = 3, endsTurn = true });
+            Check(s.KingShieldWait(P1) == 0, $"盾の制限（{mode}）: 割れる前は制限なし");
+            Check(BoardSimulator.Apply(s, Go(5, 4, 0, 4)), $"盾の制限（{mode}）: 盾の王将を攻撃できる");
+            return s;
+        }
+        foreach (string mode in new[] { GameModes.ShogiRaid.Id, GameModes.ShogiRaidHard.Id, GameModes.ShogiRaidExHard.Id })
+        {
+            BoardSnapshot s = Broken(mode);
+            int kx = 0, ky = 4;
+            for (int left = 3; left >= 1; left--)
+            {
+                Check(s.Current == P1 && s.KingShieldWait(P1) == left && !BoardSimulator.CanApply(s, Shield(kx, ky)), $"盾の制限（{mode}）: 割れたあと、あと {left} ターンは王将に張れない（{s.KingShieldWait(P1)}）");
+                Check(!BoardSimulator.CanApply(s, Shield(0, 0)), $"盾の制限（{mode}）: ほかの駒にも張れない（討伐任務の魔法は王将だけ）");
+                BoardSnapshot copy = BoardSnapshot.FromJson(s.ToJson());
+                Check(copy.KingShieldWait(P1) == left && s.Diff(copy, true).Count == 0, $"盾の制限（{mode}）: 局面の書き出しで残りターンが変わらない");
+                int ny = left == 2 ? 2 : 3; // 飛車の筋から離れて 1 マスずつ動く
+                Check(BoardSimulator.Apply(s, Go(kx, ky, kx, ny)), $"盾の制限（{mode}）: 王将を動かす");
+                ky = ny;
+                Check(BoardSimulator.Apply(s, Go(left % 2 == 1 ? 8 : 7, 8, left % 2 == 1 ? 7 : 8, 8)), $"盾の制限（{mode}）: 棋士の手番");
+            }
+            Check(s.KingShieldWait(P1) == 0 && BoardSimulator.CanApply(s, Shield(kx, ky)), $"盾の制限（{mode}）: 4 ターン目には張れる");
+        }
+
+        // ほかのモードは、割れてもすぐ張り直せる
+        BoardSnapshot v = Broken(GameModes.Versus.Id);
+        Check(v.KingShieldWait(P1) == 0 && BoardSimulator.CanApply(v, Shield(0, 4)), "盾の制限: 基本対戦は、割れてもすぐ張り直せる");
+
+        // 詰み：エナジーがあっても、盾を張り直せない間は盾で逃れられない
+        BoardSnapshot MateShape(bool shielded, int energy)
+        {
+            BoardSnapshot s = KishiEmpty(P2);
+            s.mode = GameModes.ShogiRaidHard.Id;
+            Put(s, PieceType.King, P1, 0, 4).shield = shielded;
+            Put(s, PieceType.King, P2, 8, 4);
+            Put(s, PieceType.Pawn, P2, 2, 4);
+            Put(s, PieceType.GoldGeneral, P2, 1, 4);
+            Put(s, PieceType.Rook, P2, 7, 7);
+            s.players[0].energy = energy;
+            s.players[0].skills.Add(new SnapshotSkill { id = "Shield", kind = MagicKind.Shield, cost = 3, endsTurn = true });
+            return s;
+        }
+        BoardSnapshot m = MateShape(true, 30);
+        BoardSimulator.Apply(m, Go(1, 4, 0, 4));
+        Check(m.gameOver && m.winner == (int)P2, "盾の制限: 盾を割られて逃げ場がなければ、エナジーがあっても詰み");
+
+        // 棋士の読み：エナジーがいくらあっても、盾を割れば張り直せないと読んで攻撃する
+        KishiSearch k = new KishiSearch(MateShape(true, 30), new KishiSearch.Options { TimeLimitMs = 60000, MaxDepth = 3, ReadShield = true }, ShogiActions(MateShape(true, 30), P2));
+        k.Run();
+        Check(k.BestScore > 900000 && k.Result.type == MatchActionType.Move && k.Result.to == new MatchSquare(0, 4), $"盾の制限: 棋士は張り直せないことを読んで、盾を割りにくる（{k.BestScore}・{k.Result}）");
+    }
+
+    // 盾の張り直しを読む：1 手詰みの形でも、相手が盾を張り直せるなら詰みとは読まない。エナジーが足りなければ詰みと読む
     static void TestKishiReadShield()
     {
         int Score(string mode, int energy, bool readShield, out MatchAction best)
@@ -194,6 +283,93 @@ static partial class SnapshotSuite
         int rich = Score(GameModes.ShogiRaidExHard.Id, 5, true, out MatchAction d);
         // エナジー 5：盾を 2 回張り直せるが、手番の +1 では続かないので、遠い詰み（すぐの詰みより低い評価値）と読む
         Check(rich > MateLine && rich < ex, $"盾読み: EX-HARD はエナジーが尽きるまでの張り直しを読んで、遠い詰みと読む（{rich} < {ex}・{d}）");
+    }
+
+    // 盾の王将への攻撃：盾を割って張り直されても、相手のエナジーが減っていれば千日手とは読まず、攻撃を続ける。
+    // エナジーが減っていない・同じ局面が 2 回出たときは、今までどおり千日手として避ける
+    static void TestKishiAttacksShield()
+    {
+        // 金が王手をかけていて、盾を割り続ければ詰む形（TestKishiReadShield の金打ちのあと。先手の王将は盾つき）
+        BoardSnapshot Position(int energy, bool shielded = true)
+        {
+            BoardSnapshot s = KishiEmpty(P2);
+            s.mode = GameModes.ShogiRaidHard.Id;
+            Put(s, PieceType.King, P1, 0, 4).shield = shielded;
+            Put(s, PieceType.King, P2, 8, 4);
+            Put(s, PieceType.Pawn, P2, 2, 4);
+            Put(s, PieceType.GoldGeneral, P2, 1, 4);
+            Put(s, PieceType.Rook, P2, 7, 7);
+            s.players[0].energy = energy;
+            s.players[0].skills.Add(new SnapshotSkill { id = "Shield", kind = MagicKind.Shield, cost = 3, endsTurn = true });
+            return s;
+        }
+        int Score(BoardSnapshot s, KishiSearch.PositionHistory history, KishiSearch.Table table, out MatchAction best)
+        {
+            KishiSearch k = new KishiSearch(s, new KishiSearch.Options { TimeLimitMs = 60000, MaxDepth = 4, ReadShield = true, History = history, Table = table }, ShogiActions(s, P2));
+            k.Run();
+            best = k.Result;
+            return k.BestScore;
+        }
+        bool HitsKing(MatchAction a) => a != null && a.type == MatchActionType.Move && a.to == new MatchSquare(0, 4);
+        const int MateLine = 900000;
+
+        // エナジー 1：手番の +2 で 1 回だけ張り直せる（残り 0）。もう一度割れば張り直せずに詰む
+        int once = Score(Position(1), null, null, out MatchAction a1);
+        Check(once > MateLine && HitsKing(a1), $"盾への攻撃: 張り直しをはさんでも、盾を割って詰ます（{once}・{a1}）");
+
+        // 前に同じ配置が出ていても、相手のエナジーが減っていれば攻撃する
+        KishiSearch.PositionHistory richer = new KishiSearch.PositionHistory();
+        richer.Add(Position(2));
+        int again = Score(Position(1), richer, null, out MatchAction a2);
+        Check(again > MateLine && HitsKing(a2), $"盾への攻撃: エナジーが減っていれば、同じ配置でも攻撃を続ける（{again}・{a2}）");
+
+        // 張り直したあとの局面が、エナジーが減っていない・もう 2 回出ているなら、千日手として読む
+        KishiSearch.PositionHistory same = new KishiSearch.PositionHistory();
+        same.Add(Position(0));
+        int repeated = Score(Position(1), same, null, out MatchAction a3);
+        Check(repeated < once, $"盾への攻撃: エナジーが減っていなければ千日手として読む（{repeated} < {once}・{a3}）");
+        KishiSearch.PositionHistory twice = new KishiSearch.PositionHistory();
+        twice.Add(Position(5));
+        twice.Add(Position(4));
+        int third = Score(Position(1), twice, null, out MatchAction a4);
+        Check(third < once, $"盾への攻撃: 同じ配置が 2 回出ていれば千日手として避ける（{third} < {once}・{a4}）");
+        KishiSearch.PositionHistory bare = new KishiSearch.PositionHistory();
+        bare.Add(Position(0, false));
+        int other = Score(Position(1), bare, null, out MatchAction a5);
+        Check(other == once && HitsKing(a5), $"盾への攻撃: 盾のない局面とは区別する（{other} = {once}・{a5}）");
+
+        // 置換表を使い回しても、エナジーの違う局面の評価が混ざらない（ずっと張り直せる局面を先に読んでも、詰みを逃さない）
+        KishiSearch.Table table = new KishiSearch.Table(16);
+        int rich = Score(Position(30), null, table, out _);
+        int shared = Score(Position(1), null, table, out MatchAction a6);
+        Check(rich < MateLine && shared > MateLine && HitsKing(a6), $"盾への攻撃: 置換表でエナジーの違う局面を混ぜない（{rich}・{shared}・{a6}）");
+    }
+
+    // 考える時間：何枚もの駒が盾の王将を狙い、盾を割る → 張り直すが長く続く局面でも、時間の上限で考え終わる
+    static void TestKishiShieldThinkTime()
+    {
+        BoardSnapshot s = KishiEmpty(P2);
+        s.mode = GameModes.ShogiRaidExHard.Id;
+        Put(s, PieceType.King, P1, 5, 4).shield = true;
+        Put(s, PieceType.King, P2, 7, 5);
+        foreach ((int x, int y) in new[] { (5, 0), (5, 1), (6, 2), (6, 3), (5, 5), (5, 6), (6, 7), (6, 8) }) Put(s, PieceType.Pawn, P2, x, y);
+        Put(s, PieceType.Rook, P2, 7, 1);
+        Put(s, PieceType.Bishop, P2, 4, 5, true);
+        foreach ((int x, int y) in new[] { (7, 2), (8, 5), (2, 1) }) Put(s, PieceType.GoldGeneral, P2, x, y);
+        foreach ((int x, int y) in new[] { (6, 1), (8, 6), (7, 3) }) Put(s, PieceType.SilverGeneral, P2, x, y);
+        Put(s, PieceType.Knight, P2, 8, 7);
+        foreach ((int x, int y) in new[] { (2, 0), (2, 6), (2, 5) }) Put(s, PieceType.Knight, P2, x, y, true);
+        foreach ((int x, int y) in new[] { (8, 8), (8, 0) }) Put(s, PieceType.Lance, P2, x, y);
+        Put(s, PieceType.Lance, P2, 1, 2, true);
+        s.players[1].hand[BoardSnapshot.HandIndex(PieceType.GoldGeneral)] = 1;
+        s.reinforce = (int)PieceType.GoldGeneral; // 援軍の金を打つ手番（指せるのは打つ手だけ）
+        s.extraTurn = true;
+        s.players[0].energy = 15;
+        s.players[0].skills.Add(new SnapshotSkill { id = "Shield", kind = MagicKind.Shield, cost = 4, endsTurn = true });
+        List<MatchAction> legal = ShogiActions(s, P2);
+        System.Threading.Tasks.Task<MatchAction> think = System.Threading.Tasks.Task.Run(() => KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = 300, ReadShield = true }, legal));
+        bool done = think.Wait(10000);
+        Check(done && legal.Exists(l => SameAction(l, think.Result)), "盾読み: 盾の攻防が長く続く局面でも、時間の上限（0.3 秒）で考え終わる（10 秒待った）");
     }
 
     // 揺らぎ（KishiSearch.Options.Jitter）：同じ種なら同じ将棋。先手が毎局同じ手を指しても、種が変われば棋士の手が変わる。詰みは揺らいでも逃さない
@@ -261,7 +437,7 @@ static partial class SnapshotSuite
         return BoardSimulator.LegalActions(s, p).FindAll(a => a.type == MatchActionType.Move || a.type == MatchActionType.Drop);
     }
 
-    static MatchAction KishiChoose(BoardSnapshot s, double ms, HashSet<ulong> history = null, KishiSearch.Table table = null)
+    static MatchAction KishiChoose(BoardSnapshot s, double ms, KishiSearch.PositionHistory history = null, KishiSearch.Table table = null)
     {
         return KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = ms, History = history, Table = table }, ShogiActions(s, s.Current));
     }
@@ -432,7 +608,7 @@ static partial class SnapshotSuite
     static void TestKishiSelfPlay()
     {
         BoardSnapshot s = KishiInitial();
-        HashSet<ulong> seen = new HashSet<ulong>();
+        KishiSearch.PositionHistory seen = new KishiSearch.PositionHistory();
         KishiSearch.Table t2 = new KishiSearch.Table(16), t1 = new KishiSearch.Table(14);
         int plies = 0;
         bool allLegal = true;
@@ -444,8 +620,8 @@ static partial class SnapshotSuite
             MatchAction a;
             if (me == P2)
             {
-                HashSet<ulong> copy = new HashSet<ulong>(seen);
-                seen.Add(KishiSearch.KeyOf(s));
+                KishiSearch.PositionHistory copy = seen.Clone();
+                seen.Add(s);
                 a = KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = 150, History = copy, Table = t2 }, legal);
             }
             else a = KishiSearch.Choose(s, new KishiSearch.Options { TimeLimitMs = 40, Table = t1 }, legal);

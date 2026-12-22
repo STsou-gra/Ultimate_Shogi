@@ -7,6 +7,7 @@ using UnityEngine;
 public class SparkEffect : SkillEffect
 {
   public override int TargetCount => 1;
+  public override bool PicksOwnPiece => true;
 
   public override string GetTargetPrompt(int index)
   {

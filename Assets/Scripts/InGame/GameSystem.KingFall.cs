@@ -1,12 +1,13 @@
 using System.Collections;
 using UnityEngine;
 
-// 通常対局の決着：最後の王将が取られた瞬間のスローモーション。GameSystem の続き（partial）。
+// 通常対局・棋士戦の決着：最後の王将が取られた瞬間のスローモーション。GameSystem の続き（partial）。
 //
 //  ・相手の最後の王将を取った（取られた）ら、駒が当たる少し前から KingFallSlowmoSec 秒（実時間）時間をゆっくりにし、
 //    終わってから結果画面へ移る（勝ち・負けどちらでも、移動・必殺技・狙撃・時間停止の予定のどの取り方でも同じ）
 //  ・見た目（叩いた光 → 王将が震える → 弾き飛ばされて取られる）は BasicMoveFx.KingFall。時間は Time.timeScale に従う
-//  ・討伐任務・棋士戦では使わない（討伐成功のスローモーションは GameSystem.Boss.cs）。詰み・千日手など、王将を取らない決着でも使わない
+//  ・棋士戦（討伐任務の本将棋型のボス）でも、勝ち（討伐成功）・負け（討伐失敗）どちらでも同じ演出を出す
+//  ・盤上のボスと戦う討伐任務では使わない（討伐成功のスローモーションは GameSystem.Boss.cs）。詰み・千日手など、王将を取らない決着でも使わない
 //  ・盤面・勝敗のデータは今までどおりすぐ変わる（ここは結果画面へ移る時期と、時間の速さだけを変える）
 public partial class GameSystem
 {
@@ -30,7 +31,7 @@ public partial class GameSystem
     void BeginKingFall(PieceDefeat defeat, GamePiece attacker)
     {
         if (kingFall != null || defeat.Type != PieceType.King) return;
-        if (match == null || match.Policy.IsRaid || match.Policy.IsShogiBoss) return;
+        if (match == null || match.Policy.IsRaid) return; // 盤上のボスと戦う討伐任務（棋士戦は IsRaid ではない）
         if (HasOtherKing(defeat.Piece)) return; // 王将が 2 枚以上ある：対局は続く
 
         // 駒が当たる時刻：必殺技などの時間軸 ／ 狙撃の着弾 ／ 移動して着くころ
@@ -95,6 +96,7 @@ public partial class GameSystem
             return;
         }
         ResetSelectionState();
+        ResetDirectMenus(); // 棋士戦：錬成・魔法のメニュー（王将の上の選ぶ帯）も閉じる
     }
 
     // シーンを離れる（GameSystem.OnDestroy から）：途中なら速さを戻す

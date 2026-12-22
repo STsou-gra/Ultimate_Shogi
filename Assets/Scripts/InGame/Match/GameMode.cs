@@ -8,6 +8,7 @@ using System.Collections.Generic;
 //                           棋士の CPU（Cpu/KishiSearch.cs）が本将棋の初期配置の駒でふつうの将棋だけを指す（魔法・錬成・必殺技は使わない）。
 //                           プレイヤー（先手）は王将 1 枚だけ。取った駒は持ち駒にならない。魔法スキルは使える
 //                           （魔法のチュートリアルを兼ねる）。勝ち負けは本将棋型と同じ（詰み・王将を取る）。
+//                           王将の盾が割れたら、3 ターンの間は王将に張り直せない（KingShieldCooldown）。
 //                           難易度ごとに別のモード（ShogiRaid = NORMAL・ShogiRaidHard・ShogiRaidExHard。KishiLevel）：
 //                             NORMAL  … 錬成は展示の設定で使える（ExhibitionConfig.kishiNormalForge。錬成駒の編成があれば錬成できる）
 //                             HARD    … 棋士が長く考え、盾の張り直しを読む（Cpu/KishiSearch.cs）。プレイヤーの手番のエナジーは +2。錬成なし
@@ -54,6 +55,21 @@ public class GameModeDef
 
     // 棋士の援軍（EX-HARD）：棋士の手番の始めに、この数のターンごとにランダムな駒を 1 枚もらい、ふだんの 1 手とは別に打つ（0 ならなし）
     public int KishiReinforceEvery;
+
+    // 自分の駒を対象・起点にする魔法（盾・剣・翼・ワープ・ボムなど。SkillEffect.PicksOwnPiece）を、王将だけにかけられるか。
+    // 討伐任務：プレイヤーが動かすのは王将だけなので、魔法も王将だけ。対象の駒は選ばず、決定するとそのまま王将にかかる
+    // （GameSystem.AutoTargetsKing）。テストで Prototype の棋譜（味方の駒にも魔法をかける）を再生するときは false にする
+    public bool MagicTargetsKingOnly;
+
+    // 王将の盾が割れたあと、王将に盾を張り直せないターン数（割れた次の自分の手番から数える。0 なら制限なし）。
+    // 棋士戦だけ：盾を毎回張り直すだけで千日手（討伐失敗）に流れるのを防ぐ
+    public int KingShieldCooldown;
+
+    // ターン turnNumber に王将の盾が割れたとき、また王将に盾を張れるようになるターン（0 = 制限なし）
+    public int KingShieldReadyTurn(int turnNumber) => KingShieldCooldown > 0 ? turnNumber + KingShieldCooldown + 1 : 0;
+
+    // 王将に盾を張れるまで、あと何ターンか（nextTurn = その席の今の手番・次の手番のターン。0 なら張れる）
+    public int KingShieldWait(int readyTurn, int nextTurn) => KingShieldCooldown > 0 && readyTurn > nextTurn ? readyTurn - nextTurn : 0;
 
     // owner の席がプレイヤーの席か（討伐任務の後手の席はボス）
     public bool IsPlayerSeat(PlayerType owner)
@@ -117,6 +133,7 @@ public static class GameModes
         MoveEnergy = 2,
         KingAttackCooldownSec = 0.5f,
         PlayerPlacesForgedPieces = true,
+        MagicTargetsKingOnly = true,
     };
 
     // 討伐任務・棋士戦（本将棋型のボス）の NORMAL。プレイヤーは王将 1 枚と魔法（と設定によっては錬成）。手番の始めのエナジーは +3（魔法を早く試せるように）
@@ -128,6 +145,8 @@ public static class GameModes
         ShogiBoss = true,
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 3,
+        MagicTargetsKingOnly = true,
+        KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Normal,
     };
 
@@ -140,6 +159,8 @@ public static class GameModes
         ShogiBoss = true,
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 2,
+        MagicTargetsKingOnly = true,
+        KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Hard,
     };
 
@@ -151,6 +172,8 @@ public static class GameModes
         ShogiBoss = true,
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 1,
+        MagicTargetsKingOnly = true,
+        KingShieldCooldown = 3,
         KishiLevel = KishiLevels.ExHard,
         KishiReinforceEvery = 5,
     };

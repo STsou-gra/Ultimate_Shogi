@@ -23,7 +23,7 @@ using System.Text;
 // （Prototype の handPart。巨人がいない局面のハッシュは、巨人を足す前と同じ）
 // 盤は Prototype と同じく「段ごとに筋を並べた」9×9 の配列にする。本編の座標は x = 段・y = 筋で、Prototype（x = 筋・y = 段）とは
 // x と y が逆なので、外側を x（段）、内側を y（筋）で回す。
-// 乱数・魔法の編成・千日手の記録・2回行動の続きは Prototype と同じく入れない。
+// 乱数・魔法の編成・千日手の記録・2回行動の続きは Prototype と同じく入れない。王将の盾の張り直しの制限（棋士戦）も、今までのハッシュを変えないように入れない。
 // 今までに残したハッシュと比べられるよう、入れる項目と並びは変えないこと（変えるなら MatchSnapshot.CurrentVersion も上げる）
 public static class MatchHash
 {

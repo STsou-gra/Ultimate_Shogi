@@ -357,6 +357,7 @@ public static partial class MatchSnapshotChecks
             match.UnlockTranscendent(PlayerType.Player2);
             match.MarkTranscendentUsed(PlayerType.Player2);
             match.StartWorldEnd(PlayerType.Player2);
+            match.RestoreKingShield(PlayerType.Player1, 6); // 王将の盾の張り直しの制限（棋士戦）
 
             cells.Break(3, 3);
             cells.SetBurning(5, 5, 3, match.Turn.TurnNumber);

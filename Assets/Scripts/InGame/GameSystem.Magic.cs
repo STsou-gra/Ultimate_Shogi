@@ -38,6 +38,9 @@ public partial class GameSystem
         public System.Func<string> DestinationPrompt;              // 行き先を選んでいるときの案内文
         public System.Action<Vector2Int> OnCompleteTo;             // 行き先まで選び終わった
 
+        // 対象が王将に決まっていて、行き先だけを選ぶ（討伐任務のワープ・ボム）。対象の選び直しはできない
+        public bool FixedToKing;
+
         // 行き先を選んでいる段階か
         public bool IsChoosingDestination => IsValidDestination != null && Chosen.Count >= Count;
     }
@@ -119,9 +122,36 @@ public partial class GameSystem
         if (skill.EndsTurn && IsOnlineMatch) return "オンライン対戦ではまだ使えません";
         if (timeStop != null && skill.effect is DoubleTurnEffect) return "時間停止中は使えません";
         if (!Policy.HasTurns && skill.effect is DoubleTurnEffect) return $"{Policy.Ruleset.Name}では使えません（手番がない）";
-        if (!skill.effect.CanUse(new SkillContext(this, gameBoard, player))) return "今は使えない";
+        if (!skill.effect.CanUse(new SkillContext(this, gameBoard, player)))
+        {
+            int wait = skill.effect is ShieldEffect ? KingShieldWait(player) : 0;
+            if (wait > 0) return $"王将の盾が割れたので、あと {wait} ターン張り直せない";
+            return MagicTargetsKingOnly ? KingMagicBlockReason(skill.effect) : "今は使えない";
+        }
         return null;
     }
+
+    // 討伐任務で、王将にかける魔法を今かけられない理由（対象の駒を選ばないので、何が足りないのかを文で出す）
+    static string KingMagicBlockReason(SkillEffect effect)
+    {
+        if (effect is SwordEffect) return "王将の前方1×3に敵がいない";
+        if (effect is ShieldEffect) return "王将はもう盾状態";
+        if (effect is WingEffect) return "王将はもう翼状態";
+        if (effect is BombEffect) return "王将から狙えるマスがない";
+        return "今は使えない";
+    }
+
+    // 自分の駒にかける魔法を、王将だけにかけられる対局か（討伐任務。GameModeDef.MagicTargetsKingOnly）
+    public bool MagicTargetsKingOnly => match != null && match.Policy.MagicTargetsKingOnly;
+
+    // skill が、対象の駒を選ばずに王将へかかる魔法か（討伐任務の盾・剣・翼・ワープ・ボム。ワープ・ボムは行き先だけ選ぶ）
+    public bool AutoTargetsKing(SkillDefinition skill)
+    {
+        return MagicTargetsKingOnly && skill != null && skill.effect != null && skill.effect.PicksOwnPiece && skill.effect.TargetCount == 1;
+    }
+
+    // player が王将に盾を張れるまで、あと何ターンか（棋士戦。0 なら張れる。割れた直後の棋士の手番は、制限のターン数のまま）
+    public int KingShieldWait(PlayerType player) => match != null ? match.KingShieldWait(player) : 0;
 
     public void UseSkill(PlayerType player, int slotIndex)
     {
@@ -165,7 +195,20 @@ public partial class GameSystem
         // 対象を選ぶスキルは、選び終わってから発動する（ポイントもその時に消費）
         if (skill.effect.TargetCount > 0)
         {
-            BeginSkillTargetSelection(skill, new SkillContext(this, gameBoard, player));
+            SkillContext context = new SkillContext(this, gameBoard, player);
+            if (AutoTargetsKing(skill))
+            {
+                // 討伐任務：対象は王将に決まっているので選ばない（かけられるかは上の SkillBlockReason で確かめてある）
+                GamePiece king = DirectKingOf(player);
+                if (king == null) return;
+                context.Targets.Add(new Vector2Int(king.X, king.Y));
+                if (!skill.effect.UsesDestination)
+                {
+                    Dispatch(MatchAction.Magic(skill.Id, context.Targets, context.Orient));
+                    return;
+                }
+            }
+            BeginSkillTargetSelection(skill, context); // 王将に決まっている魔法（ワープ・ボム）は、行き先を選ぶところから
             return;
         }
         Dispatch(MatchAction.Magic(skill.Id)); // 対象を選ばない魔法はすぐ発動
@@ -296,6 +339,7 @@ public partial class GameSystem
             // 2 段階で選ぶ魔法（ワープ・ボム）：対象のあとに行き先 →「魔法」行動に行き先 to を付けて Dispatch
             IsValidDestination = effect.UsesDestination ? (System.Func<Vector2Int, bool>)(pos => effect.IsValidDestination(context, pos)) : null,
             DestinationPrompt = effect.GetDestinationPrompt,
+            FixedToKing = context.Targets.Count > 0,
             OnCompleteTo = to =>
             {
                 context.Destination = to;
@@ -335,8 +379,21 @@ public partial class GameSystem
                 }
             }
         }
+        if (selection.FixedToKing) HighlightTargetOrigin(selection);
         UpdateTargetPrompt(null);
         UpdateActivePlayerSkillUI();
+    }
+
+    // 対象が王将に決まっている魔法の行き先を選んでいる間に、王将が動いた（ボスの攻撃に押し出された など）：今のマスから選び直す
+    void FollowFixedKing(TargetSelection selection)
+    {
+        GamePiece king = DirectKingOf(ActiveSide);
+        if (king == null) return;
+        Vector2Int pos = new Vector2Int(king.X, king.Y);
+        if (selection.Chosen[0] == pos) return;
+        selection.Chosen[0] = pos;
+        HighlightTargetOrigin(selection);
+        lastPreviewCursor = new Vector2Int(-1, -1); // 行き先の候補を光らせ直す
     }
 
     // 案内文（範囲を選べないときはその理由、向きを切り替えられるときは今の向きも出す）
@@ -345,7 +402,7 @@ public partial class GameSystem
         if (Hud == null || targetSelection == null) return;
         TargetSelection selection = targetSelection;
         string prompt = selection.IsChoosingDestination
-            ? $"{selection.DestinationPrompt()}（同じ駒で F：選び直し）"
+            ? selection.DestinationPrompt() + (selection.FixedToKing ? "" : "（同じ駒で F：選び直し）")
             : selection.Prompt(selection.Chosen.Count);
         string orient = "";
         if (selection.OrientCount > 1)
@@ -374,6 +431,7 @@ public partial class GameSystem
     {
         TargetSelection selection = targetSelection;
         Vector2Int cursor = new Vector2Int(gameCursor.X, gameCursor.Y);
+        if (selection.FixedToKing) FollowFixedKing(selection);
 
         if (Seat.Keys.IsPressed(SeatAction.Orient))
         {
@@ -452,8 +510,14 @@ public partial class GameSystem
     //  行き先に選べるマス          … 発動（OnCompleteTo）
     //  ほかの選べる対象            … その対象で選び直す
     //  それ以外                    … 何もしない（Unity の対象選択は、選べないマスを押しても解除しない）
+    // 対象が王将に決まっている魔法（FixedToKing）は、行き先に選べるマスで発動するだけ（対象の選び直しはない）
     void ChooseTargetDestination(TargetSelection selection, Vector2Int cursor)
     {
+        if (selection.FixedToKing && !selection.IsValidDestination(cursor))
+        {
+            Debug.Log("そのマスは選べません");
+            return;
+        }
         int last = selection.Chosen.Count - 1;
         Vector2Int origin = selection.Chosen[last];
         if (cursor == origin)

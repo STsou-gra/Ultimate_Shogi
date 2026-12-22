@@ -7,8 +7,10 @@ public static class MagicKit
 {
     // 自分の魔法の対象・起点に選べる自分の駒か（Prototype の ownPieceSquares）。
     // アンデッド・巨人は選べない（相手の魔法・駒の効果は通常どおり受ける。巨人は盾・ファランクス・カウンターにも魔法の起点にもできない）
+    // 討伐任務は王将だけ（GameModeDef.MagicTargetsKingOnly）
     public static bool IsOwnPiece(SkillContext context, GamePiece piece)
     {
+        if (piece != null && piece.type != PieceType.King && context.GameSystem != null && context.GameSystem.MagicTargetsKingOnly) return false;
         return piece != null && piece.player == context.Player && !piece.isUndead && !PieceRules.IsGiant(piece);
     }
 

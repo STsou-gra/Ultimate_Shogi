@@ -125,7 +125,7 @@ public class KishiTutorialView : MonoBehaviour
             : "錬成はできず、取った駒は持ち駒になりません。\n";
         string levelRule = mode.KishiLevel >= KishiLevels.ExHard
             ? $"\n<color={Pink}>EX-HARD</color>：棋士は {mode.KishiReinforceEvery} ターンごとに援軍の駒を 1 枚もらい、ふだんの手とは別に打ってきます（王手になるマスには打たない）。"
-            : mode.KishiLevel >= KishiLevels.Hard ? $"\n<color={Pink}>HARD</color>：棋士はじっくり考え、盾を張り直す手も読んできます。" : "";
+            : mode.KishiLevel >= KishiLevels.Hard ? $"\n<color={Pink}>HARD</color>：棋士は NORMAL よりじっくり考えて指してきます。" : "";
         string forgeKey = Pad ? $"錬成：<color={Accent}>Y で錬成メニュー</color> → LB・RB で駒を選んで A → 光っているマスで A" : $"錬成：<color={Accent}>H で錬成メニュー</color> → A・D で駒を選んで F → 光っているマスで F";
 
         pages.Add(($"棋士戦のルール（{level}）",
@@ -134,7 +134,8 @@ public class KishiTutorialView : MonoBehaviour
             (forge ? $"戦う手段は「<color={Accent}>王将の移動</color>」「<color={Accent}>魔法スキル</color>」「<color={Accent}>錬成</color>」の 3 つです。\n\n" : $"戦う手段は「<color={Accent}>王将の移動</color>」と「<color={Accent}>魔法スキル</color>」の 2 つです。\n\n") +
             "勝ち：棋士の王将を詰ませる・取る\n" +
             "負け：あなたの王将が詰む・取られる（千日手は引き分け）\n\n" +
-            "ルールは本将棋と同じ手番制。王手を放置することもできますが、放置した王将は取られます。" + levelRule));
+            "ルールは本将棋と同じ手番制。王手を放置することもできますが、放置した王将は取られます。" +
+            (mode.KingShieldCooldown > 0 ? $"\n<color={Accent}>王将の盾</color>は、割られると <color={Accent}>{mode.KingShieldCooldown} ターン</color>張り直せません。" : "") + levelRule));
 
         pages.Add(("魔法スキルとは",
             $"魔法スキルは、<color={Accent}>エナジーを払って使う特別な行動</color>です。駒が王将 1 枚でも、魔法で守り・攻め・盤面を変えられます。\n\n" +
@@ -147,17 +148,15 @@ public class KishiTutorialView : MonoBehaviour
         pages.Add(("魔法の使い方", Pad
             ? $"1. 自分の手番に <color={Accent}>X で魔法メニュー</color>を開き、<color={Accent}>LB・RB</color> で魔法を選んで <color={Accent}>A</color> で決定。\n" +
               "    もう一度 X か B で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 対象を選ぶ魔法は、光っているマスにカーソルを合わせて <color={Accent}>A</color> で決定。\n" +
-              "    B で魔法の選び直し。取り消せばエナジーは減りません。\n" +
-              "    向きのある魔法は LB・RB で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
+              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボムは行き先（狙うマス）、壁・隕石・破壊砲は使うマスを選びます。\n" +
+              $"    光っているマスにカーソルを合わせて <color={Accent}>A</color> で決定。B で魔法の選び直し（エナジーは減りません）。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
               $"カーソル：{PadInput.DirName}・左スティック　王将を動かす：王将で A → 光っているマスで A" + (forge ? "\n" + forgeKey : "")
             : $"1. 自分の手番に <color={Accent}>E で魔法メニュー</color>を開き、<color={Accent}>A・D（← →）</color>で魔法を選んで <color={Accent}>F</color> で決定。\n" +
               "    もう一度 E か Space で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 対象を選ぶ魔法は、光っているマスにカーソルを合わせて <color={Accent}>F</color> で決定。\n" +
-              "    Space で魔法の選び直し。取り消せばエナジーは減りません。\n" +
-              "    向きのある魔法は R で向きを変える。ワープ・ボムは「対象の駒 → 行き先（狙うマス）」の 2 段階。\n\n" +
+              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボムは行き先（狙うマス）、壁・隕石・破壊砲は使うマスを選びます。\n" +
+              $"    光っているマスにカーソルを合わせて <color={Accent}>F</color> で決定。Space で魔法の選び直し（エナジーは減りません）。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
               "カーソル：W A S D・矢印　王将を動かす：王将で F → 光っているマスで F" + (forge ? "\n" + forgeKey : "")));
@@ -419,6 +418,7 @@ public class KishiTutorialView : MonoBehaviour
         {
             if (s == null) continue;
             string id = s.Id;
+            if (s.effect is ShieldEffect && gameSystem.KingShieldWait(PlayerType.Player1) > 0) continue; // 王将の盾が割れて、まだ張り直せない
             if (id == "Warp" || id == "Wall" || id == "Shield" || id == "Wing" || id == "TimeStop" || id == "Sword" || id == "Bomb" || id == "Cannon" || id == "Meteor")
             {
                 names.Add(gameSystem.CanUseSkill(PlayerType.Player1, s) ? $"<color={Accent}>{s.skillName}</color>" : s.skillName);

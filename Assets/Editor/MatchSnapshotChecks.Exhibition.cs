@@ -75,9 +75,27 @@ public static partial class MatchSnapshotChecks
                 }
             }
             True(b.forgePicks.Count <= def.ForgeSlots, $"討伐任務のボス「{def.Name}」の錬成駒が {def.ForgeSlots} 種を超えている");
+            if (def.IsShogiBoss)
+            {
+                CheckKishiFormations(config, def); // 棋士戦の編成は、ボスごとの錬成駒の数（ForgeSlots）ではなく難易度と設定で決まる
+                continue;
+            }
             RaidFormation f = ExhibitionSetup.RaidFormationOf(b, def);
             True(RaidRules.IsValid(f, def), $"討伐任務のボス「{def.Name}」の自動の編成が正しくない：{string.Join("／", RaidRules.Validate(f, def, out _))}");
             True(f.forgePicks.Count == b.forgePicks.Count, $"討伐任務のボス「{def.Name}」の錬成駒のうち、使えないものがある（{string.Join("・", b.forgePicks)}）");
+        }
+    }
+
+    // 棋士戦の編成：どの難易度も王将 1 枚（5九）だけ。錬成駒は NORMAL だけで、設定（kishiNormalForge・KishiForgePicks）のとおりに全部入る
+    static void CheckKishiFormations(ExhibitionConfig config, BossDef def)
+    {
+        for (int level = KishiLevels.Normal; level < KishiLevels.Count; level++)
+        {
+            string name = $"「{def.Name}」（{KishiLevels.Label(level)}）";
+            RaidFormation f = MatchSetup.KishiFormation(level);
+            True(RaidRules.IsSoloKingFormation(new RaidFormation { pieces = f.pieces }), $"{name}の初期配置が王将 1 枚だけになっていない");
+            bool forge = level == KishiLevels.Normal && config.kishiNormalForge;
+            Equal(forge ? string.Join("・", config.KishiForgePicks) : "", string.Join("・", f.forgePicks), $"{name}の錬成駒（設定に、使えない駒や同じ駒が入っていないか）");
         }
     }
 }

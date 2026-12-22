@@ -9,6 +9,7 @@ using UnityEngine;
 public class WarpEffect : SkillEffect
 {
   public override int TargetCount => 1;
+  public override bool PicksOwnPiece => true;
   public override bool UsesDestination => true;
 
   public override string GetTargetPrompt(int index)

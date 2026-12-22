@@ -826,6 +826,7 @@ public static partial class BoardSimulator
         if (guarded)
         {
             target.shield = false;
+            if (target.type == PieceType.King) s.Player(target.Owner).kingShieldReadyTurn = s.Mode.KingShieldReadyTurn(s.turnNumber); // 棋士戦：しばらく張り直せない
             return false;
         }
         AddEnergy(s, target.Owner, PieceValues.CapturedSideGain(target.type));

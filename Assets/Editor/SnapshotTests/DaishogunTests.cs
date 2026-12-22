@@ -355,7 +355,8 @@ static partial class SnapshotSuite
             SnapshotPiece gold = PPut(s, PieceType.GoldGeneral, 5, 4);
             gold.moveCount = 9;
             Check(BoardSimulator.Apply(s, PSpecial(5, 4), out string r) && PAt(s, 4, 4) == back && wall.hp == 2, $"防壁の守り: 金剛衝は守られた駒を押せない（防壁は 1 減る。{r}）");
-            SnapshotPiece gin = PPut(s, PieceType.SilverGeneral, 4, 6);
+            s.Remove(PAt(s, 4, 8)); // 剣を振るうのは王将だけなので、王将を防壁の前へ
+            PPut(s, PieceType.King, 4, 6);
             s.players[0].energy = 99;
             Check(BoardSimulator.Apply(s, PMagic("Sword", 4, 6), out string sr) && wall.hp == 1 && s.Contains(back), $"防壁の守り: 剣は防壁を斬る（HP -1。{sr}）");
         }

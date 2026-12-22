@@ -327,14 +327,33 @@ public static partial class MatchSnapshotChecks
         True(dai.IndexOf("［この対局］") > dai.IndexOf("ボスとの戦い"), "大将軍の対局で、この対局の印が付かない");
     }
 
-    // 討伐任務で使える魔法（RaidRules.IsMagicUsable）と、編成・ダメージの表が Prototype の値のまま
+    // 討伐任務の魔法は王将だけにかかる：対象の駒を選ばない魔法（SkillEffect.PicksOwnPiece）が決めたとおりで、
+    // シミュレーション（SnapshotSkill.PicksOwnPiece）とも合っている
+    public static void CheckRaidMagicTargetsKing()
+    {
+        SkillDatabase db = SkillDatabase.LoadDefault();
+        List<string> king = new List<string>();
+        foreach (SkillDefinition s in db.allSkills)
+        {
+            if (s == null || s.effect == null) continue;
+            SnapshotSkill k = new SnapshotSkill { id = s.Id, kind = GameSystem.MagicKindOf(s.effect) };
+            if (k.kind != MagicKind.Unknown) True(k.PicksOwnPiece == s.effect.PicksOwnPiece, $"{s.Id} の PicksOwnPiece がシミュレーションと違う");
+            if (s.Selectable && RaidRules.IsMagicUsable(s.Id) && s.effect.PicksOwnPiece) king.Add(s.Id);
+        }
+        king.Sort(System.StringComparer.Ordinal);
+        Equal("Bomb,Shield,Sword,Warp,Wing", string.Join(",", king), "討伐任務で王将にかかる魔法");
+        string rules = RulesBook.Build(new RulesSources { Boss = BossDefs.Akaoni }).Find(p => p.Title == "討伐任務").ToPlainText();
+        True(rules.Contains("王将だけにかかる"), "ルール説明に、魔法が王将だけにかかることがない");
+    }
+
+    // 討伐任務で使える魔法（RaidRules.IsMagicUsable。ファランクスは Unity 版では外した）と、編成・ダメージの表が Prototype の値のまま
     public static void CheckRaidTables()
     {
-        foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Wing", "Phalanx", "Meteor", "Cannon", "TimeStop", "UndeadParadise" })
+        foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise" })
         {
             True(RaidRules.IsMagicUsable(id), $"{id} が討伐任務で使えない");
         }
-        foreach (string id in new[] { "Pitfall", "Counter", "Cataclysm", "WorldEnd", "DoubleTurn", "SwapPiece", "Explosion", "ReplicateKing" })
+        foreach (string id in new[] { "Phalanx", "Pitfall", "Counter", "Cataclysm", "WorldEnd", "DoubleTurn", "SwapPiece", "Explosion", "ReplicateKing" })
         {
             True(!RaidRules.IsMagicUsable(id), $"{id} が討伐任務で使えてしまう");
         }
