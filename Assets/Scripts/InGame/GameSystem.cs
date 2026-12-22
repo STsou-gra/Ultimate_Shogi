@@ -183,6 +183,7 @@ public partial class GameSystem : MonoBehaviour
     {
         OnDestroyRealtime(); // 合戦将棋型の案内文の読み替えを戻す（GameSystem.Realtime.cs）
         OnDestroyKifu();     // 棋譜の再生の速さを戻す（GameSystem.Kifu.cs）
+        OnDestroyRaidClear(); // 討伐成功のスローモーションの途中なら、時間の速さを戻す（GameSystem.Boss.cs）
     }
 
     void Start()
@@ -378,7 +379,9 @@ public partial class GameSystem : MonoBehaviour
                 if (IsShogiBoss && GameResult.Raid == null) GameResult.Raid = ShogiBossResult();
                 GameResult.IsDraw = isDraw;
                 GameResult.Winner = isDraw ? (PlayerType?)null : winner;
-                sceneManager.GameOver();
+                // 討伐任務の討伐成功：最後の討伐対象を倒した瞬間から少しの間スローモーションにしてから結果画面へ（GameSystem.Boss.cs）
+                if (WantsRaidClearSlowmo) StartCoroutine(RaidClearSlowmoThenResult());
+                else sceneManager.GameOver();
                 break;
         }
     }
@@ -1359,8 +1362,8 @@ public partial class GameSystem : MonoBehaviour
         isActivePlayerInCheck = Policy.AnnouncesCheck && CheckRules.IsInCheck(gameBoard, side);
         if (isActivePlayerInCheck && basicMoveFx != null) basicMoveFx.Check(ShogiCheckHeadline(side)); // 棋士戦は「相手の王手！」など
 
-        // 詰み（王将が1枚のときのみ。スキルは回避手に含めない）
-        if (Policy.JudgesCheckmate && isActivePlayerInCheck && IsCheckmated(side))
+        // 詰み（王将が1枚のときのみ。スキルは回避手に含めない。棋士戦のプレイヤーは、使える魔法があれば詰みにしない）
+        if (Policy.JudgesCheckmate && isActivePlayerInCheck && IsCheckmated(side) && !CanGuardByMagic(side))
         {
             Debug.Log($"詰み！ {side} の負け");
             EndGame(CheckRules.Opponent(side));
@@ -1428,6 +1431,21 @@ public partial class GameSystem : MonoBehaviour
             if (ended.Count > 0) Debug.Log($"{ended.Count} マスの炎が鎮火した");
         }
         RoundEnded?.Invoke(turnNumber);
+    }
+
+    // 棋士戦のプレイヤー（王将 1 枚と魔法で戦う）：使える魔法が 1 つでもあれば、王手の逃げ場がなくても詰みにしない
+    // （盾・ワープ・壁・ボムなどで守れるかもしれないので、手番を渡す。守れなければ、王手放置として棋士が次の手で王将を取る）。
+    // 王手の警告はエナジーに関係なく出す。盤面のシミュレーションの BoardSimulator.CanGuardByMagic と同じ
+    bool CanGuardByMagic(PlayerType side)
+    {
+        if (!Policy.IsSoloKingSeat(side)) return false;
+        SkillDeck deck = GetSkillDeck(side);
+        if (deck == null) return false;
+        foreach (SkillDefinition skill in deck.skills)
+        {
+            if (skill != null && CanUseSkill(side, skill)) return true;
+        }
+        return false;
     }
 
     // 王手を回避できる手（駒の移動・狙撃・持ち駒を打つ）が1つもないか。スキル・駒錬成は判定に含めない

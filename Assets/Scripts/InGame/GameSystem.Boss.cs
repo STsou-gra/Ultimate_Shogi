@@ -12,6 +12,8 @@ using UnityEngine;
 //  ・ボスの AI・攻撃・手下（小赤鬼）は、盤面のシミュレーション（BoardSimulator.Boss.cs）と同じ BossEngine を使う
 //    （ここは盤の読み書きと演出の通知だけ：BossHostImpl）。毎 tick、自動行動のあとに進める（RealtimeTick）。停止世界の間は進めない
 //  ・勝敗：ボスの HP 0 → 討伐成功 ／ 王将が倒れた・王将の被弾がボスの上限 → 討伐失敗（ResolveKingLoss から ResolveRaid）
+//    討伐成功なら、最後の討伐対象（ボス。大将軍は最後の兵）を倒した瞬間から RaidClearSlowmoSec 秒（実時間）スローモーションにしてから
+//    結果画面へ移る（RaidClearSlowmoThenResult。ボスが倒れたときの爆発は BossView）
 //  ・エナジー：1 秒ごとの +1 は先手だけ。盤上の駒の移動・必殺技ごとに +2（AfterRealtimeAction）
 //  ・見た目（盤上のボス・予告の範囲と残り秒・小赤鬼の矢印・HP のパネル）は BossView が BossEventRaised を受けて出す
 // ここ（ダメージの当て方・勝敗・行動のあとの処理）を変えたら、BoardSimulator.Boss.cs も同じように変えること
@@ -527,6 +529,38 @@ public partial class GameSystem
             : $"討伐失敗……（{(o == RaidOutcome.KingLost ? "王将が倒れた" : "王将がボスの攻撃に耐えきれなかった")}。{RaidResults.TimeLabel(ticks)}・ボスの残り HP {Boss.hp}）");
         EndGame(o == RaidOutcome.Cleared ? PlayerType.Player1 : PlayerType.Player2);
         return true;
+    }
+
+    // ------------------------------------------------------------
+    //  討伐成功のスローモーション
+    // ------------------------------------------------------------
+
+    // 最後の討伐対象を倒した瞬間から、結果画面へ移るまでのスローモーションの長さ（実時間の秒）と、その間の時間の速さ
+    public const float RaidClearSlowmoSec = 3f;
+    const float RaidClearTimeScale = 0.25f;
+    private bool raidClearSlowmo;   // スローモーションの途中か
+
+    // 結果画面へ移る前に、討伐成功のスローモーションを見せるか（討伐任務で、討伐成功した）
+    bool WantsRaidClearSlowmo => IsRaid && !isDraw && GameResult.Raid != null && GameResult.Raid.Cleared;
+
+    // 時間をゆっくりにして（演出・爆発・駒の動きは Time.timeScale に従う。対局はもう終わっているので盤面は変わらない）、
+    // RaidClearSlowmoSec 秒（実時間）待ってから、速さを戻して結果画面へ
+    System.Collections.IEnumerator RaidClearSlowmoThenResult()
+    {
+        raidClearSlowmo = true;
+        Time.timeScale = RaidClearTimeScale;
+        yield return new WaitForSecondsRealtime(RaidClearSlowmoSec);
+        Time.timeScale = 1f;
+        raidClearSlowmo = false;
+        sceneManager.GameOver();
+    }
+
+    // シーンを離れる（GameSystem.OnDestroy から）：スローモーションの途中なら速さを戻す（展示の巻き戻し・タイトルへ）
+    void OnDestroyRaidClear()
+    {
+        if (!raidClearSlowmo) return;
+        Time.timeScale = 1f;
+        raidClearSlowmo = false;
     }
 
     // ボスの席（後手）の Controller：何もしない（その席はキーで操作できない。行動するのは BossEngine）

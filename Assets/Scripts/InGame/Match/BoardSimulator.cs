@@ -1030,8 +1030,8 @@ public static partial class BoardSimulator
             return; // 今までのシミュレーション（詰み・解放は見ない）
         }
 
-        // 詰み（王将が 1 枚のときのみ。GameSystem.IsCheckmated）。千日手は局面の記録がないので見ない
-        if (SnapshotRules.IsInCheck(s, s.Current) && IsCheckmated(s, s.Current))
+        // 詰み（王将が 1 枚のときのみ。GameSystem.IsCheckmated。棋士戦のプレイヤーは、使える魔法があれば詰みにしない）。千日手は局面の記録がないので見ない
+        if (SnapshotRules.IsInCheck(s, s.Current) && IsCheckmated(s, s.Current) && !CanGuardByMagic(s, s.Current))
         {
             s.gameOver = true;
             s.winner = (int)BoardZones.Opponent(s.Current);

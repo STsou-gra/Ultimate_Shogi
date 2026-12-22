@@ -29,6 +29,7 @@ public static class SnapshotRules
         if (front == NONE) return false;
         SnapshotPiece king = cells[front];
         if (king == null || king.Owner != opponent || king.type != PieceType.King) return false;
+        if (king.shield) return false; // 盾の王将は歩で取れないので、王手にならない
 
         int pawn = GameHelper.CalcPanelNum(x, y);
         return !CanEscapePawnCheck(cells, s, pawn, front, opponent);
@@ -325,6 +326,7 @@ public static class SnapshotRules
 
         int king = FindKing(cells, player);
         if (king == NONE) return false;
+        if (cells[king].shield) return false; // 盾の王将は、次の取りを 1 回防ぐので王手ではない（詰みもない）
         if (king == blockerAttack) return true;
 
         PlayerType attacker = BoardZones.Opponent(player);

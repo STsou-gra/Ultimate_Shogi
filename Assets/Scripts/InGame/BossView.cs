@@ -3,12 +3,13 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using DG.Tweening;
 
 // 討伐任務のボスの見た目（Prototype の src/view/bossView.js・BossPanel.js）。
 //  ・盤上：ボスの絵（3×3 マス。動くときは滑らかに追う。赤鬼王・大将軍）・向きの印（金棒／大剣）・攻撃の予告の範囲（赤く光るマス。
 //    駒に当てない出陣命令は青）と「技の名前 ＋ 残り秒数」・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
 //    手下（小赤鬼・軍歩兵）の次の行き先の矢印（動く 1 秒前から）・弓と軍銃兵の照準（駒を追う間は黄・固まったら赤）・
-//    守備のバリア（青い輪）・ダメージの数字・攻撃が当たった瞬間の光
+//    守備のバリア（青い輪）・ダメージの数字・攻撃が当たった瞬間の光・倒れたときの爆発（小さな爆発が続いてから大爆発して消える）
 //  ・画面の左上（左の列の上。下に魔法の一覧 RaidLoadoutView が続く）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の HP のバー・
 //    攻撃の名前の一覧（予告・行動中の攻撃はその範囲も））
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
@@ -78,6 +79,16 @@ public class BossView : MonoBehaviour
     private bool kingBarPosSaved;
     private readonly List<Image> kingHpTicks = new List<Image>(); // 王将の HP のバーの 1 ずつの区切り
     private List<MatchSquare> attackFlashCells;
+
+    // 倒れたときの爆発（閃光・火球・衝撃波・画面の揺れは NewPieceFx を借りる）。時間はすべて Time.timeScale に従う
+    // （最後の討伐対象なら、討伐成功のスローモーションでゆっくり見える。GameSystem.Boss.cs の RaidClearSlowmo）
+    // 倒れてから大爆発して消えるまでの秒（その間、ボスのマスのあちこちで小さな爆発が続く）。
+    // 討伐成功のスローモーション（0.25 倍・3 秒）では実時間で約 1.8 秒：大爆発のあと 1 秒ほど見せてから結果画面へ
+    private const float DeathBlastAt = 0.45f;
+    private static readonly Vector2[] DeathSparkSpots = { new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f) };
+    private static readonly float[] DeathSparkTimes = { 0f, 0.09f, 0.18f, 0.27f, 0.35f };
+    private NewPieceFx newPieceFx;
+    private float deathTime = -1f;            // 倒れてからの秒（爆発していなければ < 0）
 
     private class Popup
     {
@@ -266,6 +277,15 @@ public class BossView : MonoBehaviour
             : Vector3.zero;
 
         bool alive = b.hp > 0 && !b.dormant;
+        // 倒れたときの爆発の途中（大爆発まで）：赤白に光りながら激しく揺れ、少し膨らむ。時間は Time.timeScale に従う
+        if (alive) deathTime = -1f;
+        else if (deathTime >= 0f) deathTime += Time.deltaTime;
+        bool dying = !alive && deathTime >= 0f && deathTime < DeathBlastAt;
+        if (dying)
+        {
+            float k = deathTime / DeathBlastAt;
+            shake = new Vector3(Mathf.Sin(Time.time * 95f), Mathf.Cos(Time.time * 77f), 0f) * (0.05f + 0.1f * k);
+        }
         // 要塞の第 1〜4 階層：大魔王は眠っていて盤にいない（絵を出さない）
         bossSr.enabled = !b.dormant;
         clubSr.enabled = !b.dormant;
@@ -278,6 +298,7 @@ public class BossView : MonoBehaviour
         }
         bossSr.transform.localPosition = bossPos + shake;
         float breathe = 1f + 0.015f * Mathf.Sin(Time.unscaledTime * 2.2f);
+        if (dying) breathe = 1f + 0.1f * (deathTime / DeathBlastAt);
         bossSr.transform.localScale = new Vector3(b.w / 3f * 0.97f * breathe, b.h / 3f * 0.97f * breathe, 1f);
 
         // 色：ダメージで白く光る・範囲を出さない予告（暴れ回り）と行動中は赤く光る・倒れたら消えていく
@@ -299,7 +320,11 @@ public class BossView : MonoBehaviour
         if (raging) c = Color.Lerp(Color.white, new Color(1f, 0.25f, 0.2f, 1f), 0.35f + 0.45f * pulse);
         if (ai.phase == BossAiState.Resting && alive) c = new Color(0.72f, 0.72f, 0.8f, 1f); // 休憩中
         if (flashTime > 0f) c = Color.Lerp(c, new Color(1f, 1f, 0.6f, 1f), flashTime / 0.25f);
-        float alpha = alive ? 1f : Mathf.MoveTowards(bossSr.color.a, 0f, dt * 1.2f);
+        if (dying) c = Color.Lerp(new Color(1f, 0.3f, 0.2f, 1f), Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 40f));
+        // 倒れたら消える：爆発の途中は残し、大爆発で一気に消す（爆発していない＝局面の読み込みなどは、ゆっくり消えていく）
+        float alpha = alive || dying ? 1f
+            : deathTime >= 0f ? Mathf.MoveTowards(bossSr.color.a, 0f, Time.deltaTime * 8f)
+            : Mathf.MoveTowards(bossSr.color.a, 0f, dt * 1.2f);
         c.a = alpha;
         bossSr.color = c;
 
@@ -561,7 +586,7 @@ public class BossView : MonoBehaviour
                 break;
             }
             case BossEventType.Defeated:
-                AddPopup("討伐！", new MatchSquare(gameSystem.Boss.x + 1, gameSystem.Boss.y + 1), new Color(1f, 0.9f, 0.3f, 1f), 9f);
+                StartDeathBlast(gameSystem.Boss);
                 break;
             case BossEventType.FloorStart:
                 // 要塞：新しい階層（盤の中央に階層の名前）
@@ -578,6 +603,40 @@ public class BossView : MonoBehaviour
                 break;
         }
     }
+
+    // ボスが倒れた：ボスのマスのあちこちで小さな爆発が続き（ボスは赤白に光って激しく揺れる）、DeathBlastAt 秒後に大爆発して消える（「討伐！」）
+    void StartDeathBlast(BossState b)
+    {
+        if (b == null) return;
+        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
+        deathTime = 0f;
+        int bx = b.x, by = b.y, w = b.w, h = b.h;
+        for (int i = 0; i < DeathSparkSpots.Length; i++)
+        {
+            // ボスの占めるマス（x は段 h 枚・y は筋 w 枚。CenterOf と同じ）の隅と中央
+            int x = bx + Mathf.RoundToInt(DeathSparkSpots[i].x * (h - 1));
+            int y = by + Mathf.RoundToInt(DeathSparkSpots[i].y * (w - 1));
+            Color color = i % 2 == 0 ? RuntimeUi.Hex(0xff3d00) : RuntimeUi.Hex(0xffd600);
+            DOVirtual.DelayedCall(DeathSparkTimes[i], () =>
+            {
+                if (newPieceFx != null && root != null) newPieceFx.Impact(BoardWorld(GameHelper.CalcPanelLocation(x, y)), color);
+            }, false).SetLink(gameObject);
+        }
+        DOVirtual.DelayedCall(DeathBlastAt, () =>
+        {
+            if (root == null) return;
+            Vector3 center = BoardWorld(CenterOf(b, bx, by));
+            if (newPieceFx != null)
+            {
+                newPieceFx.Explosion(center, 66f * Mathf.Max(w, h) * 1.5f);
+                newPieceFx.Impact(center, Color.white);
+            }
+            AddPopup("討伐！", new MatchSquare(bx + h / 2, by + w / 2), new Color(1f, 0.9f, 0.3f, 1f), 9f);
+        }, false).SetLink(gameObject);
+    }
+
+    // 盤のローカル座標（root の中の位置）→ ワールド座標
+    Vector3 BoardWorld(Vector3 local) => root != null ? root.TransformPoint(new Vector3(local.x, local.y, 0f)) : local;
 
     void AddPopup(string text, MatchSquare at, Color color, float size)
     {

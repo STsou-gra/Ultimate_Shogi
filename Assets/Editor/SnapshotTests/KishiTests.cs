@@ -20,6 +20,63 @@ static partial class SnapshotSuite
         TestKishiLevels();
         TestKishiReinforce();
         TestKishiReadShield();
+        TestKishiShieldGuard();
+    }
+
+    // 盾と王手・詰み：盾の王将は王手ではない（詰みもない）。盾がなければ王手（エナジーに関係なく警告は出る）で、
+    // 逃げ場がなくても使える魔法があれば詰みにせず手番を渡す。使える魔法がなければ今までどおり詰み
+    static void TestKishiShieldGuard()
+    {
+        // TestKishiMateInOne と同じ形：棋士が 5八に金を打つと、先手の王将に逃げ場がない
+        BoardSnapshot Mated(string mode, bool shielded, bool hasShieldMagic)
+        {
+            BoardSnapshot s = KishiEmpty(P2);
+            s.mode = mode;
+            SnapshotPiece king = Put(s, PieceType.King, P1, 0, 4);
+            king.shield = shielded;
+            Put(s, PieceType.King, P2, 8, 4);
+            Put(s, PieceType.Pawn, P2, 2, 4);
+            Put(s, PieceType.Rook, P2, 7, 7);
+            s.players[1].hand[BoardSnapshot.HandIndex(PieceType.GoldGeneral)] = 1;
+            s.players[0].energy = 0;
+            if (hasShieldMagic) s.players[0].skills.Add(new SnapshotSkill { id = "Shield", kind = MagicKind.Shield, cost = 3, endsTurn = true });
+            BoardSimulator.Apply(s, MatchAction.Drop(PieceType.GoldGeneral, new UnityEngine.Vector2Int(1, 4)));
+            return s;
+        }
+
+        // 盾のない王将：王手。NORMAL は手番の始めの +3 で盾（3）を張れるので、詰みにせず先手の手番
+        BoardSnapshot a = Mated(GameModes.ShogiRaid.Id, false, true);
+        Check(!a.gameOver && a.Current == P1 && SnapshotRules.IsInCheck(a, P1), "盾と詰み: 逃げ場がなくても盾を張れれば、王手のまま先手の手番");
+        Check(BoardSimulator.CanGuardByMagic(a, P1) && !BoardSimulator.CanGuardByMagic(a, P2), "盾と詰み: 魔法で守れるのは棋士戦のプレイヤーだけ");
+        Check(BoardSimulator.Apply(a, MatchAction.Magic("Shield", new[] { new UnityEngine.Vector2Int(0, 4) })), "盾と詰み: 王将に盾を張れる");
+        Check(!SnapshotRules.IsInCheck(a, P1) && a.Current == P2, "盾と詰み: 盾を張った王将は王手ではない");
+        // 棋士が金で王将を取ろうとしても盾が防ぐ（金は跳ね返る）。次の先手の手番も +3 で張り直せる
+        Check(BoardSimulator.Apply(a, MatchAction.Move(new UnityEngine.Vector2Int(1, 4), new UnityEngine.Vector2Int(0, 4), false)), "盾と詰み: 棋士が王将を取りに来る");
+        Check(!a.gameOver && a.Current == P1 && a.At(0, 4) != null && a.At(0, 4).type == PieceType.King && !a.At(0, 4).shield,
+            "盾と詰み: 盾が取りを防いで割れ、王将は残る");
+
+        // 盾を張ってある王将：エナジーも魔法もなくても王手ではなく、詰みにならない
+        BoardSnapshot b = Mated(GameModes.ShogiRaid.Id, true, false);
+        Check(!b.gameOver && b.Current == P1 && !SnapshotRules.IsInCheck(b, P1), "盾と詰み: 盾の王将は逃げ場がなくても王手・詰みではない");
+
+        // HARD は +2 で盾（3）に足りない：使える魔法がないので今までどおり詰み
+        BoardSnapshot c = Mated(GameModes.ShogiRaidHard.Id, false, true);
+        Check(c.gameOver && c.winner == (int)P2, "盾と詰み: 使える魔法がなければ詰み");
+        // 魔法を編成していなければ詰み
+        BoardSnapshot d = Mated(GameModes.ShogiRaid.Id, false, false);
+        Check(d.gameOver && d.winner == (int)P2, "盾と詰み: 魔法がなければ詰み");
+
+        // 打ち歩詰め：盾の王将の前に歩を打っても王手ではないので、打ち歩詰めにならない
+        BoardSnapshot u = KishiEmpty(P2);
+        SnapshotPiece uk = Put(u, PieceType.King, P1, 0, 4);
+        Put(u, PieceType.King, P2, 8, 8);
+        Put(u, PieceType.GoldGeneral, P2, 2, 4);
+        Put(u, PieceType.GoldGeneral, P2, 1, 2);
+        Put(u, PieceType.GoldGeneral, P2, 1, 6);
+        u.players[1].hand[BoardSnapshot.HandIndex(PieceType.Pawn)] = 1;
+        Check(SnapshotRules.IsUchifuzume(u, P2, 1, 4), "盾と詰み: 盾がなければ打ち歩詰め");
+        uk.shield = true;
+        Check(!SnapshotRules.IsUchifuzume(u, P2, 1, 4), "盾と詰み: 盾の王将には打ち歩詰めにならない");
     }
 
     // 難易度（KishiLevels）：モードの定義・棋士戦の編成

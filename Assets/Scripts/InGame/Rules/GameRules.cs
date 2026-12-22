@@ -361,6 +361,7 @@ public static class CheckRules
         if (front == NONE) return false;
         GamePiece king = cells[front];
         if (king == null || king.player != opponent || king.type != PieceType.King) return false;
+        if (king.hasShield) return false; // 盾の王将は歩で取れないので、王手にならない
 
         int pawn = GameHelper.CalcPanelNum(x, y);
         return !CanEscapePawnCheck(cells, cellStates, board.TimeStop != null, pawn, front, opponent);
@@ -605,6 +606,7 @@ public static class CheckRules
 
         int king = FindKing(cells, player);
         if (king == NONE) return false;
+        if (cells[king].hasShield) return false; // 盾の王将は、次の取りを 1 回防ぐので王手ではない（詰みもない）
         if (king == blockerAttack) return true;
 
         PlayerType attacker = Opponent(player);

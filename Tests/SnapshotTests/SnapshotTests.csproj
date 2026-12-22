@@ -40,6 +40,7 @@
     <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.cs" Link="Game/BoardSimulator.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.Skills.cs" Link="Game/BoardSimulator.Skills.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.Realtime.cs" Link="Game/BoardSimulator.Realtime.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.Kishi.cs" Link="Game/BoardSimulator.Kishi.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/SnapshotSkills.cs" Link="Game/SnapshotSkills.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/GameMode.cs" Link="Game/GameMode.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BossDefs.cs" Link="Game/BossDefs.cs" />

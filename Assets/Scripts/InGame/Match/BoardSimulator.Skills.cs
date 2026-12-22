@@ -1206,6 +1206,17 @@ public static partial class BoardSimulator
         }
     }
 
+    // 棋士戦のプレイヤー：使える魔法が 1 つでもあれば、王手の逃げ場がなくても詰みにしない（GameSystem.CanGuardByMagic）
+    public static bool CanGuardByMagic(BoardSnapshot s, PlayerType side)
+    {
+        if (!s.Mode.IsSoloKingSeat(side)) return false;
+        foreach (SnapshotSkill skill in s.Player(side).skills)
+        {
+            if (skill != null && SkillBlockReason(s, side, skill) == null) return true;
+        }
+        return false;
+    }
+
     // 王手を回避できる手（駒の移動・狙撃・持ち駒を打つ）が 1 つもないか（GameSystem.IsCheckmated。魔法・必殺技・錬成は含めない）
     public static bool IsCheckmated(BoardSnapshot s, PlayerType side)
     {
