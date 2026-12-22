@@ -345,6 +345,14 @@ public class NewPieceFx : MonoBehaviour
         {
             BlowAway(source, defeat, lastExplosion);
         }
+        else if (defeat.Kind == DefeatKind.Vanish && defeat.Reason == GameSystem.ReasonBossAttack && source.player == PlayerType.Player1
+                 && gameSystem.ActiveSpecial == null && gameSystem.Boss != null)
+        {
+            // ボスの攻撃で撃破された駒：ボスの中心から外へ吹き飛ぶ（要塞の大魔王がまだいない階層では、その場からランダムの向き）
+            BossState b = gameSystem.Boss;
+            bool there = b.hp > 0 && !b.dormant;
+            BlowAway(source, defeat, new ExplosionInfo(there ? b.x + b.h / 2 : defeat.X, there ? b.y + b.w / 2 : defeat.Y, 0f, null));
+        }
         else if (defeat.Kind == DefeatKind.Capture && lastSnipe != null && lastSnipeFrame == Time.frameCount
                  && defeat.X == lastSnipe.To.x && defeat.Y == lastSnipe.To.y)
         {

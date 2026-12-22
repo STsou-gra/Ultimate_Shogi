@@ -7,7 +7,7 @@ using UnityEngine;
 //  ・武器・照準などは実行時に図形で作る（MagicSprites の続き）
 public static partial class MagicSprites
 {
-    private static Sprite club, bossArrow, greatsword, reticle, guardRing;
+    private static Sprite club, bossArrow, greatsword, reticle, guardRing, slashArc, groundCrack;
     private static readonly Dictionary<string, Sprite> raidPieces = new Dictionary<string, Sprite>();
 
     // ボスの駒の絵（ボスの Id ごと。知らない Id は赤鬼王）
@@ -29,7 +29,7 @@ public static partial class MagicSprites
     public static Sprite BossWeapon(string bossId) => bossId == "daishogun" || bossId == "yousai" ? Greatsword : Club;
 
     // 大剣（+X 向き。基準点は柄の端。長さ 1unit × 太さ 0.5unit。大将軍の向きの印・大剣斬りの演出に使う）
-    public static Sprite Greatsword => greatsword != null ? greatsword : (greatsword = Make(128, 0.5f, (ux, uy) =>
+    public static Sprite Greatsword => greatsword != null ? greatsword : (greatsword = Make(256, 0.5f, (ux, uy) =>
     {
         float t = (ux + 1f) * 0.5f; // 0 = 柄の端・1 = 切っ先
         float v = uy * 0.5f;
@@ -50,6 +50,60 @@ public static partial class MagicSprites
         }
         return c;
     }, FilterMode.Bilinear, new Vector2(0f, 0.5f)));
+
+    // 武器の軌跡（半径 1unit の三日月。+X が刃先で、後ろ（時計回りの側）へ 150° 尾を引いて細く薄くなる。白。色は SpriteRenderer で付ける）
+    public static Sprite SlashArc => slashArc != null ? slashArc : (slashArc = Make(256, 1f, (ux, uy) =>
+    {
+        float r = Mathf.Sqrt(ux * ux + uy * uy);
+        float back = Mathf.Repeat(-Mathf.Atan2(uy, ux) * Mathf.Rad2Deg, 360f); // 刃先から後ろへの角度
+        if (r > 1f || back > 150f) return new Color(1f, 1f, 1f, 0f);
+        float k = 1f - back / 150f;                       // 1（刃先）〜 0（尾の先）
+        float inner = Mathf.Lerp(0.95f, 0.42f, k);        // 尾へ行くほど外側に細くなる
+        float a = Mathf.Clamp01((1f - r) * 40f) * Mathf.Clamp01((r - inner) / Mathf.Max(0.02f, 0.98f - inner) * 1.4f);
+        return new Color(1f, 1f, 1f, a * k * Mathf.Clamp01(back * 0.5f));
+    }, FilterMode.Bilinear));
+
+    // 地割れ（半径 1unit。中心から四方へ枝分かれする割れ目。白。色は SpriteRenderer で付ける。形はいつも同じ：使うときに回す）
+    public static Sprite GroundCrack
+    {
+        get
+        {
+            if (groundCrack != null) return groundCrack;
+            System.Random rnd = new System.Random(7);
+            float Range(float lo, float hi) => lo + (hi - lo) * (float)rnd.NextDouble();
+            List<Vector2> from = new List<Vector2>(), to = new List<Vector2>();
+            List<float> width = new List<float>();
+            void Add(Vector2 a, Vector2 b, float w)
+            {
+                from.Add(a);
+                to.Add(b);
+                width.Add(w);
+            }
+            const int arms = 8;
+            for (int i = 0; i < arms; i++)
+            {
+                float angle = (i + Range(-0.3f, 0.3f)) / arms * Mathf.PI * 2f;
+                float length = Range(0.7f, 0.95f);
+                Vector2 p = Vector2.zero;
+                const int joints = 4;
+                for (int j = 1; j <= joints; j++)
+                {
+                    Vector2 q = Polar(length * j / joints, angle + Range(-0.16f, 0.16f));
+                    Add(p, q, Mathf.Lerp(0.03f, 0.008f, j / (float)joints));
+                    if (j == 2) Add(q, q + Polar(Range(0.15f, 0.28f), angle + (rnd.Next(2) == 0 ? 0.8f : -0.8f)), 0.009f);
+                    p = q;
+                }
+            }
+            groundCrack = Make(192, 1f, (ux, uy) =>
+            {
+                Vector2 p = new Vector2(ux, uy);
+                float a = 0f;
+                for (int i = 0; i < from.Count; i++) a = Mathf.Max(a, Mathf.Clamp01((width[i] - SegmentDistance(p, from[i], to[i])) * 90f + 0.5f));
+                return new Color(1f, 1f, 1f, a * 0.85f);
+            }, FilterMode.Bilinear);
+            return groundCrack;
+        }
+    }
 
     // 照準（1 マスぶん。白い輪と十字。色は SpriteRenderer で付ける：追っている間は黄・固まったら赤。弓・軍銃兵）
     public static Sprite Reticle => reticle != null ? reticle : (reticle = Make(96, 0.5f, (ux, uy) =>
@@ -75,7 +129,7 @@ public static partial class MagicSprites
     }, FilterMode.Bilinear));
 
     // 金棒（+X 向き。基準点は持ち手の端。長さ 1unit × 太さ 0.5unit。向きの印・薙ぎ払いの演出に使う）
-    public static Sprite Club => club != null ? club : (club = Make(128, 0.5f, (ux, uy) =>
+    public static Sprite Club => club != null ? club : (club = Make(256, 0.5f, (ux, uy) =>
     {
         // 持ち手（細い）から先（太い）へ。ux = -1（持ち手の端）〜 1（先）
         float t = (ux + 1f) * 0.5f;

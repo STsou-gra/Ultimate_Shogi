@@ -1071,7 +1071,7 @@ public static partial class MagicSprites
         if (raidBossId == null) return;
         // 討伐任務：ボスと武器・手下・照準・王将の盾・矢印（BossSprites.cs）
         _ = BossSprite(raidBossId); _ = BossWeapon(raidBossId);
-        _ = Reticle; _ = GuardRing; _ = BossArrow;
+        _ = Reticle; _ = GuardRing; _ = BossArrow; _ = SlashArc; _ = GroundCrack;
         foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type)) _ = MinionSprite(type);
     }
 

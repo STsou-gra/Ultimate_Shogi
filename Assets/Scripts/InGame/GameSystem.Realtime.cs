@@ -756,6 +756,14 @@ public partial class GameSystem
         return any;
     }
 
+    // 対局の時間が tick になるまでの秒（tick の間も滑らかに減る。過ぎていれば 0）。演出を対局の時間に合わせるのに使う（ボスの跳躍・振りかぶり）。
+    // 一時停止・停止世界の間は止まる
+    public float RealtimeSecUntil(int tick)
+    {
+        float part = timeStop != null ? 0f : Mathf.Clamp01(realtimeAccMs / MatchConfig.TickMs);
+        return Mathf.Max(0f, (tick - Policy.Now - part) * MatchConfig.TickMs / 1000f);
+    }
+
     // 落下の演出の進み具合（0 = 落ち始め 〜 1 = 着弾）。対局の時間に合わせるので、一時停止・停止世界の間は止まり、早送りなら速くなる
     public float MeteorProgress(MeteorStrike m)
     {

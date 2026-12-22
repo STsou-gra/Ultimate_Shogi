@@ -14,11 +14,12 @@ using DG.Tweening;
 //    攻撃の名前の一覧（予告・行動中の攻撃はその範囲も））
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // 一瞬の演出（ダメージ・攻撃の瞬間）だけ GameSystem.BossEventRaised で受ける。
+// ボスの体の動き（跳躍・1 歩）と武器の振り・攻撃ごとの爆発や砂ぼこりは BossView.Motion.cs（部品は Effect/BossAttackFx.cs）。
 // Board シーンに置いてある。ボスのパネル（BossHudCanvas）はシーンの部品で、討伐任務の対局のときだけ出す。
 // 盤上の表示はボスや盤に合わせて実行時に作る（駒の絵は Resources/RaidPiece、印は MagicSprites が実行時に作る。Effect/BossSprites.cs）
 // GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
 [DefaultExecutionOrder(100)]
-public class BossView : MonoBehaviour
+public partial class BossView : MonoBehaviour
 {
     [SerializeField] private GameSystem gameSystem;
     [SerializeField] private GameBoard gameBoard;
@@ -175,6 +176,7 @@ public class BossView : MonoBehaviour
         stepArrow.gameObject.SetActive(false);
         guardSr = NewSprite("Guard", MagicSprites.GuardRing, 12);
         guardSr.gameObject.SetActive(false);
+        BuildMotion();
         shotLine = NewSprite("ShotLine", MagicSprites.Square, 14);
         shotLine.gameObject.SetActive(false);
 
@@ -262,14 +264,7 @@ public class BossView : MonoBehaviour
 
     void UpdateBoss(BossState b, BossAiState ai, float dt, float pulse)
     {
-        Vector3 target = CenterOf(b, b.x, b.y);
-        if (!bossPlaced)
-        {
-            bossPos = target;
-            bossPlaced = true;
-        }
-        bossPos = Vector3.MoveTowards(bossPos, target, dt * 9f);
-        if ((bossPos - target).sqrMagnitude > 16f) bossPos = target; // 局面の読み込みなどで大きく飛んだ
+        UpdateMotion(b, ai, dt); // 地面の位置（bossPos）と高さ（BossView.Motion.cs）
 
         shakeTime = Mathf.Max(0f, shakeTime - dt);
         flashTime = Mathf.Max(0f, flashTime - dt);
@@ -298,7 +293,8 @@ public class BossView : MonoBehaviour
             bossSr.sprite = MagicSprites.BossSprite(b.id);
             clubSr.sprite = MagicSprites.BossWeapon(b.id);
         }
-        bossSr.transform.localPosition = bossPos + shake;
+        Vector3 body = bossPos + LiftOffset() + shake;
+        bossSr.transform.localPosition = body;
         float breathe = 1f + 0.015f * Mathf.Sin(Time.unscaledTime * 2.2f);
         if (dying) breathe = 1f + 0.1f * (deathTime / DeathBlastAt);
         bossSr.transform.localScale = new Vector3(b.w / 3f * BossPieceScale * breathe, b.h / 3f * BossPieceScale * breathe, 1f);
@@ -329,19 +325,17 @@ public class BossView : MonoBehaviour
             : Mathf.MoveTowards(bossSr.color.a, 0f, dt * 1.2f);
         c.a = alpha;
         bossSr.color = c;
+        ApplyMotion(b, alpha);
 
-        // 向きの印（金棒）：向いている側の端に置く。攻撃の瞬間は振る
+        // 向きの印（金棒）：ふだんは向いている側の端に置く。攻撃では大きく振る（UpdateWeapon）
         Vector2 dir = LocalDir(b.facingX, b.facingY);
         if (dir.sqrMagnitude < 0.01f) dir = Vector2.down;
         dir.Normalize();
         float baseAngle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
         float swing = swingTime > 0f ? Mathf.Lerp(-80f, 80f, 1f - swingTime / 0.3f) : -35f + 6f * Mathf.Sin(Time.unscaledTime * 2.2f);
         Vector2 side = new Vector2(-dir.y, dir.x);
-        Vector3 hand = bossPos + (Vector3)(dir * (b.h * 0.5f - 0.35f)) + (Vector3)(side * (b.w * 0.5f - 0.3f)) + new Vector3(0f, 0f, -0.01f);
-        clubSr.transform.localPosition = hand + shake;
-        clubSr.transform.localRotation = Quaternion.Euler(0f, 0f, baseAngle + swing);
-        clubSr.transform.localScale = new Vector3(1.25f, 1.25f, 1f);
-        clubSr.color = new Color(1f, 1f, 1f, alpha);
+        Vector3 hand = body + (Vector3)(dir * (b.h * 0.5f - 0.35f)) + (Vector3)(side * (b.w * 0.5f - 0.3f)) + new Vector3(0f, 0f, -0.01f);
+        UpdateWeapon(b, ai, alive, body, hand, baseAngle + swing, alpha);
     }
 
     // 予告の範囲（赤）・暴れ回りの次の 1 歩（橙）・攻撃が当たった瞬間（白っぽく光る）
@@ -429,7 +423,7 @@ public class BossView : MonoBehaviour
     void UpdateStepArrow(BossState b, BossAiState ai)
     {
         bool moving = ai.phase == BossAiState.Acting || ai.phase == BossAiState.Telegraph;
-        bool show = b.hp > 0 && !b.dormant && moving && ai.hasNext && (ai.next.x != b.x || ai.next.y != b.y);
+        bool show = b.hp > 0 && !b.dormant && moving && !airborne && ai.hasNext && (ai.next.x != b.x || ai.next.y != b.y);
         stepArrow.gameObject.SetActive(show);
         if (!show) return;
         Vector3 from = CenterOf(b, b.x, b.y);
@@ -551,9 +545,15 @@ public class BossView : MonoBehaviour
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.Attack:
-                swingTime = 0.3f;
                 attackFlashTime = 0.3f;
                 attackFlashCells = e.Cells;
+                OnBossAttack(gameSystem.Boss, e);
+                break;
+            case BossEventType.Step:
+                OnBossStep(gameSystem.Boss, e);
+                break;
+            case BossEventType.Deployed:
+                OnBossDeployed(gameSystem.Boss, e);
                 break;
             case BossEventType.KingHit:
                 AddPopup("-1", e.At, new Color(1f, 0.4f, 0.4f, 1f), 6f);
@@ -570,6 +570,7 @@ public class BossView : MonoBehaviour
                 AddPopup("防いだ！", e.At, new Color(0.6f, 0.9f, 1f, 1f), 5.5f);
                 break;
             case BossEventType.GuardStart:
+                OnBossGuard(gameSystem.Boss);
                 AddPopup("守備", new MatchSquare(gameSystem.Boss.x + 1, gameSystem.Boss.y + 1), new Color(0.6f, 0.9f, 1f, 1f), 7f);
                 nextHudRefresh = 0f;
                 break;
