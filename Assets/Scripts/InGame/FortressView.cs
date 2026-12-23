@@ -6,12 +6,14 @@ using TMPro;
 //  ・出口：閉じている間は灰、開いたら水色に光る（第 4 階層は 5一 だけ）
 //  ・第 2 階層のスイッチ：押す前は黄に光り、押したら緑
 //  ・第 3 階層：狙撃手を置くマス（2八・8八）の目印 ／ 第 4 階層：門の番兵の持ち場
+//  ・天空要塞・月面要塞（難易度違い。BossDef.StageColor）：床に舞台の色を重ね、奈落も舞台の色（天空要塞は明るい空・月面要塞は暗い青緑）でゆらめかせる
 // 毎フレーム GameSystem のマスと RaidState を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // GameSystem.SetupRaid が要塞の対局のときに作る（シーンには置かない）
 [DefaultExecutionOrder(101)]
 public class FortressView : MonoBehaviour
 {
     private static readonly Color VoidColor = new Color(0.03f, 0.02f, 0.07f, 0.97f);
+    private const float StageFloorAlpha = 0.86f;
     private static readonly Color ExitOpenColor = RuntimeUi.Hex(0x18ffff);
     private static readonly Color ExitClosedColor = RuntimeUi.Hex(0x90a4ae);
     private static readonly Color SwitchColor = RuntimeUi.Hex(0xffd600);
@@ -20,6 +22,7 @@ public class FortressView : MonoBehaviour
     private static readonly Color GuardPostColor = RuntimeUi.Hex(0xff5252);
 
     private GameSystem gameSystem;
+    private BossView bossView;
     private GameBoard gameBoard;
     private TMP_FontAsset font;
     private Transform root;
@@ -28,6 +31,7 @@ public class FortressView : MonoBehaviour
 
     private const int Cells = BoardCells.Size * BoardCells.Size;
     private readonly SpriteRenderer[] voidSr = new SpriteRenderer[Cells];
+    private readonly SpriteRenderer[] floorSr = new SpriteRenderer[Cells];   // 舞台の色を重ねる床（舞台の色のない要塞では出さない）
     private readonly SpriteRenderer[] markSr = new SpriteRenderer[Cells];
     private readonly TextMeshPro[] markText = new TextMeshPro[Cells];
     private readonly string[] shownText = new string[Cells];
@@ -35,6 +39,7 @@ public class FortressView : MonoBehaviour
     void Start()
     {
         gameSystem = FindAnyObjectByType<GameSystem>();
+        bossView = FindAnyObjectByType<BossView>();
         gameBoard = FindAnyObjectByType<GameBoard>();
         font = RuntimeUi.LoadFont();
     }
@@ -67,6 +72,13 @@ public class FortressView : MonoBehaviour
                 v.color = VoidColor;
                 v.gameObject.SetActive(false);
                 voidSr[i] = v;
+
+                // 床：陣地の色分け（z = -0.01）の上、炎上・壁の表示（BoardCellView。同じ並び順で z = -0.02）の下（SkyView の空と同じ）
+                SpriteRenderer f = NewSprite($"Floor_{x}_{y}", MagicSprites.Square, baseOrder);
+                f.transform.localPosition = new Vector3(at.x, at.y, -0.012f);
+                f.transform.localScale = new Vector3(0.97f, 0.97f, 1f);
+                f.gameObject.SetActive(false);
+                floorSr[i] = f;
 
                 SpriteRenderer m = NewSprite($"Mark_{x}_{y}", MagicSprites.Square, baseOrder + 2);
                 m.transform.localPosition = new Vector3(at.x, at.y, -0.018f);
@@ -130,13 +142,26 @@ public class FortressView : MonoBehaviour
         bool exitOpen = FortressRules.ExitOpen(r);
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f);
         BoardCells cells = gameSystem.Cells;
+        BossDef def = gameSystem.BossDefinition;
+        bool stage = def != null && def.StageColor != 0;
+        Color stageColor = stage ? RuntimeUi.Hex(def.StageColor) : Color.clear;
+        Color stageVoid = stage ? RuntimeUi.Hex(def.StageVoidColor) : VoidColor;
 
         for (int x = 0; x < BoardCells.Size; x++)
         {
             for (int y = 0; y < BoardCells.Size; y++)
             {
                 int i = GameHelper.CalcPanelNum(x, y);
-                voidSr[i].gameObject.SetActive(sealedFloor && cells.IsBroken(x, y));
+                bool broken = cells.IsBroken(x, y);
+                voidSr[i].gameObject.SetActive(sealedFloor && broken);
+                floorSr[i].gameObject.SetActive(stage && !broken && (bossView == null || !bossView.IsCellLit(x, y))); // 攻撃の予告のマスは床を外す（明るい床に赤が埋もれないように）
+                if (stage)
+                {
+                    floorSr[i].color = WithAlpha(stageColor, StageFloorAlpha);
+                    // 奈落：マスごとにずらして、雲・星明かりのようにゆっくりゆらめかせる
+                    float drift = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 0.7f + x * 1.9f + y * 2.7f);
+                    voidSr[i].color = WithAlpha(Color.Lerp(stageVoid, stageColor, 0.22f * drift), VoidColor.a);
+                }
 
                 Color mark = Color.clear;
                 string text = null;
@@ -167,7 +192,7 @@ public class FortressView : MonoBehaviour
                 SpriteRenderer m = markSr[i];
                 bool hasMark = mark.a > 0f;
                 if (m.gameObject.activeSelf != hasMark) m.gameObject.SetActive(hasMark);
-                if (hasMark) m.color = mark;
+                if (hasMark) m.color = stage ? WithAlpha(mark, Mathf.Min(0.9f, mark.a * 2f)) : mark; // 明るい床でも印が見えるように濃くする
 
                 if (text != null || markText[i] != null)
                 {

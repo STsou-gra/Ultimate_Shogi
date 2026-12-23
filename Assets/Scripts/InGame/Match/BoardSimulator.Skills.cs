@@ -166,7 +166,7 @@ public static partial class BoardSimulator
     // 駒 p が (x, y) に入れるか（SpecialContext.CanLandOn：破壊マス以外の 空き / 相手の駒 / 火薬）
     static bool CanLandOn(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
-        if (!BoardCells.InBounds(x, y) || s.IsBroken(x, y)) return false;
+        if (!BoardCells.InBounds(x, y) || s.IsBroken(x, y) || s.IsSkyFor(p, x, y)) return false; // 飛竜：翼のない駒は空へ跳べない
         if (s.BossAt(x, y)) return true; // 討伐任務：ボスのマスにも跳べる（攻撃して跳ね返る）
         SnapshotPiece t = s.At(x, y);
         if (t != null && t.owner != p.owner && !PieceRules.IsExplosive(t.type) && s.IsShieldedByWall(x, y)) return false; // 防壁に守られた駒のマスには入れない
@@ -181,7 +181,7 @@ public static partial class BoardSimulator
         int y = p.y;
         for (int x = p.x + f; BoardCells.InBounds(x, y); x += f)
         {
-            if (s.IsBroken(x, y)) break;
+            if (s.IsBroken(x, y) || s.IsSkyFor(p, x, y)) break;
             if (s.BossAt(x, y))
             {
                 path.Add(new MatchSquare(x, y)); // ボスに突っ込む → 攻撃して跳ね返る（討伐任務）
@@ -344,7 +344,7 @@ public static partial class BoardSimulator
             return;
         }
         SnapshotPiece d = s.At(tx, ty);
-        if (!s.IsBroken(tx, ty) && (d == null || PieceRules.IsExplosive(d.type))) Step(s, q, tx, ty, false); // ボスのマスへ押されたら、押された駒の種類のダメージ
+        if (!s.IsBroken(tx, ty) && !s.IsSkyFor(q, tx, ty) && (d == null || PieceRules.IsExplosive(d.type))) Step(s, q, tx, ty, false); // ボスのマスへ押されたら、押された駒の種類のダメージ
     }
 
     // ------------------------------------------------------------
@@ -1118,7 +1118,7 @@ public static partial class BoardSimulator
         int f = Forward(p.Owner);
         int fromX = p.x, tx = p.x + f, ty = p.y;
         SnapshotPiece q = BoardCells.InBounds(tx, ty) ? s.At(tx, ty) : null;
-        if (BoardCells.InBounds(tx, ty) && !s.IsBroken(tx, ty) && !s.BossAt(tx, ty) && (q == null || PieceRules.IsExplosive(q.type)))
+        if (BoardCells.InBounds(tx, ty) && !s.IsBroken(tx, ty) && !s.IsSkyFor(p, tx, ty) && !s.BossAt(tx, ty) && (q == null || PieceRules.IsExplosive(q.type)))
         {
             if (Step(s, p, tx, ty, false) != true) return;
             if (CanPromote(p, fromX, p.x)) p.promoted = true;

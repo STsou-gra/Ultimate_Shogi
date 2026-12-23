@@ -118,18 +118,18 @@ public static class PieceRules
         return cells != null && cells.IsWall(x, y);
     }
 
-    // 駒 p にとって (x, y) が入れない・通れないマスか（破壊マス・壁。翼の駒は破壊マスにも入れるが、壁は通れない）
+    // 駒 p にとって (x, y) が入れない・通れないマスか（破壊マス・空・壁。翼の駒は破壊マス・空にも入れるが、壁は通れない）
     public static bool IsBlockedFor(BoardCells cells, GamePiece p, int x, int y)
     {
         if (cells == null) return false;
-        return IsWallCell(cells, x, y) || (cells.IsBroken(x, y) && !HasWing(p));
+        return IsWallCell(cells, x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !HasWing(p));
     }
 
-    // 駒の種類 type を (x, y) に打てないマスか（持ち駒は駒がないので種類で判定する。鳥は破壊マスにも打てる）
+    // 駒の種類 type を (x, y) に打てないマスか（持ち駒は駒がないので種類で判定する。鳥は破壊マス・空にも打てる）
     public static bool IsBlockedForType(BoardCells cells, PieceType type, int x, int y)
     {
         if (cells == null) return false;
-        return IsWallCell(cells, x, y) || (cells.IsBroken(x, y) && !IsWingType(type));
+        return IsWallCell(cells, x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !IsWingType(type));
     }
 
     // 駒 p が (x, y) に入ると消失するマスか（炎上・落とし穴。翼の駒には効かない）

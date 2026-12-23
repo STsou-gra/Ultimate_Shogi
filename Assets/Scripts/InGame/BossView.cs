@@ -40,6 +40,7 @@ public partial class BossView : MonoBehaviour
 
     private static readonly Color WarnColor = RuntimeUi.Hex(0xff1744);      // 予告の範囲
     private static readonly Color StepColor = RuntimeUi.Hex(0xff9100);      // 暴れ回りの次の 1 歩
+    private static readonly Color BreathColor = RuntimeUi.Hex(0xff5a00);    // 炎の息を吐いている範囲
     private static readonly Color MinionArrowColor = RuntimeUi.Hex(0xffab40);
     private static readonly Color HarmlessColor = RuntimeUi.Hex(0x536dfe);  // 駒に当てない予告（出陣命令）
     private static readonly Color AimTrackColor = RuntimeUi.Hex(0xffd600);  // 照準：駒を追っている
@@ -240,6 +241,7 @@ public partial class BossView : MonoBehaviour
         UpdateLabel(b, ai, secLeft, pulse);
         UpdateStepArrow(b, ai);
         UpdateMinionArrows();
+        UpdateBreath(b, ai);
         UpdateAims(b, ai, pulse, dt);
         UpdatePopups(dt);
 
@@ -303,6 +305,7 @@ public partial class BossView : MonoBehaviour
         Color c = Color.white;
         bool guarding = alive && BossEngine<GamePiece>.IsInvulnerable(b); // 守備：赤くせず、青いバリアを出す
         bool raging = alive && !guarding && (ai.phase == BossAiState.Acting || (ai.phase == BossAiState.Telegraph && !ai.hasCells));
+        bool breathing = raging && IsBreathing(ai);
         guardSr.gameObject.SetActive(guarding);
         if (guarding)
         {
@@ -315,7 +318,8 @@ public partial class BossView : MonoBehaviour
             guardSr.color = gc;
             c = Color.Lerp(Color.white, new Color(0.7f, 0.9f, 1f, 1f), 0.5f);
         }
-        if (raging) c = Color.Lerp(Color.white, new Color(1f, 0.25f, 0.2f, 1f), 0.35f + 0.45f * pulse);
+        if (raging && breathing) c = Color.Lerp(Color.white, new Color(1f, 0.82f, 0.68f, 1f), 0.4f + 0.6f * pulse); // 炎の息：炎に照らされる
+        else if (raging) c = Color.Lerp(Color.white, new Color(1f, 0.25f, 0.2f, 1f), 0.35f + 0.45f * pulse);
         if (ai.phase == BossAiState.Resting && alive) c = new Color(0.72f, 0.72f, 0.8f, 1f); // 休憩中
         if (flashTime > 0f) c = Color.Lerp(c, new Color(1f, 1f, 0.6f, 1f), flashTime / 0.25f);
         if (dying) c = Color.Lerp(new Color(1f, 0.3f, 0.2f, 1f), Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 40f));
@@ -336,6 +340,7 @@ public partial class BossView : MonoBehaviour
         Vector2 side = new Vector2(-dir.y, dir.x);
         Vector3 hand = body + (Vector3)(dir * (b.h * 0.5f - 0.35f)) + (Vector3)(side * (b.w * 0.5f - 0.3f)) + new Vector3(0f, 0f, -0.01f);
         UpdateWeapon(b, ai, alive, body, hand, baseAngle + swing, alpha);
+        UpdateAura(b, ai, body, alive, dying, alpha);
     }
 
     // 予告の範囲（赤）・暴れ回りの次の 1 歩（橙）・攻撃が当たった瞬間（白っぽく光る）
@@ -351,6 +356,11 @@ public partial class BossView : MonoBehaviour
             Color warn = atk != null && atk.Retarget ? (ai.aim.locked ? AimLockColor : AimTrackColor) : atk != null && atk.Harmless ? HarmlessColor : WarnColor;
             float a = atk != null && atk.Retarget && !ai.aim.locked ? 0.2f + 0.15f * pulse : 0.28f + 0.3f * pulse;
             foreach (MatchSquare c in ai.cells) Paint(c, warn, a);
+        }
+        if (alive && IsBreathing(ai) && ai.cells != null)
+        {
+            // 炎の息：吐いている間は範囲じゅうに当たり判定があるので、濃い炎の色で光らせ続ける
+            foreach (MatchSquare c in ai.cells) Paint(c, BreathColor, 0.6f + 0.15f * Mathf.Sin(Time.unscaledTime * 13f + c.x * 1.7f + c.y * 2.3f));
         }
         if (alive && ai.phase == BossAiState.Acting && ai.hasNext)
         {
@@ -368,6 +378,24 @@ public partial class BossView : MonoBehaviour
         {
             foreach (MatchSquare c in attackFlashCells) Paint(c, new Color(1f, 0.9f, 0.6f, 1f), 0.85f * (attackFlashTime / 0.3f));
         }
+    }
+
+    // 炎の息を吐いている途中か
+    static bool IsBreathing(BossAiState ai)
+    {
+        if (ai.phase != BossAiState.Acting) return false;
+        BossAttackDef atk = BossAttacks.ById(ai.attack);
+        return atk != null && atk.IsBreath;
+    }
+
+    // 攻撃・手下の名前を、ボスの難易度の呼び名に直す（黄鬼王なら「小赤鬼号令」→「小黄鬼号令」）
+    static string TextOf(BossState b, string text) => b != null && b.Def != null ? b.Def.TextOf(text) : text;
+
+    // このフレームに (x, y) を予告・攻撃の色で光らせているか（要塞の舞台の床は、光らせるマスを空ける。FortressView）
+    public bool IsCellLit(int x, int y)
+    {
+        SpriteRenderer sr = cellSr[GameHelper.CalcPanelNum(x, y)];
+        return sr != null && sr.gameObject.activeSelf;
     }
 
     void Paint(MatchSquare c, Color color, float alpha)
@@ -413,13 +441,14 @@ public partial class BossView : MonoBehaviour
             labelAtk = atk;
             labelActing = acting;
             labelSec = secLeft;
-            label.text = acting ? $"{atk.Name}中  <size=140%>{secLeft}</size>" : $"{atk.Name}  <size=140%>{secLeft}</size>";
+            string atkName = TextOf(b, atk.Name);
+            label.text = acting ? $"{atkName}中  <size=140%>{secLeft}</size>" : $"{atkName}  <size=140%>{secLeft}</size>";
         }
         label.color = Color.Lerp(Color.white, new Color(1f, 0.85f, 0.3f, 1f), pulse);
         label.transform.localPosition = new Vector3(Mathf.Clamp(at.x, -2.6f, 2.6f), at.y, -0.2f);
     }
 
-    // 暴れ回りの次の 1 歩の矢印（ボスの中心から行き先の中心へ）。大魔王の進撃・跳躍は予告の間、行き先へ
+    // 暴れ回りの次の 1 歩の矢印（ボスの中心から行き先の中心へ）。大魔王の進撃・跳躍と飛竜の突進は予告の間、行き先へ
     void UpdateStepArrow(BossState b, BossAiState ai)
     {
         bool moving = ai.phase == BossAiState.Acting || ai.phase == BossAiState.Telegraph;
@@ -564,7 +593,7 @@ public partial class BossView : MonoBehaviour
                 if (e.Result == BossEvent.Guarded) AddPopup("盾", e.At, new Color(0.6f, 0.9f, 1f, 1f), 4.5f);
                 break;
             case BossEventType.MinionSpawned:
-                AddPopup(e.Piece is GamePiece mp ? PieceNames.Full(mp.type) : "手下", e.At, new Color(1f, 0.6f, 0.4f, 1f), 3.6f);
+                AddPopup(e.Piece is GamePiece mp ? TextOf(gameSystem.Boss, PieceNames.Full(mp.type)) : "手下", e.At, new Color(1f, 0.6f, 0.4f, 1f), 3.6f);
                 break;
             case BossEventType.Guarded:
                 AddPopup("防いだ！", e.At, new Color(0.6f, 0.9f, 1f, 1f), 5.5f);
@@ -572,6 +601,14 @@ public partial class BossView : MonoBehaviour
             case BossEventType.GuardStart:
                 OnBossGuard(gameSystem.Boss);
                 AddPopup("守備", new MatchSquare(gameSystem.Boss.x + 1, gameSystem.Boss.y + 1), new Color(0.6f, 0.9f, 1f, 1f), 7f);
+                nextHudRefresh = 0f;
+                break;
+            case BossEventType.BreathStart:
+                OnBreathStart(gameSystem.Boss, e);
+                nextHudRefresh = 0f;
+                break;
+            case BossEventType.BreathEnd:
+                OnBreathEnd(e);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.WallHit:
@@ -593,7 +630,7 @@ public partial class BossView : MonoBehaviour
                 break;
             case BossEventType.FloorStart:
                 // 要塞：新しい階層（盤の中央に階層の名前）
-                AddPopup(FortressRules.FloorTitle(e.Hits), new MatchSquare(4, 4), new Color(1f, 0.85f, 0.35f, 1f), 6.5f);
+                AddPopup(FortressRules.FloorTitle(e.Hits, gameSystem.BossDefinition), new MatchSquare(4, 4), new Color(1f, 0.85f, 0.35f, 1f), 6.5f);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.FloorOpen:
@@ -707,18 +744,18 @@ public partial class BossView : MonoBehaviour
             return false;
         }
         BossDef def = b.Def;
-        string objective = FortressRules.Objective(r);
-        int max = def != null ? def.KingMaxHits : 3;
+        string objective = FortressRules.Objective(r, def);
+        int max = def.KingMaxHits;
         string key = $"{r.floor}|{objective}|{r.kingHits}|{max}|{b.maxHp}";
         if (key == fortressHudKey) return true;
         fortressHudKey = key;
         hudShown = false;
 
-        headerText.text = $"【要塞】 {FortressRules.FloorTitle(r.floor)}";
-        hpText.text = $"{(def != null ? def.PieceName : "ボス")} HP {b.maxHp}（第 {FortressRules.BossFloor} 階層で待つ）";
+        headerText.text = $"【{def.Name}】 {FortressRules.FloorTitle(r.floor, def)}";
+        hpText.text = $"{def.PieceName} HP {b.maxHp}（第 {FortressRules.BossFloor} 階層で待つ）";
         hpFill.rectTransform.anchorMax = new Vector2(1f, 1f);
         hpFill.rectTransform.offsetMax = new Vector2(-2f, -2f);
-        hpFill.color = RuntimeUi.Hex(0x6a1b9a);
+        hpFill.color = RuntimeUi.Hex(def.Color);
         stateText.text = FortressRules.ExitOpen(r) ? $"<color=#80FFFF>{objective}</color>" : $"<color=#FFD54A>{objective}</color>";
 
         SetKingHp(max - r.kingHits, max);
@@ -808,7 +845,8 @@ public partial class BossView : MonoBehaviour
         if (defChanged)
         {
             // 要塞は第 5 階層の名前を肩書きにする
-            string title = def != null && def.IsFortress ? FortressRules.FloorTitle(FortressRules.BossFloor) : def != null ? def.Title : null;
+            string title = def != null && def.IsFortress ? FortressRules.FloorTitle(FortressRules.BossFloor, def) : def != null ? def.Title : null;
+            if (def != null && !def.IsShogiBoss && def.HasLevels) title = $"{(def.AuraColor != 0 ? $"<color=#{def.AuraColor:X6}>{KishiLevels.Label(def.Level)}</color>" : KishiLevels.Label(def.Level))}　{title}"; // 難易度
             headerText.text = !string.IsNullOrEmpty(title) ? $"【ボス】 {name}　<size=70%>{title}</size>" : $"【ボス】 {name}";
         }
 
@@ -838,8 +876,8 @@ public partial class BossView : MonoBehaviour
             hudSecLeft = secLeft;
             if (dead) stateText.text = soldiers > 0 ? $"<color=#FFD54A>{name}は倒れた！ 残りの兵 {soldiers} 体を全滅させよう</color>" : "討伐成功！";
             else if (timeStopped) stateText.text = "時間停止中";
-            else if (ai.phase == BossAiState.Telegraph && atk != null) stateText.text = $"<color=#FF8A80>「{atk.Name}」まで {secLeft} 秒</color>";
-            else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{atk.Name}」中　残り {secLeft} 秒</color>";
+            else if (ai.phase == BossAiState.Telegraph && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」まで {secLeft} 秒</color>";
+            else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」中　残り {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Resting) stateText.text = $"<color=#69F0AE>攻撃のチャンス！</color>　あと {secLeft} 秒";
             else stateText.text = $"次の攻撃の予告まで {secLeft} 秒";
         }
@@ -878,13 +916,14 @@ public partial class BossView : MonoBehaviour
                     if (isCurrent) currentAtk = a;
                     if (!firstName) sb.Append("<color=#6A6A78>・</color>");
                     firstName = false;
-                    sb.Append(isCurrent ? $"<color=#FF8A80><b>▶{a.Name}</b></color>" : $"<color=#E0E0E8>{a.Name}</color>");
+                    sb.Append(isCurrent ? $"<color=#FF8A80><b>▶{def.TextOf(a.Name)}</b></color>" : $"<color=#E0E0E8>{def.TextOf(a.Name)}</color>");
                 }
                 sb.Append('\n');
                 if (currentAtk != null)
                 {
-                    string tele = currentAtk.TelegraphSec > 0f ? $"予告 {currentAtk.TelegraphSec:0} 秒" : "予告なし";
-                    sb.Append($"<color=#FF8A80>{currentAtk.Summary}（{tele}）</color>\n");
+                    float teleSec = def.TelegraphOf(currentAtk);
+                    string tele = teleSec > 0f ? $"予告 {teleSec:0.#} 秒" : "予告なし";
+                    sb.Append($"<color=#FF8A80>{def.TextOf(currentAtk.Summary)}（{tele}）</color>\n");
                 }
                 if (def.MinionsOutliveBoss) sb.Append($"<color=#FFD54A>勝ち：HP 0 ＋ 兵の全滅（残り {soldiers} 体。防壁は残ってよい）</color>\n");
             }

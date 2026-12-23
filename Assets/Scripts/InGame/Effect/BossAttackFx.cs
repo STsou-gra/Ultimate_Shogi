@@ -12,6 +12,7 @@ public class BossAttackFx : MonoBehaviour
     private static readonly Color[] DustColors = { RuntimeUi.Hex(0xd7ccc8), RuntimeUi.Hex(0xbcaaa4), RuntimeUi.Hex(0xa1887f), RuntimeUi.Hex(0x8d6e63) };
     private static readonly Color[] DirtColors = { RuntimeUi.Hex(0x5d4037), RuntimeUi.Hex(0x3e2723), RuntimeUi.Hex(0x8d6e63) };
     private static readonly Color[] SmokeColors = { RuntimeUi.Hex(0x3e2723), RuntimeUi.Hex(0x4e342e), RuntimeUi.Hex(0x424242) };
+    private static readonly Color[] FlameColors = { RuntimeUi.Hex(0xff3d00), RuntimeUi.Hex(0xff9100), RuntimeUi.Hex(0xffd600) };
     private static readonly Color FireColor = RuntimeUi.Hex(0xff9100);
     private static readonly Color CoreColor = RuntimeUi.Hex(0xfff3c4);
     private static readonly Color CrackColor = RuntimeUi.Hex(0x1b0f0a);
@@ -91,6 +92,19 @@ public class BossAttackFx : MonoBehaviour
         smoke.count = light ? 2 : 4; smoke.colors = SmokeColors; smoke.speed = 70f * PX; smoke.life = 0.8f; smoke.size = 0.5f * power;
         smoke.gravity = -40f * PX; smoke.grow = 1.2f; smoke.shrink = false; smoke.alpha = 0.5f; smoke.drag = 0.96f;
         fx.Burst(pos, smoke);
+    }
+
+    // 炎のかたまり（炎の息。膨らむ火の玉と、立ちのぼる火の粉）。size は大きさ（1 = 1 マス）
+    public void Flame(Vector2 at, float size)
+    {
+        if (!Ready()) return;
+        Vector3 pos = World(at);
+        Ball(pos, FireColor, 1.2f * size, 0.36f);
+        Ball(pos, CoreColor, 0.6f * size, 0.24f);
+        PieceFx.BurstOptions sparks = PieceFx.BurstOptions.Default;
+        sparks.count = 3; sparks.colors = FlameColors; sparks.speed = 150f * PX * size;
+        sparks.life = 0.5f; sparks.size = 0.24f; sparks.gravity = -160f * PX;
+        fx.Burst(pos, sparks);
     }
 
     static Color Fade(Color c, float a) => new Color(c.r, c.g, c.b, a);

@@ -10,9 +10,9 @@ using TMPro;
 // ボスのカード（BossCardView）はシーンのヒエラルキーに、ボスの数だけ並べてある。一番右は選べない「coming soon！」のカード。
 // ボスを足したときは、カードを複製して bossId を変える（文はボスの定義から入る）。
 // まだ移植していないボス（BossDef.Implemented = false）のカードは選べない（「準備中」）。
-// ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は、難易度を選んでから（KishiLevelPicker）、
-// 編成がないので魔法スキルの編成の画面（OrganizationScene）へ進む。
-// シーンにカードのないボス（棋士）は、ボスのカードを複製して足す（AddMissingCards）。
+// 難易度のあるボス（今は全部）は、先に難易度を選ぶ（KishiLevelPicker）。
+// ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は編成がないので、魔法スキルの編成の画面（OrganizationScene）へ進む。
+// シーンにカードのないボス（棋士・要塞・飛竜）は、ボスのカードを複製して足す（AddMissingCards）。
 // 操作：マウス、またはキーボード・パッド（← → で選ぶ・↓ で下のボタンへ・Enter / A で決定・Esc / B で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 // 右下の「ランキング」（キーボード R・パッド Y）で、選んでいるボスの本日のランキングを出す（RaidRankingView。ボタンは実行時に作る）
 // 展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：設定のボス（raidBosses）のカードだけをその順に並べ、
@@ -54,7 +54,8 @@ public class BossSelectView : MonoBehaviour
         }
         AddRankingButton();
         if (notice != null) notice.text = ExhibitionConfig.RaidOnly ? "ボスを選ぶと、おまかせの編成ですぐバトル！" : "";
-        focus = System.Array.FindIndex(cards, c => c.Selectable && c.BossId == MatchSetup.LastBossId);
+        BossDef last = BossDefs.ById(MatchSetup.LastBossId); // 難易度違いの定義なら、元のボスのカード
+        focus = System.Array.FindIndex(cards, c => c.Selectable && last != null && c.BossId == last.GroupId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
         Refresh();
     }
@@ -219,10 +220,10 @@ public class BossSelectView : MonoBehaviour
         }
         MatchSetup.LastBossId = def.Id;
         leaving = true;
-        if (def.IsShogiBoss)
+        if (def.HasLevels)
         {
-            // 棋士戦：先に難易度（NORMAL・HARD・EX-HARD）を選ぶ。戻ったらボス選択を続ける
-            KishiLevelPicker.Open(def.Name, _ => Go(def), () =>
+            // 先に難易度（NORMAL・HARD・EX-HARD）を選ぶ。戻ったらボス選択を続ける
+            KishiLevelPicker.Open(def, level => Go(BossDefs.OfLevel(def, level)), () =>
             {
                 leaving = false;
                 openedFrame = Time.frameCount; // 閉じたキー（Esc・B）を「タイトルに戻る」として読まない
@@ -232,14 +233,15 @@ public class BossSelectView : MonoBehaviour
         Go(def);
     }
 
-    // 選んだボスの対局・編成へ進む（棋士戦は難易度を選んだあと）
+    // 選んだボスの対局・編成へ進む（難易度のあるボスは難易度を選んだあと。def はその難易度の定義。棋士だけは MatchSetup.KishiLevel で分かれる）
     void Go(BossDef def)
     {
-        ExhibitionRaidBoss exhibition = ExhibitionConfig.RaidOnly ? ExhibitionConfig.Current.RaidBoss(def.Id) : null;
+        MatchSetup.LastBossId = def.Id;
+        ExhibitionRaidBoss exhibition = ExhibitionConfig.RaidOnly ? ExhibitionConfig.Current.RaidBoss(def.GroupId) : null;
         if (exhibition != null)
         {
             // 展示：編成の画面を通らずに対局へ
-            ExhibitionSetup.StartRaid(exhibition);
+            ExhibitionSetup.StartRaid(exhibition, def);
             return;
         }
         if (def.IsShogiBoss)

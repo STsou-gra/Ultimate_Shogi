@@ -11,6 +11,7 @@ public class BossAttackEntry
     public string Id;        // BossAttacks の Id
     public int Weight;       // 重み付きの抽選の重み
     public bool NoRepeat;    // 2 回続けない
+    public bool NeedsPrey;   // 今の位置で範囲にプレイヤーの駒が 1 枚もいなければ、抽選から外す（飛竜のしっぽ：空の上で空振りし続けないように）
 }
 
 // ボスの席の初期配置の駒（Prototype のボスの定義の enemies。大将軍の陣）
@@ -57,11 +58,55 @@ public class BossDef
     // 要塞（アドベンチャー形式のボス）か：回廊の階層を 1 つずつ進み、最後の階層で盤上のボス（大魔王）と戦う（Match/FortressEngine.cs）。
     // プレイヤーは王将 1 枚で始まり、使える力（持ち駒・錬成・魔法）は階層を進むと増える。初期配置は選ばない（錬成駒と魔法だけ編成する）
     public bool IsFortress;
+    // 盤上のボスで、プレイヤーが王将 1 枚で始まるか（飛竜）。初期配置は選ばず、錬成駒と魔法だけ編成する。錬成は対局の始めから使える
+    public bool KingOnlyStart;
+    // 初期配置を選ばないボスか（要塞・飛竜。編成は RaidRules.KingStartFormation）
+    public bool NoPlacement => IsFortress || KingOnlyStart;
     // 盤上のボスの駒の名前（ボスの名前 Name と違うとき。要塞 → 大魔王）。なければ Name
     public string BossName;
     public string PieceName => string.IsNullOrEmpty(BossName) ? Name : BossName;
     // 編成に関係なく、いつも錬成できる駒（要塞：歩・狙撃手。錬成駒の枠は使わない）
     public PieceType[] FixedForgeTypes = new PieceType[0];
+
+    // 難易度のあるボス（棋士のほかの全部）：難易度ごとに別の定義（Id も別。名前・色・攻撃の速さなども別にできる）で、棋譜・局面・ハッシュには難易度ごとの Id が入る。
+    // ボス選択のカード（BossDefs.All）・絵・ランキングは、いちばん下の難易度の定義（元のボス。GroupId）でまとめる。
+    // 棋士戦の難易度はモードで分かれる（GameModes.ShogiRaidOf）ので、ここは使わない
+    public string BaseId;                       // 元のボスの Id（自分が元なら空）
+    public int Level;                           // この定義の難易度（KishiLevels：0 = NORMAL・1 = HARD・2 = EX-HARD）
+    public string[] LevelIds = new string[0];   // 難易度ごとの定義の Id（NORMAL から順。難易度のないボスは空）
+    public string GroupId => string.IsNullOrEmpty(BaseId) ? Id : BaseId;
+    // 選べる難易度の数（難易度のないボスは 1）
+    public int LevelCount => IsShogiBoss ? KishiLevels.Count : System.Math.Max(1, LevelIds.Length);
+    public bool HasLevels => LevelCount > 1;
+    // 難易度つきの名前（「飛竜　HARD」「黄鬼王　HARD」。名前は難易度ごとの定義のもの。難易度のないボスは名前だけ）
+    public string NameWithLevel(int level) => HasLevels ? $"{BossDefs.OfLevel(this, level).Name}　{KishiLevels.Label(level)}" : Name;
+
+    // 空（飛竜）：この段から先（中立陣地・敵陣）は空で、翼状態でない駒は入れない・通れない・打てない・ワープや押し出しでも入らない。
+    // 翼状態の駒（鳥・魔法「翼」の駒）は入れる。ボス・炎上マスには関係しない。空のない盤は BoardCells.Size
+    public int SkyFromX = BoardCells.Size;
+    public bool HasSky => SkyFromX < BoardCells.Size;
+
+    // 炎の息を吐き続ける秒数（飛竜。難易度で変わる。吐き終わったあと、範囲のマスが同じ秒数だけ炎上する）
+    public float BreathSec;
+
+    // 稲妻のオーラの色（0 = なし）。最高難易度（EX-HARD）の飛竜・黒鬼王・大将軍がまとう。見た目だけ（Effect/BossAura.cs）
+    public uint AuraColor;
+
+    // 要塞の舞台の色（0 = なし：木の盤と暗い奈落のまま）。奈落を StageVoidColor で覆い、床に StageColor を薄く重ねる。見た目だけ（FortressView）
+    public uint StageColor;
+    public uint StageVoidColor;
+
+    // 攻撃の予告の秒数の倍率（難易度で攻撃を速くする。1 = 攻撃の定義のまま・0.8 = 2 割短い）。照準が固まるのは、いつも着弾の LockSecBefore 秒前
+    public float TelegraphRate = 1f;
+    public float TelegraphOf(BossAttackDef atk) => atk.TelegraphSec * TelegraphRate;
+
+    // 小赤鬼の呼び名（黄鬼王は小黄鬼・黒鬼王は小黒鬼。空なら小赤鬼のまま）。駒の種類は同じで、表示だけ変える
+    public string KooniName;
+    // 攻撃・手下の名前や説明 text を、このボスの呼び名に直す（「小赤鬼号令」→「小黄鬼号令」）
+    public string TextOf(string text) => string.IsNullOrEmpty(KooniName) || text == null ? text : text.Replace("小赤鬼", KooniName);
+
+    // 続く行動 atk の秒数（炎の息はボスごと。それ以外は攻撃の定義のまま）
+    public float DurationOf(BossAttackDef atk) => atk.IsBreath && BreathSec > 0f ? BreathSec : atk.DurationSec;
 
     // 向きを固定する（Prototype の fixedFacing。動かない・向きを変えないボス：大将軍はいつもプレイヤー側）。false なら攻撃を選ぶたびに王将の方を向く
     public bool HasFixedFacing;
@@ -111,6 +156,8 @@ public class BossAttackDef
     public float LockSecBefore;   // 照準が固まるのは着弾の何秒前か
     public bool Invulnerable;     // 続く行動の間、ボスはダメージを受けない（守備。BossEngine.Damage の 1 か所で止める）
     public bool Harmless;         // 駒に攻撃を当てない行動（出陣命令。予告を青で光らせる。Prototype の telegraphColor）
+
+    public bool IsBreath;         // 続く行動の間、予告した範囲（ai.cells）に当たり判定が出続け、終わると範囲が炎上する（炎の息）
 
     public bool IsLasting => DurationSec > 0f;
 }
@@ -236,7 +283,42 @@ public static class BossAttacks
     };
     public const int MaouSlashDepth = 3;
 
-    public static readonly IReadOnlyList<BossAttackDef> All = new List<BossAttackDef> { Sweep, Smash, Rampage, Spin, Summon, Bow, Greatsword, Guard, Deploy, MaouStep, MaouJump, MaouSlash };
+    // ---- 飛竜の攻撃
+
+    // 突進：盤の中の立てる位置（今いるところは除く）から行き先を 1 つランダムに選び、予告のあとその 3×3 へ突っ込んで移動する。
+    // 空を飛んで移るので、当たるのは行き先の 3×3 だけ（途中のマスには当たらない）。生き残った駒は外へはじき飛ばす（跳躍と同じ）
+    public static readonly BossAttackDef HiryuDash = new BossAttackDef
+    {
+        Id = "hiryuDash", Name = "突進", Summary = "ランダムな場所（3×3）へ突っ込んで移動",
+        Description = "盤のどこか（3×3）へランダムに狙いを定め、突っ込んで移動する。行き先は予告の間ずっと表示される。ぶつかった王将は被弾し、外へはじき飛ばされる。",
+        TelegraphSec = 3f, Color = 0xff9100,
+    };
+
+    // 炎の息：飛竜を起点に、横 BreathWidth × 縦 BreathDepth マス（盤の外は切る）をまっすぐか斜め（左右）に焼く。段の方向は王将のいる側。
+    // 吐いている間（BossDef.BreathSec 秒）は範囲に当たり判定が出続け、同じ駒には BreathHitSec 秒に 1 回当たる。
+    // 吐き終わると、範囲のマスが吐いた時間と同じ秒数だけ炎上する。DurationSec は BreathSec のないボスのときの値
+    public static readonly BossAttackDef HiryuBreath = new BossAttackDef
+    {
+        Id = "hiryuBreath", Name = "炎の息", Summary = "縦か斜めに3×9の炎。終わると炎上マス",
+        Description = "横 3 × 縦 9 マスの炎を、まっすぐか斜めに吐き続ける。吐いている間は範囲に入った駒にも当たり、吐き終わると範囲のマスが同じ秒数だけ炎上する。",
+        TelegraphSec = 3f, DurationSec = 3f, IsBreath = true, Color = 0xff3d00,
+    };
+    public const int BreathWidth = 3;
+    public const int BreathDepth = 9;
+    public const float BreathHitSec = 1f;
+
+    // 飛竜のしっぽ：王将の方を向き、正面に接する 横 3（ボスの幅）× 縦 1 を薙ぎ払う
+    public static readonly BossAttackDef HiryuTail = new BossAttackDef
+    {
+        Id = "hiryuTail", Name = "飛竜のしっぽ", Summary = "正面の横3×縦1を薙ぎ払う",
+        Description = "しっぽで正面に接する横 3 マス × 縦 1 マスを薙ぎ払う。",
+        TelegraphSec = 2f, Color = 0xff1744,
+    };
+
+    public static readonly IReadOnlyList<BossAttackDef> All = new List<BossAttackDef>
+    {
+        Sweep, Smash, Rampage, Spin, Summon, Bow, Greatsword, Guard, Deploy, MaouStep, MaouJump, MaouSlash, HiryuDash, HiryuBreath, HiryuTail,
+    };
 
     public static BossAttackDef ById(string id)
     {
@@ -260,49 +342,71 @@ public static class BossDefs
     // 赤鬼王（Prototype の src/defs/bosses/akaoni.js）：3×3・HP 100（Prototype は 30）・行動ペース 5 秒・攻撃 5 種。
     // Prototype は人がすべての駒を動かす前提の HP 30。Unity 版は味方の CPU が 1.5 秒ごとに攻撃し続けるので、HP と味方の駒のダメージを調整している
     // 開始位置は盤の奥の中央（Prototype の (3,0)〜(5,2) ＝ Unity の段 6〜8・筋 3〜5）
-    public static readonly BossDef Akaoni = new BossDef
+    // 難易度で名前と色が変わる：NORMAL は赤鬼王・HARD は黄鬼王・EX-HARD は黒鬼王（白い稲妻のオーラ）。
+    // 今の難易度の違いは、見た目と攻撃の速さ（行動ペース・予告の長さ）だけ。数値は仮（難易度ごとの攻撃は、これから AkaoniOf の Attacks に足す）
+    static readonly string[] AkaoniIds = { "akaoni", "akaoniHard", "akaoniExHard" };
+    public static readonly BossDef Akaoni = AkaoniOf(KishiLevels.Normal, "赤鬼", "紅蓮の大鬼", 5f, 1f, 0xd32f2f);
+    public static readonly BossDef AkaoniHard = AkaoniOf(KishiLevels.Hard, "黄鬼", "黄金の大鬼", 3f, 0.8f, 0xf9a825);
+    public static readonly BossDef AkaoniExHard = AkaoniOf(KishiLevels.ExHard, "黒鬼", "漆黒の大鬼", 1f, 0.6f, 0x212121, 0xffffff);
+
+    static BossDef AkaoniOf(int level, string oni, string title, float cooldownSec, float telegraphRate, uint color, uint auraColor = 0)
     {
-        Id = "akaoni", Name = "赤鬼王", Title = "紅蓮の大鬼",
-        Description = "金棒を振り回す巨大な赤鬼の王。周りを薙ぎ払い、叩きつけ、小赤鬼を呼び出し、ときに盤上を暴れ回る。",
-        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100, AllyPieceDamageCap = 1,
-        CooldownSec = 5f,
-        Attacks = new[]
+        return new BossDef
         {
-            new BossAttackEntry { Id = "sweep", Weight = 4 },
-            new BossAttackEntry { Id = "smash", Weight = 4 },
-            new BossAttackEntry { Id = "spin", Weight = 2 },
-            new BossAttackEntry { Id = "summon", Weight = 2, NoRepeat = true },
-            new BossAttackEntry { Id = "rampage", Weight = 2, NoRepeat = true },
-        },
-        KingMaxHits = 3,
-        CostLimit = 50, ForgeSlots = 2,
-        Color = 0xd32f2f,
-    };
+            Id = AkaoniIds[level], BaseId = level == KishiLevels.Normal ? "" : AkaoniIds[0], Level = level, LevelIds = AkaoniIds,
+            Name = oni + "王", Title = title, KooniName = "小" + oni,
+            Description = $"金棒を振り回す巨大な{oni}の王。周りを薙ぎ払い、叩きつけ、小{oni}を呼び出し、ときに盤上を暴れ回る。",
+            W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100, AllyPieceDamageCap = 1,
+            CooldownSec = cooldownSec, TelegraphRate = telegraphRate,
+            Attacks = new[]
+            {
+                new BossAttackEntry { Id = "sweep", Weight = 4 },
+                new BossAttackEntry { Id = "smash", Weight = 4 },
+                new BossAttackEntry { Id = "spin", Weight = 2 },
+                new BossAttackEntry { Id = "summon", Weight = 2, NoRepeat = true },
+                new BossAttackEntry { Id = "rampage", Weight = 2, NoRepeat = true },
+            },
+            KingMaxHits = 3,
+            CostLimit = 50, ForgeSlots = 2,
+            Color = color, AuraColor = auraColor,
+        };
+    }
 
     // 大将軍（Prototype の src/defs/bosses/daishogun.js）：3×3・HP 30・行動ペース 10 秒・攻撃 4 種。動かず、向きはいつもプレイヤー側。
     // 陣（ボスの席の初期配置）：軍銃兵 6 体（一段の 1〜3 筋・7〜9 筋）・防壁 6 枚（その手前の二段）・軍歩兵 9 体（四段）。
     // 勝ちの条件：HP 0 に加えて、軍歩兵・軍銃兵が盤上に 1 体もいないこと（防壁は残っていてよい。大将軍を倒しても兵は動き続ける）。
     // 座標：Prototype の (x, y) は Unity の (8 − y, x)。一段 = 段 8・二段 = 段 7・四段 = 段 5。筋は Prototype の x（6・7・8・0・1・2 の順）
-    public static readonly BossDef Daishogun = new BossDef
+    // 難易度で色が変わる：NORMAL は青・HARD は紫・EX-HARD は黒（紫の稲妻のオーラ）。兵と防壁の色も合わせる。
+    // 今の難易度の違いは、見た目と攻撃の速さ（行動ペース・予告の長さ）だけ。数値は仮
+    static readonly string[] DaishogunIds = { "daishogun", "daishogunHard", "daishogunExHard" };
+    public static readonly BossDef Daishogun = DaishogunOf(KishiLevels.Normal, 10f, 1f, 0x3949ab);
+    public static readonly BossDef DaishogunHard = DaishogunOf(KishiLevels.Hard, 7f, 0.8f, 0x8e24aa);
+    public static readonly BossDef DaishogunExHard = DaishogunOf(KishiLevels.ExHard, 4f, 0.6f, 0x212121, 0xb44cff);
+
+    static BossDef DaishogunOf(int level, float cooldownSec, float telegraphRate, uint color, uint auraColor = 0)
     {
-        Id = "daishogun", Name = "大将軍", Title = "鉄壁の陣の主",
-        Description = "陣の奥に構える甲冑の武将。弓と大剣で攻め、守りを固め、軍歩兵を出陣させる。銃兵・防壁・歩兵の陣を崩し、兵を全滅させて大将軍を討て。",
-        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100,
-        CooldownSec = 10f,
-        HasFixedFacing = true, FixedFacingX = -1, FixedFacingY = 0,
-        Attacks = new[]
+        return new BossDef
         {
-            new BossAttackEntry { Id = "bow", Weight = 3 },
-            new BossAttackEntry { Id = "greatsword", Weight = 3 },
-            new BossAttackEntry { Id = "guard", Weight = 2, NoRepeat = true },
-            new BossAttackEntry { Id = "deploy", Weight = 2, NoRepeat = true },
-        },
-        Enemies = DaishogunEnemies(),
-        ClearRequireNoMinions = new[] { PieceType.GunFu, PieceType.GunJu },
-        KingMaxHits = 3,
-        CostLimit = 50, ForgeSlots = 2,
-        Color = 0x3949ab,
-    };
+            Id = DaishogunIds[level], BaseId = level == KishiLevels.Normal ? "" : DaishogunIds[0], Level = level, LevelIds = DaishogunIds,
+            Name = "大将軍", Title = "鉄壁の陣の主",
+            Description = "陣の奥に構える甲冑の武将。弓と大剣で攻め、守りを固め、軍歩兵を出陣させる。銃兵・防壁・歩兵の陣を崩し、兵を全滅させて大将軍を討て。",
+            W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100,
+            CooldownSec = cooldownSec, TelegraphRate = telegraphRate,
+            HasFixedFacing = true, FixedFacingX = -1, FixedFacingY = 0,
+            Attacks = new[]
+            {
+                new BossAttackEntry { Id = "bow", Weight = 3 },
+                new BossAttackEntry { Id = "greatsword", Weight = 3 },
+                new BossAttackEntry { Id = "guard", Weight = 2, NoRepeat = true },
+                new BossAttackEntry { Id = "deploy", Weight = 2, NoRepeat = true },
+            },
+            Enemies = DaishogunEnemies(),
+            ClearRequireNoMinions = new[] { PieceType.GunFu, PieceType.GunJu },
+            KingMaxHits = 3,
+            CostLimit = 50, ForgeSlots = 2,
+            Color = color, AuraColor = auraColor,
+        };
+    }
 
     static BossEnemy[] DaishogunEnemies()
     {
@@ -335,36 +439,118 @@ public static class BossDefs
     //  第 3 階層：錬成が使える。離れたマスの番兵 2 体を狙撃手で倒す → 一番上の 3 マスへ
     //  第 4 階層：魔法の剣・ワープが使える。門の番兵 3 体を剣で同時に倒す → ワープで 5一へ
     //  第 5 階層：9×9 の盤で大魔王（3×3・HP 100）と戦う。すべての力が使える。大魔王を倒せば討伐成功
-    public static readonly BossDef Yousai = new BossDef
-    {
-        Id = "yousai", Name = "要塞", Title = "大魔王の回廊", BossName = "大魔王",
-        Description = "大魔王が待つ 5 階層の要塞。王将 1 枚で乗り込み、番兵を倒し、スイッチを押し、錬成と魔法の封印を解きながら回廊を進め。最上階で大魔王（HP 100）を倒せば討伐成功。",
-        IsFortress = true,
-        W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100,
-        CooldownSec = 0.5f,
-        Attacks = new[]
-        {
-            new BossAttackEntry { Id = "maouStep", Weight = 3 },
-            new BossAttackEntry { Id = "maouJump", Weight = 1 },
-            new BossAttackEntry { Id = "maouSlash", Weight = 1 },
-        },
-        KingMaxHits = 5,
-        CostLimit = 0, ForgeSlots = 2,
-        FixedForgeTypes = new[] { PieceType.Pawn, PieceType.Sniper },
-        Color = 0x6a1b9a,
-    };
+    // 難易度で名前・最上階のボス・色が変わる：NORMAL は要塞（大魔王・紫）・HARD は天空要塞（天空王・白）・EX-HARD は月面要塞（月王・ターコイズブルー）。
+    // 今の難易度の違いは、見た目と最上階のボスの予告の長さだけ（行動ペースはもともと 0.5 秒なので変えない）。数値は仮
+    static readonly string[] YousaiIds = { "yousai", "yousaiHard", "yousaiExHard" };
+    public static readonly BossDef Yousai = YousaiOf(KishiLevels.Normal, "要塞", "大魔王", 1f, 0x6a1b9a);
+    public static readonly BossDef YousaiHard = YousaiOf(KishiLevels.Hard, "天空要塞", "天空王", 0.8f, 0x3f97cc, 0xffffff, 0xa6d8f5); // 表示の色は、白い文字を重ねて読めるように空の青（絵と床は白）
+    public static readonly BossDef YousaiExHard = YousaiOf(KishiLevels.ExHard, "月面要塞", "月王", 0.6f, 0x1fc7bd, 0x22b3aa, 0x05303a);
 
-    public static readonly IReadOnlyList<BossDef> All = new List<BossDef> { Akaoni, Daishogun, Kishi, Yousai };
+    static BossDef YousaiOf(int level, string name, string bossName, float telegraphRate, uint color, uint stageColor = 0, uint stageVoidColor = 0)
+    {
+        const int MaouHp = 100;
+        return new BossDef
+        {
+            Id = YousaiIds[level], BaseId = level == KishiLevels.Normal ? "" : YousaiIds[0], Level = level, LevelIds = YousaiIds,
+            Name = name, Title = $"{bossName}の回廊", BossName = bossName,
+            Description = $"{bossName}が待つ 5 階層の{name}。王将 1 枚で乗り込み、番兵を倒し、スイッチを押し、錬成と魔法の封印を解きながら回廊を進め。最上階で{bossName}（HP {MaouHp}）を倒せば討伐成功。",
+            IsFortress = true,
+            W = 3, H = 3, StartX = 6, StartY = 3, Hp = MaouHp,
+            CooldownSec = 0.5f, TelegraphRate = telegraphRate,
+            Attacks = new[]
+            {
+                new BossAttackEntry { Id = "maouStep", Weight = 3 },
+                new BossAttackEntry { Id = "maouJump", Weight = 1 },
+                new BossAttackEntry { Id = "maouSlash", Weight = 1 },
+            },
+            KingMaxHits = 5,
+            CostLimit = 0, ForgeSlots = 2,
+            FixedForgeTypes = new[] { PieceType.Pawn, PieceType.Sniper },
+            Color = color, StageColor = stageColor, StageVoidColor = stageVoidColor,
+        };
+    }
+
+    // 飛竜：3×3・攻撃 3 種（突進・炎の息・しっぽ）。中立陣地と敵陣は「空」で、翼状態でない駒は味方の陣地（手前 3 段）でしか動けない（SkyFromX）。
+    // 難易度で HP・行動ペース・炎の息の秒数が変わる：
+    //   NORMAL：HP 100・5 秒・3 秒 ／ HARD：HP 200・3 秒・5 秒 ／ EX-HARD：HP 300・1 秒・7 秒
+    // 体の色も変わる：NORMAL は赤・HARD は青・EX-HARD は黒（文字は黄緑で、黄緑の稲妻のオーラをまとう）。駒の絵は PieceArtSet.RaidPieces
+    static readonly string[] HiryuIds = { "hiryu", "hiryuHard", "hiryuExHard" };
+    public static readonly BossDef Hiryu = HiryuOf(KishiLevels.Normal, 100, 5f, 3f, 0xd32f2f);
+    public static readonly BossDef HiryuHard = HiryuOf(KishiLevels.Hard, 200, 3f, 5f, 0x0288d1);
+    public static readonly BossDef HiryuExHard = HiryuOf(KishiLevels.ExHard, 300, 1f, 7f, 0x212121, 0xaeff00);
+
+    static BossDef HiryuOf(int level, int hp, float cooldownSec, float breathSec, uint color, uint auraColor = 0)
+    {
+        return new BossDef
+        {
+            Id = HiryuIds[level], BaseId = level == KishiLevels.Normal ? "" : HiryuIds[0], Level = level, LevelIds = HiryuIds,
+            Name = "飛竜", Title = "天空の覇者",
+            Description = "空を舞う巨大な竜。中立陣地と敵陣は空になり、ふつうの駒は味方の陣地でしか動けない。鳥や魔法「翼」の駒は空を飛べる。突進で降りてきたところを迎え撃ち、炎の息から逃げろ。",
+            W = 3, H = 3, StartX = 6, StartY = 3, Hp = hp,
+            CooldownSec = cooldownSec, BreathSec = breathSec,
+            SkyFromX = 3, KingOnlyStart = true,
+            Attacks = new[]
+            {
+                new BossAttackEntry { Id = "hiryuDash", Weight = 1 },
+                new BossAttackEntry { Id = "hiryuBreath", Weight = 1, NoRepeat = true },
+                new BossAttackEntry { Id = "hiryuTail", Weight = 1, NeedsPrey = true },
+            },
+            KingMaxHits = 3,
+            CostLimit = 50, ForgeSlots = 2,
+            Color = color, AuraColor = auraColor,
+        };
+    }
+
+    // ボス選択に並べるボス（難易度のあるボスは NORMAL の定義だけ）
+    public static readonly IReadOnlyList<BossDef> All = new List<BossDef> { Akaoni, Daishogun, Kishi, Yousai, Hiryu };
+    // 難易度違いの定義も含めた全部（Id で引くとき）
+    static readonly BossDef[] Every =
+    {
+        Akaoni, AkaoniHard, AkaoniExHard, Daishogun, DaishogunHard, DaishogunExHard, Kishi,
+        Yousai, YousaiHard, YousaiExHard, Hiryu, HiryuHard, HiryuExHard,
+    };
 
     // Id からボスの定義を引く（なければ null）
     public static BossDef ById(string id)
     {
         if (string.IsNullOrEmpty(id)) return null;
-        foreach (BossDef b in All)
+        foreach (BossDef b in Every)
         {
             if (b.Id == id) return b;
         }
         return null;
+    }
+
+    // ボス def の難易度 level の定義（難易度ごとの定義のないボスは def のまま）
+    public static BossDef OfLevel(BossDef def, int level)
+    {
+        if (def == null || def.LevelIds.Length == 0) return def;
+        return ById(def.LevelIds[System.Math.Max(0, System.Math.Min(def.LevelIds.Length - 1, level))]) ?? def;
+    }
+
+    // 難易度ごとの名前を重ならないように並べる（「赤鬼王・黄鬼王・黒鬼王」。名前の変わらないボスは 1 つだけ）。難易度を決めていないところの見出しに使う
+    public static string LevelNames(BossDef def)
+    {
+        if (def == null) return "";
+        List<string> names = new List<string>();
+        for (int i = 0; i < def.LevelCount; i++)
+        {
+            string name = OfLevel(def, i).Name;
+            if (!names.Contains(name)) names.Add(name);
+        }
+        return string.Join("・", names);
+    }
+
+    // 難易度を選ぶ画面に出す説明（盤上のボス。棋士戦は KishiLevels.Lines）
+    public static string[] LevelLines(BossDef def, int level)
+    {
+        if (def == null) return new string[0];
+        if (def.IsShogiBoss) return KishiLevels.Lines(level);
+        BossDef d = OfLevel(def, level);
+        List<string> lines = new List<string> { $"HP {d.Hp}", $"攻撃の間隔 {d.CooldownSec:0.#} 秒" };
+        if (d.TelegraphRate != 1f) lines.Add($"攻撃の予告の長さ {d.TelegraphRate * 100f:0}%（そのぶん速く攻撃が来る）");
+        if (d.BreathSec > 0f) lines.Add($"炎の息 {d.BreathSec:0.#} 秒（吐き終わると {d.BreathSec:0.#} 秒間、炎上マス）");
+        return lines.ToArray();
     }
 
     // ボスの定義の検査（盤は 9×9 だけ）。問題の一覧を返す（空なら OK。Prototype の validateBossDef）

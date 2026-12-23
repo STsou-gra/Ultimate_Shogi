@@ -245,7 +245,7 @@ public class RaidResultView : MonoBehaviour
         else
         {
             Image art = RuntimeUi.CreatePanel("Boss", content, Color.white, false);
-            art.sprite = MagicSprites.BossSprite(boss.Id);
+            art.sprite = MagicSprites.BossSprite(BossDefs.OfLevel(boss, raid.Level).Id);
             art.preserveAspect = true;
             art.raycastTarget = false;
             At(art.rectTransform, 64f, 24f, 190f, 200f);
@@ -254,7 +254,7 @@ public class RaidResultView : MonoBehaviour
         Color ink = raid.Cleared ? Color.black : Color.white;
         TextMeshProUGUI title = Label("Title", raid.Cleared ? "討伐成功！" : "討伐失敗…", 76f, ink, TextAlignmentOptions.Left, display);
         At(title.rectTransform, 284f, 56f, 800f, 86f);
-        string name = raid.Shogi ? $"{raid.BossName}　{raid.LevelLabel}" : raid.BossName;
+        string name = boss.HasLevels ? $"{raid.BossName}　{raid.LevelLabel}" : raid.BossName;
         string reason = raid.Shogi ? raid.Reason : raid.Cleared ? "" : raid.Outcome == RaidOutcome.KingLost ? "王将が倒れた" : "王将の HP が尽きた";
         TextMeshProUGUI sub = Label("Sub", reason.Length > 0 ? $"{name}　　{reason}" : name, 30f, ink, TextAlignmentOptions.Left, font);
         At(sub.rectTransform, 284f, 142f, 800f, 44f);
@@ -286,7 +286,7 @@ public class RaidResultView : MonoBehaviour
         }
         else
         {
-            head = $"{boss.PieceName}の残り HP";
+            head = $"{BossDefs.OfLevel(boss, raid.Level).PieceName}の残り HP";
             value = $"{raid.BossHp}<size=50%> / {raid.BossMaxHp}</size>";
             note = raid.BossHp <= 0 ? "残りの兵を全滅させれば討伐成功！" : "";
         }

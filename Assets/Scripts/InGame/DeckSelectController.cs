@@ -210,7 +210,7 @@ public class DeckSelectController : MonoBehaviour
         if (titleText != null)
         {
             titleText.text = MatchSetup.IsBossRaid
-                ? $"討伐任務：{(MatchSetup.Boss != null ? MatchSetup.Boss.Name : "ボス")}　魔法スキル"
+                ? $"討伐任務：{(MatchSetup.Boss != null ? MatchSetup.Boss.NameWithLevel(MatchSetup.LevelOf(MatchSetup.Boss)) : "ボス")}　魔法スキル"
                 : $"{(seat.player == PlayerType.Player1 ? "☗" : "☖")} {side}　魔法スキル編成";
         }
         if (stepText != null) stepText.text = MatchSetup.IsShogiBoss ? "STEP 1 / 1" : MatchSetup.IsBossRaid ? "STEP 3 / 3" : $"STEP {step + 1} / {seats.Count}";
@@ -244,11 +244,12 @@ public class DeckSelectController : MonoBehaviour
                 ? $"\n<size=85%>相手は「{opponent.Label}」（{MatchSetup.SideLabel(MatchSetup.CpuSide)}）。魔法は「{opponent.loadout.Label}」の編成で戦います。</size>"
                 : $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
         }
-        if (MatchSetup.IsFortress) text += "\n<size=85%>要塞：剣とワープは第 4 階層を抜けるのに必要なので、はじめから選ばれています（外せません）。魔法は第 4 階層から（剣・ワープだけ）、第 5 階層ですべて使えます。</size>";
+        if (MatchSetup.IsFortress) text += $"\n<size=85%>{MatchSetup.Boss.Name}：剣とワープは第 4 階層を抜けるのに必要なので、はじめから選ばれています（外せません）。魔法は第 4 階層から（剣・ワープだけ）、第 5 階層ですべて使えます。</size>";
         else if (MatchSetup.IsShogiBoss) text += MatchSetup.Formation != null && MatchSetup.Formation.forgePicks.Count > 0
             ? $"\n<size=85%>棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。魔法と錬成（特殊な駒）で戦います（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>"
             : $"\n<size=85%>棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。錬成もできないので、魔法が唯一の武器です（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>";
-        else if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます。盾・剣などは王将だけにかかります（超常魔法は最初から解放済み）。</size>";
+        else if (MatchSetup.IsBossRaid) text += "\n<size=85%>討伐任務で使える魔法だけが並びます。盾・剣などは王将だけにかかります（超常魔法は最初から解放済み）。</size>"
+            + (MatchSetup.Boss != null && MatchSetup.Boss.HasSky ? "\n<size=85%>中立陣地と敵陣は空です。王将が飛竜に近づくには「翼」が必要です。</size>" : "");
         return text;
     }
 

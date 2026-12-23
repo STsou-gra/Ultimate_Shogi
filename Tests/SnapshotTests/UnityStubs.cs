@@ -84,7 +84,17 @@ public class GameBoard
     readonly GamePiece[] boardData = new GamePiece[81];
     public BoardCells Cells { get; } = new BoardCells();
     public TimeStopState TimeStop { get; set; }
-    public BossState Boss { get; set; }
+    // 本体の GameBoard.Boss と同じ（空のあるボスなら、盤のマスの情報に空の範囲を入れる）
+    public BossState Boss
+    {
+        get => boss;
+        set
+        {
+            boss = value;
+            Cells.SkyFrom = value != null ? value.skyFrom : BoardCells.Size;
+        }
+    }
+    BossState boss;
     public bool BossAt(int x, int y) => Boss != null && Boss.Covers(x, y);
     // 本体の GameBoard.IsShieldedByWall・IsShieldedTarget と同じ（防壁に守られた相手の駒のマスには入れない）
     public bool IsShieldedByWall(int x, int y)

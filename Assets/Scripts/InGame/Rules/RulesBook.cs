@@ -149,11 +149,25 @@ public static class RulesBook
          .Text("魔法スキルのチュートリアルを兼ねる：対局の始めに魔法の使い方の説明が出て、王手をかけられたときなどにヒントが出る。", 2);
     }
 
+    // 難易度ごとの違い（名前の変わるボスは名前も。要塞は最上階のボスの名前も）
+    static void LevelSection(RulesPage p, BossDef def)
+    {
+        if (!def.HasLevels) return;
+        bool renamed = BossDefs.LevelNames(def) != def.Name;
+        for (int i = 0; i < def.LevelCount; i++)
+        {
+            BossDef d = BossDefs.OfLevel(def, i);
+            string name = renamed ? (d.PieceName != d.Name ? $"{d.Name}（ボスは{d.PieceName}）・" : $"{d.Name}・") : "";
+            p.Text($"{KishiLevels.Label(i)}：{name}{string.Join("・", BossDefs.LevelLines(def, i))}。", 2);
+        }
+    }
+
     // アドベンチャー形式のボス（要塞。BossDefs.Yousai・Match/FortressEngine.cs）の節
     static void FortressSection(RulesPage p, BossDef def, RulesSources src)
     {
-        p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
-         .Text($"初期配置はなく、王将 1 枚（5九）で始まる。錬成駒は {def.ForgeSlots} 種まで選べ、歩・狙撃手はいつも錬成できる。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
+        p.Text($"{Clean(def.Description)}", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null);
+        LevelSection(p, def);
+        p.Text($"初期配置はなく、王将 1 枚（5九）で始まる。錬成駒は {def.ForgeSlots} 種まで選べ、歩・狙撃手はいつも錬成できる。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
          .Text("階層にないマスは奈落（入れない・置けない・ワープできない）。目標を果たして王将が出口に入ると次の階層へ。そのとき王将以外の駒は持ち駒に戻り、王将は 5九 から。", 2)
          .Text("持ち駒（倒した番兵の歩など）は錬成メニューから無料で置ける（どの階層でも）。錬成は第 3 階層から、魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて使える。", 2)
          .Text($"番兵：3 秒ごとに十字の方向へ 1 マス動き、隣のプレイヤーの駒を襲う（王将は HP -1）。一撃で倒せる。王将の HP は {def.KingMaxHits}。", 2);
@@ -167,9 +181,9 @@ public static class RulesBook
                 case 3: text = "2二・8二に動かない番兵、2八・8八に空きマス。錬成が使える：狙撃手を錬成して置き、2 体とも狙撃すると出口が開く。"; break;
                 default: text = "4七〜6九の 3×3 と 4一〜6一。4八〜6八の門の番兵は 3 体同時に倒さないと、すぐ現れ直す。魔法の剣でまとめて斬り、開いた門の先の 5一 へワープで飛ぶ。"; break;
             }
-            p.Text($"{FortressRules.FloorTitle(f)}：{text}", 2);
+            p.Text($"{FortressRules.FloorTitle(f, def)}：{text}", 2);
         }
-        p.Text($"{FortressRules.FloorTitle(FortressRules.BossFloor)}：9×9 の盤で{def.PieceName}（{def.W}×{def.H} マス・HP {def.Hp}）と戦う。すべての力が使える。{def.PieceName}を倒せば討伐成功。", 2);
+        p.Text($"{FortressRules.FloorTitle(FortressRules.BossFloor, def)}：9×9 の盤で{def.PieceName}（{def.W}×{def.H} マス・HP {def.Hp}）と戦う。すべての力が使える。{def.PieceName}を倒せば討伐成功。", 2);
         foreach (BossAttackEntry entry in def.Attacks)
         {
             BossAttackDef a = BossAttacks.ById(entry.Id);
@@ -188,7 +202,8 @@ public static class RulesBook
          .Text("タイトル画面の「討伐任務」で遊ぶ。プレイヤー 1 人（先手・盤の手前）でボスに挑み、ボスの HP を 0 にすれば討伐成功（クリアタイムが出る。大将軍は兵の全滅も必要）。戦闘型は合戦将棋型（手番なし）。")
          .Text("流れ：ボス選択 → 編成（駒の配置）→ 錬成駒 → 魔法スキル → 対局 → 結果（「もう一度」「ボス選択へ」「棋譜を保存」「タイトルへ」）。")
          .Text("棋士だけは本将棋型（手番あり）の別の戦い方：編成・錬成駒はなく、ボス選択 → 魔法スキル → 対局（下の「棋士」を参照）。", 1)
-         .Text("要塞はアドベンチャー形式：初期配置はなく、ボス選択 → 錬成駒 → 魔法スキル → 対局。王将 1 枚で 5 つの階層を進む（下の「要塞」を参照）。", 1);
+         .Text("要塞はアドベンチャー形式：初期配置はなく、ボス選択 → 錬成駒 → 魔法スキル → 対局。王将 1 枚で 5 つの階層を進む（下の「要塞」を参照）。", 1)
+         .Text("飛竜も初期配置はなく、王将 1 枚で始まる：ボス選択（難易度）→ 錬成駒 → 魔法スキル → 対局。", 1);
 
         p.Heading("編成");
         List<string> costs = new List<string>();
@@ -213,7 +228,7 @@ public static class RulesBook
          .Text("持ち駒・錬成した駒は、開始直後から敵陣にも置ける（打ち込みの禁止がない）。")
          .Text("攻撃：駒をボスのマスへ動かすと攻撃になり、駒は元のマスへ戻る（移動として数える。攻撃したマスが敵陣なら成れる）。")
          .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
-         .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.Akaoni.Name}には、王将以外の駒の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
+         .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.LevelNames(BossDefs.Akaoni)}には、王将以外の駒の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
          .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）", 2)
          .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}（駒を動かす・必殺技を使うだけでは増えない）。")
@@ -232,7 +247,7 @@ public static class RulesBook
                 p.Heading($"{def.Name}（準備中）").Text("まだ選べない（ボス選択の画面にカードだけ出る）。");
                 continue;
             }
-            p.Heading(def.Name);
+            p.Heading(BossDefs.LevelNames(def));
             if (def.IsShogiBoss)
             {
                 ShogiBossSection(p, def, src);
@@ -243,19 +258,27 @@ public static class RulesBook
                 FortressSection(p, def, src);
                 continue;
             }
-            p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
-             .Text($"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。" +
-                   $"チームコストの上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種まで。王将の HP は {def.KingMaxHits}。");
+            p.Text($"{Clean(def.Description)}", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null)
+             .Text((def.HasLevels ? $"{def.W}×{def.H} マス。見た目と、行動が終わってから次の攻撃を予告するまでの間隔などは難易度で変わる（下の予告の秒数は NORMAL のもの）。" : $"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。") +
+                   (def.KingOnlyStart ? "初期配置はなく、王将 1 枚（5九）で始まり、対局中に錬成した駒を自分で置く。" : $"チームコストの上限 {def.CostLimit}・") +
+                   $"錬成駒 {def.ForgeSlots} 種まで。王将の HP は {def.KingMaxHits}。");
+            LevelSection(p, def);
+            if (def.HasSky)
+            {
+                p.Text("空：中立陣地と敵陣は空。翼状態でない駒は、味方の陣地（手前 3 段）の外へ移動できず、打つこともワープで飛ぶこともできない（押し出されて空に出ることもない）。" +
+                       "鳥と、魔法「翼」を受けた王将は空を移動でき、鳥は空にも打てる。魔法・狙撃は空のボスにも届く。", 2);
+            }
             foreach (BossAttackEntry entry in def.Attacks)
             {
                 BossAttackDef a = BossAttacks.ById(entry.Id);
                 if (a == null) continue;
                 string tail = a.Invulnerable ? $"予告なしですぐ構える。{a.DurationSec:0} 秒間、青いバリアが出て「防いだ！」になる。攻撃した駒は跳ね返る"
+                    : a.IsBreath ? $"予告 {a.TelegraphSec:0} 秒 → 難易度ごとの秒数だけ吐き続ける。同じ駒には {BossAttacks.BreathHitSec:0} 秒に 1 回当たる → 範囲が吐いた秒数だけ炎上マスになる"
                     : a.IsLasting ? $"予告 {a.TelegraphSec:0} 秒（範囲は出ず、ボスが赤く光る）→ {a.DurationSec:0} 秒間、{a.StepSec:0} 秒ごとに 1 マス動く（次の行き先を出す）→ {a.RestSec:0} 秒休む"
                     : a.Retarget ? $"予告 {a.TelegraphSec:0} 秒。照準は黄色の間は駒を追い、着弾の {a.LockSecBefore:0} 秒前に赤く固まる。追っていた駒が消えたら選び直す"
                     : a.Harmless ? $"予告 {a.TelegraphSec:0} 秒（青く光る。駒には当たらない）"
                     : $"予告 {a.TelegraphSec:0} 秒";
-                string note = entry.NoRepeat ? "。2 回続けては使わない" : "";
+                string note = entry.NoRepeat ? "。2 回続けては使わない" : entry.NeedsPrey ? "。届くところに駒がいるときだけ使う" : "";
                 p.Text($"{a.Name}（重み {entry.Weight}{note}）：{Clean(a.Description)}（{tail}）", 2);
             }
             if (def.HasFixedFacing) p.Text("動かず、向きはいつもプレイヤー側（王将が横にいても向きを変えない）。", 2);

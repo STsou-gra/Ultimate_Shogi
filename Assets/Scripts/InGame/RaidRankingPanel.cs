@@ -73,7 +73,7 @@ public class RaidRankingPanel
         total = list.Count;
         foreach (Row r in rows) Object.Destroy(r.Rect.gameObject);
         rows.Clear();
-        title.text = boss.IsShogiBoss ? $"{boss.Name}　{KishiLevels.Label(level)}" : boss.Name;
+        title.text = boss.NameWithLevel(level);
         scoreHead.text = boss.IsShogiBoss ? "ターン" : "タイム";
         for (int i = 0; i < list.Count && i < MaxRows; i++) rows.Add(CreateRow(list[i], i, SlotY(i), false));
         empty.gameObject.SetActive(list.Count == 0);

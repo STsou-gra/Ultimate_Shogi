@@ -161,23 +161,23 @@ public static class FortressRules
     public static string ForgeBlockReason(int floor)
     {
         if (floor <= 0 || floor >= ForgeFloor) return null;
-        return $"要塞の第 {floor} 階層では錬成できない（第 {ForgeFloor} 階層から。持ち駒は置ける）";
+        return $"第 {floor} 階層では錬成できない（第 {ForgeFloor} 階層から。持ち駒は置ける）";
     }
 
     // 魔法 skillId を使えない理由（使えるなら null）
     public static string MagicBlockReason(int floor, string skillId)
     {
         if (floor <= 0 || floor >= BossFloor) return null;
-        if (floor < MagicFloor) return $"要塞の第 {floor} 階層では魔法を使えない（第 {MagicFloor} 階層から）";
+        if (floor < MagicFloor) return $"第 {floor} 階層では魔法を使えない（第 {MagicFloor} 階層から）";
         if (System.Array.IndexOf(Floor4Magic, skillId) >= 0) return null;
         return $"第 {MagicFloor} 階層で使える魔法は剣・ワープだけ（第 {BossFloor} 階層からすべて）";
     }
 
     // ------------------------------------------------------------
-    //  表示（HUD・案内文）
+    //  表示（HUD・案内文）。def は要塞の定義（難易度で要塞とボスの名前が変わる）
     // ------------------------------------------------------------
 
-    public static string FloorTitle(int floor)
+    public static string FloorTitle(int floor, BossDef def)
     {
         switch (floor)
         {
@@ -185,13 +185,13 @@ public static class FortressRules
             case 2: return "第 2 階層　スイッチの回廊";
             case 3: return "第 3 階層　狙撃の回廊";
             case 4: return "第 4 階層　剣の門";
-            case BossFloor: return "第 5 階層　大魔王の間";
+            case BossFloor: return $"第 {BossFloor} 階層　{def.PieceName}の間";
             default: return "";
         }
     }
 
     // 今の目標（進み具合つき）
-    public static string Objective(RaidState r)
+    public static string Objective(RaidState r, BossDef def)
     {
         if (r == null) return "";
         bool open = ExitOpen(r);
@@ -217,22 +217,22 @@ public static class FortressRules
                 return open ? "門が開いた！ 魔法「ワープ」で 5一 へ飛べ"
                             : "門の番兵 3 体を魔法「剣」で同時に倒せ（1 体ずつだとすぐ現れ直す）";
             case BossFloor:
-                return "大魔王を倒せ！ すべての力（錬成・魔法・必殺技）が使える";
+                return $"{def.PieceName}を倒せ！ すべての力（錬成・魔法・必殺技）が使える";
             default:
                 return "";
         }
     }
 
     // 着いたときの案内（解けた封印）
-    public static string UnlockText(int floor)
+    public static string UnlockText(int floor, BossDef def)
     {
         switch (floor)
         {
-            case 1: return "王将 1 枚で要塞に乗り込んだ。魔法と錬成は封印されている（持ち駒は錬成メニューから置ける）";
+            case 1: return $"王将 1 枚で{def.Name}に乗り込んだ。魔法と錬成は封印されている（持ち駒は錬成メニューから置ける）";
             case 2: return "道は回廊とつながっていない。持ち駒の歩を道に置こう";
             case 3: return "錬成の封印が解けた！";
             case 4: return "魔法「剣」「ワープ」の封印が解けた！";
-            case BossFloor: return "すべての封印が解けた！ 大魔王が目を覚ます";
+            case BossFloor: return $"すべての封印が解けた！ {def.PieceName}が目を覚ます";
             default: return "";
         }
     }
@@ -278,7 +278,7 @@ public static class FortressEngine<TPiece> where TPiece : class
         {
             h.Emit(new BossEvent
             {
-                Type = BossEventType.FloorOpen, Hits = r.floor, Cells = ExitList(r.floor), Text = FortressRules.Objective(r),
+                Type = BossEventType.FloorOpen, Hits = r.floor, Cells = ExitList(r.floor), Text = FortressRules.Objective(r, h.Boss.Def),
             });
         }
 
@@ -348,7 +348,7 @@ public static class FortressEngine<TPiece> where TPiece : class
                 break;
         }
         r.floorAlive = CountSentries(h);
-        h.Emit(new BossEvent { Type = BossEventType.FloorStart, Hits = floor, Text = FortressRules.Objective(r) });
+        h.Emit(new BossEvent { Type = BossEventType.FloorStart, Hits = floor, Text = FortressRules.Objective(r, b.Def) });
     }
 
     // 第 5 階層：大魔王が目を覚ます（開始位置・プレイヤー側を向く。最初の攻撃を選ぶのは WakeSec 秒後）

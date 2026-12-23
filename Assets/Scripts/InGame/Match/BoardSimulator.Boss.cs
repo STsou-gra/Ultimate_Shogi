@@ -91,6 +91,7 @@ public static partial class BoardSimulator
         public int XOf(SnapshotPiece p) => p.x;
         public int YOf(SnapshotPiece p) => p.y;
         public bool HasShield(SnapshotPiece p) => p.shield;
+        public bool HasWing(SnapshotPiece p) => p.HasWing;
         public bool IsUndead(SnapshotPiece p) => p.undead;
         public int HpOf(SnapshotPiece p) => p.hp;
         public int SerialOf(SnapshotPiece p) => p.serial;
@@ -115,6 +116,14 @@ public static partial class BoardSimulator
         {
             s.MovePiece(p, x, y);
             EnterCell(s, p, x, y);
+        }
+
+        public bool Ignite(int x, int y, int ticks)
+        {
+            SnapshotCell c = s.Cell(x, y);
+            if (c == null || c.IsBlocked || ticks <= 0) return false;
+            BurnUntil(c, s.clockTime + ticks);
+            return true;
         }
 
         public SnapshotPiece SpawnMinion(PieceType type, int x, int y)

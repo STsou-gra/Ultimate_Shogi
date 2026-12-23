@@ -263,9 +263,10 @@ public static class RaidRules
         return list.ToArray();
     }
 
-    // おまかせ配置：優先順に、コストの上限に入るものだけ置く（Prototype の autoFormation）
+    // おまかせ配置：優先順に、コストの上限に入るものだけ置く（Prototype の autoFormation）。王将だけで始まるボス（飛竜）は王将 1 枚
     public static List<RaidPlacement> AutoFormation(BossDef def)
     {
+        if (def.KingOnlyStart) return SoloKingFormation().pieces;
         List<RaidPlacement> res = new List<RaidPlacement>();
         int cost = 0;
         foreach (RaidPlacement f in AutoOrder)
@@ -286,8 +287,8 @@ public static class RaidRules
         return f;
     }
 
-    // 要塞の編成：王将 1 枚だけ（5九）＋ 錬成駒（setup の錬成駒のうち選べるものを ForgeSlots 種まで。いつも錬成できる歩・狙撃手は外す）
-    public static RaidFormation FortressFormation(RaidFormation setup, BossDef def)
+    // 初期配置を選ばないボス（BossDef.NoPlacement。要塞・飛竜）の編成：王将 1 枚だけ（5九）＋ 錬成駒（setup の錬成駒のうち選べるものを ForgeSlots 種まで。要塞でいつも錬成できる歩・狙撃手は外す）
+    public static RaidFormation KingStartFormation(RaidFormation setup, BossDef def)
     {
         RaidFormation f = SoloKingFormation();
         if (setup == null || setup.forgePicks == null) return f;

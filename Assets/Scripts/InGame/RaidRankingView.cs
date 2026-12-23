@@ -34,11 +34,10 @@ public class RaidRankingView : MonoBehaviour
         v.onClose = onClose;
         foreach (BossDef b in bosses)
         {
-            int levels = b.IsShogiBoss ? KishiLevels.Count : 1; // 難易度があるのは棋士戦だけ
-            for (int i = 0; i < levels; i++) v.pages.Add(new Page { Boss = b, Level = i });
+            for (int i = 0; i < b.LevelCount; i++) v.pages.Add(new Page { Boss = b, Level = i }); // 難易度ごとに 1 ページ
         }
-        // 棋士なら、前に選んだ難易度のページから
-        v.index = Mathf.Max(0, v.pages.FindIndex(p => p.Boss.Id == firstBossId && (!p.Boss.IsShogiBoss || p.Level == KishiLevels.Clamp(MatchSetup.KishiLevel))));
+        // 難易度のあるボスなら、前に選んだ難易度のページから
+        v.index = Mathf.Max(0, v.pages.FindIndex(p => p.Boss.Id == firstBossId && p.Level == MatchSetup.LevelOf(p.Boss)));
         v.Build(canvas.transform);
     }
 

@@ -88,6 +88,12 @@ public class BoardCells
 
     private readonly BoardCell[] cells = new BoardCell[Size * Size];
 
+    // 空の始まる段（討伐任務の飛竜。BossState.skyFrom。空のない盤は Size）。盤の決まりで、マスの状態（炎上など）とは別に持つ。
+    // 翼状態でない駒は空に入れない・通れない・打てない（PieceRules.IsBlockedFor）。GameBoard.Boss を入れたときに合わせる
+    public int SkyFrom { get; set; } = Size;
+
+    public bool IsSky(int x, int y) => x >= SkyFrom && InBounds(x, y);
+
     // マスの状態が変わった（x = 段, y = 筋, 変化の種類）
     public event System.Action<int, int, CellChange> Changed;
 

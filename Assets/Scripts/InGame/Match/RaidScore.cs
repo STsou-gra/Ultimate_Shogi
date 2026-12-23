@@ -4,9 +4,9 @@ using System.Globalization;
 using UnityEngine;
 
 // 討伐任務のスコア（展示のタイムアタック）：ランク（S・A・B・C・D）と、本日のランキングの並べ方。
-//  ・盤上のボス（赤鬼王・大将軍・要塞）は討伐したタイム、棋士戦は決着したターン数で競う（どちらも少ないほどよい）。
+//  ・盤上のボス（赤鬼王・大将軍・要塞・飛竜）は討伐したタイム、棋士戦は決着したターン数で競う（どちらも少ないほどよい）。
 //    棋士戦は実際にかかった時間も残すが、参考の値（ターン数が同じときの順だけに使う）
-//  ・ランキングはボスごと・難易度ごと（難易度があるのは棋士戦だけ）に分かれ、同じ日の記録だけを比べる
+//  ・ランキングはボスごと・難易度ごと（難易度があるのは棋士戦と飛竜）に分かれ、同じ日の記録だけを比べる
 //  ・討伐に失敗したら D。記録は残さない
 // 画面・保存に関わらない決まりだけを置く（保存は Exhibition/RaidScoreStore.cs、画面は RaidResultView.cs・RaidRankingPanel.cs）
 public enum RaidRank { D, C, B, A, S }
@@ -16,7 +16,7 @@ public enum RaidRank { D, C, B, A, S }
 public class RaidScoreEntry
 {
     public string bossId = "";
-    public int level;       // 棋士戦の難易度（KishiLevels）。ほかのボスは 0
+    public int level;       // 難易度（KishiLevels）
     public int turns;       // 棋士戦：決着したターン数（ほかのボスは 0）
     public int timeMs;      // かかった時間（ミリ秒。棋士戦では参考の値）
     public string at = "";  // 記録した日時（この PC の時刻。RaidScores.AtFormat）
@@ -58,11 +58,13 @@ public static class RaidScores
 
     static RaidRankLimits Sec(int s, int a, int b) => new RaidRankLimits(s * 1000, a * 1000, b * 1000);
 
-    static readonly Dictionary<string, RaidRankLimits> TimeLimits = new Dictionary<string, RaidRankLimits>
+    // 盤上のボス：元のボスの Id ごと。NORMAL・HARD・EX-HARD の順（足りない難易度は、最後の値を使う：HP の同じ赤鬼王・大将軍・要塞は 3 難易度とも同じ）
+    static readonly Dictionary<string, RaidRankLimits[]> TimeLimits = new Dictionary<string, RaidRankLimits[]>
     {
-        { "akaoni", Sec(120, 180, 270) },
-        { "daishogun", Sec(150, 210, 300) },
-        { "yousai", Sec(300, 420, 600) },
+        { "akaoni", new[] { Sec(120, 180, 270) } },
+        { "daishogun", new[] { Sec(150, 210, 300) } },
+        { "yousai", new[] { Sec(300, 420, 600) } },
+        { "hiryu", new[] { Sec(150, 210, 300), Sec(240, 330, 450), Sec(330, 450, 600) } },
     };
     static readonly RaidRankLimits DefaultTimeLimits = Sec(120, 180, 270);
 
@@ -83,7 +85,7 @@ public static class RaidScores
     public static RaidRankLimits LimitsOf(string bossId, int level)
     {
         if (UsesTurns(bossId)) return TurnLimits[KishiLevels.Clamp(level)];
-        return bossId != null && TimeLimits.TryGetValue(bossId, out RaidRankLimits l) ? l : DefaultTimeLimits;
+        return bossId != null && TimeLimits.TryGetValue(bossId, out RaidRankLimits[] l) ? l[Math.Max(0, Math.Min(l.Length - 1, level))] : DefaultTimeLimits;
     }
 
     // 討伐できたときのランク（失敗は D。ここでは C より下にならない）

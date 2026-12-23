@@ -8,13 +8,27 @@ using UnityEngine;
 public static partial class MagicSprites
 {
     private static Sprite club, bossArrow, greatsword, reticle, guardRing, slashArc, groundCrack;
+    private static readonly Sprite[] dragonTails = new Sprite[KishiLevels.Count]; // 難易度ごと
     private static readonly Dictionary<string, Sprite> raidPieces = new Dictionary<string, Sprite>();
 
-    // ボスの駒の絵（ボスの Id ごと。知らない Id は赤鬼王）
-    public static Sprite BossSprite(string bossId) => RaidPiece(bossId == "daishogun" || bossId == "yousai" ? "Boss_" + bossId : "Boss_akaoni");
+    // 絵を引くときのボスの Id（難易度違いの定義は、元のボスにそろえる）
+    static string ArtId(string bossId)
+    {
+        BossDef def = BossDefs.ById(bossId);
+        return def != null ? def.GroupId : bossId;
+    }
 
-    // 手下（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）の駒の絵。ファイルの名前は PieceType の名前と同じ
-    public static Sprite MinionSprite(PieceType type) => RaidPiece(type.ToString());
+    // ボスの駒の絵（ボスの Id ごと。難易度違いの定義は Id も絵も別。知らない Id・盤上の絵のない棋士は赤鬼王）
+    public static Sprite BossSprite(string bossId)
+    {
+        BossDef def = BossDefs.ById(bossId);
+        return RaidPiece(def != null && !def.IsShogiBoss ? "Boss_" + bossId : "Boss_akaoni");
+    }
+
+    // 手下（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）の駒の絵。ボスの難易度（BossDef.Level）ごとに色が違う。
+    // ファイルの名前は PieceType の名前 ＋ 難易度（NORMAL は付けない）
+    static readonly string[] MinionArtSuffix = { "", "Hard", "ExHard" };
+    public static Sprite MinionSprite(PieceType type, int level) => RaidPiece(type + MinionArtSuffix[KishiLevels.Clamp(level)]);
 
     static Sprite RaidPiece(string file)
     {
@@ -25,8 +39,40 @@ public static partial class MagicSprites
         return sprite;
     }
 
-    // ボスの向きの印（赤鬼王は金棒・大将軍と要塞の大魔王は大剣）
-    public static Sprite BossWeapon(string bossId) => bossId == "daishogun" || bossId == "yousai" ? Greatsword : Club;
+    // ボスの向きの印（赤鬼王は金棒・大将軍と要塞の大魔王は大剣・飛竜はしっぽ）
+    public static Sprite BossWeapon(string bossId)
+    {
+        string id = ArtId(bossId);
+        return id == "hiryu" ? DragonTail(BossDefs.ById(bossId).Level) : id == "daishogun" || id == "yousai" ? Greatsword : Club;
+    }
+
+    // 飛竜のしっぽ（+X 向き。基準点は付け根。長さ 1unit × 太さ 0.5unit。先へ細くなり、背にとげが並び、先は矢じり形。薙ぎ払いの演出に使う）
+    // 色は難易度ごと（体と同じ赤・青・黒。黒はとげが黄緑）
+    static readonly int[][] TailColors = // ふち・暗い側・明るい側・とげ
+    {
+        new int[] { 0x2b0505, 0x8c1515, 0xff6e56, 0xffe082 },
+        new int[] { 0x01263f, 0x01579b, 0x4fc3f7, 0xffe082 },
+        new int[] { 0x050805, 0x121512, 0x4a524a, 0xaeff00 },
+    };
+    public static Sprite DragonTail(int level) => dragonTails[level] != null ? dragonTails[level] : (dragonTails[level] = Make(256, 0.5f, (ux, uy) =>
+    {
+        int[] tint = TailColors[level];
+        float t = (ux + 1f) * 0.5f; // 0 = 付け根・1 = 先
+        float v = uy * 0.5f;
+        Color c = new Color(0f, 0f, 0f, 0f);
+        if (t < 0f || t > 1f) return c;
+        float bend = 0.03f * Mathf.Sin(t * Mathf.PI * 2f);
+        v -= bend;
+        float half = t < 0.84f ? Mathf.Lerp(0.105f, 0.035f, t / 0.84f) : Mathf.Lerp(0.12f, 0f, (t - 0.84f) / 0.16f); // 胴 → 矢じり形の先
+        // 背のとげ（上の縁）
+        float saw = Mathf.Repeat(t * 9f, 1f);
+        float spike = t < 0.8f ? half + 0.07f * (1f - saw) * (1f - 0.5f * t) : 0f;
+        if (v > 0f) c = Over(c, Hex(tint[3]), Mathf.Clamp01((spike - v) * 70f));
+        c = Over(c, Hex(tint[0]), Mathf.Clamp01((half + 0.02f - Mathf.Abs(v)) * 70f));
+        Color scale = Color.Lerp(Hex(tint[1]), Hex(tint[2]), Mathf.Clamp01(v / Mathf.Max(0.01f, half) * 0.5f + 0.5f));
+        if (saw < 0.12f) scale = Color.Lerp(scale, Hex(tint[0]), 0.45f); // うろこの節
+        return Over(c, scale, Mathf.Clamp01((half - Mathf.Abs(v)) * 70f));
+    }, FilterMode.Bilinear, new Vector2(0f, 0.5f)));
 
     // 大剣（+X 向き。基準点は柄の端。長さ 1unit × 太さ 0.5unit。大将軍の向きの印・大剣斬りの演出に使う）
     public static Sprite Greatsword => greatsword != null ? greatsword : (greatsword = Make(256, 0.5f, (ux, uy) =>

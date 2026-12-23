@@ -38,6 +38,9 @@ MonoBehaviour:
   - bossId: yousai
     loadout: {fileID: 11400000, guid: 92d360db1af74403985dc2e1c585b129, type: 2}
     forgePicks: 080000000b000000
+  - bossId: hiryu
+    loadout: {fileID: 11400000, guid: 50529e76974744259178be87d1a63e33, type: 2}
+    forgePicks: 0a00000009000000
   resetEnabled: 1
   resetWithF12: 1
   resetHoldSeconds: 2

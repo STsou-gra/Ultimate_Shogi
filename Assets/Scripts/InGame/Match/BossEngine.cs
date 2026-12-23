@@ -10,6 +10,7 @@ using System.Collections.Generic;
 //    telegraph（予告）     ├ 照準が駒を追う攻撃（弓）：期限の LockSecBefore 秒前まで毎 tick 範囲を直し、そこで固める
 //                          ├ 一発の攻撃：期限 → 当てる → cooldown
 //                          └ 続く行動（暴れ回り・守備）：期限 → acting
+//                          └ 炎の息も続く行動：吐いている間、予告した範囲に当たり判定が出続け、終わると範囲が炎上する
 //    acting（毎 tick）→ 期限 → resting（休憩。行動ペースを数えない。休憩のない行動は cooldown）→ 期限 → cooldown
 //  手下（ボスの席の駒）も、毎 tick ボスの AI の前に進める（現れた順）。動き方は駒の種類で決まる（MinionRules.PatternOf）：
 //    小赤鬼＝周り 8 マスで襲う・王将へ近づく ／ 軍歩兵＝前へ 1 マスずつ ／ 軍銃兵＝照準で追った駒のマスを撃つ ／ 防壁＝動かない。
@@ -38,6 +39,7 @@ public interface IBossHost<TPiece> where TPiece : class
     int XOf(TPiece p);
     int YOf(TPiece p);
     bool HasShield(TPiece p);
+    bool HasWing(TPiece p);                    // 翼状態か（鳥・魔法「翼」。空（BossState.IsSky）に入れる）
     bool IsUndead(TPiece p);
     int HpOf(TPiece p);                        // 巨人の残りの HP
     int SerialOf(TPiece p);                    // 駒の番号（作った順。照準が駒を選ぶ順・追う駒を指す。Prototype の駒の id）
@@ -52,6 +54,7 @@ public interface IBossHost<TPiece> where TPiece : class
     void Smash(TPiece p);                      // 撃破：盤から消え、持ち主が駒の価値ぶんのエナジーを得る（誰の持ち駒にもならない）
     void Destroy(TPiece p);                    // 駒を盤から消す（押し出す先がないとき。エナジーなし）
     void Relocate(TPiece p, int x, int y);     // 駒を (x, y) へ動かし、入ったマスの効果を受けさせる（押し出し・手下の 1 歩。巨人は中央のマス）
+    bool Ignite(int x, int y, int ticks);      // マスを今から ticks のあいだ炎上させる（すでにいる駒には影響しない。破壊マス・壁は炎上しない）。炎上したら true
     TPiece SpawnMinion(PieceType type, int x, int y);   // ボスの席（後手）の駒を (x, y) に置く（防壁なら HP を WallRules.MaxHp にする）
 
     // ---- 要塞（Match/FortressEngine.cs）
@@ -228,6 +231,7 @@ public static class BossEngine<TPiece> where TPiece : class
         ai.hasNext = false;
         ai.next = MatchSquare.None;
         ai.aim = default;
+        ai.breathHits = new List<BreathHit>();
     }
 
     // 期限になった
@@ -249,16 +253,17 @@ public static class BossEngine<TPiece> where TPiece : class
                 ai.attack = id;
                 ai.hasCells = cells != null;
                 ai.cells = cells ?? new List<MatchSquare>();
-                if (!(atk.TelegraphSec > 0f))
+                float telegraphSec = def.TelegraphOf(atk); // 難易度で短くなる
+                if (!(telegraphSec > 0f))
                 {
                     Fire(h); // 予告なし：すぐ始める
                     return;
                 }
-                Enter(h, BossAiState.Telegraph, atk.TelegraphSec);
+                Enter(h, BossAiState.Telegraph, telegraphSec);
                 h.Emit(new BossEvent
                 {
                     Type = BossEventType.Telegraph, Attack = id, Cells = cells != null ? new List<MatchSquare>(cells) : null,
-                    Sec = atk.TelegraphSec, Until = ai.until, Text = atk.TelegraphText,
+                    Sec = telegraphSec, Until = ai.until, Text = atk.TelegraphText,
                 });
                 return;
             }
@@ -271,7 +276,8 @@ public static class BossEngine<TPiece> where TPiece : class
                 BossAttackDef atk = BossAttacks.ById(ai.attack);
                 // 続く行動の終わり（暴れ回り：次の 1 歩の表示を消す ／ 守備：構えを解く）
                 ClearData(ai);
-                if (atk != null && atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.GuardEnd, Attack = atk.Id });
+                if (atk != null && atk.IsBreath) EndBreath(h, atk);
+                else if (atk != null && atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.GuardEnd, Attack = atk.Id });
                 else h.Emit(new BossEvent { Type = BossEventType.StepWarn, Cells = new List<MatchSquare>(), Sec = 0f });
                 ai.last = ai.attack;
                 if (atk != null && atk.RestSec > 0f)
@@ -301,9 +307,15 @@ public static class BossEngine<TPiece> where TPiece : class
         BossAttackDef atk = BossAttacks.ById(ai.attack);
         if (atk.IsLasting)
         {
-            Enter(h, BossAiState.Acting, atk.DurationSec);
+            float sec = b.Def.DurationOf(atk);
+            Enter(h, BossAiState.Acting, sec);
             // 続く行動の始め（暴れ回り：最初の 1 歩を決めて表示する ／ 守備：構える）
-            if (atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.GuardStart, Attack = atk.Id, Sec = atk.DurationSec, Until = ai.until });
+            if (atk.IsBreath)
+            {
+                h.Emit(new BossEvent { Type = BossEventType.BreathStart, Attack = atk.Id, Cells = new List<MatchSquare>(ai.cells), Sec = sec, Until = ai.until });
+                BreathTick(h, atk);
+            }
+            else if (atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.GuardStart, Attack = atk.Id, Sec = sec, Until = ai.until });
             else PlanRampageStep(h, atk);
             return;
         }
@@ -322,7 +334,9 @@ public static class BossEngine<TPiece> where TPiece : class
         List<BossAttackEntry> list = new List<BossAttackEntry>();
         foreach (BossAttackEntry a in def.Attacks)
         {
-            if (!(a.NoRepeat && a.Id == b.ai.last)) list.Add(a);
+            if (a.NoRepeat && a.Id == b.ai.last) continue;
+            if (a.NeedsPrey && !HasPrey(h, BossAttacks.ById(a.Id))) continue;
+            list.Add(a);
         }
         if (list.Count == 0) list.AddRange(def.Attacks);
         if (list.Count == 0) return null;
@@ -335,6 +349,19 @@ public static class BossEngine<TPiece> where TPiece : class
             if (r < 0) return a.Id;
         }
         return list[list.Count - 1].Id;
+    }
+
+    // 今の位置から王将の方を向いて atk を出したら、範囲にプレイヤーの駒がいるか（乱数を引かずに範囲の決まる攻撃だけに使う）
+    static bool HasPrey(IBossHost<TPiece> h, BossAttackDef atk)
+    {
+        if (atk == null) return false;
+        DecideFacing(h); // このあと攻撃を選んだときの向きと同じ（同じ tick に選ぶので、向きは変わらない）
+        List<MatchSquare> cells = AttackCells(h, atk);
+        return cells != null && cells.Exists(c =>
+        {
+            TPiece q = h.PieceAt(c.x, c.y);
+            return q != null && h.OwnerOf(q) == PlayerType.Player1;
+        });
     }
 
     // 攻撃を選んだときの向き：向きを固定するボス（BossDef.HasFixedFacing。動かない・向きを変えないボス）はその向き。それ以外は王将の方
@@ -728,9 +755,116 @@ public static class BossEngine<TPiece> where TPiece : class
                 }
                 return res;
             }
+            case "hiryuDash":
+            {
+                // 突進：盤の中の立てる位置（今いるところは除く）からランダムに 1 つ。範囲は行き先の 3×3（行き先は ai.next）
+                List<MatchSquare> ok = new List<MatchSquare>();
+                foreach (MatchSquare c in BoardOrder())
+                {
+                    if ((c.x != b.x || c.y != b.y) && CanBossStand(h, c.x, c.y)) ok.Add(c);
+                }
+                if (ok.Count == 0) return new List<MatchSquare>();
+                b.ai.hasData = true;
+                b.ai.hasNext = true;
+                b.ai.next = ok[Pick(h, ok.Count)];
+                return BossCells(b, b.ai.next.x, b.ai.next.y);
+            }
+            case "hiryuBreath":
+                return BreathCells(h);
+            case "hiryuTail":
+            {
+                // しっぽ：正面に接する ボスの辺の長さ × 1
+                List<MatchSquare> res = new List<MatchSquare>();
+                if (b.facingX != 0)
+                {
+                    int x = b.facingX > 0 ? b.x + b.h : b.x - 1;
+                    for (int y = b.y; y < b.y + b.w; y++)
+                    {
+                        if (In(x, y)) res.Add(new MatchSquare(x, y));
+                    }
+                }
+                else
+                {
+                    int y = b.facingY > 0 ? b.y + b.w : b.y - 1;
+                    for (int x = b.x + b.h - 1; x >= b.x; x--)
+                    {
+                        if (In(x, y)) res.Add(new MatchSquare(x, y));
+                    }
+                }
+                return res;
+            }
             default:
                 return null; // 暴れ回り・守備：範囲を出さない
         }
+    }
+
+    // ------------------------------------------------------------
+    //  炎の息（続く行動）
+    // ------------------------------------------------------------
+
+    // 炎の息の範囲：飛竜に接する段から、段の方向へ BreathDepth 段・幅 BreathWidth（盤の外は切る）。手前の段から並べる。
+    // 段の方向は王将のいる側（王将が飛竜と同じ段にいれば、盤の広い側）。その側にマスがなければ反対側。
+    // まっすぐ・斜め左・斜め右のうち、範囲が 1 マス以上あるものからランダムに選ぶ（対局の乱数）
+    static List<MatchSquare> BreathCells(IBossHost<TPiece> h)
+    {
+        BossState b = h.Boss;
+        int below = b.x, above = BoardCells.Size - (b.x + b.h); // プレイヤー側・奥側に残っている段の数
+        TPiece king = FindKing(h, PlayerType.Player1);
+        int kx = king != null ? h.XOf(king) : -1;
+        int dir = kx < b.x ? -1 : kx >= b.x + b.h ? 1 : below >= above ? -1 : 1;
+        List<List<MatchSquare>> plans = BreathPlans(b, dir);
+        if (plans.Count == 0) plans = BreathPlans(b, -dir);
+        return plans.Count > 0 ? plans[Pick(h, plans.Count)] : new List<MatchSquare>();
+    }
+
+    // 段の方向 dir へ吐くときの範囲の候補（まっすぐ・筋の小さい方へ斜め・大きい方へ斜め）
+    static List<List<MatchSquare>> BreathPlans(BossState b, int dir)
+    {
+        List<List<MatchSquare>> res = new List<List<MatchSquare>>();
+        int left = b.y + (b.w - BossAttacks.BreathWidth) / 2;
+        foreach (int slant in new[] { 0, -1, 1 })
+        {
+            List<MatchSquare> cells = new List<MatchSquare>();
+            for (int k = 1; k <= BossAttacks.BreathDepth; k++)
+            {
+                int x = dir > 0 ? b.x + b.h - 1 + k : b.x - k;
+                for (int i = 0; i < BossAttacks.BreathWidth; i++)
+                {
+                    int y = left + slant * k + i;
+                    if (In(x, y)) cells.Add(new MatchSquare(x, y));
+                }
+            }
+            if (cells.Count > 0) res.Add(cells);
+        }
+        return res;
+    }
+
+    // 吐いている間の毎 tick：範囲にいる駒すべてに当てる。残った駒（盾が割れた・王将・巨人）には BreathHitSec 秒たつまで当てない
+    static void BreathTick(IBossHost<TPiece> h, BossAttackDef atk)
+    {
+        BossAiState ai = h.Boss.ai;
+        ai.breathHits.RemoveAll(r => r.until <= h.Now);
+        foreach (TPiece q in PiecesIn(h, ai.cells))
+        {
+            if (!h.IsAlive(q) || IsMinion(h, q)) continue; // 前の駒の火薬の爆発で消えた
+            int serial = h.SerialOf(q);
+            if (ai.breathHits.Exists(r => r.serial == serial)) continue;
+            ai.breathHits.Add(new BreathHit { serial = serial, until = h.Now + Ticks(BossAttacks.BreathHitSec) });
+            HitPiece(h, q, atk.Id);
+            if (h.Boss.hp <= 0) return; // 火薬の爆発でボスが倒れた
+        }
+    }
+
+    // 吐き終わった：範囲のマスを、吐いた時間と同じだけ炎上させる（その場にいる駒には影響せず、あとから入った駒が消失する）
+    static void EndBreath(IBossHost<TPiece> h, BossAttackDef atk)
+    {
+        float sec = h.Boss.Def.DurationOf(atk);
+        List<MatchSquare> lit = new List<MatchSquare>();
+        foreach (MatchSquare c in h.Boss.ai.cells)
+        {
+            if (h.Ignite(c.x, c.y, Ticks(sec))) lit.Add(c);
+        }
+        h.Emit(new BossEvent { Type = BossEventType.BreathEnd, Attack = atk.Id, Cells = lit, Sec = sec });
     }
 
     // 跳躍の着地点（ボスの (x, y)）：王将のマスを中心にした位置（盤に収める）。立てなければ、そこから近い順に立てる位置。どこにも立てなければ null
@@ -770,7 +904,7 @@ public static class BossEngine<TPiece> where TPiece : class
             if (ai.hasNext) MoveBoss(h, ai.next.x - h.Boss.x, ai.next.y - h.Boss.y, atk.Id);
             return;
         }
-        if (atk.Id == "maouJump")
+        if (atk.Id == "maouJump" || atk.Id == "hiryuDash")
         {
             if (ai.hasNext) JumpBoss(h, ai.next.x, ai.next.y, atk.Id);
             return;
@@ -914,6 +1048,11 @@ public static class BossEngine<TPiece> where TPiece : class
         BossAiState ai = b.ai;
         BossAttackDef atk = BossAttacks.ById(ai.attack);
         if (atk == null || atk.Invulnerable) return; // 守備：毎 tick の処理はない
+        if (atk.IsBreath)
+        {
+            if (h.Now < ai.until) BreathTick(h, atk);
+            return;
+        }
         if (!ai.hasData || ai.nextAt < 0 || h.Now < ai.nextAt) return;
         if (ai.hasNext && CanBossStand(h, ai.next.x, ai.next.y)) MoveBoss(h, ai.next.x - b.x, ai.next.y - b.y, atk.Id);
         if (h.Now + Ticks(atk.StepSec) <= ai.until) PlanRampageStep(h, atk);
@@ -991,10 +1130,13 @@ public static class BossEngine<TPiece> where TPiece : class
         return false;
     }
 
-    // 空きマスか（駒・ボス・破壊マス・壁がない）。safe なら炎上・落とし穴も避ける
-    static bool IsFree(IBossHost<TPiece> h, int x, int y, bool safe)
+    // 駒 q にとって (x, y) が入れない空か（翼状態の駒は入れる）
+    static bool IsSkyFor(IBossHost<TPiece> h, TPiece q, int x, int y) => h.Boss.IsSky(x, y) && !h.HasWing(q);
+
+    // 駒 q の押し出し先になる空きマスか（駒・ボス・破壊マス・壁がない。翼のない駒は空にも出さない）。safe なら炎上・落とし穴も避ける
+    static bool IsFree(IBossHost<TPiece> h, TPiece q, int x, int y, bool safe)
     {
-        if (!In(x, y) || h.IsBlocked(x, y) || h.PieceAt(x, y) != null || h.Boss.Covers(x, y)) return false;
+        if (!In(x, y) || h.IsBlocked(x, y) || h.PieceAt(x, y) != null || h.Boss.Covers(x, y) || IsSkyFor(h, q, x, y)) return false;
         return !safe || h.IsPlainCell(x, y);
     }
 
@@ -1003,7 +1145,7 @@ public static class BossEngine<TPiece> where TPiece : class
     {
         foreach (MatchSquare c in GiantRules.Cells(x, y))
         {
-            if (!In(c.x, c.y) || h.IsBlocked(c.x, c.y) || h.Boss.Covers(c.x, c.y)) return false;
+            if (!In(c.x, c.y) || h.IsBlocked(c.x, c.y) || h.Boss.Covers(c.x, c.y) || IsSkyFor(h, q, c.x, c.y)) return false;
             TPiece o = h.PieceAt(c.x, c.y);
             if (o != null && o != q) return false;
             if (safe && !h.IsPlainCell(c.x, c.y)) return false;
@@ -1037,7 +1179,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 int x = qx + dx * k, y = qy + dy * k;
                 if (!In(x, y)) break;
                 if (h.Boss.Covers(x, y)) continue;
-                if (IsFree(h, x, y, true)) to = new MatchSquare(x, y);
+                if (IsFree(h, q, x, y, true)) to = new MatchSquare(x, y);
                 break;
             }
         }
@@ -1047,7 +1189,7 @@ public static class BossEngine<TPiece> where TPiece : class
             int bestD = int.MaxValue;
             foreach (MatchSquare c in BoardOrder(giant ? 1 : 0))
             {
-                if (giant ? !GiantFits(h, q, c.x, c.y, safe) : !IsFree(h, c.x, c.y, safe)) continue;
+                if (giant ? !GiantFits(h, q, c.x, c.y, safe) : !IsFree(h, q, c.x, c.y, safe)) continue;
                 int d = ShoveDistance(c.x, c.y, qx, qy);
                 if (d < bestD)
                 {

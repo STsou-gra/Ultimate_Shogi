@@ -29,6 +29,14 @@ public struct AimData
     }
 }
 
+// 炎の息が当たった駒（BossAiState.breathHits）
+[System.Serializable]
+public struct BreathHit
+{
+    public int serial;   // 駒の番号
+    public int until;    // この対局の時間（tick）になるまで、同じ駒には当たらない
+}
+
 // ボスの AI の状態機械（BossEngine が進める。Prototype の state.boss.ai）
 [System.Serializable]
 public class BossAiState
@@ -51,6 +59,9 @@ public class BossAiState
     public bool hasNext;                           // 次の 1 歩の行き先があるか（行ける方向がなければ false）
     public MatchSquare next = MatchSquare.None;    // 次の 1 歩のあとのボスの位置（x, y）
 
+    // 炎の息：最近当たった駒と、次に当たるようになる時刻（同じ駒には BossAttacks.BreathHitSec 秒に 1 回だけ当たる）
+    public List<BreathHit> breathHits = new List<BreathHit>();
+
     // 予告中の照準（弓。Prototype の ai.data.aim。なければ aim.active = false）。固まったかは aim.locked（Prototype の ai.data.locked と同じ時に立つ）
     public AimData aim;
 
@@ -58,6 +69,7 @@ public class BossAiState
     {
         BossAiState c = (BossAiState)MemberwiseClone();
         c.cells = new List<MatchSquare>(cells);
+        c.breathHits = breathHits != null ? new List<BreathHit>(breathHits) : new List<BreathHit>();
         return c;
     }
 }
@@ -78,6 +90,11 @@ public class BossState
     public BossAiState ai = new BossAiState();
     // 眠っている（要塞の第 1〜4 階層：盤にいない。どのマスも占めず、AI も動かず、ダメージも受けない。第 5 階層で目を覚ます）
     public bool dormant;
+    // 空の始まる段（BossDef.SkyFromX。空のない盤は BoardCells.Size）。翼状態でない駒は、この段から先に入れない
+    public int skyFrom = BoardCells.Size;
+
+    // (px, py) が空のマスか（ボスがいる対局だけ。盤の外は false）
+    public bool IsSky(int px, int py) => active && px >= skyFrom && BoardCells.InBounds(px, py);
 
     public bool IsAlive => active && hp > 0 && !dormant;
 
@@ -108,7 +125,7 @@ public class BossState
         BossState b = new BossState
         {
             active = true, id = def.Id, x = def.StartX, y = def.StartY, w = def.W, h = def.H,
-            hp = def.Hp, maxHp = def.Hp, facingX = -1, facingY = 0,
+            hp = def.Hp, maxHp = def.Hp, facingX = -1, facingY = 0, skyFrom = def.SkyFromX,
         };
         b.ai.until = MatchPolicy.SecToTicks(def.CooldownSec);
         return b;
@@ -299,6 +316,8 @@ public enum BossEventType
     FloorStart,     // 要塞：新しい階層に着いた（Hits：階層。Text：その階層の目標）
     FloorProgress,  // 要塞：階層の目標が進んだ（Text：何が起きたか。At：その場所。Hits・Max：倒した数・目標の数など）
     FloorOpen,      // 要塞：出口が開いた（Hits：階層。Cells：出口のマス。Text：案内）
+    BreathStart,    // 炎の息を吐き始めた（Attack・Cells・Sec：吐き続ける秒数）
+    BreathEnd,      // 炎の息を吐き終わって、範囲が炎上した（Attack・Cells：炎上したマス・Sec：炎上する秒数）
 }
 
 public class BossEvent

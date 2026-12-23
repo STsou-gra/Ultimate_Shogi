@@ -1072,7 +1072,9 @@ public static partial class MagicSprites
         // 討伐任務：ボスと武器・手下・照準・王将の盾・矢印（BossSprites.cs）
         _ = BossSprite(raidBossId); _ = BossWeapon(raidBossId);
         _ = Reticle; _ = GuardRing; _ = BossArrow; _ = SlashArc; _ = GroundCrack;
-        foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type)) _ = MinionSprite(type);
+        BossDef raidBoss = BossDefs.ById(raidBossId);
+        int level = raidBoss != null ? raidBoss.Level : 0;
+        foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type)) _ = MinionSprite(type, level);
     }
 
     // 光の粒（中心が白く外側が透明な円。幅 64px。Prototype の TEX.glow）
