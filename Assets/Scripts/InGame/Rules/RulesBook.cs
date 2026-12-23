@@ -231,7 +231,7 @@ public static class RulesBook
          .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.LevelNames(BossDefs.Akaoni)}には、王将以外の駒の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
          .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）", 2)
-         .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}。盤上の駒を動かす・必殺技を使うたびに +{GameModes.BossRaid.MoveEnergy}（ボスへの攻撃も含む）。")
+         .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}（駒を動かす・必殺技を使うだけでは増えない）。")
          .Text($"手下を倒したときのエナジー … {MinionEnergyText()}（取る・狙撃・魔法・爆発など、どの倒し方でも）", 2)
          .Text("ボスの攻撃：範囲を予告の秒数だけ前から赤く光らせ、技の名前と残り秒数を出す。範囲は予告の始めに決まり、そのあと動かない（弓の照準だけは、固まるまで駒を追う）。")
          .Text("当たった駒 … 盾があれば盾が割れて残る／火薬は爆発する（ボスにも当たる）／巨人は HP -1／それ以外は撃破（盤から消え、駒の価値ぶんのエナジーを得る。持ち駒にはならない）", 2)
@@ -825,8 +825,8 @@ public static class RulesBook
         p.Heading("タイトル・メニューの画面")
          .Text("十字キー・左スティックで選んで A で決定、B で戻る。左右に並んだ項目は LB・RB でも選べる。")
          .Text("タイトル画面：「通常対局」（対戦モードの画面へ）／「討伐任務」（ボスバトル。ボス選択の画面へ。「討伐任務」のページ）を選ぶ。", 2)
-         .Text("タイトル画面の下のボタン：「ルール」（この説明）・「棋譜を読み込んで再生」（棋譜のファイルを選んで、最初から再生する）・「クレジット」（使っているフォント・アイコン・ライブラリとそのライセンス。Y でも開く）", 2)
-         .Text("対戦モード・ボス選択の画面の「◀ タイトルに戻る」（B）で、タイトル画面へ戻る。", 2)
+         .Text("タイトル画面の下のボタン：「ルール」（この説明）・「棋譜を読み込んで再生」（棋譜のファイルを選んで、最初から再生する）・「クレジット」（使っているフォント・アイコン・ライブラリとそのライセンス。Y でも開く）。十字キーの下で移って A で押す", 2)
+         .Text("対戦モード・ボス選択の画面の「◀ タイトルに戻る」（B。十字キーの下で選んで A でも）で、タイトル画面へ戻る。", 2)
          .Text("どの画面でも Menu でルール説明（この画面）を開く。", 2);
         p.Heading("対戦モード")
          .Text("タイトル画面の「通常対局」で選ぶ：「2人で対戦」（1 台の画面で交代に操作）／「CPU と対戦」（自分が先手か後手か・CPU の強さを選ぶ）");

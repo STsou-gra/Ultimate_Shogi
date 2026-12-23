@@ -13,7 +13,8 @@ using TMPro;
 // 選んだ設定は MatchSetup に入れる（前回の設定を覚えている）。
 // ボタンなどの部品はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ（levelButtons は Lv0 から順に）。
 // 対戦相手の行だけは実行時に作る（RuntimeUi。シーンのファイルは変えない）。
-// 操作：マウス、またはキーボード（↑ ↓ で行を移る・← → で変える・Enter で決定・Esc で戻る）
+// 操作：マウス、またはキーボード・パッド（↑ ↓ で行を移る・← → で変える・Enter / A で決定・Esc / B で戻る）。
+// 一番下の行は「戻る」と「編成へ」が並び、← → で移る
 public class CpuSetupView : MonoBehaviour
 {
     [Header("References（シーンに置いた部品）")]
@@ -26,6 +27,7 @@ public class CpuSetupView : MonoBehaviour
 
     // 行（上から順）。対戦相手の行は相手が 2 体以上あるときだけ、手番・強さの行は相手を選んでいないときだけ動ける
     const int RowOpponent = 0, RowSide = 1, RowLevel = 2, RowStart = 3;
+    const int RowBack = 4; // 「戻る」。RowStart と同じ段の左（← → で行き来する）
 
     int row = RowStart;
     PlayerType side;      // 自分で選んだ手番（「指定なし」のとき使う）
@@ -78,9 +80,15 @@ public class CpuSetupView : MonoBehaviour
             if (row == RowOpponent) StepOpponent(d);
             else if (row == RowSide) side = side == PlayerType.Player1 ? PlayerType.Player2 : PlayerType.Player1;
             else if (row == RowLevel) level = CpuLevels.Clamp(level + d);
+            else if (row == RowStart && left && backButton != null) row = RowBack;
+            else if (row == RowBack && right) row = RowStart;
             Refresh();
         }
-        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk) StartMatch();
+        if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk)
+        {
+            if (row == RowBack) Back();
+            else StartMatch();
+        }
         else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 
@@ -98,7 +106,7 @@ public class CpuSetupView : MonoBehaviour
     {
         List<int> rows = Rows();
         int i = rows.IndexOf(row);
-        if (i < 0) i = rows.Count - 1;
+        if (i < 0) i = rows.Count - 1; // 「戻る」は「編成へ」と同じ段
         row = rows[((i + d) % rows.Count + rows.Count) % rows.Count];
     }
 
@@ -147,7 +155,8 @@ public class CpuSetupView : MonoBehaviour
             levelButtons[i].interactable = !locked;
             ModeSelectView.Paint(levelButtons[i], on, row == RowLevel && on);
         }
-        ModeSelectView.Paint(startButton, true, row == RowStart);
+        ModeSelectView.Paint(startButton, row != RowBack, row == RowStart);
+        ModeSelectView.Paint(backButton, row == RowBack, row == RowBack);
 
         if (HasOpponentRow)
         {

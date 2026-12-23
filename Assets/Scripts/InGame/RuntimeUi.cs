@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -160,6 +161,27 @@ public static class RuntimeUi
         rt.pivot = new Vector2(0.5f, 0.5f);
         rt.offsetMin = offsetMin;
         rt.offsetMax = offsetMax;
+    }
+
+    // buttons のうち、横の位置が from にいちばん近いものの番号（十字キーの上下で別の段のボタンへ移るとき用。1 つもなければ -1）
+    public static int NearestByX(IReadOnlyList<Button> buttons, Transform from)
+    {
+        int best = -1;
+        float bestDist = float.MaxValue;
+        float x = CenterX(from);
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            if (buttons[i] == null) continue;
+            float d = Mathf.Abs(CenterX(buttons[i].transform) - x);
+            if (d < bestDist) { bestDist = d; best = i; }
+        }
+        return best;
+    }
+
+    static float CenterX(Transform t)
+    {
+        RectTransform rt = t as RectTransform;
+        return rt != null ? rt.TransformPoint(rt.rect.center).x : t.position.x;
     }
 
     // ボタンを押したあと、EventSystem の選択を外す（Space・Enter でボタンがもう一度押されないように）

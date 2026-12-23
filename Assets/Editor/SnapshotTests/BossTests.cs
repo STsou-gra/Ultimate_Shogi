@@ -236,7 +236,7 @@ static partial class SnapshotSuite
         Check(BossDefs.Validate(new BossDef { Id = "x", W = 3, H = 3, StartX = 8, StartY = 3, Hp = 30 }).Count > 0, "ボス: 盤に収まらない開始位置は弾く");
         Check(BossAttacks.Sweep.TelegraphSec == 5f && BossAttacks.Smash.TelegraphSec == 5f && BossAttacks.Spin.TelegraphSec == 5f && BossAttacks.Summon.TelegraphSec == 4f, "攻撃: 予告 5 秒（小赤鬼号令は 4 秒）");
         Check(BossAttacks.Rampage.TelegraphSec == 5f && BossAttacks.Rampage.DurationSec == 10f && BossAttacks.Rampage.StepSec == 1f && BossAttacks.Rampage.RestSec == 5f, "暴れ回り: 予告 5 秒・10 秒間・1 秒ごと・休憩 5 秒");
-        Check(GameModes.BossRaid.MoveEnergy == 2 && !GameModes.BossRaid.IsPlayerSeat(P2) && GameModes.BossRaid.IsPlayerSeat(P1) && GameModes.Versus.IsPlayerSeat(P2), "モード: 討伐任務は移動 +2・後手の席はボス");
+        Check(!GameModes.BossRaid.IsPlayerSeat(P2) && GameModes.BossRaid.IsPlayerSeat(P1) && GameModes.Versus.IsPlayerSeat(P2), "モード: 討伐任務は後手の席はボス");
     }
 
     static void TestRaidStart()
@@ -287,14 +287,18 @@ static partial class SnapshotSuite
             Check(!GameModes.BossRaid.HasDropLock && s.clockTime == 0 && !BoardSimulator.IsDropLocked(s), "打ち込み: 討伐任務に禁止の期間はない");
             Check(BoardSimulator.CanDropTo(s, P1, PieceType.GoldGeneral, 6, 0) && BoardSimulator.CanDropTo(s, P1, PieceType.GoldGeneral, 8, 8), "打ち込み: 討伐任務は開始直後から敵陣に打てる");
         }
-        // ボスのマスへの移動は攻撃：ダメージを与えて元のマスへ跳ね返る。移動回数と +2 エナジーは数える
+        // ボスのマスへの移動は攻撃：ダメージを与えて元のマスへ跳ね返る。移動回数は数える。エナジーは増えない（今までの決まり moveEnergy = 2 なら +2）
         {
             BoardSnapshot s = RaidWith((PieceType.Pawn, 4, 3));
             FreezeAi(s);
             SnapshotPiece fu = PAt(s, 4, 3);
             s.bossEvents = new List<BossEvent>();
+            BoardSnapshot old = BoardSnapshot.FromJson(s.ToJson());
+            old.moveEnergy = RaidRules.OldMoveEnergy;
+            old = BoardSnapshot.FromJson(old.ToJson());
+            Check(BoardSimulator.Apply(old, PMove(old, 4, 3, 4, 2)) && old.players[0].energy == 2, "攻撃: 版 6 までの棋譜の決まりなら +2 エナジー");
             Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 2)), "攻撃: ボスのマスへ動かせる");
-            Check(s.boss.hp == 29 && PAt(s, 4, 3) == fu && fu.moveCount == 1 && s.players[0].energy == 2, $"攻撃: HP 29・元のマス・移動回数 1・+2 エナジー（HP {s.boss.hp}・エナジー {s.players[0].energy}）");
+            Check(s.boss.hp == 29 && PAt(s, 4, 3) == fu && fu.moveCount == 1 && s.players[0].energy == 0, $"攻撃: HP 29・元のマス・移動回数 1・エナジーは増えない（HP {s.boss.hp}・エナジー {s.players[0].energy}）");
             Check(fu.promoted, "攻撃: 攻撃したマスが敵陣なら成る");
             Check(s.bossEvents.Any(e => e.Type == BossEventType.Damaged && e.Amount == 1 && e.Hp == 29), "攻撃: ダメージの通知");
         }
@@ -325,7 +329,7 @@ static partial class SnapshotSuite
             PAt(s, 4, 6).moveCount = 2;
             Check(BoardSimulator.Apply(s, Own(Spc(2, 4), P1)), "突撃: 使える");
             Check(s.boss.hp == 27 && PAt(s, 4, 3) != null && PAt(s, 4, 3).type == PieceType.Pawn, $"突撃: HP 27・ボスの手前で止まる（HP {s.boss.hp}）");
-            Check(s.players[0].energy == 2, "突撃: 必殺技でも +2 エナジー");
+            Check(s.players[0].energy == 0, "突撃: 必殺技でもエナジーは増えない");
         }
         // 光線（飛「龍王旋風」）はボスに当たる
         {
@@ -466,7 +470,7 @@ static partial class SnapshotSuite
             Check(s.boss.hp == 0 && s.gameOver && s.winner == 0 && BoardSimulator.RaidOutcomeOf(s) == RaidOutcome.Cleared, "勝敗: HP 0 で討伐成功");
             Check(s.clockTime == 3 * Sec && RaidResults.TimeLabel(s.clockTime) == "0:03.0", $"勝敗: クリアタイム 3 秒（{RaidResults.TimeLabel(s.clockTime)}）");
             Check(s.bossEvents.Any(e => e.Type == BossEventType.Defeated) && !PBossAt(s, 4, 1), "勝敗: 討伐の通知・倒れたボスはマスを占めない");
-            Check(s.players[0].energy == energy, "勝敗: 勝敗がついた行動では +2 エナジーはない（Prototype と同じ順）");
+            Check(s.players[0].energy == energy, "勝敗: 勝敗がついた行動でもエナジーは増えない（Prototype と同じ順）");
             Check(BoardSimulator.LegalActions(s, P1).Count == 0, "勝敗: 終局後は行動できない");
         }
     }
@@ -778,7 +782,7 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     //  状態の往復と決定性（boss.test.js「討伐任務：状態の往復と決定性」）
     // ------------------------------------------------------------
-    // 赤鬼王の Unity 版だけの調整（HP 100・王将以外の駒の攻撃は 1 まで）。この組だけ、本番の値のまま動かす
+    // Unity 版だけの調整（赤鬼王：HP 100・王将以外の駒の攻撃は 1 まで ／ 大将軍：HP 100）。この組だけ、本番の値のまま動かす
     static void TestRaidBalance()
     {
         Check(AKAONI.Hp == 100 && AKAONI.AllyPieceDamageCap == 1, $"調整: 赤鬼王は HP 100・味方の駒は 1 まで（{AKAONI.Hp}・{AKAONI.AllyPieceDamageCap}）");
@@ -791,7 +795,13 @@ static partial class SnapshotSuite
         BoardSnapshot k = RaidWith((PieceType.King, 4, 3));
         Check(BoardSimulator.Apply(k, PMove(k, 4, 3, 4, 2)) && k.boss.hp == 99, $"調整: 王将の体当たりは 1（HP {k.boss.hp}）");
         Check(BossDefs.All.Where(b => b != AKAONI).All(b => b.AllyPieceDamageCap == 0), "調整: ほかのボスには上限がない");
-        Check(LevelBosses.All(l => l.All(d => d.Hp == l[0].Hp && d.AllyPieceDamageCap == l[0].AllyPieceDamageCap)), "調整: 赤鬼王・大将軍・要塞の HP と駒のダメージの上限は 3 難易度とも同じ（暫定）");
+        Check(LevelBosses.All(l => l.All(b => b.Hp == l[0].Hp && b.AllyPieceDamageCap == l[0].AllyPieceDamageCap)), "調整: 赤鬼王・大将軍・要塞の HP と駒のダメージの上限は 3 難易度とも同じ（暫定）");
+        BoardSnapshot d = RaidD();
+        Check(DAI.Hp == 100 && d.boss.hp == 100 && d.boss.maxHp == 100, $"調整: 大将軍は HP 100 で始まる（{DAI.Hp}・{d.boss.hp}/{d.boss.maxHp}）");
+        FreezeSoldiers(d);
+        ClearEnemies(d, PieceType.GunFu);
+        PPut(d, PieceType.Rook, 4, 4);
+        Check(BoardSimulator.Apply(d, PMove(d, 4, 4, 4, 2)) && d.boss.hp == 97, $"調整: 大将軍には飛車の攻撃が 3 のまま当たる（HP {d.boss.hp}）");
     }
 
     static List<MatchAction> RandomRaid(uint seed, int ticks, out BoardSnapshot end)
@@ -994,7 +1004,7 @@ static partial class SnapshotSuite
             SnapshotPiece a = SpawnP(s, 4, 4), b = SpawnP(s, 7, 4);
             Check(PieceRules.IsMinion(a.type) && BoardSimulator.CanMoveTo(s, PAt(s, 4, 6), 8 - 4, 4), "小赤鬼: 飛で取りに行ける");
             Check(BoardSimulator.Apply(s, PMove(s, 4, 6, 4, 4)) && !s.Contains(a) && s.players[0].hand.All(h => h == 0), "小赤鬼: 取れる（持ち駒にならない）");
-            Check(s.players[0].energy == 2 + 2 && s.players[1].energy == 0, "小赤鬼: 取ると +2 エナジー（移動の +2 とは別）");
+            Check(s.players[0].energy == 2 && s.players[1].energy == 0, "小赤鬼: 取ると +2 エナジー");
             Check(BoardSimulator.SnipeTargets(s, PAt(s, 0, 8)).Contains(PS(7, 4)), "小赤鬼: 狙撃できる");
             BoardSnapshot s2 = Raid();
             FreezeAi(s2);
@@ -1152,11 +1162,10 @@ static partial class SnapshotSuite
                     s.oldCaptureEnergy = old;
                     SnapshotPiece m = EnemyP(s, type, 0, 4);
                     if (m.IsWallPiece) m.hp = 1; // 次の攻撃で崩れる
-                    int before = s.players[0].energy, move = 0;
+                    int before = s.players[0].energy;
                     if (how == "取り")
                     {
                         Check(BoardSimulator.Apply(s, PMove(s, 0, 6, 0, 4)), $"手下のエナジー: {type} を取れる");
-                        move = 2;
                     }
                     else if (how == "狙撃")
                     {
@@ -1165,7 +1174,7 @@ static partial class SnapshotSuite
                     }
                     else if (how == "爆発") Host(s).Explode(PAt(s, 1, 5));
                     else Host(s).Destroy(m);
-                    int got = s.players[0].energy - before - move, expect = how == "片づけ" ? 0 : want;
+                    int got = s.players[0].energy - before, expect = how == "片づけ" ? 0 : want;
                     Check(!s.Contains(m) && got == expect && s.players[1].energy == 0, $"手下のエナジー: {type}・{how}{(old ? "・版 5 まで" : "")} は +{expect}（{got}）");
                 }
             }
@@ -1226,6 +1235,7 @@ static partial class SnapshotSuite
             BoardSnapshot s = Kassen(seed);
             s.players[0].skills = deck;
             BoardSimulator.SetupRaid(s, kifuBoss, f);
+            s.moveEnergy = RaidRules.OldMoveEnergy; // Prototype は移動・必殺技ごとに +2 エナジー
 
             List<KifuJson> actions = k.GetProperty("actions").EnumerateArray().ToList();
             int n = actions.Count, played = 0, matched = 0;

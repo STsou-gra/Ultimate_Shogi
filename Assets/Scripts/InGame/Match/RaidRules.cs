@@ -54,6 +54,9 @@ public struct RaidForgeOption
 
 public static class RaidRules
 {
+    // 盤上の駒の移動・必殺技ごとのエナジー（Prototype・版 6 までの棋譜の決まり。今はなし：MatchPolicy.MoveEnergy）
+    public const int OldMoveEnergy = 2;
+
     // ------------------------------------------------------------
     //  編成（チームコスト）
     // ------------------------------------------------------------
