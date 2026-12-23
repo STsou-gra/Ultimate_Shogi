@@ -325,6 +325,28 @@ public static class MatchHash
                     sb.Append(']');
                 }
 
+                // 飛竜：攻撃の範囲・突進の行き先・炎の息が当たった駒（飛竜のときだけ足す）
+                //  ["hiryu", [範囲 [x, y], …], 行き先 [x, y] か null, [炎の息が当たった駒 [番号, いつまで], …]]
+                if (b.Def != null && b.Def.BreathSec > 0f)
+                {
+                    sb.Append(",[\"hiryu\",[");
+                    for (int i = 0; i < ai.cells.Count; i++)
+                    {
+                        if (i > 0) sb.Append(',');
+                        sb.Append('[').Append(ai.cells[i].x).Append(',').Append(ai.cells[i].y).Append(']');
+                    }
+                    sb.Append("],");
+                    if (ai.hasNext) sb.Append('[').Append(ai.next.x).Append(',').Append(ai.next.y).Append(']');
+                    else sb.Append("null");
+                    sb.Append(",[");
+                    for (int i = 0; i < ai.breathHits.Count; i++)
+                    {
+                        if (i > 0) sb.Append(',');
+                        sb.Append('[').Append(ai.breathHits[i].serial).Append(',').Append(ai.breathHits[i].until).Append(']');
+                    }
+                    sb.Append("]]");
+                }
+
                 // 要塞（Match/FortressEngine.cs）：階層の進み具合と、ボスが眠っているか・進撃と跳躍の行き先（要塞のときだけ足す）
                 //  ["fortress", 階層, 倒した数, 現れた数, 前の tick の番兵の数, スイッチ, 門, 眠っている 0/1, 行き先 [x, y] か null]
                 if (s.IsRaid && s.raid.floor > 0 && b.Def != null && b.Def.IsFortress)

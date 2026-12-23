@@ -347,8 +347,26 @@ public static class PieceArtPainter
             case PieceArtMark.Horns: return Pair(new Vector2(0.36f, 0.46f), new Vector2(0.56f, 0.52f), new Vector2(0.55f, 0.76f), 0.085f, size);
             case PieceArtMark.Kuwagata: return Pair(new Vector2(0.12f, 0.60f), new Vector2(0.40f, 0.60f), new Vector2(0.44f, 0.81f), 0.05f, size);
             case PieceArtMark.DemonHorns: return Pair(new Vector2(0.38f, 0.40f), new Vector2(0.80f, 0.44f), new Vector2(0.52f, 0.80f), 0.10f, size);
+            case PieceArtMark.DragonWings: return Wings(size);
             default: return new Vector2[0][];
         }
+    }
+
+    // 竜の翼：肩から上へ伸びる骨と、下へ向かって波打つ膜（左右 1 枚ずつ）
+    static Vector2[][] Wings(float size)
+    {
+        Vector2[] right =
+        {
+            new Vector2(0.30f, 0.44f), new Vector2(0.48f, 0.66f), new Vector2(0.60f, 0.78f), new Vector2(0.70f, 0.60f), new Vector2(0.80f, 0.34f),
+            new Vector2(0.70f, 0.38f), new Vector2(0.72f, 0.12f), new Vector2(0.60f, 0.22f), new Vector2(0.58f, -0.04f), new Vector2(0.44f, 0.10f),
+        };
+        Vector2[] left = new Vector2[right.Length];
+        for (int i = 0; i < right.Length; i++)
+        {
+            right[i] *= size;
+            left[i] = new Vector2(-right[i].x, right[i].y);
+        }
+        return new[] { right, left };
     }
 
     // a → b（曲げる点）→ c の曲線に沿って、先へ細くなる形を左右に作る。width は根元の太さの半分
@@ -379,7 +397,8 @@ public static class PieceArtPainter
         {
             case PieceArtMark.Kuwagata: // 三日月（上が開く）
                 return Mathf.Max(q.magnitude - 0.075f, 0.062f - (q - new Vector2(0f, 0.035f)).magnitude) * entry.size;
-            case PieceArtMark.DemonHorns: // 縦長のひし形の宝石
+            case PieceArtMark.DemonHorns:
+            case PieceArtMark.DragonWings: // 縦長のひし形の宝石
                 return (Mathf.Abs(q.x) * 1.5f + Mathf.Abs(q.y) - 0.085f) * 0.55f * entry.size;
             default: // 丸い玉
                 return (q.magnitude - 0.05f) * entry.size;

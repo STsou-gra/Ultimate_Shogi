@@ -41,6 +41,14 @@ public class BossCardView : MonoBehaviour
         comingSoon = false;
     }
 
+    // 難易度ごとの HP（「100 / 200 / 300」。どの難易度でも同じなら 1 つだけ）
+    static string LevelHps(BossDef def)
+    {
+        string[] hps = new string[def.LevelCount];
+        for (int i = 0; i < hps.Length; i++) hps[i] = BossDefs.OfLevel(def, i).Hp.ToString();
+        return System.Array.TrueForAll(hps, h => h == hps[0]) ? hps[0] : string.Join("/", hps);
+    }
+
     public void Bind()
     {
         BossDef def = Def;
@@ -82,7 +90,9 @@ public class BossCardView : MonoBehaviour
             infoText.text = ready && def.IsShogiBoss
                 ? "本将棋型　｜　王将と魔法で挑む\nNORMAL・HARD・EX-HARD　魔法の入門"
                 : ready && def.IsFortress
-                ? $"アドベンチャー　｜　全 {FortressRules.BossFloor} 階層\n{def.PieceName} HP {def.Hp}・王将 1 枚から"
+                ? $"アドベンチャー　｜　全 {FortressRules.BossFloor} 階層\n{def.PieceName} HP {LevelHps(def)}・王将 1 枚から\n難易度 {def.LevelCount} 段階"
+                : ready && def.HasLevels
+                ? $"HP {LevelHps(def)}　｜　{def.W}×{def.H} マス\n{(def.KingOnlyStart ? "王将 1 枚から" : $"チームコスト上限 {def.CostLimit}")}・錬成駒 {def.ForgeSlots} 種\n難易度 {def.LevelCount} 段階"
                 : ready
                 ? $"HP {def.Hp}　｜　{def.W}×{def.H} マス　｜　{(r != null ? r.Name : def.RulesetId)}\nチームコスト上限 {def.CostLimit}・錬成駒 {def.ForgeSlots} 種"
                 : "<color=#FFD54A>準備中</color>（まだ選べません）";

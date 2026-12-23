@@ -13,7 +13,8 @@ public class PieceKooni : GamePiece
         return false; // 自分では動けない（PieceMoves と同じ）
     }
 
-    public static PieceKooni Create(Transform parent)
+    // level：ボスの難易度（絵の色が変わる）
+    public static PieceKooni Create(Transform parent, int level)
     {
         GameObject obj = new GameObject("Kooni");
         obj.transform.SetParent(parent, false);
@@ -24,7 +25,7 @@ public class PieceKooni : GamePiece
         GameObject visual = new GameObject("Normal Visual");
         visual.transform.SetParent(obj.transform, false);
         SpriteRenderer sr = visual.AddComponent<SpriteRenderer>();
-        sr.sprite = MagicSprites.MinionSprite(PieceType.Kooni);
+        sr.sprite = MagicSprites.MinionSprite(PieceType.Kooni, level);
         sr.sortingOrder = 10; // ほかの駒のプレハブと同じ
         piece.normalVisual = visual;
         return piece;

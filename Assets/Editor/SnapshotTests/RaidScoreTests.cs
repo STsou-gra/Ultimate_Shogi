@@ -15,7 +15,7 @@ static partial class SnapshotSuite
         // どのボス・難易度でも：区切りちょうどは上のランク、1 でも遅ければ下のランク。ゲージは点線（1/4 ごと）と一致し、遅いほど短い
         foreach (BossDef def in BossDefs.All)
         {
-            for (int level = 0; level < (def.IsShogiBoss ? KishiLevels.Count : 1); level++)
+            for (int level = 0; level < def.LevelCount; level++)
             {
                 string at = $"{def.Id} Lv{level}";
                 RaidRankLimits l = RaidScores.LimitsOf(def.Id, level);

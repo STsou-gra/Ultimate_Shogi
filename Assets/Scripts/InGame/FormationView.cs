@@ -116,10 +116,10 @@ public class FormationView : MonoBehaviour
 
         // 前回のそのボスの編成があれば、それを並べた状態で開く。なければおまかせ配置
         RaidFormation prev = MatchSetup.LastFormation(def.Id);
-        if (def.IsFortress)
+        if (def.NoPlacement)
         {
-            // 要塞：初期配置は選ばない（王将 1 枚で始まる）。錬成駒のページから
-            RaidFormation f = RaidRules.FortressFormation(prev, def);
+            // 要塞・飛竜：初期配置は選ばない（王将 1 枚で始まる）。錬成駒のページから
+            RaidFormation f = RaidRules.KingStartFormation(prev, def);
             editor = new FormationEditor(f.pieces);
             picks = new List<PieceType>(f.forgePicks);
             page = 2;
@@ -170,7 +170,7 @@ public class FormationView : MonoBehaviour
     void PlaceBossLabel()
     {
         if (bossLabel == null) return;
-        bossLabel.text = $"{def.Name}\n<size=60%>HP {def.Hp}</size>";
+        bossLabel.text = $"{def.NameWithLevel(def.Level)}\n<size=60%>HP {def.Hp}</size>";
         if (!cellAt.TryGetValue(GameHelper.CalcPanelNum(def.StartX, def.StartY), out FormationCell a)) return;
         if (!cellAt.TryGetValue(GameHelper.CalcPanelNum(def.StartX + def.H - 1, def.StartY + def.W - 1), out FormationCell c)) return;
         // マスの間隔（隣のマスとの距離）
@@ -428,7 +428,7 @@ public class FormationView : MonoBehaviour
         bool refused = false;
         if (RaidRules.AutoForgeTypes(formation, def).Contains(type))
         {
-            notice = def.IsFortress ? $"{PieceNames.Full(type)}は要塞では最初から錬成できます（選ばなくてよい）。"
+            notice = def.IsFortress ? $"{PieceNames.Full(type)}は{def.Name}では最初から錬成できます（選ばなくてよい）。"
                                     : $"{PieceNames.Full(type)}は初期配置にあるので、選ばなくても自動で錬成できます。";
             refused = true;
         }
@@ -507,7 +507,7 @@ public class FormationView : MonoBehaviour
             SceneManager.LoadScene(SceneNames.Organization);
             return;
         }
-        if (page == 2 && !def.IsFortress)
+        if (page == 2 && !def.NoPlacement)
         {
             page = 1;
             notice = "";
@@ -534,12 +534,14 @@ public class FormationView : MonoBehaviour
 
     void Refresh()
     {
-        titleText.text = page == 1 ? $"討伐任務：{def.Name}　駒の編成と配置" : $"討伐任務：{def.Name}　錬成駒";
+        titleText.text = $"討伐任務：{def.NameWithLevel(def.Level)}　{(page == 1 ? "駒の編成と配置" : "錬成駒")}";
         stepText.text = editing != RaidEditTarget.None ? "最終確認から変更" : page == 1 ? "STEP 2 / 3" : "STEP 2 / 3（錬成駒）";
         guideText.text = def.IsFortress
-            ? $"要塞には王将 1 枚で乗り込みます（初期配置はありません）。歩と狙撃手は最初から錬成できます（錬成は第 {FortressRules.ForgeFloor} 階層から）。ほかに錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。"
+            ? $"{def.Name}には王将 1 枚で乗り込みます（初期配置はありません）。歩と狙撃手は最初から錬成できます（錬成は第 {FortressRules.ForgeFloor} 階層から）。ほかに錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。"
+            : def.KingOnlyStart
+            ? $"{def.Name}には王将 1 枚で挑みます（初期配置はありません）。対局中にエナジーで錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。{(def.HasSky ? "中立陣地と敵陣は空：鳥は空を飛べます。ほかの駒は味方の陣地にだけ置けます。" : "")}"
             : page == 1
-            ? $"駒ごとのコストの合計が {def.CostLimit} 以下になるように、自陣（手前 3 段）に駒を並べてください。王将は必ず 1 枚（コスト 0・HP {def.KingMaxHits}）。火薬・狙撃手・鳥も置けます。"
+            ? $"駒ごとのコストの合計が {def.CostLimit} 以下になるように、自陣（手前 3 段）に駒を並べてください。王将は必ず 1 枚（コスト 0・HP {def.KingMaxHits}）。火薬・狙撃手・鳥も置けます。{(def.HasSky ? "中立陣地と敵陣は空：鳥と、魔法「翼」の王将だけが飛んで行けます。" : "")}"
             : $"初期配置に置いた駒の種類（王将を除く）は、対局中にエナジーで自動で錬成できます。それ以外の駒の種類から、錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい。1 種につき枠 1 つ）。";
         placePage.SetActive(page == 1);
         forgePage.SetActive(page == 2);
@@ -556,7 +558,7 @@ public class FormationView : MonoBehaviour
         }
         else
         {
-            backLabel.text = page == 1 || def.IsFortress ? "◀ ボス選択に戻る" : "◀ 配置に戻る";
+            backLabel.text = page == 1 || def.NoPlacement ? "◀ ボス選択に戻る" : "◀ 配置に戻る";
             nextLabel.text = page == 1 ? "決定 ▶ 錬成駒へ" : "決定 ▶ 魔法スキルへ";
         }
         nextButton.interactable = errors.Count == 0;

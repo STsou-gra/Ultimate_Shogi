@@ -4,37 +4,43 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using TMPro;
 
-// 棋士戦の難易度を選ぶ小さな画面（NORMAL・HARD・EX-HARD。KishiLevels）。ボス選択の画面（BossSelectView）で棋士を選んだあとに重ねて出す。
-// 実行時に作る（シーンに部品は置かない）。前に選んだ難易度（MatchSetup.KishiLevel）から始める。
+// ボスの難易度を選ぶ小さな画面（NORMAL・HARD・EX-HARD。KishiLevels）。
+// ボス選択の画面（BossSelectView）でボスを選んだあとに重ねて出す。説明は BossDefs.LevelLines。
+// 難易度で名前の変わるボス（赤鬼王・要塞）は、選んでいる難易度の名前を見出しに出す。
+// 実行時に作る（シーンに部品は置かない）。前に選んだ難易度（MatchSetup.LevelOf）から始め、決めたら覚える（MatchSetup.SetLevel）。
 // 操作：マウス、またはキーボード（← → ↑ ↓・A D W S で選ぶ・Enter で決定・Esc で戻る）、パッド（十字キー・スティックで選んで A、B で戻る）
 public class KishiLevelPicker : MonoBehaviour
 {
     static readonly Color[] LevelColors = { RuntimeUi.Hex(0x2e7d32), RuntimeUi.Hex(0xe65100), RuntimeUi.Hex(0x6a1b9a) };
 
+    BossDef boss;
     Action<int> onPick;
     Action onCancel;
     Button[] buttons;
+    TextMeshProUGUI title;
     TextMeshProUGUI detail;
+    Image art;   // 選んでいる難易度のボスの絵（盤上の絵のない棋士は null）
     int focus;
     int openedFrame;
     bool done;
 
     // 難易度を選ぶ画面を出す。決めたら onPick(難易度)、戻ったら onCancel
-    public static KishiLevelPicker Open(string bossName, Action<int> onPick, Action onCancel)
+    public static KishiLevelPicker Open(BossDef boss, Action<int> onPick, Action onCancel)
     {
         RuntimeUi.EnsureEventSystem();
         Canvas canvas = RuntimeUi.CreateCanvas("KishiLevelPicker", null, 50);
         KishiLevelPicker p = canvas.gameObject.AddComponent<KishiLevelPicker>();
+        p.boss = boss;
         p.onPick = onPick;
         p.onCancel = onCancel;
-        p.Build(canvas.transform, bossName);
+        p.Build(canvas.transform);
         return p;
     }
 
-    void Build(Transform root, string bossName)
+    void Build(Transform root)
     {
         openedFrame = Time.frameCount;
-        focus = KishiLevels.Clamp(MatchSetup.KishiLevel);
+        focus = MatchSetup.LevelOf(boss);
         TMP_FontAsset font = RuntimeUi.LoadFont();
 
         Image dim = RuntimeUi.CreatePanel("Dim", root, RuntimeUi.DimColor, false);
@@ -43,7 +49,7 @@ public class KishiLevelPicker : MonoBehaviour
         Image box = RuntimeUi.CreatePanel("Box", root, RuntimeUi.BoxColor, true);
         RuntimeUi.Place(box.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1320f, 700f));
 
-        TextMeshProUGUI title = RuntimeUi.CreateText("Title", box.transform, $"{bossName}戦の難易度を選ぶ", 56f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.Center, RuntimeUi.LoadDisplayFont());
+        title = RuntimeUi.CreateText("Title", box.transform, "", 56f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.Center, RuntimeUi.LoadDisplayFont());
         RuntimeUi.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 40f), new Vector2(1200f, 80f));
 
         buttons = new Button[KishiLevels.Count];
@@ -62,6 +68,18 @@ public class KishiLevelPicker : MonoBehaviour
 
         detail = RuntimeUi.CreateText("Detail", box.transform, "", 34f, Color.white, TextAlignmentOptions.Top, font);
         RuntimeUi.Place(detail.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 330f), new Vector2(1160f, 230f));
+
+        if (!boss.IsShogiBoss)
+        {
+            art = RuntimeUi.CreatePanel("Art", box.transform, Color.white, false);
+            art.preserveAspect = true;
+            art.raycastTarget = false;
+            RuntimeUi.Place(art.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 320f), new Vector2(240f, 260f));
+            art.rectTransform.anchoredPosition = new Vector2(-490f, art.rectTransform.anchoredPosition.y);
+            // 説明は絵の右に寄せる
+            detail.rectTransform.sizeDelta = new Vector2(940f, detail.rectTransform.sizeDelta.y);
+            detail.rectTransform.anchoredPosition = new Vector2(120f, detail.rectTransform.anchoredPosition.y);
+        }
 
         string keys = PadInput.ShowPadLabelsFor(-1) ? "十字キーで選んで A で決定 ／ B で戻る" : "← → で選んで Enter で決定 ／ Esc で戻る（マウスでも選べます）";
         TextMeshProUGUI help = RuntimeUi.CreateText("Help", box.transform, keys, 26f, RuntimeUi.WithAlpha(Color.white, 0.7f), TextAlignmentOptions.Center, font);
@@ -85,8 +103,11 @@ public class KishiLevelPicker : MonoBehaviour
     void Refresh()
     {
         for (int i = 0; i < buttons.Length; i++) RuntimeUi.PaintChoice(buttons[i], i == focus, i == focus);
+        BossDef def = BossDefs.OfLevel(boss, focus);
+        title.text = $"{def.Name}戦の難易度を選ぶ";
+        if (art != null) art.sprite = MagicSprites.BossSprite(def.Id);
         string head = $"<color=#{ColorUtility.ToHtmlStringRGB(LevelColors[focus])}>■</color> {KishiLevels.Label(focus)}";
-        detail.text = head + "\n" + string.Join("\n", KishiLevels.Lines(focus));
+        detail.text = head + "\n" + string.Join("\n", BossDefs.LevelLines(boss, focus));
     }
 
     void Update()
@@ -106,10 +127,10 @@ public class KishiLevelPicker : MonoBehaviour
     {
         if (done) return;
         done = true;
-        MatchSetup.KishiLevel = KishiLevels.Clamp(level);
+        MatchSetup.SetLevel(boss, level);
         RuntimeUi.ClearUiSelection();
         Destroy(gameObject);
-        onPick?.Invoke(MatchSetup.KishiLevel);
+        onPick?.Invoke(KishiLevels.Clamp(level));
     }
 
     void Cancel()

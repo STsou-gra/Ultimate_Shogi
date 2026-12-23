@@ -134,6 +134,7 @@ public class MatchSnapshot
         if (boss == null) boss = new BossState();
         if (boss.ai == null) boss.ai = new BossAiState();
         if (boss.ai.cells == null) boss.ai.cells = new List<MatchSquare>();
+        if (boss.ai.breathHits == null) boss.ai.breathHits = new List<BreathHit>();
         if (boss.id == null) boss.id = "";
         if (boss.ai.attack == null) boss.ai.attack = "";
         if (boss.ai.last == null) boss.ai.last = "";

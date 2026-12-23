@@ -80,7 +80,7 @@ public class EmptyCellDropRule : IGameRule
             return GiantRules.CanDropAt(player, toX, toY, (x, y) =>
             {
                 BoardCell c = board.Cells.At(x, y);
-                return !board.HasPieceAt(x, y) && c != null && c.State == CellState.Normal && !c.HasTrap && !board.BossAt(x, y)
+                return !board.HasPieceAt(x, y) && c != null && c.State == CellState.Normal && !c.HasTrap && !board.Cells.IsSky(x, y) && !board.BossAt(x, y)
                     && !(board.TimeStop != null && board.TimeStop.IsHeldSquare(x, y));
             }, false);
         }

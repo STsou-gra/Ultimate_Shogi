@@ -181,7 +181,7 @@ public class KifuGameOverPanel : MonoBehaviour
 
         Button again = raidView.Buttons[0];
         // もう一度：同じボス・同じ編成・同じ魔法（MatchSetup と DeckTransferManager に残っている）。棋譜の再生で来たなど、設定が残っていなければ押せない
-        again.interactable = MatchSetup.IsBossRaid && MatchSetup.Boss != null && MatchSetup.Boss.Id == raid.BossId && MatchSetup.Formation != null;
+        again.interactable = MatchSetup.IsBossRaid && MatchSetup.Boss != null && MatchSetup.Boss.GroupId == raid.BossId && (raid.Shogi || MatchSetup.Boss.Level == raid.Level) && MatchSetup.Formation != null;
         again.onClick.AddListener(() => Leave(SceneNames.Match));
         raidView.Buttons[1].onClick.AddListener(() => Leave(SceneNames.BossSelect));
         raidView.Buttons[2].onClick.AddListener(() => Leave(SceneNames.Title));

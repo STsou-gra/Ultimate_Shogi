@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45d5d662712d47e78efb74316efc3923, type: 3}
+  m_Name: RaidLoadout_Hiryu
+  m_EditorClassIdentifier: Assembly-CSharp::LoadoutPreset
+  displayName: "\u98db\u7adc\u5411\u3051"
+  tagline: "\u7ffc\u3067\u7a7a\u3078\u98db\u3073\u3001\u5263\u3067\u65ac\u308a\u8fbc\u3080\u3002\u76fe\u3067\u708e\u306e\u606f\u306b\u8010\u3048\u3001\u9695\u77f3\u3068\u505c\u6b62\u4e16\u754c\u3067\u4e00\u6c17\u306b\u524a\u308b"
+  color: {r: 0.31, g: 0.76, b: 0.97, a: 1}
+  skills:
+  - {fileID: 11400000, guid: df5a56a85c9145e8b334f8beab581d05, type: 2}
+  - {fileID: 11400000, guid: c5e7a9b3d1f24e6a8b0c2d4f6a8e1b37, type: 2}
+  - {fileID: 11400000, guid: 1dca88a669bb42238dea23c8aae69d2a, type: 2}
+  - {fileID: 11400000, guid: 20ccaf518bcb4d6c889b9a64749af298, type: 2}
+  - {fileID: 11400000, guid: 070b32585e5545fcac017d64d3b7f517, type: 2}

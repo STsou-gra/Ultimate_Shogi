@@ -227,7 +227,7 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     static void TestBossDefs()
     {
-        Check(BossDefs.All.Select(b => b.Id).SequenceEqual(new[] { "akaoni", "daishogun", "kishi", "yousai" }), "ボス: 赤鬼王・大将軍・棋士・要塞の順");
+        Check(BossDefs.All.Select(b => b.Id).SequenceEqual(new[] { "akaoni", "daishogun", "kishi", "yousai", "hiryu" }), "ボス: 赤鬼王・大将軍・棋士・要塞・飛竜の順");
         Check(AKAONI.Name == "赤鬼王" && AKAONI.RulesetId == "kassen" && AKAONI.W == 3 && AKAONI.H == 3 && AKAONI.Hp == 30 && AKAONI.CooldownSec == 5f, "赤鬼王: 合戦将棋型・3×3・HP 30・行動ペース 5 秒");
         Check(AKAONI.Attacks.Select(a => a.Id).SequenceEqual(new[] { "sweep", "smash", "spin", "summon", "rampage" }), "赤鬼王: 攻撃 5 種");
         Check(BossDefs.Validate(AKAONI).Count == 0 && AKAONI.Implemented, "赤鬼王: 定義の検査に通る");
@@ -791,6 +791,7 @@ static partial class SnapshotSuite
         BoardSnapshot k = RaidWith((PieceType.King, 4, 3));
         Check(BoardSimulator.Apply(k, PMove(k, 4, 3, 4, 2)) && k.boss.hp == 99, $"調整: 王将の体当たりは 1（HP {k.boss.hp}）");
         Check(BossDefs.All.Where(b => b != AKAONI).All(b => b.AllyPieceDamageCap == 0), "調整: ほかのボスには上限がない");
+        Check(LevelBosses.All(l => l.All(d => d.Hp == l[0].Hp && d.AllyPieceDamageCap == l[0].AllyPieceDamageCap)), "調整: 赤鬼王・大将軍・要塞の HP と駒のダメージの上限は 3 難易度とも同じ（暫定）");
     }
 
     static List<MatchAction> RandomRaid(uint seed, int ticks, out BoardSnapshot end)

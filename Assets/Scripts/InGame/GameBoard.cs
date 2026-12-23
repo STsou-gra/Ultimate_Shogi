@@ -33,7 +33,16 @@ public class GameBoard : MonoBehaviour
 
     // 討伐任務のボス（盤の駒の配列には入れない。対局の始めに GameSystem が入れる。討伐任務でなければ null）。
     // 盤だけを受け取る判定（移動・持ち駒のルール・魔法の空きマスなど）が、ボスのマスを見るのに使う
-    public BossState Boss { get; set; }
+    public BossState Boss
+    {
+        get => boss;
+        set
+        {
+            boss = value;
+            Cells.SkyFrom = value != null && value.active ? value.skyFrom : BoardCells.Size; // 空（飛竜）もボスの状態から決まる
+        }
+    }
+    BossState boss;
 
     // 討伐任務の状態（GameSystem が入れる。討伐任務でなければ null）。駒を作るたびに、駒の番号（GamePiece.serial）を作った順に振る
     // （RaidState.nextPieceId。ボスの弓・軍銃兵の照準が駒を選ぶ順・追う駒を指すのに使う）。局面の読み込みの間は null にして、番号を振らない
@@ -336,7 +345,9 @@ public class GameBoard : MonoBehaviour
         else if (PieceRules.IsMinion(type))
         {
             // ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）はプレハブを持たない：実行時に作る（Piece/PieceKooni.cs・PieceSoldier.cs）
-            piece = type == PieceType.Kooni ? (GamePiece)PieceKooni.Create(transform) : PieceSoldier.Create(transform, type);
+            // 色はボスの難易度に合わせる
+            int level = Boss != null && Boss.Def != null ? Boss.Def.Level : 0;
+            piece = type == PieceType.Kooni ? (GamePiece)PieceKooni.Create(transform, level) : PieceSoldier.Create(transform, type, level);
         }
         else
         {

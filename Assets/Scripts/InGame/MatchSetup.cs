@@ -55,22 +55,40 @@ public static class MatchSetup
     // モードの定義（棋譜の config.mode・局面の mode・ハッシュに Id が入る）
     // 棋士戦の難易度（KishiLevels。ボス選択で棋士を選んだあとに選ぶ。モードは難易度ごとに別：GameModes.ShogiRaidOf）
     public static int KishiLevel { get; set; } = KishiLevels.Normal;
+    // 盤上のボス（棋士のほか）の難易度。難易度ごとに別の定義なので、対局には BossDefs.OfLevel で引いた定義を渡す（ここは次に選ぶときの初期値）
+    public static int BossLevel { get; set; } = KishiLevels.Normal;
+    // ボス def の、前に選んだ難易度（難易度のないボスは 0）
+    public static int LevelOf(BossDef def) => def == null || !def.HasLevels ? 0 : KishiLevels.Clamp(def.IsShogiBoss ? KishiLevel : BossLevel);
+    public static void SetLevel(BossDef def, int level)
+    {
+        if (def == null || !def.HasLevels) return;
+        if (def.IsShogiBoss) KishiLevel = KishiLevels.Clamp(level);
+        else BossLevel = KishiLevels.Clamp(level);
+    }
     public static GameModeDef GameMode => !IsBossRaid ? GameModes.Versus : IsShogiBoss ? GameModes.ShogiRaidOf(KishiLevel) : GameModes.BossRaid;
 
     // 前回の編成（ボスごと。この起動の間だけ覚える。Prototype の game.raidChoice.setups）
     static readonly System.Collections.Generic.Dictionary<string, RaidFormation> lastFormations = new System.Collections.Generic.Dictionary<string, RaidFormation>();
     // 前回選んだボス
     public static string LastBossId { get; set; } = "";
+    // 編成は難易度が違っても同じボスなら共通（難易度違いの定義の Id は、元のボスの Id にそろえる）
+    static string FormationKey(string id)
+    {
+        BossDef def = BossDefs.ById(id);
+        return def != null ? def.GroupId : id;
+    }
 
     // ボス id の前回の編成（なければ null）
     public static RaidFormation LastFormation(string id)
     {
         RaidFormation f;
+        id = FormationKey(id);
         return !string.IsNullOrEmpty(id) && lastFormations.TryGetValue(id, out f) ? f.Clone() : null;
     }
 
     public static void RememberFormation(string id, RaidFormation formation)
     {
+        id = FormationKey(id);
         if (!string.IsNullOrEmpty(id) && formation != null) lastFormations[id] = formation.Clone();
     }
 
@@ -91,7 +109,7 @@ public static class MatchSetup
         BossDef def = Boss;
         if (def != null) RulesetId = def.RulesetId;
         if (def != null && def.IsShogiBoss) Formation = KishiFormation(KishiLevel); // 棋士戦：王将 1 枚だけ（NORMAL は設定で錬成駒も）
-        if (def != null && def.IsFortress) Formation = RaidRules.FortressFormation(Formation, def); // 要塞：王将 1 枚と錬成駒
+        if (def != null && def.NoPlacement) Formation = RaidRules.KingStartFormation(Formation, def); // 要塞・飛竜：王将 1 枚と錬成駒
         LastBossId = BossId;
         RememberFormation(BossId, Formation);
     }

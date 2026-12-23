@@ -98,7 +98,8 @@ public partial class GameSystem
             formation = RaidRules.KishiFormation(forge ? formation.forgePicks : null);
             return shogiMode;
         }
-        if (def.IsFortress) formation = RaidRules.FortressFormation(formation, def); // 要塞：王将 1 枚（5九）と錬成駒だけ
+        // 要塞・飛竜：王将 1 枚（5九）と錬成駒だけ。飛竜の棋譜の再生は、棋譜の配置のまま（駒を並べていたころの棋譜も同じように再生できる）
+        if (def.IsFortress || def.KingOnlyStart && !IsReplaying) formation = RaidRules.KingStartFormation(formation, def); // 王将 1 枚（5九）と錬成駒だけ
         if (!RaidRules.IsValid(formation, def))
         {
             if (formation != null) Debug.LogWarning("討伐任務の編成が正しくないので、おまかせ配置で始めます：" + string.Join(" / ", RaidRules.Validate(formation, def, out _)));
@@ -132,9 +133,11 @@ public partial class GameSystem
             FortressEngine<GamePiece>.Begin(bossHost);
             if (FindAnyObjectByType<FortressView>() == null) new GameObject("FortressView").AddComponent<FortressView>();
         }
+        // 飛竜：中立陣地と敵陣を空に見せる
+        if (def.HasSky && FindAnyObjectByType<SkyView>() == null) new GameObject("SkyView").AddComponent<SkyView>();
 
         if (FindAnyObjectByType<BossView>() == null) Debug.LogWarning("ボスの見た目（BossView）がシーンにありません");
-        Debug.Log($"討伐任務：{def.Name}（HP {def.Hp}）。編成 {formation.pieces.Count} 枚（コスト {RaidRules.FormationCost(formation.pieces)} / {def.CostLimit}）・" +
+        Debug.Log($"討伐任務：{def.NameWithLevel(def.Level)}（HP {def.Hp}）。編成 {formation.pieces.Count} 枚（コスト {RaidRules.FormationCost(formation.pieces)} / {def.CostLimit}）・" +
                   $"錬成できる駒 {raidRecipes.Count} 種。王将はボスの攻撃に {def.KingMaxHits - 1} 回まで耐える");
     }
 
@@ -212,6 +215,7 @@ public partial class GameSystem
         public int XOf(GamePiece p) => p.X;
         public int YOf(GamePiece p) => p.Y;
         public bool HasShield(GamePiece p) => p.hasShield;
+        public bool HasWing(GamePiece p) => PieceRules.HasWing(p);
         public bool IsUndead(GamePiece p) => p.isUndead;
         public int HpOf(GamePiece p) => p.hp;
         public int SerialOf(GamePiece p) => p.serial;
@@ -247,6 +251,11 @@ public partial class GameSystem
             }
             sys.AnimatePieceMove(p, GameHelper.CalcPanelLocation(x, y));
             sys.EnterCell(p, x, y);
+        }
+
+        public bool Ignite(int x, int y, int ticks)
+        {
+            return sys.Cells != null && ticks > 0 && sys.Cells.SetBurningUntil(x, y, Now + ticks);
         }
 
         public GamePiece SpawnMinion(PieceType type, int x, int y)
@@ -320,20 +329,21 @@ public partial class GameSystem
         boardChangedThisStep = true;
         BossDef def = BossDefinition;
         string boss = def != null ? def.PieceName : "ボス";
+        string attack = def != null ? def.TextOf(BossAttacks.NameOf(e.Attack)) : BossAttacks.NameOf(e.Attack); // 手下の呼び名（小赤鬼）は難易度に合わせる
         switch (e.Type)
         {
             case BossEventType.FloorStart:
             {
                 CancelFortressInput();
-                string unlock = FortressRules.UnlockText(e.Hits);
-                Debug.Log($"[Fortress] {FortressRules.FloorTitle(e.Hits)}：{e.Text}");
-                ShowSeatNotice(PlayerType.Player1, $"【要塞 {FortressRules.FloorTitle(e.Hits)}】 {(string.IsNullOrEmpty(unlock) ? "" : unlock + "\n")}{e.Text}");
+                string unlock = FortressRules.UnlockText(e.Hits, def);
+                Debug.Log($"[Fortress] {FortressRules.FloorTitle(e.Hits, def)}：{e.Text}");
+                ShowSeatNotice(PlayerType.Player1, $"【{def.Name} {FortressRules.FloorTitle(e.Hits, def)}】 {(string.IsNullOrEmpty(unlock) ? "" : unlock + "\n")}{e.Text}");
                 FortressChanged?.Invoke(e);
                 break;
             }
             case BossEventType.FloorOpen:
                 Debug.Log($"[Fortress] 第 {e.Hits} 階層の出口が開いた");
-                ShowSeatNotice(PlayerType.Player1, $"【要塞】 {e.Text}");
+                ShowSeatNotice(PlayerType.Player1, $"【{def.Name}】 {e.Text}");
                 FortressChanged?.Invoke(e);
                 break;
             case BossEventType.FloorProgress:
@@ -342,14 +352,12 @@ public partial class GameSystem
                 break;
             case BossEventType.Telegraph:
             {
-                BossAttackDef atk = BossAttacks.ById(e.Attack);
-                string name = atk != null ? atk.Name : e.Attack;
-                Debug.Log($"[Boss] {boss}：「{name}」の予告（{e.Sec:0} 秒後。{(e.Cells != null ? $"範囲 {e.Cells.Count} マス" : e.Text)}）");
-                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{name}」が来る！"); // 範囲と残り秒数は盤に出る
+                Debug.Log($"[Boss] {boss}：「{attack}」の予告（{e.Sec:0} 秒後。{(e.Cells != null ? $"範囲 {e.Cells.Count} マス" : e.Text)}）");
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」が来る！"); // 範囲と残り秒数は盤に出る
                 break;
             }
             case BossEventType.Attack:
-                Debug.Log($"[Boss] {boss}：「{BossAttacks.NameOf(e.Attack)}」（{e.Hits} 枚に当たった）");
+                Debug.Log($"[Boss] {boss}：「{attack}」（{e.Hits} 枚に当たった）");
                 break;
             case BossEventType.KingHit:
                 // 画面には通知を出さない（ボスのパネルの王将の HP のバーが減って揺れる・盤に「-1」が出る。BossView）
@@ -365,14 +373,20 @@ public partial class GameSystem
                 Debug.Log($"[Boss] ({e.At.x}, {e.At.y}) に{(e.Piece is GamePiece mp ? PieceNames.Full(mp.type) : "手下")}が現れた");
                 break;
             case BossEventType.GuardStart:
-                Debug.Log($"[Boss] {boss}：「{BossAttacks.NameOf(e.Attack)}」（{e.Sec:0} 秒間、{boss}へのダメージが 0）");
-                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{BossAttacks.NameOf(e.Attack)}」！ {e.Sec:0} 秒間 無敵");
+                Debug.Log($"[Boss] {boss}：「{attack}」（{e.Sec:0} 秒間、{boss}へのダメージが 0）");
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」！ {e.Sec:0} 秒間 無敵");
+                break;
+            case BossEventType.BreathStart:
+                Debug.Log($"[Boss] {boss}：「{attack}」（{e.Sec:0} 秒間。範囲 {e.Cells.Count} マス）");
+                break;
+            case BossEventType.BreathEnd:
+                Debug.Log($"[Boss] {boss}：「{attack}」が終わり、{e.Cells.Count} マスが {e.Sec:0} 秒間炎上する");
                 break;
             case BossEventType.Guarded:
                 Debug.Log($"[Boss] {boss}が攻撃を防いだ（{RaidRules.HitLabel(e.Source)}。0 ダメージ）");
                 break;
             case BossEventType.Deployed:
-                Debug.Log($"[Boss] {boss}：「{BossAttacks.NameOf(e.Attack)}」（{(e.Cells != null ? e.Cells.Count : 0)} 体）");
+                Debug.Log($"[Boss] {boss}：「{attack}」（{(e.Cells != null ? e.Cells.Count : 0)} 体）");
                 break;
             case BossEventType.GunnerShot:
                 Debug.Log($"[Boss] ({e.From.x}, {e.From.y}) の軍銃兵が ({e.At.x}, {e.At.y}) を撃った（{(e.Hits > 0 ? "命中" : "外れ")}）");
@@ -519,7 +533,8 @@ public partial class GameSystem
         BossDef def = BossDefinition;
         GameResult.Raid = new RaidResultInfo
         {
-            BossId = def != null ? def.Id : "",
+            BossId = def != null ? def.GroupId : "", // 難易度違いの定義は元のボスにそろえる（ランキング・絵）。難易度は Level
+            Level = def != null ? def.Level : 0,
             BossName = def != null ? def.Name : "ボス",
             Outcome = o,
             TimeTicks = ticks,
@@ -598,7 +613,7 @@ public class RaidResultInfo
     public bool Shogi;
     public int Turns;
     public string Reason = "";
-    public int Level;          // 棋士戦の難易度（KishiLevels）
+    public int Level;          // 難易度（KishiLevels。難易度のないボスは 0）
     public string LevelLabel => KishiLevels.Label(Level);
 
     public bool Cleared => Outcome == RaidOutcome.Cleared;

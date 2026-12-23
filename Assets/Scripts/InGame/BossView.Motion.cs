@@ -6,6 +6,7 @@ using UnityEngine;
 //  ・1 歩（大魔王の進撃・赤鬼王の暴れ回り）：動く少し前に足を上げて乗り出し、踏み下ろした瞬間に小爆発・砂ぼこり・地割れ
 //  ・武器の攻撃（薙ぎ払い・ぶっ叩き・回転薙ぎ払い・大剣斬り・斬り払い）：当たる前に武器を大きく振りかぶり、当たった瞬間に範囲を振り抜く（光の軌跡）。
 //    武器が通ったマスから順に小爆発
+//  ・飛竜：突進は跳躍と同じ動き（飛び上がって行き先へ突っ込む）、しっぽは武器と同じ振り抜き、炎の息は吐いている間ずっと炎が範囲を走る（UpdateBreath）
 //  ・弓：矢が飛んで刺さる ／ 小赤鬼号令・出陣命令：地面を突き破る ／ 守備：大剣を突き立てた衝撃
 // 当たる前の動きは、毎フレーム BossState（予告の残り時間）から決める（一時停止・時間停止では空中で止まり、棋譜の早送りでは速くなる）。
 // 当たったあとの動きだけ BossEventRaised で始める。見た目だけで、当たり判定・ボスのいるマスは変えない（跳んでいる間も、着地までは元のマスにいる）
@@ -25,6 +26,8 @@ public partial class BossView
     private const int AirOrder = 120;           // 跳んでいる間・武器を振る間の描画順（盤上の駒・移動中の駒より手前。光の粒（200）より奥）
 
     private BossAttackFx attackFx;
+    private BossAura aura;                      // 稲妻のオーラ（BossDef.AuraColor のあるボスだけ出す）
+    private bool auraEntered;                   // 登場の落雷を済ませたか
     private SpriteRenderer shadowSr;            // 浮いている間の影
     private SpriteRenderer trailSr, trailCoreSr;// 武器の軌跡（外側の色・白い芯）
 
@@ -53,6 +56,10 @@ public partial class BossView
     {
         attackFx = root.gameObject.AddComponent<BossAttackFx>();
         attackFx.Init(layer, baseOrder + 2);
+        aura = new GameObject("BossAura").AddComponent<BossAura>();
+        aura.transform.SetParent(root, false);
+        aura.Init(layer);
+        auraEntered = false;
         shadowSr = NewSprite("Shadow", MagicSprites.Glow, baseOrder + 4);
         shadowSr.gameObject.SetActive(false);
         trailSr = NewSprite("WeaponTrail", MagicSprites.SlashArc, AirOrder - 2);
@@ -61,6 +68,8 @@ public partial class BossView
         trailCoreSr.gameObject.SetActive(false);
     }
 
+    // 跳び上がって行き先へ移る攻撃か（大魔王の跳躍・飛竜の突進）
+    static bool IsJump(string attack) => attack == BossAttacks.MaouJump.Id || attack == BossAttacks.HiryuDash.Id;
     static float EaseOut(float t) => 1f - (1f - t) * (1f - t);
     static float Smooth(float t) => t * t * (3f - 2f * t);
     static Vector2 AngleDir(float deg) => new Vector2(Mathf.Cos(deg * Mathf.Deg2Rad), Mathf.Sin(deg * Mathf.Deg2Rad));
@@ -107,7 +116,7 @@ public partial class BossView
         if (alive && ai.hasNext)
         {
             Vector3 next = CenterOf(b, ai.next.x, ai.next.y);
-            bool jump = ai.phase == BossAiState.Telegraph && ai.attack == BossAttacks.MaouJump.Id;
+            bool jump = ai.phase == BossAiState.Telegraph && IsJump(ai.attack);
             bool step = ai.phase == BossAiState.Acting || (ai.phase == BossAiState.Telegraph && ai.attack == BossAttacks.MaouStep.Id);
             float left = gameSystem.RealtimeSecUntil(ai.phase == BossAiState.Acting ? ai.nextAt : ai.until);
             if (jump && left <= JumpAirSec)
@@ -172,6 +181,47 @@ public partial class BossView
     }
 
     // ------------------------------------------------------------
+    //  稲妻のオーラ（毎フレーム。BossDef.AuraColor のあるボス）
+    // ------------------------------------------------------------
+
+    // ふだんは体のまわりを稲妻が走り、予告・攻撃の間は強くなる。時間停止中・一時停止中は形のまま止まる。倒れるときは激しく放電し、消えたら出さない
+    void UpdateAura(BossState b, BossAiState ai, Vector3 body, bool alive, bool dying, float alpha)
+    {
+        uint hex = b.Def != null ? b.Def.AuraColor : 0;
+        if (hex == 0 || !(alive || dying))
+        {
+            aura.Hide();
+            return;
+        }
+        Color color = RuntimeUi.Hex(hex);
+        float power = dying ? 3f : ai.phase == BossAiState.Acting ? 1.7f : ai.phase == BossAiState.Telegraph ? 1.4f : 1f;
+        aura.Tick(body, HalfOf(b), 1f + 0.7f * bossLift, bossSr.sortingOrder, color, power, alpha, gameSystem.IsTimeStopped ? 0f : Time.deltaTime);
+        if (auraEntered || !alive) return;
+        auraEntered = true;
+        // 対局の始め（途中の局面の読み込みではない）：落雷とともに現れる
+        if (gameSystem.Match.Clock != null && gameSystem.Match.Clock.Time > MatchPolicy.SecToTicks(2f)) return;
+        foreach (float at in new[] { 0.35f, 0.75f, 1.3f })
+        {
+            bool last = at > 1f;
+            attackFx.After(at, () =>
+            {
+                if (BossGone()) return;
+                aura.Strike(8f);
+                aura.Discharge(last ? 9 : 5, last ? 1.8f : 1f);
+                attackFx.Shockwave(bossPos, color, last ? 13f : 7f, 0.55f);
+                attackFx.StrikeLight(bossPos, color, last ? 0.8f : 0.4f);
+                attackFx.Shake(last ? 30f : 14f, last ? 0.9f : 0.4f);
+                if (!last) return;
+                attackFx.Flash(color, 0.35f, 0.45f);
+                attackFx.Crack(bossPos, 2.6f, 2f);
+                AddPopup(KishiLevels.Label(b.Def.Level), new MatchSquare(b.x - 1, b.y + 1), color, 11f); // 体の文字と重ならないよう、すぐ手前の段に出す
+            });
+        }
+    }
+
+    bool BossGone() => gameSystem == null || gameSystem.Boss == null || gameSystem.Boss.hp <= 0;
+
+    // ------------------------------------------------------------
     //  武器（毎フレーム）
     // ------------------------------------------------------------
 
@@ -182,7 +232,7 @@ public partial class BossView
         if (cells == null || cells.Count == 0) return false;
         bool spin = attack == BossAttacks.Spin.Id;
         if (!spin && attack != BossAttacks.Sweep.Id && attack != BossAttacks.Smash.Id
-            && attack != BossAttacks.Greatsword.Id && attack != BossAttacks.MaouSlash.Id) return false;
+            && attack != BossAttacks.Greatsword.Id && attack != BossAttacks.MaouSlash.Id && attack != BossAttacks.HiryuTail.Id) return false;
 
         Vector2 center = CenterOf(b, b.x, b.y);
         Vector2 sum = Vector2.zero;
@@ -256,7 +306,9 @@ public partial class BossView
         clubSr.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.LerpAngle(restAngle, angle, big));
         clubSr.transform.localScale = new Vector3(size, size * Mathf.Lerp(1f, 0.85f, big), 1f);
         clubSr.sortingOrder = big > 0.02f || bossLift > 0.02f ? AirOrder + 1 : 11;
-        clubSr.color = new Color(1f, 1f, 1f, alpha);
+        // 飛竜のしっぽ：ふだんは見せず、薙ぎ払うときだけ出す
+        bool hidden = b.Def != null && b.Def.GroupId == BossDefs.Hiryu.Id;
+        clubSr.color = new Color(1f, 1f, 1f, hidden ? alpha * Mathf.Clamp01(big * 3f) : alpha);
 
         bool showTrail = trail > 0.01f;
         trailSr.gameObject.SetActive(showTrail);
@@ -284,7 +336,7 @@ public partial class BossView
     {
         if (b == null) return;
         Color color = AttackColor(e.Attack);
-        if (e.Attack == BossAttacks.MaouJump.Id)
+        if (IsJump(e.Attack))
         {
             bossPos = CenterOf(b, b.x, b.y);
             bossPlaced = true;
@@ -293,6 +345,7 @@ public partial class BossView
             stompTime = -1f;
             squashTime = SquashSec;
             attackFx.Landing(bossPos, HalfOf(b), color);
+            if (b.Def != null && b.Def.AuraColor != 0) aura.Discharge(8, 1.3f); // オーラのあるボス：着地と同時に放電
             return;
         }
         // 前の 1 歩の途中（棋譜の早送りなど）なら、その場から続ける
@@ -414,6 +467,55 @@ public partial class BossView
         StompGround(b, CenterOf(b, b.x, b.y));
         if (e.Cells == null) return;
         foreach (MatchSquare c in e.Cells) attackFx.Dust(LocalOf(c), 7, 0.65f);
+    }
+
+    // ---- 炎の息（飛竜）
+
+    private const float BreathPuffSec = 0.07f;   // 炎のかたまりを出す間隔（Time.timeScale に従う。一時停止で止まる）
+    private const float BreathReachSec = 0.35f;  // 手前から奥まで炎が走る秒
+    private float breathPuffIn;
+    private int breathPuffs;
+
+    void OnBreathStart(BossState b, BossEvent e)
+    {
+        if (b == null) return;
+        Vector2 center = CenterOf(b, b.x, b.y);
+        breathPuffIn = 0f;
+        breathPuffs = 0;
+        squashTime = SquashSec;
+        attackFx.Shockwave(center, BreathColor, 8f, 0.45f);
+        attackFx.Shake(18f, 0.5f);
+        if (e.Cells == null) return;
+        // はじめに、飛竜の口もとから奥へ炎が一気に走る
+        foreach (MatchSquare c in e.Cells)
+        {
+            Vector2 at = LocalOf(c);
+            float far = (at - center).magnitude;
+            attackFx.After(BreathReachSec * far / BossAttacks.BreathDepth, () => attackFx.Flame(at, 1.15f));
+        }
+    }
+
+    // 吐いている間：範囲のあちこちに炎のかたまりを出し続ける（局面の読み込み・棋譜の再生の途中からでも合う）
+    void UpdateBreath(BossState b, BossAiState ai)
+    {
+        if (b.hp <= 0 || b.dormant || !IsBreathing(ai) || ai.cells == null || ai.cells.Count == 0 || gameSystem.IsTimeStopped) return;
+        breathPuffIn -= Time.deltaTime;
+        if (breathPuffIn > 0f) return;
+        breathPuffIn = BreathPuffSec;
+        // 端から 5 マスおきに拾う（マスの数と 5 が割り切れても、周ごとに 1 つずれる）
+        for (int i = 0; i < 3; i++)
+        {
+            int n = breathPuffs++;
+            attackFx.Flame(LocalOf(ai.cells[(n * 5 + n / ai.cells.Count) % ai.cells.Count]), 1f);
+        }
+        if (breathPuffs % 24 == 0) attackFx.Shake(6f, 0.2f);
+    }
+
+    // 吐き終わった：燃え上がったマスに火の粉（炎そのものは BoardCellView の炎上マスの表示）
+    void OnBreathEnd(BossEvent e)
+    {
+        if (e.Cells == null) return;
+        foreach (MatchSquare c in e.Cells) attackFx.Flame(LocalOf(c), 0.8f);
     }
 
     // 守備：大剣を地に突き立てた衝撃（青い衝撃波）

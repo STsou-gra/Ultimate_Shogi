@@ -26,10 +26,10 @@ static partial class SnapshotSuite
     static BossDef YOU => BossDefs.Yousai;
 
     // 要塞の局面（王将 1 枚・錬成駒なし）。魔法は剣・盾（ワープはシミュレーションしない）
-    static BoardSnapshot RaidY(uint seed = 1)
+    static BoardSnapshot RaidY(uint seed = 1, BossDef def = null)
     {
         BoardSnapshot s = Kassen(seed, new[] { "Sword", "Shield", "Meteor" }, new string[0]);
-        BoardSimulator.SetupRaid(s, YOU, RaidRules.FortressFormation(null, YOU));
+        BoardSimulator.SetupRaid(s, def ?? YOU, RaidRules.KingStartFormation(null, def ?? YOU));
         return s;
     }
 
@@ -48,9 +48,9 @@ static partial class SnapshotSuite
     }
 
     // 第 floor 階層まで進めた局面（各階層の目標を直接果たして、出口へ）
-    static BoardSnapshot RaidYAt(int floor, uint seed = 1)
+    static BoardSnapshot RaidYAt(int floor, uint seed = 1, BossDef def = null)
     {
-        BoardSnapshot s = RaidY(seed);
+        BoardSnapshot s = RaidY(seed, def);
         while (s.FortressFloor < floor && !s.gameOver)
         {
             int before = s.FortressFloor;
@@ -95,7 +95,7 @@ static partial class SnapshotSuite
     static void TestFortressStart()
     {
         Check(BossDefs.ById("yousai") == YOU && YOU.IsFortress && YOU.Implemented && BossDefs.Validate(YOU).Count == 0, "要塞: 定義がある（検査に通る）");
-        RaidFormation f = RaidRules.FortressFormation(new RaidFormation { pieces = RaidRules.AutoFormation(YOU), forgePicks = { PieceType.Pawn, PieceType.Bird, PieceType.Giant, PieceType.Gunpowder } }, YOU);
+        RaidFormation f = RaidRules.KingStartFormation(new RaidFormation { pieces = RaidRules.AutoFormation(YOU), forgePicks = { PieceType.Pawn, PieceType.Bird, PieceType.Giant, PieceType.Gunpowder } }, YOU);
         Check(f.pieces.Count == 1 && f.pieces[0].type == PieceType.King && f.pieces[0].x == 0 && f.pieces[0].y == 4 && RaidRules.IsValid(f, YOU),
               "要塞の編成: 王将 1 枚（5九）だけ");
         Check(f.forgePicks.Count == YOU.ForgeSlots && !f.forgePicks.Contains(PieceType.Pawn) && f.forgePicks[0] == PieceType.Bird,

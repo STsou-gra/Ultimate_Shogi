@@ -157,6 +157,86 @@ public class PieceArtSet : ScriptableObject
                 outline = Hex(0x0d0010), side = Hex(0x2a0a40), rim = Hex(0xc77dff), line = Hex(0x1a0033),
                 faceLight = Hex(0x4d1f73), faceDark = Hex(0x220a38), grain = Hex(0x180526), inkTop = Hex(0xfff59d), inkBottom = Hex(0xff9100),
                 glow = new Color(0.75f, 0.2f, 1f, 0.65f), ornamentTip = Hex(0xefe6ea), ornamentBase = Hex(0x5b4550), crest = Hex(0xe040fb) }),
+            // 飛竜は難易度ごとに色が違う（赤・青・黒。黒は文字とふちが黄緑）
+            Boss("hiryu",     "竜", "飛竜", PieceArtMark.DragonWings, new PieceArtColors {
+                outline = Hex(0x2b0505), side = Hex(0x5f0d0d), rim = Hex(0xffab91), line = Hex(0x450808),
+                faceLight = Hex(0xe5392f), faceDark = Hex(0x9c1616), grain = Hex(0x7a0f0f), inkTop = Hex(0xffffff), inkBottom = Hex(0xffd9cf),
+                glow = new Color(1f, 0.35f, 0.25f, 0.6f), ornamentTip = Hex(0xffab91), ornamentBase = Hex(0xa31515), crest = Hex(0xffd600) }),
+            Boss("hiryuHard", "竜", "飛竜", PieceArtMark.DragonWings, new PieceArtColors {
+                outline = Hex(0x01182b), side = Hex(0x063a5c), rim = Hex(0x9be7ff), line = Hex(0x022440),
+                faceLight = Hex(0x1e88c9), faceDark = Hex(0x0a4a7a), grain = Hex(0x07395f), inkTop = Hex(0xffffff), inkBottom = Hex(0xb3ecff),
+                glow = new Color(0.3f, 0.8f, 1f, 0.6f), ornamentTip = Hex(0xb3e5fc), ornamentBase = Hex(0x01579b), crest = Hex(0xff6d00) }),
+            Boss("hiryuExHard", "竜", "飛竜", PieceArtMark.DragonWings, new PieceArtColors {
+                outline = Hex(0x000000), side = Hex(0x0c0f0a), rim = Hex(0x8bc34a), line = Hex(0x050705),
+                faceLight = Hex(0x33383a), faceDark = Hex(0x0d0f10), grain = Hex(0x060708), inkTop = Hex(0xe4ff7a), inkBottom = Hex(0x9be800),
+                glow = new Color(0.65f, 1f, 0.1f, 0.7f), ornamentTip = Hex(0x5f6b52), ornamentBase = Hex(0x101410), crest = Hex(0xc6ff00) }),
+            // 難易度違いの手下（HARD・EX-HARD。ファイルの名前は NORMAL の名前＋難易度。MagicSprites.MinionSprite）
+            // 小鬼：黄・黒 ／ 軍歩兵・軍銃兵・防壁：紫・黒 ／ 番兵：天空要塞の白・月面要塞のターコイズ
+            Raid("KooniHard", "鬼", 0.88f, PieceArtMark.Horns, new PieceArtColors {
+                outline = Hex(0x2b1a00), side = Hex(0x7a5200), rim = Hex(0xfff3a6), line = Hex(0x5c3b00),
+                faceLight = Hex(0xffca28), faceDark = Hex(0xe39a0a), grain = Hex(0xb87800), inkTop = Hex(0x4a1a00), inkBottom = Hex(0x2b0f00),
+                glow = none, ornamentTip = Hex(0xfffbe6), ornamentBase = Hex(0xc98a35) }),
+            Raid("KooniExHard", "鬼", 0.88f, PieceArtMark.Horns, new PieceArtColors {
+                outline = Hex(0x000000), side = Hex(0x101012), rim = Hex(0xd7dbe0), line = Hex(0x050506),
+                faceLight = Hex(0x3d3d44), faceDark = Hex(0x151518), grain = Hex(0x0a0a0c), inkTop = Hex(0xffffff), inkBottom = Hex(0xcfd4da),
+                glow = none, ornamentTip = Hex(0xffffff), ornamentBase = Hex(0x8a8f98) }),
+            Raid("GunFuHard", "兵", 0.88f, PieceArtMark.None, new PieceArtColors {
+                outline = Hex(0x1a0826), side = Hex(0x38104d), rim = Hex(0xce93d8), line = Hex(0x260a36),
+                faceLight = Hex(0x8a35ad), faceDark = Hex(0x571c75), grain = Hex(0x41125a), inkTop = Hex(0xffe9a8), inkBottom = Hex(0xffc845),
+                glow = none }),
+            Raid("GunFuExHard", "兵", 0.88f, PieceArtMark.None, new PieceArtColors {
+                outline = Hex(0x000000), side = Hex(0x0f0b14), rim = Hex(0xb06be0), line = Hex(0x060409),
+                faceLight = Hex(0x35303f), faceDark = Hex(0x14111a), grain = Hex(0x0a080e), inkTop = Hex(0xf0dcff), inkBottom = Hex(0xc58bff),
+                glow = none }),
+            Raid("GunJuHard", "銃", 0.88f, PieceArtMark.Scope, new PieceArtColors {
+                outline = Hex(0x140c18), side = Hex(0x2a1c33), rim = Hex(0xb39dbf), line = Hex(0x1a1020),
+                faceLight = Hex(0x6a5278), faceDark = Hex(0x473553), grain = Hex(0x352640), inkTop = Hex(0xffffff), inkBottom = Hex(0xe6d6ee),
+                glow = none }),
+            Raid("GunJuExHard", "銃", 0.88f, PieceArtMark.Scope, new PieceArtColors {
+                outline = Hex(0x000000), side = Hex(0x0c0c0f), rim = Hex(0x8f86a0), line = Hex(0x040405),
+                faceLight = Hex(0x2f2d36), faceDark = Hex(0x121116), grain = Hex(0x09080c), inkTop = Hex(0xffffff), inkBottom = Hex(0xd3c4e6),
+                glow = none }),
+            Raid("BouhekiHard", "壁", 0.92f, PieceArtMark.Bricks, new PieceArtColors {
+                outline = Hex(0x271c2e), side = Hex(0x4d3a59), rim = Hex(0xcbb6d6), line = Hex(0x342640),
+                faceLight = Hex(0x9a83a8), faceDark = Hex(0x755f84), grain = Hex(0x5c4969), inkTop = Hex(0xfffaff), inkBottom = Hex(0xe8d6f2),
+                glow = none }, textScale: 0.84f),
+            Raid("BouhekiExHard", "壁", 0.92f, PieceArtMark.Bricks, new PieceArtColors {
+                outline = Hex(0x08070a), side = Hex(0x1a181f), rim = Hex(0x8f86a0), line = Hex(0x0e0c12),
+                faceLight = Hex(0x4a4653), faceDark = Hex(0x2b2832), grain = Hex(0x1d1a23), inkTop = Hex(0xffffff), inkBottom = Hex(0xd3c4e6),
+                glow = none }, textScale: 0.84f),
+            Raid("BanpeiHard", "番", 0.88f, PieceArtMark.None, new PieceArtColors {
+                outline = Hex(0x4a5a6b), side = Hex(0x9fb3c4), rim = Hex(0xffd35c), line = Hex(0x9db0c0),
+                faceLight = Hex(0xffffff), faceDark = Hex(0xdce7f0), grain = Hex(0xc0d0dd), inkTop = Hex(0x1e78c8), inkBottom = Hex(0x0d4a8c),
+                glow = none }),
+            Raid("BanpeiExHard", "番", 0.88f, PieceArtMark.None, new PieceArtColors {
+                outline = Hex(0x01211f), side = Hex(0x06453f), rim = Hex(0xd8fff9), line = Hex(0x033330),
+                faceLight = Hex(0x24b5aa), faceDark = Hex(0x0c746d), grain = Hex(0x095b55), inkTop = Hex(0xffffff), inkBottom = Hex(0xd6fff9),
+                glow = none }),
+            // 難易度違いのボス：黄鬼王・黒鬼王 ／ 紫と黒の大将軍 ／ 天空王（天空要塞）・月王（月面要塞。三日月の紋）
+            Boss("akaoniHard", "鬼", "鬼王", PieceArtMark.Horns, new PieceArtColors {
+                outline = Hex(0x2b1a00), side = Hex(0x7a5200), rim = Hex(0xfff3a6), line = Hex(0x5c3b00),
+                faceLight = Hex(0xffca28), faceDark = Hex(0xdc8f05), grain = Hex(0xb37200), inkTop = Hex(0x5a1500), inkBottom = Hex(0x2b0a00),
+                glow = new Color(1f, 0.85f, 0.2f, 0.65f), ornamentTip = Hex(0xfffbe6), ornamentBase = Hex(0xc98a35), crest = Hex(0xd32f2f) }),
+            Boss("akaoniExHard", "鬼", "鬼王", PieceArtMark.Horns, new PieceArtColors {
+                outline = Hex(0x000000), side = Hex(0x101012), rim = Hex(0xf2f4f7), line = Hex(0x050506),
+                faceLight = Hex(0x3d3d44), faceDark = Hex(0x121215), grain = Hex(0x08080a), inkTop = Hex(0xffffff), inkBottom = Hex(0xcfd4da),
+                glow = new Color(0.92f, 0.95f, 1f, 0.75f), ornamentTip = Hex(0xffffff), ornamentBase = Hex(0x8a8f98), crest = Hex(0xffffff) }),
+            Boss("daishogunHard", "将", "大将", PieceArtMark.Kuwagata, new PieceArtColors {
+                outline = Hex(0x1a0826), side = Hex(0x38104d), rim = Hex(0xffc23d), line = Hex(0x260a36),
+                faceLight = Hex(0x8e2fb5), faceDark = Hex(0x4a1466), grain = Hex(0x380d50), inkTop = Hex(0xfff0b8), inkBottom = Hex(0xffc23d),
+                glow = new Color(0.8f, 0.35f, 1f, 0.6f), ornamentTip = Hex(0xfff0a8), ornamentBase = Hex(0xf0b02c), crest = Hex(0xffd35c) }),
+            Boss("daishogunExHard", "将", "大将", PieceArtMark.Kuwagata, new PieceArtColors {
+                outline = Hex(0x000000), side = Hex(0x0d0a12), rim = Hex(0xb44cff), line = Hex(0x060409),
+                faceLight = Hex(0x35303f), faceDark = Hex(0x100d15), grain = Hex(0x08060b), inkTop = Hex(0xf3e0ff), inkBottom = Hex(0xc77dff),
+                glow = new Color(0.7f, 0.3f, 1f, 0.75f), ornamentTip = Hex(0xe9d0ff), ornamentBase = Hex(0x7b2fb8), crest = Hex(0xc77dff) }),
+            Boss("yousaiHard", "天", "天王", PieceArtMark.DemonHorns, new PieceArtColors {
+                outline = Hex(0x4a5a6b), side = Hex(0x9fb3c4), rim = Hex(0xffd35c), line = Hex(0x9db0c0),
+                faceLight = Hex(0xffffff), faceDark = Hex(0xdce7f0), grain = Hex(0xc0d0dd), inkTop = Hex(0x1e78c8), inkBottom = Hex(0x0d4a8c),
+                glow = new Color(0.8f, 0.93f, 1f, 0.8f), ornamentTip = Hex(0xffffff), ornamentBase = Hex(0xd9a93a), crest = Hex(0x29b6f6) }),
+            Boss("yousaiExHard", "月", "月王", PieceArtMark.Kuwagata, new PieceArtColors {
+                outline = Hex(0x01211f), side = Hex(0x06453f), rim = Hex(0xd8fff9), line = Hex(0x033330),
+                faceLight = Hex(0x24b5aa), faceDark = Hex(0x0a655f), grain = Hex(0x085650), inkTop = Hex(0xffffff), inkBottom = Hex(0xd6fff9),
+                glow = new Color(0.25f, 1f, 0.9f, 0.7f), ornamentTip = Hex(0xffffff), ornamentBase = Hex(0xa9c4cc), crest = Hex(0xfff3b0) }),
         };
     }
 
@@ -193,7 +273,8 @@ public enum PieceArtTheme { Wood, Ember, Custom }
 // 文字の下・駒の外に描く飾り。数値で保存しているので末尾に足すこと
 //  Scope：狙撃手の照準。Fuse：火薬の導火線（先端の火花は GameTickEffects が出す）
 //  Horns：肩から伸びる鬼の角。Kuwagata：兜の鍬形と三日月の紋。DemonHorns：外へ反る魔王の角と宝石の紋。Bricks：石積みの目地（防壁）
-public enum PieceArtMark { None, Scope, Fuse, Horns, Kuwagata, DemonHorns, Bricks }
+//  DragonWings：肩から広がる竜の翼と宝石の紋（飛竜）
+public enum PieceArtMark { None, Scope, Fuse, Horns, Kuwagata, DemonHorns, Bricks, DragonWings }
 
 // 駒ごとの色（theme が Custom のとき）
 [System.Serializable]

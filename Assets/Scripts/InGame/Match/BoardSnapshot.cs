@@ -410,15 +410,21 @@ public class BoardSnapshot
     }
 
     // 翼状態（PieceRules の IsBlockedFor・IsBlockedForType・IsHazardFor・IsHazardForType・Detonates と同じ判定）。
-    // 翼状態の駒は破壊マスにも入れ、炎上・落とし穴で消失しない。壁は翼状態でも入れない・通れない
+    // 翼状態の駒は破壊マス・空（討伐任務の飛竜。BossState.IsSky）にも入れ、炎上・落とし穴で消失しない。壁は翼状態でも入れない・通れない
     public bool IsBlockedFor(SnapshotPiece p, int x, int y)
     {
-        return IsWall(x, y) || (IsBroken(x, y) && !(p != null && p.HasWing));
+        return IsWall(x, y) || ((IsBroken(x, y) || boss.IsSky(x, y)) && !(p != null && p.HasWing));
+    }
+
+    // 駒 p が入れない空のマスか（空は翼状態の駒だけが入れる）
+    public bool IsSkyFor(SnapshotPiece p, int x, int y)
+    {
+        return boss.IsSky(x, y) && !(p != null && p.HasWing);
     }
 
     public bool IsBlockedForType(PieceType type, int x, int y)
     {
-        return IsWall(x, y) || (IsBroken(x, y) && !PieceRules.IsWingType(type));
+        return IsWall(x, y) || ((IsBroken(x, y) || boss.IsSky(x, y)) && !PieceRules.IsWingType(type));
     }
 
     public bool IsHazardFor(SnapshotPiece p, int x, int y)
@@ -573,6 +579,7 @@ public class BoardSnapshot
             if (s.boss == null) s.boss = new BossState();
             if (s.boss.ai == null) s.boss.ai = new BossAiState();
             if (s.boss.ai.cells == null) s.boss.ai.cells = new List<MatchSquare>();
+            if (s.boss.ai.breathHits == null) s.boss.ai.breathHits = new List<BreathHit>();
             if (s.raid == null) s.raid = new RaidState();
             if (s.raid.nextPieceId <= 0) s.raid.nextPieceId = 1;
             if (string.IsNullOrEmpty(s.mode)) s.mode = GameModes.Versus.Id;
@@ -697,6 +704,10 @@ public class BoardSnapshot
         }
         if (ai.hasData) sb.Append(" 次の1歩 t").Append(ai.nextAt).Append(ai.hasNext ? ai.next.ToString() : "(なし)");
         if (ai.aim.active) sb.Append(" 照準 ").Append(ai.aim);
+        if (ai.breathHits != null)
+        {
+            foreach (BreathHit r in ai.breathHits) sb.Append(" 炎#").Append(r.serial).Append("〜t").Append(r.until);
+        }
         if (b.dormant) sb.Append(" 眠っている");
         return sb.ToString();
     }

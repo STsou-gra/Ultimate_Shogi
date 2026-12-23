@@ -199,7 +199,9 @@ public static class CpuEvaluate
         score += WBossReach * System.Math.Min(reach, 3);
 
         BossAiState ai = b.ai;
-        bool telegraph = ai != null && ai.phase == BossAiState.Telegraph && ai.hasCells && ai.cells != null && ai.cells.Count > 0;
+        // 炎の息は吐いている間も範囲に当たり続ける（そのあいだも避ける）
+        bool danger = ai != null && (ai.phase == BossAiState.Telegraph || (ai.phase == BossAiState.Acting && BossAttacks.ById(ai.attack) is { IsBreath: true }));
+        bool telegraph = danger && ai.hasCells && ai.cells != null && ai.cells.Count > 0;
         foreach (SnapshotPiece p in s.pieces)
         {
             if (p.Owner != PlayerType.Player1) continue;

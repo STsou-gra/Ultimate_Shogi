@@ -18,7 +18,8 @@ public class PieceSoldier : GamePiece
         return false; // 自分では動けない（PieceMoves と同じ）
     }
 
-    public static PieceSoldier Create(Transform parent, PieceType type)
+    // level：ボスの難易度（絵の色が変わる）
+    public static PieceSoldier Create(Transform parent, PieceType type, int level)
     {
         GameObject obj = new GameObject(type.ToString());
         obj.transform.SetParent(parent, false);
@@ -29,7 +30,7 @@ public class PieceSoldier : GamePiece
         GameObject visual = new GameObject("Normal Visual");
         visual.transform.SetParent(obj.transform, false);
         SpriteRenderer sr = visual.AddComponent<SpriteRenderer>();
-        sr.sprite = MagicSprites.MinionSprite(type);
+        sr.sprite = MagicSprites.MinionSprite(type, level);
         sr.sortingOrder = 10; // ほかの駒のプレハブと同じ
         piece.normalVisual = visual;
 

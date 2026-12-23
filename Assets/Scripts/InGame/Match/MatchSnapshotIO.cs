@@ -490,7 +490,7 @@ public static class MatchSnapshotIO
         if (s != null && match != null && s.HasBoss && match.HasBoss && s.boss.id != match.Boss.id)
         {
             BossDef other = s.boss.Def;
-            return $"{(other != null ? other.Name : s.boss.id)}の局面です（今の対局のボスは{(match.Boss.Def != null ? match.Boss.Def.Name : match.Boss.id)}）";
+            return $"{(other != null ? other.NameWithLevel(other.Level) : s.boss.id)}の局面です（今の対局のボスは{(match.Boss.Def != null ? match.Boss.Def.NameWithLevel(match.Boss.Def.Level) : match.Boss.id)}）";
         }
         if (r == null || match == null || r.Id == match.Ruleset.Id) return null;
         return $"{r.Name}の局面です（今の対局は{match.Ruleset.Name}。編成画面で{r.Name}を選んで始めた対局で読み込んでください）";
