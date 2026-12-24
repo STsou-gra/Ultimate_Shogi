@@ -590,8 +590,10 @@ public static class RulesBook
                    : "自分の手番に、画面の魔法ボタン（名前とコスト）を押す。発動するとエナジーを払う。")
          .Text($"対象を選ぶ魔法は、光っているマスにカーソルを合わせて {Ok}。{Cancel} で取り消せる（取り消したらエナジーは減らない）。")
          .Text($"範囲を選ぶ魔法は、カーソル位置の範囲が塗られる。赤い範囲は選べない。向きのある魔法は {(Pad ? "LB" : "R キー")}で向きを変える。")
-         .Text($"剣は、駒を選んだあとに発動する向きを{(Pad ? "十字キー・左スティック" : "カーソルのキー")}で選ぶ（最初は前）。上下左右は1×3マス、斜めは角を囲む3マス（右前なら 前・右前・右）。{Ok} で発動する（赤い範囲は、斬れるものがないので発動できない）。")
-         .Text(HasDestinationMagic(src) ? $"2段階で選ぶ魔法（ワープ・ボム・弓矢）は、対象の駒で {Ok} → 光っている行き先（ボムは狙うマス、弓矢は射る相手）で {Ok}。行き先を選んでいるときに同じ駒で {Ok} を押すと駒を選び直せる（ほかの光る駒で {Ok} でも選び直せる）。" : null)
+         .Text($"剣・ボムは、駒を選んだあとに発動する向きを{(Pad ? "十字キー・左スティック" : "カーソルのキー")}で選ぶ（最初は前）。{Ok} で発動する（赤い範囲は発動できない）。")
+         .Text("剣：上下左右は1×3マス、斜めは角を囲む3マス（右前なら 前・右前・右）を斬る。", 2)
+         .Text($"ボム：その向きの2マス先へ投げ、そこを中心に3×3が爆発する。{(Pad ? "LB・RB" : "R キー")}で狙うマスを1マスずつずらせる。", 2)
+         .Text(HasDestinationMagic(src) ? $"2段階で選ぶ魔法（ワープ・弓矢）は、対象の駒で {Ok} → 光っている行き先（弓矢は射る相手）で {Ok}。行き先を選んでいるときに同じ駒で {Ok} を押すと駒を選び直せる（ほかの光る駒で {Ok} でも選び直せる）。" : null)
          .Text("「手番を使う」魔法は、駒を動かす・打つ代わりになる。「手番を使わない」魔法は、使ったあとも続けて指せる。")
          .Text("エナジーが足りない・効果の対象がないときは押せない。");
         if (HasRank(src, SkillRank.Transcendent))
@@ -794,11 +796,11 @@ public static class RulesBook
 
     static void BombDetail(RulesPage p)
     {
-        p.Text("自分の駒を1つ選び、次にその2マス先の前方1×3マス（左前・前・右前）から狙うマスを1つ選んで爆弾を投げる。狙ったマスを中心に3×3が爆発する。")
+        p.Text("自分の駒を1つ選び、次に投げる向きを選んで、その向きの2マス先へ爆弾を投げる。落ちたマスを中心に3×3が爆発する。向きは8方向（最初は前）で、その間のマスも狙える。")
          .Text("盤外にはみ出した分は何も起こらない。破壊マスも狙える。", 2)
          .Text("範囲の駒は敵味方問わず消失する（取りではないので盾では防げない。火薬は誘爆せずにそのまま消える）。")
-         .Text("3×3にどちらかの王将が入るマスは狙えない（狙えるマスがない駒・2マス先が盤外の駒は選べない）。")
-         .Text("駒にカーソルを合わせると狙えるマスが、狙うマスにカーソルを合わせると爆発の範囲が塗られる。", 2);
+         .Text("3×3にどちらかの王将が入るマスは狙えない。盤の外へも投げられない（狙えるマスがない駒は選べない）。")
+         .Text("向きを選んでいる間は、爆発の範囲が塗られる（赤なら投げられない）。", 2);
     }
 
     static void BowDetail(RulesPage p)
@@ -1033,13 +1035,13 @@ public static class RulesBook
         return false;
     }
 
-    // 2 段階で選ぶ魔法（SkillEffect.UsesDestination。ワープ・ボム）が候補にあるか
+    // 行き先をカーソルで選ぶ魔法（SkillEffect.UsesDestination。ワープ・弓矢。向きで選ぶボムは除く）が候補にあるか
     static bool HasDestinationMagic(RulesSources src)
     {
         if (src.Magics == null) return false;
         foreach (SkillDefinition s in src.Magics)
         {
-            if (s != null && s.Selectable && s.effect != null && s.effect.UsesDestination) return true;
+            if (s != null && s.Selectable && s.effect != null && s.effect.UsesDestination && !s.effect.AimsDirection) return true;
         }
         return false;
     }

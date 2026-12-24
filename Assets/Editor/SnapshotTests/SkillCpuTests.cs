@@ -289,7 +289,7 @@ static partial class SnapshotSuite
             Check(s.At(6, 4) == null && s.cells.Count(c => c.IsBroken) == 27, "破壊砲: 27 マス破壊");
         }
         // ボム（Prototype の tests/core/actions.test.js。座標は x = 段・y = 筋に直した）：
-        // 駒を選び、2 マス先の前方 1×3 から 1 マス選んで投げ、そこを中心に 3×3 が爆発（敵味方問わず消失・盾は無効）
+        // 駒を選び、2 マス先（5×5 の外周。どの向きでも）の 1 マスへ投げ、そこを中心に 3×3 が爆発（敵味方問わず消失・盾は無効）
         {
             BoardSnapshot s = KingsOnly();
             s.players[0].skills = new List<SnapshotSkill> { Skills["Bomb"] };
@@ -300,14 +300,14 @@ static partial class SnapshotSuite
             SnapshotPiece[] safe = { Put(s, PieceType.Pawn, P2, 4, 5), Put(s, PieceType.Pawn, P2, 6, 3), Put(s, PieceType.Pawn, P2, 4, 1) };
             Check(!BoardSimulator.CanApply(s, Mg("Bomb", (2, 4))), "ボム: 狙うマスがない行動は不可");
             Check(!BoardSimulator.CanApply(s, MgTo("Bomb", 2, 4, 5, 4)), "ボム: 3 マス先は狙えない");
-            Check(!BoardSimulator.CanApply(s, MgTo("Bomb", 2, 4, 4, 6)), "ボム: 2 マス先の前方 1×3 の外は狙えない");
+            Check(!BoardSimulator.CanApply(s, MgTo("Bomb", 2, 4, 4, 7)) && !BoardSimulator.CanApply(s, MgTo("Bomb", 2, 4, 3, 5)), "ボム: 横に 3 マス・1 マス先は狙えない");
             Check(BoardSimulator.Apply(s, MgTo("Bomb", 2, 4, 4, 3)), "ボム: apply");
             Check(s.players[0].energy == 16 && s.Current == P2, "ボム: コスト 4・手番を使う");
             Check(hit.All(q => !s.Contains(q)), "ボム: 3×3 の駒は敵味方・盾に関係なく消失");
             Check(s.Contains(caster) && safe.All(q => s.Contains(q)), "ボム: 範囲の外の駒・投げた駒は残る");
             Check(Hand(s, P1, PieceType.GoldGeneral) == 0 && Hand(s, P1, PieceType.SilverGeneral) == 0, "ボム: 消失なので持ち駒にならない（エナジーも増えない：上の 16）");
         }
-        // ボム：王将を巻き込むマスは狙えない・2 マス先が盤外の駒は選べない。後手は逆向きに投げる。合法手に全部の狙うマスが並ぶ
+        // ボム：王将を巻き込むマス・盤外は狙えない。後手も投げられる。合法手に全部の狙うマスが並ぶ
         {
             BoardSnapshot s = KingsOnly();
             s.players[0].skills = new List<SnapshotSkill> { Skills["Bomb"] };
@@ -318,16 +318,49 @@ static partial class SnapshotSuite
             Put(s, PieceType.SilverGeneral, P1, 7, 0);   // 2 マス先が盤外
             Check(!BoardSimulator.CanApply(s, MgTo("Bomb", 5, 4, 7, 4)), "ボム: 王将を巻き込むマスは狙えない");
             Check(!BoardSimulator.CanApply(s, MgTo("Bomb", 5, 6, 7, 5)), "ボム: 王将を巻き込むマスは狙えない（左前）");
-            Check(!BoardSimulator.CanApply(s, MgTo("Bomb", 7, 0, 9, 0)), "ボム: 2 マス先が盤外の駒は選べない");
+            Check(!BoardSimulator.CanApply(s, MgTo("Bomb", 7, 0, 9, 0)), "ボム: 盤外へは投げられない");
             List<MatchAction> legal = BoardSimulator.LegalActions(s, P1).Where(a => a.type == MatchActionType.Magic).ToList();
             List<string> keys = legal.Select(a => $"{a.targets[0].x},{a.targets[0].y}>{a.to.x},{a.to.y}").ToList();
-            // 王将 (0, 4) も投げられる（自分の駒なら王将も可。Prototype と同じ）
-            Check(keys.SequenceEqual(new[] { "0,4>2,3", "0,4>2,4", "0,4>2,5", "5,6>7,6", "5,6>7,7" }), $"ボム: 合法手は狙えるマスごと（{string.Join(" ", keys)}）");
+            // 王将 (0, 4) も投げられる（自分の駒なら王将も可。Prototype と同じ）。どの駒も、2 マス先の 16 マスのうち、盤内で王将 (0, 4)・(8, 4) を巻き込まないもの
+            List<string> expected = new List<string>();
+            foreach ((int x, int y) from in new[] { (0, 4), (5, 4), (5, 6), (7, 0) })
+                for (int x = 0; x < 9; x++)
+                    for (int y = 0; y < 9; y++)
+                    {
+                        int far = Math.Max(Math.Abs(x - from.x), Math.Abs(y - from.y));
+                        bool king = Math.Abs(y - 4) <= 1 && (x <= 1 || x >= 7);
+                        if (far == 2 && !king) expected.Add($"{from.x},{from.y}>{x},{y}");
+                    }
+            Check(keys.SequenceEqual(expected), $"ボム: 合法手は狙えるマスごと（{string.Join(" ", keys)}）");
             s.current = (int)P2;
             Put(s, PieceType.SilverGeneral, P2, 6, 7);
             SnapshotPiece victim = Put(s, PieceType.Pawn, P1, 3, 8);
             Check(BoardSimulator.Apply(s, MgTo("Bomb", 6, 7, 4, 8)), "ボム: 後手 apply");
             Check(!s.Contains(victim), "ボム: 後手は段の小さい側へ投げる");
+        }
+        // ボムの向き：0 = 前から右回りに 16 マス。偶数は 8 方向の 2 マス先（十字キーで選ぶ）。後手は逆
+        {
+            (int x, int y)[] ring =
+            {
+                (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (-1, 2), (-2, 2), (-2, 1),
+                (-2, 0), (-2, -1), (-2, -2), (-1, -2), (0, -2), (1, -2), (2, -2), (2, -1),
+            };
+            foreach (PlayerType me in new[] { P1, P2 })
+            {
+                int sign = me == P1 ? 1 : -1;
+                for (int aim = 0; aim < ring.Length; aim++)
+                {
+                    MatchSquare to = PieceRules.BombLanding(me, 4, 4, aim);
+                    Check(to == new MatchSquare(4 + ring[aim].x * sign, 4 + ring[aim].y * sign), $"ボムの向き: {me} の {PieceRules.BombAimName(aim)}（{to}）");
+                    if (aim % 2 == 0) Check(PieceRules.BombAimOf(me, ring[aim].x / 2 * sign, ring[aim].y / 2 * sign) == aim, $"ボムの向き: {me} の十字キー {PieceRules.BombAimName(aim)}");
+                }
+            }
+            // 後ろの相手へ投げる
+            BoardSnapshot s = KingsOnly();
+            s.players[0].skills = new List<SnapshotSkill> { Skills["Bomb"] };
+            s.players[0].energy = 20;
+            SnapshotPiece thrower = Put(s, PieceType.SilverGeneral, P1, 6, 1), behind = Put(s, PieceType.Pawn, P2, 3, 0);
+            Check(BoardSimulator.Apply(s, MgTo("Bomb", 6, 1, 4, 1)) && !s.Contains(behind) && s.Contains(thrower), "ボムの向き: 後ろへ投げられる");
         }
         // ボム：範囲の火薬は誘爆せずにそのまま消える。破壊マスも狙える
         {

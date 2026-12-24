@@ -463,7 +463,7 @@ public static partial class BoardSimulator
             case MagicKind.Swap: return !chosen.Contains(new MatchSquare(x, y)) && IsOwnPiece(owner, p);
             case MagicKind.Explosion: return true;
             case MagicKind.Phalanx: return IsOwnPiece(owner, p) && p.shield && !p.phalanx && p.type != PieceType.King;
-            case MagicKind.Bomb: return IsOwnPiece(owner, p) && BombAimSquares(s, p).Count > 0;
+            case MagicKind.Bomb: return IsOwnPiece(owner, p) && HasBombAim(s, p);
             case MagicKind.Bow: return IsOwnPiece(owner, p) && BowTargets(s, p).Count > 0;
             case MagicKind.Meteor:
             case MagicKind.Cannon:
@@ -486,7 +486,7 @@ public static partial class BoardSimulator
             case MagicKind.Bomb:
             {
                 SnapshotPiece p = s.At(chosen[0].x, chosen[0].y);
-                return IsOwnPiece(owner, p) && BombAimSquares(s, p).Contains(new MatchSquare(x, y));
+                return IsOwnPiece(owner, p) && CanBombAim(s, p, x, y);
             }
             case MagicKind.Bow:
             {
@@ -1002,28 +1002,21 @@ public static partial class BoardSimulator
         return false;
     }
 
-    // MagicKit.BombLandingSquares：2 マス先の前方 1×3（盤外は除く。破壊マスにも落ちる）
-    static List<MatchSquare> BombLandingSquares(SnapshotPiece p)
+    // MagicKit.CanBombAim：2 マス先（5×5 の外周）のマスで、そこを中心とした 3×3 にどちらの王将もいないか（破壊マスにも落ちる）
+    static bool CanBombAim(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
-        List<MatchSquare> result = new List<MatchSquare>();
-        if (p == null) return result;
-        int x = p.x + 2 * Forward(p.Owner);
-        for (int y = p.y - 1; y <= p.y + 1; y++)
-        {
-            if (BoardCells.InBounds(x, y)) result.Add(new MatchSquare(x, y));
-        }
-        return result;
+        return p != null && BoardCells.InBounds(x, y) && PieceRules.IsBombRange(p.x, p.y, x, y) && KingSquares(s, SquareArea(x, y, 1)).Count == 0;
     }
 
-    // MagicKit.BombAimSquares：投げられるマスのうち、そこを中心とした 3×3 にどちらの王将もいないもの
-    static List<MatchSquare> BombAimSquares(BoardSnapshot s, SnapshotPiece p)
+    // 駒 p が狙えるマスが 1 つでもあるか
+    static bool HasBombAim(BoardSnapshot s, SnapshotPiece p)
     {
-        List<MatchSquare> result = new List<MatchSquare>();
-        foreach (MatchSquare c in BombLandingSquares(p))
+        for (int aim = 0; aim < PieceRules.BombAimCount; aim++)
         {
-            if (KingSquares(s, SquareArea(c.x, c.y, 1)).Count == 0) result.Add(c);
+            MatchSquare c = PieceRules.BombLanding(p.Owner, p.x, p.y, aim);
+            if (CanBombAim(s, p, c.x, c.y)) return true;
         }
-        return result;
+        return false;
     }
 
     // MagicKit.CanBowHit：駒 p から見えるマスにいる、王将以外の相手の駒・壁・ボスのマス（途中で王将・守られた駒に当たるなら狙えない）

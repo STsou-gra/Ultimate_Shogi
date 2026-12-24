@@ -152,14 +152,25 @@ public abstract class SkillEffect : ScriptableObject
   }
 
   // ------------------------------------------------------------
-  //  発動する向きを選ぶ（剣）
+  //  発動する向きを選ぶ（剣・ボム）
   //  TargetCount 個の対象を選び終わったあとに、最後の対象の駒から見た向き（context.Orient。0 が最初の向き）を
   //  十字キー・左スティックで選んで決定する（GameSystem.HandleAim）。範囲は GetAreaCells・GetAreaBlockers で塗る。
-  //  IsValidTarget は「今の向き context.Orient で発動できるか」を返すこと
+  //  ・行き先を選ばない魔法（剣）：向きはそのまま行動の orient になる。IsValidTarget は「今の向き context.Orient で発動できるか」を返すこと
+  //  ・行き先を選ぶ魔法（UsesDestination。ボム）：向きから決まる行き先 GetAimDestination が行動の to になる（orient は 0）。
+  //    範囲は GetDestinationAreaCells で塗り、IsValidDestination が false の向きは赤くなる
   // ------------------------------------------------------------
 
   // true なら、対象を選んだあとに発動する向きを選ぶ
   public virtual bool AimsDirection => false;
+
+  // 選べる向きの数（ふつうは行動の orient の数と同じ。ボムは 8 方向の間のマスも入れて 16）
+  public virtual int AimCount => OrientCount;
+
+  // 向きを選んでいるときの案内文
+  public virtual string AimPrompt => "発動する向きを選択";
+
+  // 今の向き context.Orient の行き先（向きを選んで行き先が決まる魔法だけ。盤の外のこともある）
+  public virtual Vector2Int GetAimDestination(SkillContext context) => new Vector2Int(-1, -1);
 
   // 盤の上での向き boardDir（段 x・筋 y）に当たる向きの番号（なければ -1）
   public virtual int OrientOfDirection(SkillContext context, Vector2Int boardDir) => -1;
@@ -190,8 +201,8 @@ public abstract class SkillEffect : ScriptableObject
   }
 
   // ------------------------------------------------------------
-  //  2 段階で選ぶ（Prototype の skill.getDestinations。ワープの「駒 → 行き先」・ボムの「駒 → 狙うマス」）
-  //  TargetCount 個の対象を選び終わったあとに、行き先のマスを 1 つ選ぶ。行き先の候補は選んだ対象（context.Targets）で変わる。
+  //  2 段階で選ぶ（Prototype の skill.getDestinations。ワープの「駒 → 行き先」・弓矢の「駒 → 射る相手」）
+  //  TargetCount 個の対象を選び終わったあとに、行き先のマスを 1 つ選ぶ（ボムは、行き先をカーソルではなく向きで選ぶ：AimsDirection）。行き先の候補は選んだ対象（context.Targets）で変わる。
   //  選んだ行き先は MatchAction.to に入り、Execute では context.Destination で受け取る。
   //  行き先を選ぶ段階で、最後に選んだ対象をもう一度選ぶと対象選びに戻り、ほかの対象を選ぶとその対象で選び直す
   //  （IsValidTarget は「行き先が 1 つ以上ある対象」だけを true にしておくこと）
@@ -241,10 +252,10 @@ public abstract class SkillEffect : ScriptableObject
     return cells;
   }
 
-  // 行き先を選んでいる段階か（対象を選び終わった）
+  // 行き先のマスをカーソルで選んでいる段階か（対象を選び終わった。向きで選ぶ魔法（ボム）は IsAiming）
   public bool IsChoosingDestination(SkillContext context)
   {
-    return UsesDestination && context.Targets.Count >= TargetCount;
+    return UsesDestination && !AimsDirection && context.Targets.Count >= TargetCount;
   }
 
   // 対象選択中の表示（GetPreviewCells に、カーソル位置の範囲と選べない原因を足したもの）。
@@ -276,6 +287,18 @@ public abstract class SkillEffect : ScriptableObject
         }
       }
       return pick;
+    }
+    if (UsesDestination && IsAiming(context))
+    {
+      // 向きで行き先を選ぶ魔法（ボム）：行き先のマスを光らせ、そこで起こる効果の範囲を塗る（狙えない行き先は赤。盤の外なら塗らない）
+      SkillPreview aim = SkillPreview.FromPanels(context.Targets);
+      Vector2Int to = GetAimDestination(context);
+      if (!BoardCells.InBounds(to.x, to.y)) return aim;
+      aim.Panels.Add(to);
+      List<Vector2Int> aimArea = GetDestinationAreaCells(context, to);
+      if (aimArea != null) aim.Area.AddRange(aimArea);
+      if (!IsValidDestination(context, to)) aim.Blockers.AddRange(aim.Area);
+      return aim;
     }
     SkillPreview preview = SkillPreview.FromPanels(IsAiming(context) ? context.Targets : GetPreviewCells(context, cursor));
     if (!BoardCells.InBounds(cursor.x, cursor.y)) return preview;

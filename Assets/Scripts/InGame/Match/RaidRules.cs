@@ -387,8 +387,8 @@ public static class RaidRules
     {
         switch (skillId)
         {
-            case "Sword": return 2;
-            case "Bomb": return 3;
+            case "Sword": return 3;
+            case "Bomb": return 4;
             case "Bow": return SnipeBossDamage; // 弓矢は狙撃と同じ
             case MeteorId: return 5;
             case "Cannon": return 8;

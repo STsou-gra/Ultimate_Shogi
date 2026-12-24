@@ -561,8 +561,8 @@ public class RaidLoadoutView : MonoBehaviour
             magicInfo.cost.text = CostText(skill.cost);
             bool picks = skill.effect != null && skill.effect.TargetCount > 0;
             string how = gameSystem.AutoTargetsKing(skill)
-                ? (skill.effect.UsesDestination ? $"対象は王将・決定のあと、{skill.effect.DestinationName}を選ぶ"
-                    : skill.effect.AimsDirection ? "対象は王将・決定のあと、発動する向きを選ぶ" : "対象は王将・決定するとすぐ発動")
+                ? (skill.effect.AimsDirection ? "対象は王将・決定のあと、発動する向きを選ぶ"
+                    : skill.effect.UsesDestination ? $"対象は王将・決定のあと、{skill.effect.DestinationName}を選ぶ" : "対象は王将・決定するとすぐ発動")
                 : picks ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
             magicInfo.body.text = $"{RulesBook.MagicDescription(skill)}\n<color=#B0B0BC><size=90%>{how}</size></color>";
         }

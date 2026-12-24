@@ -94,6 +94,37 @@ public static class PieceRules
         return cells;
     }
 
+    // 魔法「ボム」で狙うマスの数：駒を中心とした 5×5 の外周（2 マス先）16 マス。owner から見て 0 = 前、そこから右回り。
+    // 偶数は剣と同じ 8 方向の 2 マス先（2 = 右前、4 = 右 …）、奇数はその間のマス（1 = 前と右前の間。桂馬の位置）
+    public const int BombAimCount = SwordOrientCount * 2;
+
+    public static string BombAimName(int aim)
+    {
+        string name = SwordOrientName(aim / 2);
+        return aim % 2 == 0 ? name : $"{name}・{SwordOrientName(aim / 2 + 1)}の間";
+    }
+
+    // 盤の上での向き (dx, dy) に当たる、狙うマスの番号（(0, 0) なら -1）
+    public static int BombAimOf(PlayerType owner, int dx, int dy)
+    {
+        int orient = SwordOrientOf(owner, dx, dy);
+        return orient < 0 ? -1 : orient * 2;
+    }
+
+    // (x, y) にいる owner の駒が、番号 aim で狙うマス（盤の外のこともある）
+    public static MatchSquare BombLanding(PlayerType owner, int x, int y, int aim)
+    {
+        SwordDirection(owner, aim / 2, out int ax, out int ay);
+        SwordDirection(owner, (aim + 1) / 2, out int bx, out int by);
+        return new MatchSquare(x + ax + bx, y + ay + by);
+    }
+
+    // (fromX, fromY) の駒から (x, y) へ爆弾が届くか（ちょうど 2 マス先＝5×5 の外周か）
+    public static bool IsBombRange(int fromX, int fromY, int x, int y)
+    {
+        return System.Math.Max(System.Math.Abs(x - fromX), System.Math.Abs(y - fromY)) == 2;
+    }
+
     // 巨人（3×3 マスを占める駒。GiantRules）
     public static bool IsGiant(PieceType type)
     {

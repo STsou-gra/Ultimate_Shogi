@@ -42,9 +42,13 @@ public partial class GameSystem
         // 対象が王将に決まっていて、行き先・向きだけを選ぶ（討伐任務のワープ・ボム・剣）。対象の選び直しはできない
         public bool FixedToKing;
 
-        // 発動する向きを選ぶ（スキルのみ。SkillEffect.AimsDirection。剣）。
-        // Count 個の対象を選び終わったら、最後の対象から見た向き Orient を十字キーで選び、決定で OnComplete を呼ぶ（HandleAim）
+        // 発動する向きを選ぶ（スキルのみ。SkillEffect.AimsDirection。剣・ボム）。
+        // Count 個の対象を選び終わったら、最後の対象から見た向き Orient を十字キーで選び、決定で OnComplete を呼ぶ（HandleAim）。
+        // 向きで行き先が決まる魔法（ボム。AimDestination）は OnCompleteTo を呼ぶ
         public bool AimsDirection;
+        public string AimPrompt;                                   // 向きを選んでいるときの案内文
+        public System.Func<Vector2Int> AimDestination;             // 今の向きの行き先（null なら行き先はない）
+        public bool AimHasSteps;                                   // 十字キーの 8 方向の間の向きもある（ボム。LB・RB・R で 1 つずつずらす）
         public System.Func<Vector2Int, int> OrientOfDirection;     // 盤の上での向き（段 x・筋 y）→ 向きの番号（なければ -1）
         public Vector2Int AimHeldDir;                              // 今倒している向き（画面の右 +x・上 +y）
         public bool AimPending;                                    // 倒した向きをまだ反映していない
@@ -54,7 +58,7 @@ public partial class GameSystem
         public bool IsAiming => AimsDirection && Chosen.Count >= Count;
 
         // 行き先を選んでいる段階か
-        public bool IsChoosingDestination => IsValidDestination != null && Chosen.Count >= Count;
+        public bool IsChoosingDestination => IsValidDestination != null && !AimsDirection && Chosen.Count >= Count;
     }
     private TargetSelection targetSelection { get => Seat.TargetSelection as TargetSelection; set => Seat.TargetSelection = value; }
     private Vector2Int lastPreviewCursor { get => Seat.LastPreviewCursor; set => Seat.LastPreviewCursor = value; }
@@ -224,7 +228,7 @@ public partial class GameSystem
                     return;
                 }
             }
-            BeginSkillTargetSelection(skill, context); // 王将に決まっている魔法は、行き先（ワープ・ボム）・向き（剣）を選ぶところから
+            BeginSkillTargetSelection(skill, context); // 王将に決まっている魔法は、行き先（ワープ・弓矢）・向き（剣・ボム）を選ぶところから
             return;
         }
         Dispatch(MatchAction.Magic(skill.Id)); // 対象を選ばない魔法はすぐ発動
@@ -349,13 +353,16 @@ public partial class GameSystem
             OnComplete = () => Dispatch(MatchAction.Magic(skill.Id, context.Targets, context.Orient)),
             AreaColor = skill.color,
             BlockedText = effect.BlockedText,
-            OrientCount = Mathf.Max(1, effect.OrientCount),
+            OrientCount = Mathf.Max(1, effect.AimsDirection ? effect.AimCount : effect.OrientCount),
             Orient = context.Orient,
             SetOrient = orient => context.Orient = orient,
             OrientLabel = effect.GetOrientLabel,
             AimsDirection = effect.AimsDirection,
+            AimPrompt = effect.AimPrompt,
+            AimDestination = effect.AimsDirection && effect.UsesDestination ? (System.Func<Vector2Int>)(() => effect.GetAimDestination(context)) : null,
+            AimHasSteps = effect.AimsDirection && effect.AimCount > 8,
             OrientOfDirection = dir => effect.OrientOfDirection(context, dir),
-            // 2 段階で選ぶ魔法（ワープ・ボム）：対象のあとに行き先 →「魔法」行動に行き先 to を付けて Dispatch
+            // 2 段階で選ぶ魔法（ワープ・ボム・弓矢）：対象のあとに行き先 →「魔法」行動に行き先 to を付けて Dispatch
             IsValidDestination = effect.UsesDestination ? (System.Func<Vector2Int, bool>)(pos => effect.IsValidDestination(context, pos)) : null,
             DestinationPrompt = effect.GetDestinationPrompt,
             DestinationActionLabel = cursor => effect.GetDestinationActionLabel(context, cursor),
@@ -363,7 +370,8 @@ public partial class GameSystem
             OnCompleteTo = to =>
             {
                 context.Destination = to;
-                Dispatch(MatchAction.Magic(skill.Id, context.Targets, context.Orient, to));
+                // 向きで行き先を選ぶ魔法（ボム）は、行き先だけを行動に入れる（向きは入れない）
+                Dispatch(MatchAction.Magic(skill.Id, context.Targets, effect.AimsDirection ? 0 : context.Orient, to));
             },
         });
     }
@@ -424,31 +432,32 @@ public partial class GameSystem
         TargetSelection selection = targetSelection;
         string prompt = selection.IsChoosingDestination
             ? selection.DestinationPrompt() + (selection.FixedToKing ? "" : "（同じ駒で F：選び直し）")
-            : selection.IsAiming ? "発動する向きを選択" : selection.Prompt(selection.Chosen.Count);
+            : selection.IsAiming ? selection.AimPrompt : selection.Prompt(selection.Chosen.Count);
         string orient = "";
         if (selection.IsAiming)
         {
-            orient = $"\n向き: {selection.OrientLabel(selection.Orient)}（{Seat.Keys.MoveLabel} で変更・斜めも可）";
+            orient = $"\n向き: {selection.OrientLabel(selection.Orient)}（{Seat.Keys.MoveLabel} で変更・斜めも可" +
+                (selection.AimHasSteps ? $"／{(Seat.Keys.ShowsPad ? Seat.Keys.MenuCycleLabel : Seat.Keys.LabelOf(SeatAction.Orient))} で1マスずつ" : "") + "）";
         }
         else if (selection.OrientCount > 1 && !selection.AimsDirection)
         {
             string label = selection.OrientLabel != null ? selection.OrientLabel(selection.Orient) : "";
             orient = $"\n向き: {(string.IsNullOrEmpty(label) ? (selection.Orient + 1).ToString() : label)}（R で切り替え）";
         }
-        string blocked = preview != null && preview.IsBlocked ? $"\n× {selection.BlockedText}" : "";
+        string blocked = preview != null && (preview.IsBlocked || (selection.IsAiming && preview.Area.Count == 0)) ? $"\n× {selection.BlockedText}" : "";
         // 王将の直接操作（討伐任務）：魔法のボタン（X）で魔法メニューごと閉じる。範囲の向きは LB・RB
         string close = UsesDirectKing(Seat) && selection.Caster == null ? $" / 閉じる: {Seat.Keys.LabelOf(SeatAction.MagicMenu)}" : "";
         if (close.Length > 0 && orient.Length > 0 && Seat.Keys.ShowsPad) orient =orient.Replace("（R で切り替え）", $"（{Seat.Keys.MenuCycleLabel} で切り替え）");
         Hud.SetStatusText($"【{selection.Title}】 {prompt} (決定: F / 取消: Space{close}){orient}{blocked}");
     }
 
-    // 範囲の向きを次へ（R キー）。向きが1つしかなければ何もしない
-    public void RotateTargetOrient()
+    // 範囲の向きを次へ（R キー。step が -1 なら前へ）。向きが1つしかなければ何もしない
+    public void RotateTargetOrient(int step = 1)
     {
         TargetSelection selection = targetSelection;
         if (selection == null || selection.OrientCount <= 1) return;
-        if (selection.AimsDirection && !selection.IsAiming) return; // 剣：向きは駒を選んだあとに選ぶ
-        SetTargetOrient(selection, (selection.Orient + 1) % selection.OrientCount);
+        if (selection.AimsDirection && !selection.IsAiming) return; // 剣・ボム：向きは駒を選んだあとに選ぶ
+        SetTargetOrient(selection, (selection.Orient + step + selection.OrientCount) % selection.OrientCount);
     }
 
     void SetTargetOrient(TargetSelection selection, int orient)
@@ -459,14 +468,14 @@ public partial class GameSystem
     }
 
     // ------------------------------------------------------------
-    //  発動する向きを選ぶ（剣。SkillEffect.AimsDirection）
+    //  発動する向きを選ぶ（剣・ボム。SkillEffect.AimsDirection）
     // ------------------------------------------------------------
 
     // 斜めから上下左右へ変わったとき、反映を待つ秒数。斜めの 2 つのキーを離すとき、
     // 先に片方だけ離れても斜めのままにする（押し続ければ、この秒数のあとで上下左右に変わる）
     const float AimReleaseSec = 0.12f;
 
-    // 向きを選ぶ段階に入った：最初の向き（剣は前）から始める。メニューの操作で倒したままの向きは、倒し直すまで使わない
+    // 向きを選ぶ段階に入った：最初の向き（前）から始める。メニューの操作で倒したままの向きは、倒し直すまで使わない
     void BeginAim(TargetSelection selection)
     {
         SetTargetOrient(selection, 0);
@@ -488,7 +497,9 @@ public partial class GameSystem
         if (gameCursor.X != origin.x || gameCursor.Y != origin.y) gameCursor.SetPosition(origin.x, origin.y);
 
         ReadAimDirection(selection);
-        if (Seat.Keys.IsPressed(SeatAction.Orient)) RotateTargetOrient();
+        // LB：左回り、RB・R キー：右回りに 1 つずつ
+        if (Seat.Keys.IsPressed(SeatAction.MenuPrev)) RotateTargetOrient(-1);
+        else if (Seat.Keys.IsPressed(SeatAction.MenuNext) || SeatKeys.Pressed(Seat.Keys.Orient)) RotateTargetOrient();
         if (lastPreviewCursor != origin)
         {
             lastPreviewCursor = origin;
@@ -505,7 +516,8 @@ public partial class GameSystem
                 return;
             }
             EndTargetSelection();
-            selection.OnComplete();
+            if (selection.AimDestination != null) selection.OnCompleteTo(selection.AimDestination());
+            else selection.OnComplete();
         }
         else if (CancelPressed())
         {
@@ -635,7 +647,7 @@ public partial class GameSystem
             }
             if (selection.IsAiming)
             {
-                BeginAim(selection); // 剣：次は発動する向き
+                BeginAim(selection); // 剣・ボム：次は発動する向き
                 UpdateTargetPrompt(null);
                 return;
             }

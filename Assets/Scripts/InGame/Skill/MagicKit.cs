@@ -186,28 +186,23 @@ public static class MagicKit
         }
     }
 
-    // 駒 p が爆弾を投げるマス（Prototype の bomb.js の landingSquares）：2 マス先の前方 1×3（左前・前・右前）。
-    // 盤外は除く（破壊マスにも落ちて爆発する）。2 マス先が盤外なら空
-    public static List<Vector2Int> BombLandingSquares(GamePiece p)
+    // 駒 p がボムで (x, y) を狙えるか：ちょうど 2 マス先（駒を中心とした 5×5 の外周。どの向きにも投げられる）の盤内のマスで、
+    // そこを中心とした 3×3 にどちらの王将もいない（破壊マスにも落ちて爆発する）。
+    // Prototype の bomb.js の aimSquares と違い、前方 1×3 だけでなく全方向（PieceRules.BombLanding）
+    public static bool CanBombAim(GameBoard board, GamePiece p, int x, int y)
     {
-        List<Vector2Int> result = new List<Vector2Int>();
-        if (p == null) return result;
-        int x = p.X + 2 * SpecialContext.Forward(p.player);
-        for (int y = p.Y - 1; y <= p.Y + 1; y++)
-        {
-            if (BoardCells.InBounds(x, y)) result.Add(new Vector2Int(x, y));
-        }
-        return result;
+        return p != null && BoardCells.InBounds(x, y) && PieceRules.IsBombRange(p.X, p.Y, x, y) && KingSquares(board, SquareArea(x, y, 1)).Count == 0;
     }
 
-    // 駒 p が狙えるマス（Prototype の bomb.js の aimSquares）：爆弾を投げられるマスのうち、
-    // そこを中心とした 3×3 にどちらの王将もいないもの。空なら、その駒ではボムを使えない
+    // 駒 p がボムで狙えるマス（前から右回り）。空なら、その駒ではボムを使えない
     public static List<Vector2Int> BombAimSquares(GameBoard board, GamePiece p)
     {
         List<Vector2Int> result = new List<Vector2Int>();
-        foreach (Vector2Int c in BombLandingSquares(p))
+        if (p == null) return result;
+        for (int aim = 0; aim < PieceRules.BombAimCount; aim++)
         {
-            if (KingSquares(board, SquareArea(c.x, c.y, 1)).Count == 0) result.Add(c);
+            MatchSquare c = PieceRules.BombLanding(p.player, p.X, p.Y, aim);
+            if (CanBombAim(board, p, c.x, c.y)) result.Add(c);
         }
         return result;
     }

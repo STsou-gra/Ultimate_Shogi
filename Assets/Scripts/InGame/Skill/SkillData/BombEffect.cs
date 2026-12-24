@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// 通常魔法「ボム」（Prototype の src/defs/magic/bomb.js）。対象を 2 段階で選ぶ（ワープと同じ UsesDestination）：
+// 通常魔法「ボム」（Prototype の src/defs/magic/bomb.js）。対象を 2 段階で選ぶ：
 //  1. 爆弾を投げる自分の駒（狙えるマスが 1 つ以上あるもの）
-//  2. 狙うマス：その駒の 2 マス先の前方 1×3（左前・前・右前）のうち、そこを中心とした 3×3 にどちらの王将もいないマス
+//  2. 投げる向き：十字キーで 8 方向（最初は前。剣と同じ AimsDirection）。その向きの 2 マス先を狙う。LB・RB（R キー）で 1 マスずつずらすと、
+//     8 方向の間のマスも狙える（全部で 5×5 の外周の 16 マス。PieceRules.BombLanding）。そこを中心とした 3×3 に王将がいるマスは狙えない
+// 行動には、狙うマスが行き先 to として入る（向きは入らない。Prototype と同じ形）
 // 狙ったマスを中心に 3×3 が爆発し（盤外にはみ出した分は何も起こらない）、範囲の駒は敵味方問わず消失する
 // （取りではないので盾は無効。火薬は誘爆せずにそのまま消える。MatchConfig.ChainExplosion なら爆発する）。
-// 2 マス先が盤外の駒・狙えるマスがない駒は選べない。破壊マスも狙える（落ちて爆発する）。
-// 対象選択中は、1 段階目は自分の駒に合わせると狙えるマスを、2 段階目は狙うマスに合わせると爆発の 3×3 を盤に塗る
+// 盤外の向きには投げられず、狙えるマスがない駒は選べない。破壊マスも狙える（落ちて爆発する）。
+// 向きを選んでいる間は、爆発の 3×3 を盤に塗る（王将を巻き込むなら赤）
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Bomb")]
 public class BombEffect : SkillEffect
 {
@@ -17,14 +19,27 @@ public class BombEffect : SkillEffect
   public override bool PicksOwnPiece => true;
   public override bool UsesDestination => true;
 
-  public override string GetTargetPrompt(int index)
+  // 投げる向き（context.Orient。0 = 前、右回りに 16 マス。偶数が 8 方向）
+  public override bool AimsDirection => true;
+  public override int AimCount => PieceRules.BombAimCount;
+  public override string AimPrompt => "爆弾を投げる向きを選択";
+  public override string GetOrientLabel(int orient) => PieceRules.BombAimName(orient);
+  public override int OrientOfDirection(SkillContext context, Vector2Int boardDir)
   {
-    return "爆弾を投げる自分の駒を選択";
+    return PieceRules.BombAimOf(context.Player, boardDir.x, boardDir.y);
   }
 
-  public override string GetDestinationPrompt()
+  public override Vector2Int GetAimDestination(SkillContext context)
   {
-    return "狙うマスを選択（2マス先の左前・前・右前。そこを中心に3×3が爆発）";
+    if (context.Targets.Count == 0) return new Vector2Int(-1, -1);
+    return PieceRules.BombLanding(context.Player, context.Targets[0].x, context.Targets[0].y, context.Orient);
+  }
+
+  public override string BlockedText => "その向きには投げられません（盤の外か、爆発に王将を巻き込む）";
+
+  public override string GetTargetPrompt(int index)
+  {
+    return "爆弾を投げる自分の駒を選択（次に向きを選ぶ）";
   }
 
   // 狙えるマスがある自分の駒（Prototype の getTargets）
@@ -40,10 +55,10 @@ public class BombEffect : SkillEffect
     if (context.Targets.Count == 0) return false;
     GamePiece piece = context.PieceAt(context.Targets[0]);
     if (!MagicKit.IsOwnPiece(context, piece)) return false;
-    return MagicKit.BombAimSquares(context.GameBoard, piece).Contains(to);
+    return MagicKit.CanBombAim(context.GameBoard, piece, to.x, to.y);
   }
 
-  // 1 段階目：カーソルの自分の駒が狙えるマス（Prototype の preview。origin なし）
+  // 自分の駒が狙えるマス
   public override List<Vector2Int> GetAreaCells(SkillContext context, Vector2Int cursor)
   {
     GamePiece piece = context.PieceAt(cursor);
@@ -51,7 +66,7 @@ public class BombEffect : SkillEffect
     return MagicKit.BombAimSquares(context.GameBoard, piece);
   }
 
-  // 2 段階目：狙うマスを中心とした爆発の 3×3（Prototype の preview。origin あり）
+  // 向きを選んでいる間：狙うマスを中心とした爆発の 3×3
   public override List<Vector2Int> GetDestinationAreaCells(SkillContext context, Vector2Int cursor)
   {
     return MagicKit.SquareArea(cursor.x, cursor.y, 1);
