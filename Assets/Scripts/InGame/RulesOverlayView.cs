@@ -10,7 +10,8 @@ using TMPro;
 
 // ルール説明のオーバーレイ（Prototype の src/scenes/RulesScene.js の showRules）。
 //
-//  ・画面の左下に「ルール [Tab]」ボタン。押す（Tab キー）と、対局の上にルール説明を重ねて開く
+//  ・画面の左下に「ルール [Tab]」ボタン。押す（Tab キー）と、対局の上にルール説明を重ねて開く。
+//    パッドは Menu。ただし合戦将棋型の対局中の Menu は一時停止で、そのメニュー（PauseMenuView）の「ルール説明」から開く
 //  ・上のタブでページを切り替え（← → / A D でも可）。長いページはスクロール（ホイール / ↑ ↓ / W S）
 //  ・閉じる：Tab・Esc・Space・「閉じる」ボタン・枠の外をクリック
 //  ・開いている間は対局の操作（カーソル・決定・取消・各キー）を受け付けない（IsBlockingInput）
@@ -90,20 +91,7 @@ public class RulesOverlayView : MonoBehaviour
         if (skillDatabase == null) Debug.LogWarning("魔法の一覧（Resources/SkillDatabase）が見つからないので、ルール説明の魔法の一覧は空になります");
 
         EnsureEventSystem();
-        // 操作の案内（ふだんは Xbox のコントローラーのボタン名。PadInput.AlwaysPadLabels）
-        if (PadInput.ShowPadLabels)
-        {
-            string menu = PadInput.Name(PadInput.Button.Menu);
-            openLabel.text = $"ルール  [{menu}]";
-            closeLabel.text = $"閉じる  [{menu}]";
-            footText.text = $"LB・RB・{PadInput.DirName}の左右でページを切り替え ／ {PadInput.DirName}の上下・右スティックでスクロール ／ {menu}・B で閉じる";
-        }
-        else
-        {
-            openLabel.text = $"ルール  [{toggleKey}]";
-            closeLabel.text = $"閉じる  [{toggleKey}]";
-            footText.text = $"タブ・← → でページを切り替え ／ ホイール・↑ ↓ でスクロール ／ {toggleKey}・Esc・Space・枠の外をクリックで閉じる";
-        }
+        RefreshLabels();
         openButton.onClick.AddListener(Toggle);
         dimButton.onClick.AddListener(Close);
         closeButton.onClick.AddListener(Close);
@@ -115,24 +103,50 @@ public class RulesOverlayView : MonoBehaviour
         overlayCanvas.gameObject.SetActive(false);
     }
 
+    // Menu が一時停止になる対局中か（合戦将棋型・討伐任務。本将棋型・棋士戦と、対局のほかの画面の Menu はルール説明を開く）
+    bool MenuPauses => gameSystem != null && gameSystem.IsRealtime;
+
+    bool labelPad, labelPauses; // 今の案内を作ったときの値
+
+    // 操作の案内（最後に触ったのがパッドなら、パッドのボタン名）
+    void RefreshLabels()
+    {
+        labelPad = PadInput.ShowPadLabels;
+        labelPauses = MenuPauses;
+        if (labelPad)
+        {
+            string menu = PadInput.Name(PadInput.Button.Menu);
+            openLabel.text = labelPauses ? "ルール" : $"ルール  [{menu}]";
+            closeLabel.text = $"閉じる  [{menu}]";
+            footText.text = $"LB・RB・{PadInput.DirName}の左右でページを切り替え ／ {PadInput.DirName}の上下・右スティックでスクロール ／ {menu}・B で閉じる";
+        }
+        else
+        {
+            openLabel.text = $"ルール  [{toggleKey}]";
+            closeLabel.text = $"閉じる  [{toggleKey}]";
+            footText.text = $"タブ・← → でページを切り替え ／ ホイール・↑ ↓ でスクロール ／ {toggleKey}・Esc・Space・枠の外をクリックで閉じる";
+        }
+    }
+
     void OnDestroy()
     {
         if (active == this) active = null;
     }
 
-    // パッド：Menu で開く・閉じる、B でも閉じる、LB・RB・十字キーの左右でページ、十字キーの上下・右スティックでスクロール
+    // パッド：Menu で開く（合戦将棋型の対局中は一時停止）・閉じる、B でも閉じる、LB・RB・十字キーの左右でページ、十字キーの上下・右スティックでスクロール
     void Update()
     {
         Keyboard keyboard = Keyboard.current;
         if (overlayCanvas == null) return;
+        if (labelPad != PadInput.ShowPadLabels || labelPauses != MenuPauses) RefreshLabels();
         bool padToggle = PadInput.Pressed(PadInput.Button.Menu);
 
         if (!isOpen)
         {
-            // 合戦将棋型を Esc・「一時停止」ボタンで止めている間は、パッドの Menu は再開にする（パッドには Esc がないので）
-            if (padToggle && gameSystem != null && gameSystem.IsUserPaused)
+            // 合戦将棋型の対局中：パッドの Menu は一時停止・再開（キーボードの Esc と同じ）。棋譜メニューを開いている間は何もしない
+            if (padToggle && MenuPauses && gameSystem.IsInTurn)
             {
-                gameSystem.SetPaused(false);
+                if (!KifuMenuView.IsBlockingInput) gameSystem.TogglePause();
                 return;
             }
             bool open = (keyboard != null && keyboard[toggleKey].wasPressedThisFrame) || padToggle;

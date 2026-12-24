@@ -315,7 +315,7 @@ public static class PadInput
 
     // ------------------------------------------------------------
     //  メニュー画面の共通の操作（キーボードの代わり。キーボードの判定とは別に足して使う）
-    //  決定 A・戻る B（Menu はどの画面でもルール説明を開く。RulesOverlayView）
+    //  決定 A・戻る B（Menu はルール説明を開く。合戦将棋型の対局中だけは一時停止。RulesOverlayView）
     // ------------------------------------------------------------
     public static bool MenuUp => Pressed(Dir.Up);
     public static bool MenuDown => Pressed(Dir.Down);

@@ -9,7 +9,8 @@ using TMPro;
 //  ・画面の上：戦闘型と経過時間・「一時停止 [Esc]」ボタン
 //  ・画面の左：先手（下）・後手（上）の席のパネル。キーの割り当て・魔法（キーとコスト。今使えない魔法は暗い）・その席の最後の案内文。
 //    操作中の席（スキルボタン・錬成ボタンが指す席）は枠が明るくなる
-//  ・止めている間（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）は画面を暗くして理由を出す
+//  ・止めている間（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）は画面を暗くして理由を出す。
+//    一時停止のときは「対局に戻る」「ルール説明」「モード選択に戻る」のメニュー（PauseMenuView）も出す
 //  ・エナジーは画面の右の両者のゲージ（PointManager。本将棋型と同じ）に出す。討伐任務では隠れるので、席のパネルにゲージ（EnergyGaugeView）を置く
 //  ・討伐任務は先手（プレイヤー）の席のパネルだけ。右の列の錬成駒の一覧の下（raidSeatSlot）へ移し、魔法は並べない
 //    （左の列はボスのパネル（BossView）・魔法の一覧と説明欄（RaidLoadoutView））
@@ -96,8 +97,9 @@ public class RealtimeHudView : MonoBehaviour
     private readonly List<SeatPanel> panels = new List<SeatPanel>();
     private float nextRefresh = 0f;
     private readonly StringBuilder bodyBuilder = new StringBuilder();
-    private string shownPauseReason; // 一時停止の理由（前回の表示）。null なら「Esc・再開」の文言
+    private string shownPauseReason; // 一時停止の理由（前回の表示）。null なら一時停止のメニューの見出し
     private bool pauseTextShown;
+    const float PauseTitleY = 195f; // 一時停止のメニュー（PauseMenuView）の上に「一時停止中」を出す高さ
 
     void Awake()
     {
@@ -119,6 +121,7 @@ public class RealtimeHudView : MonoBehaviour
         if (gameSystem.IsRaid) sente.Gauge = NewGauge(sentePanel);
         panels.Add(sente);
         pauseOverlay.SetActive(false);
+        PauseMenuView.Create(gameSystem, transform);
         canvas.gameObject.SetActive(true);
         nextRefresh = 0f; // 中身は次の Update で書く（対局の準備の途中で呼ばれるので）
     }
@@ -187,22 +190,23 @@ public class RealtimeHudView : MonoBehaviour
             EventSystem.current.SetSelectedGameObject(null);
         }
 
-        bool paused = gameSystem.IsRealtimePaused && gameSystem.IsInTurn;
+        bool paused = gameSystem.IsRealtimePaused && gameSystem.IsInTurn && gameSystem.PauseReason.Length > 0; // 再開した直後の 1 フレーム（理由なし）は出さない
         if (pauseOverlay.activeSelf != paused) pauseOverlay.SetActive(paused);
         if (paused)
         {
             // 理由が前回と同じなら文字列を作り直さない
-            string reason = gameSystem.IsUserPaused ? null : gameSystem.PauseReason ?? "";
+            string reason = gameSystem.IsUserPaused ? null : gameSystem.PauseReason;
             if (!pauseTextShown || reason != shownPauseReason)
             {
                 pauseTextShown = true;
                 shownPauseReason = reason;
-                pauseText.text = reason == null ? $"一時停止中\n<size=40%>{PauseKey}・「再開」ボタンで再開</size>" : $"一時停止中\n<size=40%>{reason}</size>";
+                pauseText.text = reason == null ? "一時停止中" : $"一時停止中\n<size=40%>{reason}</size>";
+                pauseText.rectTransform.anchoredPosition = new Vector2(0f, reason == null ? PauseTitleY : 0f);
             }
         }
-        // パッドで止めるボタンはない（Menu のルール説明を開いている間も止まる）。止めている間は Menu で再開できる（RulesOverlayView）
+        // パッドは Menu で止める・再開する（RulesOverlayView が読む）
         bool pad = PadInput.ShowPadLabels;
-        pauseLabel.text = gameSystem.IsUserPaused ? (pad ? "再開  [Menu]" : "再開  [Esc]") : (pad ? "一時停止" : "一時停止  [Esc]");
+        pauseLabel.text = gameSystem.IsUserPaused ? (pad ? "再開  [Menu]" : "再開  [Esc]") : (pad ? "一時停止  [Menu]" : "一時停止  [Esc]");
 
         if (Time.unscaledTime >= nextRefresh)
         {
@@ -373,9 +377,6 @@ public class RealtimeHudView : MonoBehaviour
             + $"必殺技 {k.LabelOf(SeatAction.Special)}　狙撃 {k.LabelOf(SeatAction.Snipe)}　向き {k.LabelOf(SeatAction.Orient)}　解除 {k.LabelOf(SeatAction.Release)}　錬成 {forge}</size>\n";
         return p.Guide;
     }
-
-    // 一時停止を解く操作の表示名（ふだんは Xbox のコントローラーの Menu。PadInput.AlwaysPadLabels）
-    static string PauseKey => PadInput.ShowPadLabels ? PadInput.Name(PadInput.Button.Menu) : "Esc";
 
     static string OrEmpty(string text)
     {

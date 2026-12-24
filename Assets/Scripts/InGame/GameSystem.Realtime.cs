@@ -281,8 +281,12 @@ public partial class GameSystem
     private bool userPaused = false;
     public bool IsUserPaused => userPaused;
 
+    // 再開した直後の 1 フレームも止めておく（一時停止のメニュー（PauseMenuView）で決定した Enter・A などを、対局の操作として読まないように）
+    private int resumedFrame = -10;
+    bool IsJustResumed => Time.frameCount <= resumedFrame + 1;
+
     // 時間と入力を止めているか（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）
-    public bool IsRealtimePaused => IsRealtime && (userPaused || RulesOverlayView.IsBlockingInput || !Application.isFocused);
+    public bool IsRealtimePaused => IsRealtime && (userPaused || IsJustResumed || RulesOverlayView.IsBlockingInput || !Application.isFocused);
 
     // 止めている理由（HUD 用。止めていなければ ""）
     public string PauseReason
@@ -307,12 +311,24 @@ public partial class GameSystem
 
     public void SetPaused(bool paused)
     {
-        if (!IsRealtime || !IsInTurn) return;
+        if (!IsRealtime || !IsInTurn || SceneTransition.IsLeaving) return; // 対局を終了して画面が変わる間は、止めたままにする
+        if (userPaused && !paused) resumedFrame = Time.frameCount;
         userPaused = paused;
         Debug.Log(paused ? "一時停止" : "再開");
     }
 
     public void TogglePause() => SetPaused(!userPaused);
+
+    // 一時停止のメニューの「モード選択に戻る」：対局を途中で終了して（結果は残さない）、モードを選ぶ画面へ移る。
+    // 通常対局は対戦モードの画面、討伐任務（と展示の「討伐任務だけ」）は討伐任務のカードがあるタイトル画面
+    public void QuitToModeSelect()
+    {
+        if (!userPaused || SceneTransition.IsLeaving) return;
+        Debug.Log("対局を終了して、モード選択に戻ります");
+        foreach (CpuPlayer cpu in FindObjectsByType<CpuPlayer>(FindObjectsSortMode.None)) cpu.CancelThinking();
+        MatchSetup.Seed = null; // 次の対局の乱数は新しくする
+        SceneTransition.Load(IsRaid || ExhibitionConfig.RaidOnly ? SceneNames.Title : SceneNames.ModeSelect);
+    }
 
     // ------------------------------------------------------------
     //  CPU などの席の Controller
@@ -378,8 +394,8 @@ public partial class GameSystem
     {
         Keyboard keyboard = Keyboard.current;
 
-        // 一時停止（Esc。ルール説明を閉じた Esc は数えない）
-        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !RulesOverlayView.IsBlockingInput)
+        // 一時停止（Esc。ルール説明・棋譜メニューを閉じた Esc は数えない）
+        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !RulesOverlayView.IsBlockingInput && !KifuMenuView.IsBlockingInput)
         {
             TogglePause();
         }
