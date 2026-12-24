@@ -112,13 +112,13 @@ public partial class BossView : MonoBehaviour
     // RefreshHud の前回の値（同じなら文字列を作り直さない）。表示に使う値：
     //  見出し：def（ボスの定義。名前・肩書き）
     //  HP の文字・バー：hp・maxHp
-    //  状態：def（名前）・hp が 0 以下か・残りの兵・時間停止中か・phase・attack（技）・残り秒
+    //  状態：def（名前）・hp が 0 以下か・残りの兵・時間停止中か・チュートリアルで止まっているか・phase・attack（技）・残り秒
     //  王将：def（KingMaxHits）・raid.kingHits
     //  攻撃の一覧：def・今の攻撃（hp > 0 で予告・行動中のときの attack。それ以外は null）・残りの兵（MinionsOutliveBoss のときだけ出す）
     private bool hudShown;            // 一度でも書いたか（Build で false に戻す）
     private BossDef hudDef;
     private int hudHp, hudMaxHp;
-    private bool hudDead, hudTimeStopped;
+    private bool hudDead, hudTimeStopped, hudResting;
     private int hudSoldiers, hudSecLeft;
     private string hudPhase, hudAttack;
     private int hudKingMax, hudKingHits;
@@ -612,6 +612,7 @@ public partial class BossView : MonoBehaviour
                 break;
             case BossEventType.HitPiece:
                 if (e.Result == BossEvent.Guarded) AddPopup("盾", e.At, new Color(0.6f, 0.9f, 1f, 1f), 4.5f);
+                else if (e.Result == BossEvent.Invincible) AddPopup("無敵", e.At, MagicFx.InvincibleColor, 4.5f);
                 break;
             case BossEventType.MinionSpawned:
                 AddPopup(e.Piece is GamePiece mp ? TextOf(gameSystem.Boss, PieceNames.Full(mp.type)) : "手下", e.At, new Color(1f, 0.6f, 0.4f, 1f), 3.6f);
@@ -748,6 +749,7 @@ public partial class BossView : MonoBehaviour
     //  ボスのパネル
     // ------------------------------------------------------------
 
+    private bool hudEndless;         // 自由練習で、HP を無限と書いてあるか
     private string fortressHudKey;   // 要塞の階層のパネルに今書いてある内容（同じなら作り直さない。null = 書いていない）
 
     // 要塞の第 1〜4 階層（大魔王が眠っている間）：ボスのパネルに、階層の名前・目標・使える力を出す。出したら true。
@@ -755,6 +757,11 @@ public partial class BossView : MonoBehaviour
     bool RefreshFortressHud(BossState b)
     {
         RaidState r = gameSystem.Raid;
+        if (gameSystem.TutorialFoeless)
+        {
+            RefreshEmptyHud(b, r);
+            return true;
+        }
         if (!gameSystem.IsFortress || !b.dormant || r == null)
         {
             if (fortressHudKey != null)
@@ -793,6 +800,23 @@ public partial class BossView : MonoBehaviour
         sb.Append("<color=#B0B0BC>持ち駒（倒した番兵の歩など）は錬成メニューから置ける（無料）</color>");
         listText.text = sb.ToString();
         return true;
+    }
+
+    // 自由練習の「だれもいない」：ボスのパネルには、相手がいないことと王将の HP だけを出す
+    void RefreshEmptyHud(BossState b, RaidState r)
+    {
+        string key = $"empty|{r?.kingHits}";
+        if (key == fortressHudKey) return;
+        fortressHudKey = key;
+        hudShown = false;
+        headerText.text = "【自由練習】 相手なし";
+        hpText.text = "";
+        hpFill.rectTransform.anchorMax = new Vector2(0f, 1f);
+        hpFill.rectTransform.offsetMax = new Vector2(0f, -2f);
+        stateText.text = "<color=#69F0AE>ボスはいません</color>";
+        int max = b.Def.KingMaxHits;
+        SetKingHp(max - (r != null ? r.kingHits : 0), max);
+        listText.text = "<color=#B0B0BC>好きなだけ、魔法と錬成を試せます。「練習の設定」で相手やフィールドを選べます。</color>";
     }
 
     // 王将の HP のバー：HP（KingMaxHits − 被弾の回数）の割合で縮め、1 ずつ区切る。残り 1 で赤
@@ -871,11 +895,13 @@ public partial class BossView : MonoBehaviour
             headerText.text = !string.IsNullOrEmpty(title) ? $"【ボス】 {name}　<size=70%>{title}</size>" : $"【ボス】 {name}";
         }
 
-        if (first || b.hp != hudHp || b.maxHp != hudMaxHp)
+        bool endless = gameSystem.TutorialBossEndless;
+        if (first || b.hp != hudHp || b.maxHp != hudMaxHp || endless != hudEndless)
         {
+            hudEndless = endless;
             hudHp = b.hp;
             hudMaxHp = b.maxHp;
-            hpText.text = $"HP {Mathf.Max(0, b.hp)} / {b.maxHp}";
+            hpText.text = endless ? "HP 無限（トレーニング）" : $"HP {Mathf.Max(0, b.hp)} / {b.maxHp}";
             float rate = b.maxHp > 0 ? Mathf.Clamp01((float)b.hp / b.maxHp) : 0f;
             hpFill.rectTransform.anchorMax = new Vector2(rate, 1f);
             hpFill.rectTransform.offsetMax = new Vector2(-2f, -2f);
@@ -886,17 +912,20 @@ public partial class BossView : MonoBehaviour
         int soldiers = gameSystem.RequiredMinionsLeft; // 大将軍：倒さないと勝てない兵（軍歩兵・軍銃兵）の残り
         bool dead = b.hp <= 0;
         bool timeStopped = gameSystem.IsTimeStopped;
-        if (defChanged || dead != hudDead || soldiers != hudSoldiers || timeStopped != hudTimeStopped
+        bool resting = gameSystem.IsTutorialBossResting;
+        if (defChanged || resting != hudResting || dead != hudDead || soldiers != hudSoldiers || timeStopped != hudTimeStopped
             || ai.phase != hudPhase || ai.attack != hudAttack || secLeft != hudSecLeft)
         {
             hudDead = dead;
             hudSoldiers = soldiers;
             hudTimeStopped = timeStopped;
+            hudResting = resting;
             hudPhase = ai.phase;
             hudAttack = ai.attack;
             hudSecLeft = secLeft;
             if (dead) stateText.text = soldiers > 0 ? $"<color=#FFD54A>{name}は倒れた！ 残りの兵 {soldiers} 体を全滅させよう</color>" : "討伐成功！";
             else if (timeStopped) stateText.text = "時間停止中";
+            else if (resting) stateText.text = "<color=#69F0AE>練習中：ボスは動きません</color>"; // チュートリアル
             else if (ai.phase == BossAiState.Telegraph && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」まで {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」中　残り {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Stunned) stateText.text = $"<color=#69F0AE>気絶中！ 攻撃のチャンス</color>　あと {secLeft} 秒";

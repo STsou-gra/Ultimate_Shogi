@@ -66,6 +66,11 @@ public abstract class GamePiece : MonoBehaviour
     public bool hasCounter = false;
     // カウンターが効いても、攻撃が届くこの時刻（Time.time）までは輪を出しておく（MagicFx が設定する。見た目だけ）
     [System.NonSerialized] public float counterHoldUntil = 0f;
+
+    // 無敵状態（超常魔法「無敵」）の期限（炎上と同じ数え方。MatchPolicy.BurnUntilFor。0 = 無敵でない）。
+    // 取り・消失を受けず、攻撃した駒に返す。移動の形が 2 倍になり、通ったマスにも攻撃が当たる（Match/InvincibleRules.cs・GameSystem.Invincible.cs）。
+    // 無敵の間は、虹色に輝く光をまとう（GameTickEffects）
+    [System.NonSerialized] public int invincibleUntil = 0;
     // 盾・カウンターにぶつかって跳ね返っている途中か（MagicFx.Bounce が設定する。見た目だけ）。
     // 跳ね返った駒がそのままカウンターの反撃で取られたとき、取られた駒の写しが跳ね返りの続きを演じるのに使う（MagicFx.ContinueBounce）
     [System.NonSerialized] public float bounceStartAt = -10f;
@@ -116,13 +121,22 @@ public abstract class GamePiece : MonoBehaviour
     public bool CanMove(int toX, int toY)
     {
         if (PieceRules.IsBlockedFor(Cells, this, toX, toY)) return false;
-        return CanMoveByPattern(toX, toY);
+        return CanMoveByReach(toX, toY);
     }
 
     // 駒の動きで (toX, toY) の壁を攻撃できるか（入れずに跳ね返り、壁の耐久が 1 減る。途中のマスは CanMove と同じく呼び出し側で調べる）
     public bool CanAttackWall(int toX, int toY)
     {
-        return PieceRules.CanAttackWall(Cells, this, toX, toY) && CanMoveByPattern(toX, toY);
+        return PieceRules.CanAttackWall(Cells, this, toX, toY) && CanMoveByReach(toX, toY);
+    }
+
+    // 動きの形（無敵状態なら、同じ動きを 2 回続けた先も。InvincibleRules.IsDoubleMove・SnapshotPiece.CanMoveByReach と同じ）
+    bool CanMoveByReach(int toX, int toY)
+    {
+        if (CanMoveByPattern(toX, toY)) return true;
+        int dx = toX - X, dy = toY - Y;
+        if (invincibleUntil <= 0 || (dx == 0 && dy == 0) || dx % 2 != 0 || dy % 2 != 0) return false;
+        return CanMoveByPattern(X + dx / 2, Y + dy / 2);
     }
 
     // 駒ごとの動きの形（向き・距離だけ。マスの状態や途中の駒は見ない）

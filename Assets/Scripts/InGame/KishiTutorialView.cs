@@ -429,7 +429,7 @@ public class KishiTutorialView : MonoBehaviour
             if (s == null) continue;
             string id = s.Id;
             if (s.effect is ShieldEffect && gameSystem.KingShieldWait(PlayerType.Player1) > 0) continue; // 王将の盾が割れて、まだ張り直せない
-            if (id == "Warp" || id == "Wall" || id == "Shield" || id == "Wing" || id == "TimeStop" || id == "Sword" || id == "Bomb" || id == "Bow" || id == "Cannon" || id == "Meteor" || id == "BlackHole")
+            if (id == "Warp" || id == "Wall" || id == "Shield" || id == "Wing" || id == "TimeStop" || id == "Sword" || id == "Bomb" || id == "Bow" || id == "Cannon" || id == "Meteor" || id == "BlackHole" || id == "Invincible")
             {
                 names.Add(gameSystem.CanUseSkill(PlayerType.Player1, s) ? $"<color={Accent}>{s.skillName}</color>" : s.skillName);
             }

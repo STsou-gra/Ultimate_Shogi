@@ -87,6 +87,7 @@ public partial class GameSystem
                 undead = p.isUndead,
                 wing = p.hasWing,
                 counter = p.hasCounter,
+                invincibleUntil = p.invincibleUntil,
                 initial = p.IsInitial,
                 frozen = IsFrozenInTimeStop(p),
                 pendingPromote = timeStop != null && timeStop.HasPendingPromote(p),
@@ -248,6 +249,7 @@ public partial class GameSystem
             case SparkEffect _: return MagicKind.Spark;
             case BlackHoleEffect _: return MagicKind.BlackHole;
             case BowEffect _: return MagicKind.Bow;
+            case InvincibleEffect _: return MagicKind.Invincible;
             default: return MagicKind.Unknown;
         }
     }
@@ -265,6 +267,8 @@ public partial class GameSystem
             if (simulationPrediction != null) CompleteSimulationCheck(); // 前の行動の照合がまだなら先に済ませる（錬成を続けたときなど）
             // 合戦将棋型も照合する（BoardSimulator.Realtime.cs。行動の処理の直後、次の tick の前に RunRealtimeAction が比べる）
             if (IsOnlineMatch || timeStop != null || a.type == MatchActionType.ReleaseTimeStop) return;
+            if (TutorialFoeless && !IsRaid) return; // 自由練習の「だれもいない」：相手の王将がいないので、予測では勝ちになってしまう
+            if (TutorialAllUsable && a.type == MatchActionType.Magic) return; // 自由練習：超常魔法を使用済みにしないので、予測と合わない
 
             BoardSnapshot before = CaptureSnapshot(false);
             if (!BoardSimulator.CanSimulate(before, a.type) || BoardSimulator.HasUnsimulatedTurnEnd(before, ActiveSide)) return;
@@ -315,6 +319,13 @@ public partial class GameSystem
                 actual.gameOver = false;
                 actual.winner = -1;
                 note = "（詰み・千日手で終局。勝敗はシミュレーションしないので比べていない）";
+            }
+            if (predicted.gameOver && !actual.gameOver && TutorialDefeated.HasValue)
+            {
+                // チュートリアル：王将を取っても終局にせず、局面を作り直す（GameSystem.Tutorial.cs）
+                predicted.gameOver = false;
+                predicted.winner = -1;
+                note = "（チュートリアル：王将を取ったので、局面を作り直す）";
             }
             List<string> diff = predicted.Diff(actual);
             if (diff.Count == 0)

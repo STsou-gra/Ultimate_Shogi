@@ -33,6 +33,7 @@ static partial class SnapshotSuite
         ["UndeadParadise"] = Sk("UndeadParadise", MagicKind.UndeadParadise, 30, true, true),
         ["TimeStop"] = Sk("TimeStop", MagicKind.TimeStop, 30, true, true),
         ["BlackHole"] = Sk("BlackHole", MagicKind.BlackHole, 30, true, true),
+        ["Invincible"] = Sk("Invincible", MagicKind.Invincible, 30, true, true),
         ["Bomb"] = Sk("Bomb", MagicKind.Bomb, 4, true),
         ["Bow"] = Sk("Bow", MagicKind.Bow, 5, true),
         ["Counter"] = Sk("Counter", MagicKind.Counter, 6, true), // CounterTests.cs のほか、合戦将棋型（KassenTests.cs）の編成でも使う

@@ -42,7 +42,7 @@ public partial class GameSystem
     // (x, y) がボスのマスか（倒れたボスはどのマスも占めない）
     public bool BossAt(int x, int y) => match != null && match.BossAt(x, y);
     // 今の勝敗（討伐任務でなければ None）
-    public RaidOutcome RaidOutcomeNow => IsRaid ? RaidResults.Of(match.Boss, match.Raid, IsKingAlive(PlayerType.Player1), RequiredMinionsLeft) : RaidOutcome.None;
+    public RaidOutcome RaidOutcomeNow => IsRaid ? RaidResults.Of(match.Boss, TutorialKingEndless ? null : match.Raid, IsKingAlive(PlayerType.Player1), RequiredMinionsLeft) : RaidOutcome.None;
     // ボスの勝ちの条件で、まだ盤上に残っていてはいけない手下の数（大将軍：軍歩兵・軍銃兵。赤鬼王は 0）
     public int RequiredMinionsLeft => IsRaid && bossHost != null ? BossEngine<GamePiece>.RequiredMinionsLeft(bossHost) : 0;
     // 王将があと何回ボスの攻撃に耐えられるか
@@ -69,6 +69,7 @@ public partial class GameSystem
         def = null;
         formation = null;
         if (IsOnlineMatch) return GameModes.Versus;
+        if (MatchSetup.IsTutorial && !IsReplaying) return DecideTutorialMode(out def, out formation); // チュートリアル（GameSystem.Tutorial.cs）
         if (IsReplaying)
         {
             KifuFile k = replay.Kifu;
@@ -223,6 +224,8 @@ public partial class GameSystem
         public int YOf(GamePiece p) => p.Y;
         public bool HasShield(GamePiece p) => p.hasShield;
         public bool HasWing(GamePiece p) => PieceRules.HasWing(p);
+        public bool IsInvincible(GamePiece p) => PieceRules.IsInvincible(p);
+        public void ReflectTo(GamePiece attacker, GamePiece p) => sys.Reflect(p, attacker);
         public bool IsUndead(GamePiece p) => p.isUndead;
         public int HpOf(GamePiece p) => p.hp;
         public int SerialOf(GamePiece p) => p.serial;
@@ -418,6 +421,8 @@ public partial class GameSystem
     void TickBoss()
     {
         if (!IsRaid || timeStop != null || bossHost == null) return;
+        RefillTutorialHp(); // 自由練習の HP 無限（GameSystem.Tutorial.cs。本番では何もしない）
+        if (IsTutorialBossResting) return; // チュートリアル：ボスが動く課題・自由練習のほかは、ボスも手下も動かない
         BossEngine<GamePiece>.Tick(bossHost);
     }
 
@@ -542,6 +547,7 @@ public partial class GameSystem
         RaidOutcome o = RaidOutcomeNow;
         if (o == RaidOutcome.None) return false;
         if (currentState == GameState.GameOver) return true;
+        if (IsTutorial) return EndTutorialBout(o == RaidOutcome.Cleared ? PlayerType.Player2 : PlayerType.Player1, false); // 終局にしない（GameSystem.Tutorial.cs）
         int ticks = match.Clock != null ? match.Clock.Time : 0;
         BossDef def = BossDefinition;
         GameResult.Raid = new RaidResultInfo

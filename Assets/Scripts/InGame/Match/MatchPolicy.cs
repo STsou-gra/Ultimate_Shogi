@@ -153,7 +153,7 @@ public class MatchPolicy
     // 詰みを判定するか（合戦将棋型は王将を取ったら勝ち。Prototype と同じく詰みはない）
     public bool JudgesCheckmate => !IsRealtime;
     // 千日手を判定するか（合戦将棋型は手番がないので局面の繰り返しを数えない）
-    public bool JudgesRepetition => !IsRealtime;
+    public bool JudgesRepetition => !IsRealtime && !Mode.Tutorial;
     // 打ち歩詰めを禁止するか（詰みがないので禁止しない）
     public bool ForbidsUchifuzume => !IsRealtime;
     // 「王手」を表示するか（合戦将棋型は手番がないので出さない。Prototype と同じ）

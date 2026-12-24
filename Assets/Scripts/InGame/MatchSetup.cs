@@ -6,6 +6,7 @@ public enum MatchMode
     TwoPlayers, // 2人で対戦（1 台の画面で交代に操作）
     VsCpu,      // CPU と対戦
     BossRaid,   // 討伐任務（ボスバトル。プレイヤーは先手の 1 人。戦闘型は合戦将棋型だけ。Prototype の src/defs/modes/bossRaid.js）
+    Tutorial,   // チュートリアル（操作とルールを 1 つずつ試す。プレイヤーは先手の 1 人。戦闘型は本将棋型・合戦将棋型のどちらか。TutorialDirector）
 }
 
 // 討伐任務の最終確認から直しに行くもの（MatchSetup.RaidEdit）
@@ -65,7 +66,7 @@ public static class MatchSetup
         if (def.IsShogiBoss) KishiLevel = KishiLevels.Clamp(level);
         else BossLevel = KishiLevels.Clamp(level);
     }
-    public static GameModeDef GameMode => !IsBossRaid ? GameModes.Versus : IsShogiBoss ? GameModes.ShogiRaidOf(KishiLevel) : GameModes.BossRaid;
+    public static GameModeDef GameMode => IsTutorial ? GameModes.Tutorial : !IsBossRaid ? GameModes.Versus : IsShogiBoss ? GameModes.ShogiRaidOf(KishiLevel) : GameModes.BossRaid;
 
     // 前回の編成（ボスごと。この起動の間だけ覚える。Prototype の game.raidChoice.setups）
     static readonly System.Collections.Generic.Dictionary<string, RaidFormation> lastFormations = new System.Collections.Generic.Dictionary<string, RaidFormation>();
@@ -153,10 +154,43 @@ public static class MatchSetup
         CpuOpponentId = opponent.Id;
     }
 
+    // チュートリアル（モード選択の「チュートリアル」→ 戦闘型を選ぶと、編成をとばして対局のシーンへ）
+    public static bool IsTutorial => Mode == MatchMode.Tutorial;
+
+    // 討伐任務のチュートリアル（ボス選択の「チュートリアル」）で戦うボスの Id（""：モード選択からの、基本対戦のチュートリアル）
+    static string tutorialBossId = "";
+    public static BossDef TutorialBoss => IsTutorial ? BossDefs.ById(tutorialBossId) : null;
+
+    // bossId のボスの討伐任務のチュートリアルにする（戦闘型はボスの定義のもの：赤鬼王＝合戦将棋型・棋士＝本将棋型）
+    public static void SetRaidTutorial(string bossId)
+    {
+        BossDef def = BossDefs.ById(bossId);
+        SetTutorialMatch(def != null ? def.RulesetId : RulesetId, def != null ? def.Id : "");
+        PracticeSetup.Begin(RulesetId, def);
+    }
+
+    // rulesetId の戦闘型のチュートリアルにする（魔法の編成は課題ごとに TutorialDirector が決める）
+    public static void SetTutorial(string rulesetId)
+    {
+        SetTutorialMatch(rulesetId, "");
+        PracticeSetup.Begin(RulesetId, null);
+    }
+
+    // チュートリアルの対局の種類だけを決める（自由練習で相手を替えて盤を読み直すとき。PracticeSetup から）
+    public static void SetTutorialMatch(string rulesetId, string bossId)
+    {
+        Mode = MatchMode.Tutorial;
+        tutorialBossId = bossId;
+        CpuOpponentId = "";
+        Seed = null;
+        RulesetId = rulesetId;
+    }
+
     // 画面に出す名前（「先手（CPU Lv1）」など）
     public static string SideLabel(PlayerType side)
     {
         string name = side == PlayerType.Player1 ? "先手" : "後手";
+        if (IsTutorial) return side == PlayerType.Player1 ? "あなた" : TutorialBoss != null ? TutorialBoss.Name : "練習相手";
         if (IsBossRaid) return side == PlayerType.Player1 ? "あなた" : (Boss != null ? Boss.Name : "ボス");
         if (!IsVsCpu) return name;
         return IsCpu(side) ? $"{name}（CPU Lv{CpuLevel}）" : $"{name}（あなた）";

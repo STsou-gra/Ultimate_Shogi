@@ -121,6 +121,13 @@ public class RealtimeHudView : MonoBehaviour
         if (gameSystem.IsRaid) sente.Gauge = NewGauge(sentePanel);
         panels.Add(sente);
         pauseOverlay.SetActive(false);
+        if (gameSystem.IsTutorial && !gameSystem.IsRaid)
+        {
+            // チュートリアル（基本対戦）：席のパネルは魔法の一覧と盤に重なるので出さない（操作の案内は TutorialView が出す）
+            gotePanel.rect.gameObject.SetActive(false);
+            sentePanel.rect.gameObject.SetActive(false);
+            panels.Clear();
+        }
         PauseMenuView.Create(gameSystem, transform);
         canvas.gameObject.SetActive(true);
         nextRefresh = 0f; // 中身は次の Update で書く（対局の準備の途中で呼ばれるので）

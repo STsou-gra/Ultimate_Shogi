@@ -129,6 +129,11 @@ public partial class GameSystem
             KifuSession.SetCurrent(null, "オンライン対戦は、棋譜を記録しません");
             return;
         }
+        if (IsTutorial)
+        {
+            KifuSession.SetCurrent(null, "チュートリアルは、棋譜を記録しません");
+            return;
+        }
         // 合戦将棋型も記録する（行動に owner と t が付く。再生は RealtimeReplayController）
         // 討伐任務は、ボスと編成も残す（版 2 の config.boss・setup）
         KifuFile file = KifuFile.Create(seed, GetSkillDeck(PlayerType.Player1), GetSkillDeck(PlayerType.Player2), match.Ruleset,
@@ -436,6 +441,7 @@ public partial class GameSystem
     public string LoadState()
     {
         if (IsReplaying) return "再生中は読み込めません";
+        if (IsTutorial) return "チュートリアルでは読み込めません"; // 課題の局面と食い違うので
         string blocked = ImportBlockReason;
         if (blocked != null) return blocked;
         string error;

@@ -47,6 +47,15 @@ public class BlackHoleEffect : SkillEffect
     SpecialContext tl = context.Timeline;
     GameSystem system = context.GameSystem;
 
+    // 範囲に無敵の駒がいれば、開いたとたんに消される（何も飲み込まない。InvincibleRules）
+    if (system.HasInvincibleIn(c.x, c.y))
+    {
+      if (context.Fx != null) context.Fx.BlackHole(c, context.Time);
+      if (tl != null) tl.Wait(MagicFx.BlackHoleOpenTime + MagicFx.BlackHolePullTime);
+      Debug.Log($"({c.x}, {c.y}) のブラックホールは、無敵の駒に消し飛ばされた！");
+      return;
+    }
+
     // 開いたままにする（このあとは GameSystem.SwallowOpenHoles・TickBlackHoles が飲み込み続ける）
     BlackHoleField hole = system.OpenBlackHole(c.x, c.y, context.Player);
     if (context.Fx != null) context.Fx.BlackHole(c, context.Time, hole);

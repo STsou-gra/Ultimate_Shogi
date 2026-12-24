@@ -41,6 +41,7 @@ public enum MagicKind
     Spark,          // 魔力の火花（SparkEffect。動作確認用：自分の駒を 1 つ選ぶ・盤面への効果はない。編成では選べない）
     BlackHole,      // ブラックホール（BlackHoleEffect）
     Bow,            // 弓矢（BowEffect。2 段階で選ぶ：駒 → 射る相手）
+    Invincible,     // 無敵（InvincibleEffect）
 }
 
 // 編成した魔法 1 つ分（SkillDefinition のうち、判定・効果に使う値）
@@ -77,6 +78,7 @@ public class SnapshotSkill
                 case MagicKind.Bomb:
                 case MagicKind.Bow:
                 case MagicKind.Spark:
+                case MagicKind.Invincible:
                     return 1;
                 case MagicKind.Swap:
                     return 2;
@@ -101,6 +103,7 @@ public class SnapshotSkill
                 case MagicKind.Bow:
                 case MagicKind.Swap:
                 case MagicKind.Spark:
+                case MagicKind.Invincible:
                     return true;
                 default:
                     return false;

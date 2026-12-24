@@ -351,6 +351,7 @@ public class BossEvent
 
     // ボスの攻撃が駒に当たった結果（Result）
     public const string Guarded = "guarded";   // 盾で防いだ（盾は割れる）
+    public const string Invincible = "invincible"; // 無敵で効かない（攻撃したのが手下なら、その手下に返る）
     public const string King = "king";         // 王将の被弾
     public const string Smashed = "smashed";   // 撃破
     public const string Exploded = "exploded"; // 火薬が爆発

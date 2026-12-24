@@ -45,6 +45,7 @@ public interface IBossHost<TPiece> where TPiece : class
     int YOf(TPiece p);
     bool HasShield(TPiece p);
     bool HasWing(TPiece p);                    // 翼状態か（鳥・魔法「翼」。空（BossState.IsSky）に入れる）
+    bool IsInvincible(TPiece p);               // 無敵状態か（超常魔法「無敵」）
     bool IsUndead(TPiece p);
     int HpOf(TPiece p);                        // 巨人の残りの HP
     int SerialOf(TPiece p);                    // 駒の番号（作った順。照準が駒を選ぶ順・追う駒を指す。Prototype の駒の id）
@@ -55,6 +56,7 @@ public interface IBossHost<TPiece> where TPiece : class
     void HitWallCell(int x, int y, string by); // 魔法「壁」を 1 回攻撃する（耐久 -1、0 で崩れる。攻撃できる壁でなければ何もしない）
     void Explode(TPiece bomb);                 // 火薬が爆発する（範囲がボスに重なればボスにも当たる）
     void BreakShield(TPiece p);                // 盾が割れる（駒は残る）
+    void ReflectTo(TPiece attacker, TPiece p); // 無敵の駒 p への攻撃を、攻撃した駒 attacker に返す（attacker が取られる）
     void VanishUndead(TPiece p);               // アンデッドが成仏する
     bool DamageGiant(TPiece p, string by);     // 巨人の HP -1。0 になったら true
     void Smash(TPiece p);                      // 撃破：盤から消え、持ち主が駒の価値ぶんのエナジーを得る（誰の持ち駒にもならない）
@@ -1041,14 +1043,16 @@ public static class BossEngine<TPiece> where TPiece : class
 
     // 火薬は爆発（ボスにも当たる）。盾があれば盾が割れて残る。王将は被弾の数が増える（Raid.kingHits）。巨人は HP -1。
     // それ以外は「撃破」：盤から消え、持ち主が駒の価値ぶんのエナジーを得る（誰の持ち駒にもならない）。アンデッドは成仏。
+    // 無敵の駒には効かない（王将の被弾も増えず、盾も割れない）。攻撃したのが手下（minion）なら、その手下に返る。ボス本体には返らない
     // 戻り値：結果（BossEvent.Guarded など。盤上にいなければ null）
-    public static string HitPiece(IBossHost<TPiece> h, TPiece q, string attack)
+    public static string HitPiece(IBossHost<TPiece> h, TPiece q, string attack, TPiece minion = null)
     {
         if (q == null || !h.IsAlive(q)) return null;
         PieceType type = h.TypeOf(q);
         RaidState raid = h.Raid;
         string result;
         if (PieceRules.IsExplosive(type)) result = BossEvent.Exploded;
+        else if (h.IsInvincible(q)) result = BossEvent.Invincible;
         else if (h.HasShield(q)) result = BossEvent.Guarded;
         else if (PieceRules.IsGiant(type)) result = h.HpOf(q) > 1 ? BossEvent.Endured : BossEvent.Smashed;
         else if (type == PieceType.King && raid != null && raid.active) result = BossEvent.King;
@@ -1056,6 +1060,11 @@ public static class BossEngine<TPiece> where TPiece : class
         h.Emit(new BossEvent { Type = BossEventType.HitPiece, Piece = q, At = new MatchSquare(h.XOf(q), h.YOf(q)), Attack = attack, Result = result });
 
         if (result == BossEvent.Exploded) { h.Explode(q); return result; }
+        if (result == BossEvent.Invincible)
+        {
+            if (minion != null) h.ReflectTo(minion, q);
+            return result;
+        }
         if (result == BossEvent.Guarded) { h.BreakShield(q); return result; }
         if (result == BossEvent.King)
         {
@@ -1413,7 +1422,7 @@ public static class BossEngine<TPiece> where TPiece : class
         }
         if (!to.HasValue)
         {
-            h.Destroy(q); // 盤が埋まっていて押し出せない（実際には起こらない）
+            if (!h.IsInvincible(q)) h.Destroy(q); // 盤が埋まっていて押し出せない（実際には起こらない）
             return;
         }
         h.Emit(new BossEvent { Type = BossEventType.Shove, Piece = q, From = new MatchSquare(qx, qy), To = to.Value });
@@ -1598,7 +1607,7 @@ public static class BossEngine<TPiece> where TPiece : class
             Type = BossEventType.GunnerShot, Piece = m, From = new MatchSquare(h.XOf(m), h.YOf(m)), At = cell,
             Target = hit ? q : null, Hits = hit ? 1 : 0, Attack = MinionRules.GunshotAttackId,
         });
-        if (hit) HitPiece(h, q, MinionRules.GunshotAttackId);
+        if (hit) HitPiece(h, q, MinionRules.GunshotAttackId, m);
         else if (h.CanHitWall(cell.x, cell.y)) h.HitWallCell(cell.x, cell.y, AttackName(MinionRules.GunshotAttackId));
     }
 
@@ -1657,7 +1666,7 @@ public static class BossEngine<TPiece> where TPiece : class
         if (q != null)
         {
             h.Emit(new BossEvent { Type = BossEventType.MinionStrike, Piece = m, Target = q, At = to });
-            HitPiece(h, q, MinionRules.AttackIdOf(h.TypeOf(m)));
+            HitPiece(h, q, MinionRules.AttackIdOf(h.TypeOf(m)), m);
             if (!h.IsAlive(m) || h.PieceAt(to.x, to.y) != null || !CanGo()) return; // 爆発に巻き込まれた・駒が残った
         }
         h.Emit(new BossEvent { Type = BossEventType.MinionStep, Piece = m, From = new MatchSquare(mx, my), To = to });

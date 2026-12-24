@@ -65,6 +65,7 @@ public static class GameHelper
         int stepX = System.Math.Sign(dx);
         int stepY = System.Math.Sign(dy);
         bool wing = PieceRules.HasWing(mover);
+        bool invincible = PieceRules.IsInvincible(mover);
 
         int checkX = fromX + stepX;
         int checkY = fromY + stepY;
@@ -76,6 +77,15 @@ public static class GameHelper
             if (checkX < 0 || checkX > 8 || checkY < 0 || checkY > 8) break;
             int index = CalcPanelNum(checkX, checkY);
             GamePiece q = index != -1 ? boardData[index] : null;
+            if (invincible)
+            {
+                // 無敵の駒：取れる相手の駒・壊せる壁・炎上・落とし穴は、攻撃しながら通り抜ける（InvincibleRules）
+                if (q != null && !PassesThrough(boardData, mover, q, checkX, checkY)) return true;
+                if (cells != null && (cells.IsWall(checkX, checkY) ? !PieceRules.CanAttackWall(cells, mover, checkX, checkY) : PieceRules.IsBlockedFor(cells, mover, checkX, checkY))) return true;
+                checkX += stepX;
+                checkY += stepY;
+                continue;
+            }
             if (q != null && !(wing && PieceRules.IsExplosive(q.type)))
             {
                 return true; // 途中に駒があった！（翼の駒は火薬の上を通り抜ける）
@@ -90,5 +100,15 @@ public static class GameHelper
         }
 
         return false; // 途中に駒はなかった
+    }
+
+    // 無敵の駒 mover が、途中のマス (x, y) の駒 q を攻撃して通り抜けられるか（BoardSimulator.PassesThrough と同じ）。
+    // 自分の駒（翼なら火薬の上は通れる）と、一撃では倒せない相手の駒（盾・カウンター・無敵・HP が残る巨人・防壁に守られた駒）は通れない
+    static bool PassesThrough(GamePiece[] boardData, GamePiece mover, GamePiece q, int x, int y)
+    {
+        if (q.player == mover.player) return PieceRules.HasWing(mover) && PieceRules.IsExplosive(q.type);
+        if (PieceRules.IsWallPiece(q.type)) return true; // 防壁も一撃で崩す
+        if (CheckRules.IsShieldedByWall(boardData, x, y)) return false;
+        return !q.hasShield && !q.hasCounter && !PieceRules.IsInvincible(q) && !(PieceRules.IsGiant(q) && q.hp != 1);
     }
 }

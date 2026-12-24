@@ -41,7 +41,7 @@ public class RaidLoadoutView : MonoBehaviour
 
     // 一覧の 1 行の部品
     [System.Serializable]
-    private class Row
+    internal class Row
     {
         public Button button;
         public Image background;
@@ -81,6 +81,12 @@ public class RaidLoadoutView : MonoBehaviour
     [Header("討伐任務の間は隠す（ふつうの対局の部品：錬成パネル・操作の説明・ポイント・スキルの見出し）")]
     [SerializeField] private GameObject[] hiddenInRaid;
 
+    // 今使っている行：ふだんはシーンの行。チュートリアルの自由練習（全魔法・全錬成駒）では、同じ場所に並べた小さいマス（LoadoutCells）
+    private Row[] magicNow;
+    private Row[] forgeNow;
+    private LoadoutCells magicCells;
+    private LoadoutCells forgeCells;
+
     private bool begun;
     private bool shogi;              // 棋士戦（GameSystem.IsShogiBoss）
     private InfoBox shogiSeat;       // 棋士戦のプレイヤーのパネル（説明欄の複製。Bar・Title・Cost・Body・State）
@@ -114,20 +120,22 @@ public class RaidLoadoutView : MonoBehaviour
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
         if (gameBoard == null) gameBoard = FindAnyObjectByType<GameBoard>();
         canvas.gameObject.SetActive(false);
-        for (int i = 0; i < magicRows.Length; i++)
+        magicNow = magicRows;
+        forgeNow = forgeRows;
+        for (int i = 0; i < magicNow.Length; i++)
         {
             int row = i;
-            magicRows[i].button.onClick.AddListener(() => OnMagicRowClicked(row));
+            magicNow[i].button.onClick.AddListener(() => OnMagicRowClicked(row));
         }
-        for (int i = 0; i < forgeRows.Length; i++)
+        for (int i = 0; i < forgeNow.Length; i++)
         {
             int row = i;
-            forgeRows[i].button.onClick.AddListener(() => OnForgeRowClicked(row));
+            forgeNow[i].button.onClick.AddListener(() => OnForgeRowClicked(row));
         }
-        magicUsable = new int[magicRows.Length];
-        forgeUsable = new int[forgeRows.Length];
-        magicKeys = new string[magicRows.Length];
-        forgeKeys = new string[forgeRows.Length];
+        magicUsable = new int[magicNow.Length];
+        forgeUsable = new int[forgeNow.Length];
+        magicKeys = new string[magicNow.Length];
+        forgeKeys = new string[forgeNow.Length];
     }
 
     void OnDestroy()
@@ -152,6 +160,7 @@ public class RaidLoadoutView : MonoBehaviour
         }
         canvas.gameObject.SetActive(true);
         if (shogi) ArrangeForShogi();
+        if (gameSystem.IsTutorial && guide != null) guide.gameObject.SetActive(false); // チュートリアル：操作方法の欄の場所に、課題パネルを出す（TutorialView）
         magicInfo.root.SetActive(false);
         forgeInfo.root.SetActive(false);
         gameSystem.Forged += OnForged;
@@ -184,12 +193,12 @@ public class RaidLoadoutView : MonoBehaviour
         if (magicPick != shownMagicPick)
         {
             shownMagicPick = magicPick;
-            for (int r = 0; r < magicOrder.Count; r++) PaintFrame(magicRows[r], magicOrder[r] == magicPick);
+            for (int r = 0; r < magicOrder.Count; r++) PaintFrame(magicNow[r], magicOrder[r] == magicPick);
         }
         if (forgePick != shownForgePick)
         {
             shownForgePick = forgePick;
-            for (int r = 0; r < forgeOrder.Count; r++) PaintFrame(forgeRows[r], forgeOrder[r] == forgePick);
+            for (int r = 0; r < forgeOrder.Count; r++) PaintFrame(forgeNow[r], forgeOrder[r] == forgePick);
         }
 
         // 使えるか（地の色）・キーの表示は 0.1 秒ごと（魔法の効果の対象を調べるので毎フレームは調べない）
@@ -222,16 +231,17 @@ public class RaidLoadoutView : MonoBehaviour
         shownDeckHash = DeckHash(deck);
         shownRecipes = recipes;
         shownRecipeCount = recipes.Count;
+        UseCells(gameSystem.TutorialAllUsable);
 
         gameSystem.GetSkillMenuOrder(PlayerType.Player1, magicOrder);
-        if (magicOrder.Count > magicRows.Length)
+        if (magicOrder.Count > magicNow.Length)
         {
-            Debug.LogWarning($"魔法の一覧の行が足りません（魔法 {magicOrder.Count}・行 {magicRows.Length}）。Board シーンの RaidHud に行を足してください");
-            magicOrder.RemoveRange(magicRows.Length, magicOrder.Count - magicRows.Length);
+            Debug.LogWarning($"魔法の一覧の行が足りません（魔法 {magicOrder.Count}・行 {magicNow.Length}）。Board シーンの RaidHud に行を足してください");
+            magicOrder.RemoveRange(magicNow.Length, magicOrder.Count - magicNow.Length);
         }
-        for (int r = 0; r < magicRows.Length; r++)
+        for (int r = 0; r < magicNow.Length; r++)
         {
-            Row row = magicRows[r];
+            Row row = magicNow[r];
             bool used = r < magicOrder.Count;
             row.button.gameObject.SetActive(used);
             magicUsable[r] = -1;
@@ -239,18 +249,18 @@ public class RaidLoadoutView : MonoBehaviour
             if (!used) continue;
             SkillDefinition skill = deck.skills[magicOrder[r]];
             SetSkillIcon(row.icon, row.glyph, skill);
-            row.cost.text = CostText(skill.cost);
+            row.cost.text = RowCost(skill.cost);
         }
 
         gameSystem.GetForgeMenuOrder(forgeOrder);
-        if (forgeOrder.Count > forgeRows.Length)
+        if (forgeOrder.Count > forgeNow.Length)
         {
-            Debug.LogWarning($"錬成の一覧の行が足りません（駒 {forgeOrder.Count} 種・行 {forgeRows.Length}）。Board シーンの RaidHud に行を足してください");
-            forgeOrder.RemoveRange(forgeRows.Length, forgeOrder.Count - forgeRows.Length);
+            Debug.LogWarning($"錬成の一覧の行が足りません（駒 {forgeOrder.Count} 種・行 {forgeNow.Length}）。Board シーンの RaidHud に行を足してください");
+            forgeOrder.RemoveRange(forgeNow.Length, forgeOrder.Count - forgeNow.Length);
         }
-        for (int r = 0; r < forgeRows.Length; r++)
+        for (int r = 0; r < forgeNow.Length; r++)
         {
-            Row row = forgeRows[r];
+            Row row = forgeNow[r];
             bool used = r < forgeOrder.Count;
             row.button.gameObject.SetActive(used);
             forgeUsable[r] = -1;
@@ -258,9 +268,9 @@ public class RaidLoadoutView : MonoBehaviour
             if (!used) continue;
             ForgeRecipe recipe = recipes[forgeOrder[r]];
             SetPieceIcon(row.icon, row.glyph, recipe, gameBoard);
-            row.cost.text = CostText(recipe.cost);
+            row.cost.text = RowCost(recipe.cost);
         }
-        if (shogi && forgeOrder.Count == 0 && forgeRows.Length > 0) ShowNoForgeRow(forgeRows[0]);
+        if (shogi && forgeOrder.Count == 0 && forgeNow.Length > 0) ShowNoForgeRow(forgeNow[0]);
 
         PlaceGuide();
         shownMagicPick = -2; // 枠は次の Update で付け直す
@@ -273,6 +283,48 @@ public class RaidLoadoutView : MonoBehaviour
         infoRecipeState = null;
     }
 
+    // チュートリアルの自由練習：全部の魔法（13 種）・錬成駒（11 種）を、いつもの一覧と同じ場所・同じ高さに並べる
+    // （一覧の下の説明欄・課題パネルの場所が変わらないように、行を増やさずに 2 列・3 列の小さいマスにする）
+    void UseCells(bool cells)
+    {
+        if (cells && magicCells == null && magicRows.Length > 0 && forgeRows.Length > 0)
+        {
+            magicCells = LoadoutCells.InList(magicRows[0], 14, 2, 5f, MagicCellsHeight, OnMagicRowClicked);
+            forgeCells = LoadoutCells.InList(forgeRows[0], 12, 3, 3f, ForgeCellsHeight, OnForgeRowClicked);
+        }
+        cells = cells && magicCells != null;
+        if (magicCells != null) magicCells.Root.gameObject.SetActive(cells);
+        if (forgeCells != null) forgeCells.Root.gameObject.SetActive(cells);
+        if (cells)
+        {
+            foreach (Row row in magicRows) row.button.gameObject.SetActive(false);
+            foreach (Row row in forgeRows) row.button.gameObject.SetActive(false);
+        }
+        magicNow = cells ? magicCells.Rows : magicRows;
+        forgeNow = cells ? forgeCells.Rows : forgeRows;
+        if (magicUsable.Length != magicNow.Length)
+        {
+            magicUsable = new int[magicNow.Length];
+            magicKeys = new string[magicNow.Length];
+        }
+        if (forgeUsable.Length != forgeNow.Length)
+        {
+            forgeUsable = new int[forgeNow.Length];
+            forgeKeys = new string[forgeNow.Length];
+        }
+    }
+
+    const float MagicCellsHeight = 294f; // 魔法 5 行分（54 × 5 ＋ 間 6 × 4）
+    const float ForgeCellsHeight = 153f; // 錬成 4 行分（36 × 4 ＋ 間 3 × 3。討伐任務のチュートリアルの課題と同じ）
+
+    bool UsesCells => magicCells != null && magicNow == magicCells.Rows;
+
+    // コストの文字（小さいマスは数字だけ）
+    string RowCost(int cost) => UsesCells ? cost.ToString() : CostText(cost);
+
+    // 魔法の一覧の行（通常対戦の自由練習の一覧 PracticeMagicList が、同じ見た目のマスを作るのに使う）
+    internal Row MagicRowTemplate => magicRows.Length > 0 ? magicRows[0] : null;
+
     // ------------------------------------------------------------
     //  棋士戦（本将棋型の討伐任務）
     // ------------------------------------------------------------
@@ -283,7 +335,7 @@ public class RaidLoadoutView : MonoBehaviour
     // 棋士戦の並び：魔法の一覧と説明欄を左の列の上へ詰め（ボスのパネルがない）、プレイヤーのパネルを RaidSeatSlot に作る
     void ArrangeForShogi()
     {
-        RectTransform magicList = magicRows.Length > 0 ? magicRows[0].button.transform.parent as RectTransform : null;
+        RectTransform magicList = magicNow.Length > 0 ? magicNow[0].button.transform.parent as RectTransform : null;
         if (magicList != null)
         {
             SetTop(magicList, ColumnTop);
@@ -402,6 +454,39 @@ public class RaidLoadoutView : MonoBehaviour
         guide.sizeDelta = new Vector2(guide.sizeDelta.x, Mathf.Max(80f, guideBottom - top));
     }
 
+    // ------------------------------------------------------------
+    //  チュートリアル（TutorialView から）
+    // ------------------------------------------------------------
+
+    // 操作方法の欄の場所（Canvas の上からの距離。上端 top・下端 bottom）。チュートリアルの課題パネルをここに出す（欄は隠す）。まだ並べていなければ false
+    public bool TryGetGuideArea(out float top, out float bottom)
+    {
+        top = guide != null ? -guide.anchoredPosition.y : 0f;
+        bottom = guideBottom;
+        return begun && guide != null;
+    }
+
+    // 一覧の、魔法 skillId・錬成駒 type の行（枠で囲んで示す。なければ null）
+    public RectTransform MagicRowOf(string skillId)
+    {
+        for (int r = 0; begun && shownDeck != null && r < magicOrder.Count; r++)
+        {
+            SkillDefinition s = shownDeck.skills[magicOrder[r]];
+            if (s != null && s.Id == skillId) return (RectTransform)magicNow[r].button.transform;
+        }
+        return null;
+    }
+
+    public RectTransform ForgeRowOf(PieceType type)
+    {
+        for (int r = 0; begun && shownRecipes != null && r < forgeOrder.Count; r++)
+        {
+            ForgeRecipe recipe = shownRecipes[forgeOrder[r]];
+            if (recipe != null && recipe.pieceType == type) return (RectTransform)forgeNow[r].button.transform;
+        }
+        return null;
+    }
+
     // 操作の説明（キーボード・パッドの、最後に触った方のキー名。変わったときだけ書き直す）
     void WriteGuide(SeatKeys k)
     {
@@ -448,7 +533,7 @@ public class RaidLoadoutView : MonoBehaviour
             if (usable != magicUsable[r])
             {
                 magicUsable[r] = usable;
-                PaintBase(magicRows[r], usable == 1);
+                PaintBase(magicNow[r], usable == 1);
             }
             string key = keys != null ? keys.SkillLabel(slot) : "";
             string note = StatusNote(skill);
@@ -456,7 +541,8 @@ public class RaidLoadoutView : MonoBehaviour
             if (sub != magicKeys[r])
             {
                 magicKeys[r] = sub;
-                magicRows[r].label.text = sub.Length > 0 ? $"{skill.skillName}\n<size=62%><color=#C8C8D2>{sub}</color></size>" : skill.skillName;
+                if (UsesCells) magicNow[r].label.text = LoadoutCells.Label(skill.skillName, key);
+                else magicNow[r].label.text = sub.Length > 0 ? $"{skill.skillName}\n<size=62%><color=#C8C8D2>{sub}</color></size>" : skill.skillName;
             }
         }
         for (int r = 0; r < forgeOrder.Count; r++)
@@ -467,13 +553,14 @@ public class RaidLoadoutView : MonoBehaviour
             if (usable != forgeUsable[r])
             {
                 forgeUsable[r] = usable;
-                PaintBase(forgeRows[r], usable == 1);
+                PaintBase(forgeNow[r], usable == 1);
             }
             string key = gameSystem.ForgeHotkeyLabel(index);
             if (key != forgeKeys[r])
             {
                 forgeKeys[r] = key;
-                forgeRows[r].label.text = key.Length > 0 ? $"{recipe.label} <size=62%><color=#C8C8D2>[{key}]</color></size>" : recipe.label;
+                if (UsesCells) forgeNow[r].label.text = key.Length > 0 ? $"{PieceNames.Short(recipe.pieceType)}\n<size=60%><color=#C8C8D2>[{key}]</color></size>" : PieceNames.Short(recipe.pieceType);
+                else forgeNow[r].label.text = key.Length > 0 ? $"{recipe.label} <size=62%><color=#C8C8D2>[{key}]</color></size>" : recipe.label;
             }
         }
     }
@@ -491,7 +578,7 @@ public class RaidLoadoutView : MonoBehaviour
         return gameSystem.IsTranscendentUnlocked(PlayerType.Player1) ? "" : "（未解放）";
     }
 
-    static void PaintBase(Row row, bool usable)
+    internal static void PaintBase(Row row, bool usable)
     {
         row.background.color = usable ? UsableColor : UnusableColor;
         row.cost.color = usable ? UsableCostColor : UnusableCostColor;
@@ -524,7 +611,7 @@ public class RaidLoadoutView : MonoBehaviour
         for (int r = 0; r < forgeOrder.Count; r++)
         {
             if (gameSystem.ForgeRecipes[forgeOrder[r]] != recipe) continue;
-            RectTransform rt = (RectTransform)forgeRows[r].button.transform;
+            RectTransform rt = (RectTransform)forgeNow[r].button.transform;
             rt.DOKill(true);
             rt.localScale = Vector3.one;
             rt.DOPunchScale(Vector3.one * 0.1f, 0.35f, 8, 0.6f).SetLink(rt.gameObject);

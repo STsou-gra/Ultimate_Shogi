@@ -465,7 +465,7 @@ public static class RulesBook
         p.Heading("取りと消失")
          .Text("取り（通常の移動・必殺技・狙撃・剣・弓矢・ファランクスなど）：上のエナジー配分あり。取った駒は持ち駒になる。")
          .Text("消失（火薬の爆発・爆発・ボム・隕石・破壊砲・炎上・落とし穴・マス破壊など）：エナジーなし。持ち駒にもならない。")
-         .Text("王将は爆発（火薬・魔法の「爆発」）では倒せない（範囲にいても残る）。")
+         .Text("王将は爆発（火薬・魔法の「爆発」）では倒せない（範囲にいても残る）。無敵の駒は、取りも消失も受けない。")
          .Text("盾：盾状態の駒（水色の六角形のバリア）は、相手の取りを1回だけ防ぐ（盾は割れる）。消失は防げない。")
          .Text("通常の移動で盾の駒を取ろうとした駒は、元のマスへ跳ね返る（手番は使う）。必殺技の突進は盾の駒の手前で止まる。", 2);
         SkillDefinition counterSkill = FindEffect<CounterEffect>(src);
@@ -663,6 +663,9 @@ public static class RulesBook
         SkillDefinition blackHole = FindEffect<BlackHoleEffect>(src);
         if (blackHole != null) BlackHoleDetail(p.Heading($"{blackHole.skillName}（超常魔法）"));
 
+        SkillDefinition invincible = FindEffect<InvincibleEffect>(src);
+        if (invincible != null) InvincibleDetail(p.Heading($"{invincible.skillName}（超常魔法）"));
+
         SkillDefinition undead = FindEffect<UndeadParadiseEffect>(src);
         if (undead != null) UndeadDetail(p.Heading($"{undead.skillName}（アンデッド）"));
 
@@ -726,6 +729,7 @@ public static class RulesBook
             if (s.rank == SkillRank.Transcendent) UnlockDetail(p);
             if (s.effect is TimeStopEffect) TimeStopDetail(p);
             else if (s.effect is BlackHoleEffect) BlackHoleDetail(p);
+            else if (s.effect is InvincibleEffect) InvincibleDetail(p);
             else if (s.effect is UndeadParadiseEffect) UndeadDetail(p);
         }
         else if (s != null && s.rank == SkillRank.Transcendent)
@@ -828,6 +832,18 @@ public static class RulesBook
          .Text($"討伐任務では {MatchConfig.BlackHoleSec:0} 秒たつと消える。残っている間は、入ってきた手下も飲み込む：")
          .Text($"{size}×{size} に触れているボスは、{MatchConfig.BlackHoleHitSec:0.0} 秒ごとに {RaidRules.MagicBossDamage(RaidRules.BlackHoleId)} ダメージを受ける（守備の間は受けない）。", 2)
          .Text("一度触れたボスは、進撃・突進・跳躍などで動いても、消えるまで中心へ引き寄せられる。ボスの攻撃は予告した範囲にそのまま当たる。", 2);
+    }
+
+    static void InvincibleDetail(RulesPage p)
+    {
+        p.Text($"自分の駒（王将も可。火薬・アンデッド・巨人は不可。討伐任務では王将だけ）を1つ選んで、発動したターンを含めて {InvincibleRules.Turns} ターン（合戦将棋型・討伐任務は {InvincibleRules.Turns * BattleRulesets.Kassen.Durations.BurnSecPerTurn:0} 秒）の間、無敵にする（虹色に輝く光）。取られないので、切れるまで盤に残る。")
+         .Text("攻撃を受けない：取り・爆発・隕石・破壊砲・炎上・落とし穴・マスの破壊・ボスの攻撃は、どれも効かない。押し出されず、盾・カウンターも減らない。")
+         .Text("攻撃したのが駒（移動・必殺技・狙撃・剣・弓矢・槍など）なら、その駒に返り、攻撃した駒が取られる（その駒の盾・カウンターは効く）。王将で攻撃すると、その王将が取られる。無敵どうしなら何も起こらない。", 2)
+         .Text("討伐任務では、手下の攻撃は手下に返る。ボス本体には返らない。", 2)
+         .Text("移動範囲が2倍になる：ふつうの動きに加えて、同じ動きを同じ向きに2回続けた先にも行ける。")
+         .Text("動くと、通ったマスにも攻撃が当たる：相手の駒は全部取り、火薬は爆発させて通り抜ける。走り駒も、相手の駒を貫いて進む（桂馬は跳び越え、1回目に着地するマスにだけ当たる）。", 2)
+         .Text("自分の駒・ボス・破壊されたマスと、盾・カウンター・無敵の駒や HP の残る巨人は通り抜けられない。移動先で防がれたら、元のマスへ跳ね返る。", 2)
+         .Text("壁・防壁は一撃で壊して、そのまま進む。炎上・落とし穴は、通ると消える。ブラックホールは、範囲に入るだけで消し飛ばす（無敵の駒の上には開けない）。");
     }
 
     static void TimeStopDetail(RulesPage p)

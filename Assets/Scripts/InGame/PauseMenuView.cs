@@ -8,7 +8,7 @@ using TMPro;
 //  ・「対局に戻る」：再開する
 //  ・「ルール説明」：ルール説明（RulesOverlayView）を上に開く。閉じるとこのメニューに戻る
 //  ・「モード選択に戻る」：対局を終了して（結果は残さない）、モードを選ぶ画面へ移る。通常対局は対戦モードの画面（ModeSelect）、
-//    討伐任務・棋士戦はタイトル画面（GameTitle。討伐任務のカードがある画面）
+//    討伐任務・棋士戦はタイトル画面（GameTitle。討伐任務のカードがある画面）。討伐任務のチュートリアルは「ボス選択に戻る」でボス選択（BossSelect）
 // 開くたびに「対局に戻る」を選んだ状態から始める（間違って対局を終了しないように）。選んでいるものは黄色で大きく、ほかは小さく出す。
 // 操作：キーボード（↑ ↓・W S で選ぶ・Enter / Space で決定・Esc で対局に戻る）、パッド（十字キー・スティックで選んで A、B・Menu で対局に戻る）、マウス。
 //      一時停止の開始と再開の Esc は GameSystem.Realtime.cs、Menu は RulesOverlayView が読む
@@ -61,7 +61,7 @@ public class PauseMenuView : MonoBehaviour
         {
             NewButton("PauseResumeButton", "対局に戻る", 30f, Resume, font),
             NewButton("PauseRulesButton", "ルール説明", -110f, Rules, font),
-            NewButton("PauseQuitButton", "モード選択に戻る\n<size=50%>（対局を終了する）</size>", -250f, Quit, font),
+            NewButton("PauseQuitButton", (gameSystem.LeaveLabel + (gameSystem.IsRaidTutorial ? "\n<size=50%>（チュートリアルを終了する）" : "\n<size=50%>（対局を終了する）")) + "</size>", -250f, Quit, font),
         };
         help = RuntimeUi.CreateText("Help", canvas.transform, "", 30f, Color.white, TextAlignmentOptions.Center, font);
         help.rectTransform.sizeDelta = new Vector2(1400f, 50f);

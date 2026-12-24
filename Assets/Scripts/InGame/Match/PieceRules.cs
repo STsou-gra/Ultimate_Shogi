@@ -209,6 +209,12 @@ public static class PieceRules
         return p != null && p.hasWing;
     }
 
+    // 無敵状態か（超常魔法「無敵」。InvincibleRules）
+    public static bool IsInvincible(GamePiece p)
+    {
+        return p != null && p.invincibleUntil > 0;
+    }
+
     // 駒 mover が火薬 target のマスに入ると爆発するか（鳥は爆発させずに取る。魔法「翼」の駒は止まれば爆発する）
     public static bool Detonates(GamePiece mover, GamePiece target)
     {
@@ -242,10 +248,10 @@ public static class PieceRules
         return IsWallCell(cells, x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !IsWingType(type));
     }
 
-    // 駒 p が (x, y) に入ると消失するマスか（炎上・落とし穴。翼の駒には効かない）
+    // 駒 p が (x, y) に入ると消失するマスか（炎上・落とし穴。翼・無敵の駒には効かない）
     public static bool IsHazardFor(BoardCells cells, GamePiece p, int x, int y)
     {
-        return cells != null && cells.IsHazard(x, y) && !HasWing(p);
+        return cells != null && cells.IsHazard(x, y) && !HasWing(p) && !IsInvincible(p);
     }
 
     // 駒の種類 type を (x, y) に打つと消失するマスか（持ち駒を打つとき。鳥には効かない）

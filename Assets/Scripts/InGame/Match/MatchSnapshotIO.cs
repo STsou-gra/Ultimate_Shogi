@@ -147,6 +147,7 @@ public static class MatchSnapshotIO
             undead = piece.isUndead,
             wing = piece.hasWing,
             counter = piece.hasCounter,
+            invincibleUntil = piece.invincibleUntil,
             held = held,
             hp = PieceRules.IsGiant(piece.type) || PieceRules.IsWallPiece(piece.type) ? piece.hp : 0,
             cooldownUntil = piece.cooldownUntilTick,
@@ -283,6 +284,7 @@ public static class MatchSnapshotIO
         piece.hasPhalanx = ps.phalanx;
         piece.hasWing = ps.wing;
         piece.hasCounter = ps.counter;
+        piece.invincibleUntil = ps.invincibleUntil;
         piece.cooldownUntilTick = ps.cooldownUntil;
         piece.minion = ps.Minion;
         piece.serial = ps.serial;
@@ -497,7 +499,8 @@ public static class MatchSnapshotIO
         {
             return $"{s.Mode.Name}の局面です（今の対局は{match.Mode.Name}。{s.Mode.Name}で始めた対局で読み込んでください）";
         }
-        if (s != null && match != null && s.HasBoss && match.HasBoss && s.boss.id != match.Boss.id)
+        // 自由練習だけは、対局の途中でボスを替える（TutorialBoard.WriteBossTo）
+        if (s != null && match != null && !match.Mode.Tutorial && s.HasBoss && match.HasBoss && s.boss.id != match.Boss.id)
         {
             BossDef other = s.boss.Def;
             return $"{(other != null ? other.NameWithLevel(other.Level) : s.boss.id)}の局面です（今の対局のボスは{(match.Boss.Def != null ? match.Boss.Def.NameWithLevel(match.Boss.Def.Level) : match.Boss.id)}）";

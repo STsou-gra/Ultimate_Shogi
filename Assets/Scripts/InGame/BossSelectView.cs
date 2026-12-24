@@ -16,6 +16,8 @@ using TMPro;
 // まだ隠れているカードがある側には「◀」「▶」のボタンを出す（マウスではこれでずらす）
 // 操作：マウス、またはキーボード・パッド（← → で選ぶ・↓ で下のボタンへ・Enter / A で決定・Esc / B で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 // 右下の「ランキング」（キーボード R・パッド Y）で、選んでいるボスの本日のランキングを出す（RaidRankingView。ボタンは実行時に作る）
+// 右上の「チュートリアル」（キーボード T・パッド X、カードから ↑）で、討伐任務の動かし方のチュートリアルへ進む
+// （RaidTutorialPicker で合戦将棋型・本将棋型を選ぶ。GameSystem.Tutorial.cs。終わるとこの画面へ戻る。ボタンは実行時に作る）
 // 展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：設定のボス（raidBosses）のカードだけをその順に並べ、
 // ボスを選ぶと駒の配置・錬成駒・魔法を自動で決めてすぐ対局する（ExhibitionSetup.StartRaid）
 public class BossSelectView : MonoBehaviour
@@ -35,7 +37,10 @@ public class BossSelectView : MonoBehaviour
     int firstVisible;                                  // 見えている一番左のカード
     float slide;                                       // 今の並びの位置（firstVisible へなめらかに近づく）
     Button prevButton, nextButton;                     // 「◀」「▶」（カードが全部見えているときは作らない）
-    int footerFocus = -1;                              // 選んでいる下のボタン（-1 = カードを選んでいる）
+    const int OnCards = -1, OnTutorial = -2;
+    int footerFocus = OnCards;                         // 選んでいる下のボタン（OnCards = カード・OnTutorial = 右上の「チュートリアル」を選んでいる）
+    Button tutorialButton;                             // 右上の「チュートリアル」
+    TextMeshProUGUI tutorialLabel;
     int openedFrame;
     float shakeTime;
     int shakeIndex = -1;
@@ -61,6 +66,7 @@ public class BossSelectView : MonoBehaviour
             footer.Add(backButton);
         }
         AddRankingButton();
+        AddTutorialButton();
         if (notice != null) notice.text = ExhibitionConfig.RaidOnly ? "ボスを選ぶと、おまかせの編成ですぐバトル！" : "";
         BossDef last = BossDefs.ById(MatchSetup.LastBossId); // 難易度違いの定義なら、元のボスのカード
         focus = System.Array.FindIndex(cards, c => c.Selectable && last != null && c.BossId == last.GroupId);
@@ -86,6 +92,81 @@ public class BossSelectView : MonoBehaviour
         if (notice == null) return;
         notice.rectTransform.anchoredPosition = new Vector2(0f, notice.rectTransform.anchoredPosition.y);
         notice.rectTransform.sizeDelta = new Vector2(2f * (Mathf.Abs(back.anchoredPosition.x) - back.sizeDelta.x * 0.5f) - 40f, notice.rectTransform.sizeDelta.y);
+    }
+
+    // 「チュートリアル」のボタンを、見出しの右（カードの上）に足す
+    void AddTutorialButton()
+    {
+        if (backButton == null || TutorialChoices().Count == 0) return;
+        Transform box = backButton.transform.parent;
+        tutorialButton = RuntimeUi.CreateButton("Tutorial", box, RuntimeUi.ArcadeRed, "", 32f, RuntimeUi.LoadFont(), out tutorialLabel);
+        tutorialLabel.richText = true;
+        RuntimeUi.Place((RectTransform)tutorialButton.transform, new Vector2(1f, 1f), new Vector2(28f, 36f), new Vector2(360f, 112f));
+        tutorialButton.onClick.AddListener(OpenTutorial);
+        // 「STEP 1 / 3」（展示では出さない）は、ボタンの左へ寄せる
+        Transform step = transform.root.Find("Box/Step");
+        if (step != null) ((RectTransform)step).anchoredPosition += new Vector2(-380f, 0f);
+    }
+
+    // 「チュートリアル」のボタンの色と文字。目立つように、選んでいないときも赤。キーの名前は、最後に使った機器（キーボード・パッド）に合わせる
+    void PaintTutorialButton()
+    {
+        if (tutorialButton == null) return;
+        bool on = footerFocus == OnTutorial;
+        string key = PadInput.ShowPadLabelsFor(-1) ? PadInput.Name(PadInput.Button.X) : "T";
+        tutorialButton.image.color = on ? Focus : RuntimeUi.ArcadeRed;
+        tutorialLabel.color = on ? RuntimeUi.ArcadeInk : Color.white;
+        tutorialLabel.text = $"<size=72%>はじめての方へ</size>\nチュートリアル [{key}]";
+    }
+
+    // チュートリアルで選べる型：この画面にカードのあるボスから（合戦将棋型は赤鬼王で練習する）
+    List<RaidTutorialPicker.Choice> TutorialChoices()
+    {
+        List<RaidTutorialPicker.Choice> list = new List<RaidTutorialPicker.Choice>();
+        List<string> kassen = new List<string>();
+        BossDef kishi = null;
+        foreach (BossCardView c in cards)
+        {
+            if (!c.Selectable) continue;
+            if (c.Def.IsShogiBoss) kishi = c.Def;
+            else kassen.Add(c.Def.Name);
+        }
+        if (kassen.Count > 0)
+        {
+            list.Add(new RaidTutorialPicker.Choice
+            {
+                Boss = BossDefs.Akaoni, Title = "合戦将棋型", Bosses = string.Join("・", kassen), Color = RuntimeUi.Hex(BossDefs.Akaoni.Color),
+                Text = "手番のないリアルタイムの戦い。\n王将を直接動かして、攻撃をよけながら巨大なボスを倒します。",
+            });
+        }
+        if (kishi != null)
+        {
+            list.Add(new RaidTutorialPicker.Choice
+            {
+                Boss = kishi, Title = "本将棋型", Bosses = kishi.Name, Color = RuntimeUi.Hex(kishi.Color),
+                Text = "1 手ずつ交互に指す、じっくり考える戦い。\n王将 1 枚と魔法で、20 枚の駒を使う棋士に挑みます。",
+            });
+        }
+        return list;
+    }
+
+    void OpenTutorial()
+    {
+        if (leaving || tutorialButton == null) return;
+        leaving = true; // 開いている間は、下の画面の操作を止める
+        List<RaidTutorialPicker.Choice> choices = TutorialChoices();
+        BossDef on = cards[focus].Def;
+        int at = choices.FindIndex(c => on != null && c.Boss.IsShogiBoss == on.IsShogiBoss); // 選んでいるカードのボスの型から
+        RaidTutorialPicker.Open(choices, at, boss =>
+        {
+            MatchSetup.LastBossId = boss.Id; // 戻ってきたときに、このボスのカードを選んでおく
+            MatchSetup.SetRaidTutorial(boss.Id);
+            SceneTransition.Load(SceneNames.Match);
+        }, () =>
+        {
+            leaving = false;
+            openedFrame = Time.frameCount; // 閉じたキー（Esc・B）を「タイトルに戻る」として読まない
+        });
     }
 
     void OpenRanking()
@@ -225,24 +306,29 @@ public class BossSelectView : MonoBehaviour
         if ((k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight) MoveSide(1);
         if ((k != null && (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame)) || PadInput.MenuDown)
         {
-            if (footerFocus < 0) { footerFocus = RuntimeUi.NearestByX(footer, cards[focus].transform); Refresh(); }
+            if (footerFocus == OnTutorial) { footerFocus = OnCards; Refresh(); }
+            else if (footerFocus == OnCards) { footerFocus = RuntimeUi.NearestByX(footer, cards[focus].transform); Refresh(); }
         }
         else if ((k != null && (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame)) || PadInput.MenuUp)
         {
-            if (footerFocus >= 0) { footerFocus = -1; Refresh(); }
+            if (footerFocus >= 0) { footerFocus = OnCards; Refresh(); }
+            else if (footerFocus == OnCards && tutorialButton != null) { footerFocus = OnTutorial; Refresh(); }
         }
         if ((k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk)
         {
             if (footerFocus >= 0) footer[footerFocus].onClick.Invoke();
+            else if (footerFocus == OnTutorial) OpenTutorial();
             else Choose(focus);
         }
         else if ((k != null && k.rKey.wasPressedThisFrame) || PadInput.Pressed(PadInput.Button.Y)) OpenRanking();
+        else if ((k != null && k.tKey.wasPressedThisFrame) || PadInput.Pressed(PadInput.Button.X)) OpenTutorial();
         else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 
     // 左右：見えている端のカードからさらに端の方へは、1 枚ずれる（Refresh）。一番端のカードからは反対の端へ回る。下のボタンは並びの中だけで動く
     void MoveSide(int d)
     {
+        if (footerFocus == OnTutorial) return;
         if (footerFocus >= 0) footerFocus = Mathf.Clamp(footerFocus + d, 0, footer.Count - 1);
         else focus = (focus + d + cards.Length) % cards.Length;
         Refresh();
@@ -256,7 +342,7 @@ public class BossSelectView : MonoBehaviour
     {
         if (leaving) return;
         focus = index;
-        footerFocus = -1;
+        footerFocus = OnCards;
         Refresh();
         BossCardView card = cards[index];
         BossDef def = card.Def;
@@ -340,11 +426,12 @@ public class BossSelectView : MonoBehaviour
         if (nextButton != null) nextButton.gameObject.SetActive(firstVisible + VisibleCards < cards.Length);
         for (int i = 0; i < cards.Length; i++)
         {
-            bool on = footerFocus < 0 && i == focus;
+            bool on = footerFocus == OnCards && i == focus;
             cards[i].Line.effectColor = on ? Focus : new Color(1f, 1f, 1f, 0.25f);
             cards[i].Line.effectDistance = on ? new Vector2(5f, -5f) : new Vector2(2f, -2f);
         }
         for (int i = 0; i < footer.Count; i++) RuntimeUi.PaintChoice(footer[i], i == footerFocus, i == footerFocus);
+        PaintTutorialButton();
         RuntimeUi.ClearUiSelection();
     }
 }

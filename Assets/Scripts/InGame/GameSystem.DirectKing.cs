@@ -413,9 +413,16 @@ public partial class GameSystem
         else if (enemyAhead && !isShowingOpening) ruleHints.ShowNotice(king.X, king.Y, $"{s.Keys.AttackLabel}＋方向で攻撃！");
     }
 
-    // 王将を 1 マス動かす。行き先に敵（ボス・相手の駒）か壁があれば、attack（攻撃のボタンを押している）のときだけ動かす。
+    // 王将を 1 マス動かす（無敵の間は移動範囲が 2 倍なので、2 マス先へ行けるなら 2 マス）。
+    // 行き先（無敵なら途中のマスも）に敵（ボス・相手の駒）か壁があれば、attack（攻撃のボタンを押している）のときだけ動かす。
     // 押していなくて止まったら enemyAhead を true にする
     bool TryStepKing(GamePiece king, int dx, int dy, bool attack, ref bool enemyAhead)
+    {
+        if (PieceRules.IsInvincible(king) && TryMoveKing(king, dx * 2, dy * 2, attack, ref enemyAhead)) return true;
+        return TryMoveKing(king, dx, dy, attack, ref enemyAhead);
+    }
+
+    bool TryMoveKing(GamePiece king, int dx, int dy, bool attack, ref bool enemyAhead)
     {
         int tx = king.X + dx, ty = king.Y + dy;
         if (!BoardCells.InBounds(tx, ty) || !CanPieceMoveTo(king, tx, ty)) return false;

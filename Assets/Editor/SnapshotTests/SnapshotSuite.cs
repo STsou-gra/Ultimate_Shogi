@@ -66,6 +66,8 @@ static partial class SnapshotSuite
         ("BossLevels", TestBossLevels),
         ("BossAim", TestBossAim),
         ("BlackHole", TestBlackHole),
+        ("Invincible", TestInvincible),
+        ("Wing", TestWing),
         ("Bow", TestBow),
         ("Wall", TestWall),
         ("EditorUi", TestEditorUi),
@@ -266,6 +268,8 @@ static partial class SnapshotSuite
             g.isUndead = p.undead;
             g.hasShield = p.shield;
             g.hasWing = p.wing;
+            g.hasCounter = p.counter;
+            g.invincibleUntil = p.invincibleUntil;
             g.hp = p.hp;
             pos.Map[p] = g;
         }

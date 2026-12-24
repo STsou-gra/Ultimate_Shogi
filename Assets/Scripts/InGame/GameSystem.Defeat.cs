@@ -68,6 +68,13 @@ public partial class GameSystem
         }
         if (IsUntouchable(piece)) return false;
 
+        // 無敵：取れない（盾・カウンターも減らない。時間停止中もその場で防ぐ）。攻撃した駒に返る（GameSystem.Invincible.cs）
+        if (PieceRules.IsInvincible(piece) && piece.player != by)
+        {
+            Reflect(piece, attacker);
+            return false;
+        }
+
         // 巨人（Prototype の effects.js の tryCapture）：1 回の攻撃で HP -1。HP が残れば取れない（取ろうとした駒は跳ね返る）。
         // 0 になったら下の取りになる（盾・カウンターは付かない）。時間停止中は攻撃の予定にして跳ね返る
         if (PieceRules.IsGiant(piece))
@@ -301,6 +308,11 @@ public partial class GameSystem
             return false;
         }
         if (IsUntouchable(piece)) return false;
+        if (PieceRules.IsInvincible(piece))
+        {
+            GuardByInvincible(piece, null); // 無敵の駒は消失しない
+            return false;
+        }
 
         // 巨人：1 回の攻撃で HP -1（0 になったら消失）。時間停止中は攻撃の予定にする（駒は盤に残す）
         if (PieceRules.IsGiant(piece))

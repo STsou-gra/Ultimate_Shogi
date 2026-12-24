@@ -232,6 +232,13 @@ public class ForgePanelView : MonoBehaviour
     // ------------------------------------------------------------
     //  ボタンを押したとき・錬成したとき
     // ------------------------------------------------------------
+    // type を錬成するボタン（チュートリアルが枠で囲んで示す。なければ null）
+    public Button ButtonOf(PieceType type)
+    {
+        ForgeButton fb = forgeButtons.Find(b => b.recipe != null && b.recipe.pieceType == type);
+        return fb != null ? fb.button : null;
+    }
+
     void OnSnipeClicked()
     {
         if (gameSystem.IsSelectingSnipeTarget) gameSystem.CancelSnipe();

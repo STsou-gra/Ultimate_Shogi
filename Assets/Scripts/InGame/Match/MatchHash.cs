@@ -134,6 +134,8 @@ public static class MatchHash
                 // 翼かカウンターなら翼の値、カウンターならさらに 1
                 if (p.wing || p.counter) sb.Append(',').Append(Flag(p.wing));
                 if (p.counter) sb.Append(',').Append(Flag(true));
+                // 無敵（Unity 版だけの魔法）も、その状態のときだけ足す。上の 1・0 と区別できるように "i期限" の文字列にする
+                if (p.invincibleUntil > 0) sb.Append(",\"i").Append(p.invincibleUntil).Append('"');
                 sb.Append(']');
             }
             sb.Append(']');
