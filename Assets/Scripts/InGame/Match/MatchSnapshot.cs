@@ -230,6 +230,7 @@ public class PieceSnapshot
     public bool undead;     // アンデッド
     public bool wing;       // 翼状態（通常魔法「翼」。鳥は駒の種類で決まるので入れない）
     public bool counter;    // カウンター状態（通常魔法「カウンター」）
+    public int invincibleUntil; // 無敵状態（超常魔法「無敵」）の期限（炎上の burnUntil と同じ数え方。0 = 無敵でない。版 1 のまま足した項目：ない JSON は 0）
     public bool held;       // 時間停止の予定の駒（盤のデータから外して、その場に残している）
     public int hp;          // 巨人・防壁の残りの HP（それ以外は 0。巨人の x・y は 3×3 の中央のマス）
     public int cooldownUntil; // 合戦将棋型：連打の間隔が終わる tick（GamePiece.cooldownUntilTick。0 = 動いたことがない）

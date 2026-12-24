@@ -451,7 +451,7 @@ public static partial class MatchSnapshotChecks
             if (s.Selectable && RaidRules.IsMagicUsable(s.Id) && s.effect.PicksOwnPiece) king.Add(s.Id);
         }
         king.Sort(System.StringComparer.Ordinal);
-        Equal("Bomb,Bow,Shield,Sword,Warp,Wing", string.Join(",", king), "討伐任務で王将にかかる魔法");
+        Equal("Bomb,Bow,Invincible,Shield,Sword,Warp,Wing", string.Join(",", king), "討伐任務で王将にかかる魔法");
         string rules = RulesBook.Build(new RulesSources { Boss = BossDefs.Akaoni }).Find(p => p.Title == "討伐任務").ToPlainText();
         True(rules.Contains("王将だけにかかる"), "ルール説明に、魔法が王将だけにかかることがない");
     }
@@ -459,7 +459,7 @@ public static partial class MatchSnapshotChecks
     // 討伐任務で使える魔法（RaidRules.IsMagicUsable。ファランクスは Unity 版では外した）と、編成・ダメージの表が Prototype の値のまま
     public static void CheckRaidTables()
     {
-        foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", "BlackHole" })
+        foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", "BlackHole", "Invincible" })
         {
             True(RaidRules.IsMagicUsable(id), $"{id} が討伐任務で使えない");
         }

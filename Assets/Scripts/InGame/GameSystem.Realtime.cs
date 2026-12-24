@@ -660,6 +660,13 @@ public partial class GameSystem
     bool IsKingAttack(GamePiece piece, int x, int y)
     {
         if (piece == null || piece.type != PieceType.King) return false;
+        if (IsAttackSquare(piece, x, y)) return true;
+        // 無敵の王将は、通るマスの相手の駒・壁にも攻撃が当たる
+        return PieceRules.IsInvincible(piece) && InvincibleRules.Path(piece.type, piece.isPromoted, piece.X, piece.Y, x, y).Exists(c => IsAttackSquare(piece, c.x, c.y));
+    }
+
+    bool IsAttackSquare(GamePiece piece, int x, int y)
+    {
         if (BossAt(x, y) || (Cells != null && Cells.CanHitWall(x, y))) return true;
         GamePiece target = gameBoard.GetPieceAt(x, y);
         return target != null && target.player != piece.player;
@@ -723,6 +730,7 @@ public partial class GameSystem
         if (TickBlackHoles() && ResolveKingLoss()) return; // 超常魔法「ブラックホール」（GameSystem.BlackHole.cs）
         if (Cells != null && Cells.IgniteDue(Policy.Now).Count > 0) boardChangedThisStep = true;
         if (Cells != null && Cells.ExtinguishExpired(Policy.Now).Count > 0) boardChangedThisStep = true;
+        ExpireInvincible(Policy.Now); // 期限の来た無敵を終える（GameSystem.Invincible.cs）
 
         if (Policy.IsEveryWorldEnd)
         {

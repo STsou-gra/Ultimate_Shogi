@@ -447,12 +447,12 @@ public static class RaidRules
 
     // Prototype の定義の modes：盾・壁・剣・ワープ・ボム・翼・ファランクス・隕石・破壊砲と、超常魔法の停止世界・アンデッド・パラダイス
     // （魔力の火花は動作確認用。編成では選べない）。落とし穴・カウンター・天変地異・世界の終わりは使えない。
-    // Unity にしかない魔法のうち、2回行動・駒入替・爆発・王将複製も使えない（弓矢と超常魔法のブラックホールは使える）。
+    // Unity にしかない魔法のうち、2回行動・駒入替・爆発・王将複製も使えない（弓矢と、超常魔法のブラックホール・無敵は使える）。
     // Prototype と違い、ファランクスは外す：討伐任務の魔法は王将だけにかかり（GameModeDef.MagicTargetsKingOnly）、
     // ファランクスは王将以外の盾の駒にしかかけられないので、使える場面がない
     static readonly HashSet<string> RaidMagicIds = new HashSet<string>
     {
-        "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", BlackHoleId, "TestSpark",
+        "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", BlackHoleId, "Invincible", "TestSpark",
     };
 
     public static bool IsMagicUsable(string skillId)

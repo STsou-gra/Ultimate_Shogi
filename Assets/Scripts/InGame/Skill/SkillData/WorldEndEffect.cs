@@ -49,7 +49,7 @@ public class WorldEndEffect : SkillEffect
     foreach (GamePiece q in MagicKit.PiecesIn(system.Board, picked))
     {
       if (PieceRules.IsGiant(q)) giants.Add(q);
-      if (!PieceRules.HasMagicWing(q)) victims.Add($"{TurnEndAction.SideName(q.player)}の{HandUIManager.GetJapaneseName(q.type)}");
+      if (!PieceRules.HasMagicWing(q) && !PieceRules.IsInvincible(q)) victims.Add($"{TurnEndAction.SideName(q.player)}の{HandUIManager.GetJapaneseName(q.type)}");
     }
     string where = string.Join("・", picked.ConvertAll(c => $"({c.x}, {c.y})"));
     string log = $"世界の終わり：{where} が崩れ落ちた" + (victims.Count > 0 ? $"（{string.Join("・", victims)}が消失）" : "");

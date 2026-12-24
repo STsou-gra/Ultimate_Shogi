@@ -24,6 +24,7 @@ public class SnapshotPiece
     public bool undead;            // アンデッド
     public bool wing;              // 翼状態（通常魔法「翼」。鳥は駒の種類で決まるので false のまま。HasWing を使う）
     public bool counter;           // カウンター状態（通常魔法「カウンター」）
+    public int invincibleUntil;    // 無敵状態（超常魔法「無敵」）の期限（炎上の burnUntil と同じ数え方。0 = 無敵でない。InvincibleRules）
     public bool initial;           // 初期配置の駒（倒されると fallenInitial に記録する）
     public bool frozen;            // 時間停止中：消失・爆発の予定があり、もう動かせない
     public bool pendingPromote;    // 時間停止中：成りの予定がある（もう成れない）
@@ -86,6 +87,16 @@ public class SnapshotPiece
     // 翼状態か（鳥、または魔法「翼」。PieceRules.HasWing と同じ）
     public bool HasWing => wing || PieceRules.IsWingType(type);
 
+    // 無敵状態か（超常魔法「無敵」。PieceRules.IsInvincible と同じ）
+    public bool IsInvincible => invincibleUntil > 0;
+
+    // 駒の動きの形（PieceMoves。無敵なら 2 回分の動きも。GamePiece の CanMoveByReach と同じ）
+    public bool CanMoveByReach(int dx, int dy)
+    {
+        return PieceMoves.CanMoveByPattern(type, Owner, promoted, dx, dy)
+            || (IsInvincible && InvincibleRules.IsDoubleMove(type, Owner, promoted, dx, dy));
+    }
+
     public SnapshotPiece Clone()
     {
         return (SnapshotPiece)MemberwiseClone();
@@ -103,6 +114,7 @@ public class SnapshotPiece
         if (undead) sb.Append(" アンデッド");
         if (wing) sb.Append(" 翼");
         if (counter) sb.Append(" カウンター");
+        if (invincibleUntil > 0) sb.Append(" 無敵〜").Append(invincibleUntil);
         if (IsGiant || IsWallPiece) sb.Append(" HP").Append(hp);
         if (serial > 0) sb.Append(" #").Append(serial);
         if (cooldownUntil > 0) sb.Append(" 連打の間隔 t").Append(cooldownUntil);
@@ -484,10 +496,11 @@ public class BoardSnapshot
         return CanHitWall(x, y) && !IsSkyFor(p, x, y);
     }
 
-    // 駒 p の (x, y) への移動が、壁への攻撃になるか（巨人は先頭の 1 列に壁があるか。GameSystem.AttacksWall と同じ）
+    // 駒 p の (x, y) への移動が、壁への攻撃になるか（巨人は先頭の 1 列に壁があるか。GameSystem.AttacksWall と同じ）。
+    // 無敵の駒は壁を一撃で壊してそのまま入るので、跳ね返る攻撃にはならない
     public bool MoveAttacksWall(SnapshotPiece p, int x, int y)
     {
-        if (p == null || unbreakableWalls) return false;
+        if (p == null || unbreakableWalls || p.IsInvincible) return false;
         if (!p.IsGiant) return CanHitWall(x, y);
         return GiantRules.FrontRowAt(p.Owner, new MatchSquare(x, y)).Exists(c => CanHitWall(c.x, c.y));
     }
@@ -505,7 +518,7 @@ public class BoardSnapshot
 
     public bool IsHazardFor(SnapshotPiece p, int x, int y)
     {
-        return IsHazard(x, y) && !(p != null && p.HasWing);
+        return IsHazard(x, y) && !(p != null && (p.HasWing || p.IsInvincible));
     }
 
     public bool IsHazardForType(PieceType type, int x, int y)
@@ -759,6 +772,7 @@ public class BoardSnapshot
         if (p.minion) key += $"|m{p.minionSerial}|{p.minionNext}|{p.minionPlanned}|{p.minionHasTo}|{p.minionToX}|{p.minionToY}";
         if (p.gunner) key += $"|g{p.minionSerial}|{p.gunNext}|{p.aim}";
         if (p.serial > 0) key += $"|#{p.serial}";
+        if (p.invincibleUntil > 0) key += $"|無敵{p.invincibleUntil}";
         return all ? $"{key}|{p.frozen}|{p.pendingPromote}" : key;
     }
 

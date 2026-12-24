@@ -669,6 +669,10 @@ public partial class GameSystem : MonoBehaviour
                     // 必殺技のある駒：移動回数と必殺技の状態（オーラが出ていれば E・「必殺技」ボタンで発動）
                     Hud.SetStatusText(SpecialStatusText(piece));
                 }
+                if (PieceRules.IsInvincible(piece) && Hud != null && !IsRealtime)
+                {
+                    Hud.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}】 無敵（残り {InvincibleRemaining(piece)} ターン）　移動範囲 2 倍・通ったマスも攻撃 (取消: Space)");
+                }
             }
         }
         else if (PieceRules.IsSniper(selectedPiece.type) && x == selectedPiece.X && y == selectedPiece.Y)
@@ -862,6 +866,7 @@ public partial class GameSystem : MonoBehaviour
     bool MovePieceCore(GamePiece piece, int targetX, int targetY, bool promote)
     {
         if (PieceRules.IsGiant(piece)) return MoveGiant(piece, targetX, targetY); // 巨人：前へまっすぐ（移動先は先頭の 1 列の中央）
+        if (PieceRules.IsInvincible(piece)) PassThrough(piece, targetX, targetY); // 無敵の駒：通ったマスにも攻撃が当たる（GameSystem.Invincible.cs）
         if (BossAt(targetX, targetY))
         {
             // 討伐任務：ボスのマスへの移動は攻撃。駒の種類のダメージを与えて、元のマスへ跳ね返る。
@@ -871,6 +876,13 @@ public partial class GameSystem : MonoBehaviour
             if (promote) PromotePiece(piece);
             CountMove(piece);
             return ResolveKingLoss();
+        }
+        if (PieceRules.IsInvincible(piece))
+        {
+            // 無敵の駒：移動先の壁・防壁は一撃で壊して、そのまま入る（時間停止中の防壁だけは、攻撃の予定にして跳ね返る）
+            captureFxDelay = MoveArrivalDelay(piece) * 0.55f;
+            SmashObstacle(piece, targetX, targetY);
+            captureFxDelay = 0f;
         }
         if (Cells.CanHitWall(targetX, targetY))
         {
@@ -906,12 +918,15 @@ public partial class GameSystem : MonoBehaviour
         {
             float reach = MoveArrivalDelay(piece) * 0.55f; // 盾の駒にはバリアの手前でぶつかる
             captureFxDelay = reach;
+            // 無敵の駒に攻撃すると、攻撃した駒が倒れる：倒れる前に跳ね返りを始めておく（取られた駒の写しが続きを演じる。MagicFx.ContinueBounce）
+            bool reflected = PieceRules.IsInvincible(targetPiece);
+            if (reflected && magicFx != null) magicFx.Bounce(piece, targetX, targetY, reach);
             bool captured = CapturePiece(targetPiece, piece.player, piece);
             captureFxDelay = 0f;
             if (!captured)
             {
                 // 取りが防がれた（盾・カウンターなど）：バリアにぶつかって元のマスへ跳ね返る。移動回数は数えず、手番は消費する
-                if (magicFx != null) magicFx.Bounce(piece, targetX, targetY, reach);
+                if (!reflected && magicFx != null) magicFx.Bounce(piece, targetX, targetY, reach);
                 // 巨人への攻撃（HP が残って跳ね返った）は移動として数え、攻撃したマスが敵陣なら成る（Prototype の play.js の movePiece）
                 if (PieceRules.IsGiant(targetPiece) && IsOnBoard(piece))
                 {
@@ -1461,6 +1476,7 @@ public partial class GameSystem : MonoBehaviour
             List<Vector2Int> ended = Cells.ExtinguishExpired(turnNumber);
             if (ended.Count > 0) Debug.Log($"{ended.Count} マスの炎が鎮火した");
         }
+        ExpireInvincible(turnNumber); // 期限の来た無敵を終える（GameSystem.Invincible.cs）
         RoundEnded?.Invoke(turnNumber);
     }
 
@@ -1570,6 +1586,7 @@ public partial class GameSystem : MonoBehaviour
             if (piece.isUndead) sb.Append('u');   // アンデッド（〃）
             if (piece.hasWing) sb.Append('w');    // 翼状態（魔法「翼」。〃。鳥は駒の種類でわかる）
             if (piece.hasCounter) sb.Append('c'); // カウンター状態（〃）
+            if (PieceRules.IsInvincible(piece)) sb.Append('i').Append(InvincibleRemaining(piece)); // 無敵状態（残りのターン数も。残りが違えば別の局面）
             if (PieceRules.IsGiant(piece)) sb.Append('h').Append(piece.hp); // 巨人の HP（〃。巨人は占める 9 マス全部に入る）
         }
         foreach (Player p in new[] { player1, player2 })

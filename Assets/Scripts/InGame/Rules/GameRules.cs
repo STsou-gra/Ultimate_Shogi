@@ -31,8 +31,8 @@ public class BaseMoveRule : IGameRule
         bool wall = piece.CanAttackWall(toX, toY);
         if (!wall && !piece.CanMove(toX, toY)) return false;
 
-        // 障害物チェック（桂馬以外）：途中の駒・破壊マス・壁・炎上・落とし穴
-        if (piece.type != PieceType.Knight)
+        // 障害物チェック（桂馬以外。無敵の成桂は 2 マス進むので調べる）：途中の駒・破壊マス・壁・炎上・落とし穴
+        if (!InvincibleRules.Jumps(piece.type, piece.isPromoted))
         {
             if (GameHelper.IsPathBlocked(board.GetBoardData(), board.Cells, piece, piece.X, piece.Y, toX, toY))
             {
@@ -281,7 +281,7 @@ public static class CheckRules
             foreach (MatchSquare c in GiantRules.FrontRowAt(piece.player, new MatchSquare(toX, toY)))
             {
                 GamePiece q = At(cells, c.x, c.y);
-                if (q != null && q.player != piece.player && q.type == PieceType.King && CountKings(cells, q.player) == 1) return true;
+                if (q != null && q.player != piece.player && q.type == PieceType.King && CountKings(cells, q.player) == 1 && !PieceRules.IsInvincible(q)) return true;
             }
             bool moved;
             return !IsInCheck(SimulateGiantMove(cells, cellStates, piece, toX, toY, out moved), cellStates, stopped, null, NONE, piece.player);
@@ -289,10 +289,22 @@ public static class CheckRules
 
         // 相手の最後の王将を取る手は、その時点で勝ちなので指せる
         GamePiece target = cells[to];
-        if (target != null && target.player != piece.player && target.type == PieceType.King && CountKings(cells, target.player) == 1)
+        if (target != null && target.player != piece.player && target.type == PieceType.King && CountKings(cells, target.player) == 1 && !PieceRules.IsInvincible(target))
         {
             return true;
         }
+
+        // 無敵の駒は、通るマスにいる王将も取る
+        if (PieceRules.IsInvincible(piece))
+        {
+            foreach (MatchSquare c in InvincibleRules.Path(piece.type, piece.isPromoted, piece.X, piece.Y, toX, toY))
+            {
+                GamePiece q = At(cells, c.x, c.y);
+                if (q != null && q.player != piece.player && q.type == PieceType.King && CountKings(cells, q.player) == 1 && !Guarded(q)) return true;
+            }
+        }
+        // 王将で無敵の駒を攻撃すると、反射で自分が取られる
+        if (piece.type == PieceType.King && DiesByReflection(piece, target)) return false;
 
         // 最後の王将が炎上・落とし穴のマスに入ると消失して負けになる（翼状態の王将は消失しない）
         if (piece.type == PieceType.King && PieceRules.IsHazardFor(cellStates, piece, toX, toY) && !Bounces(piece, target)) return false;
@@ -313,7 +325,11 @@ public static class CheckRules
         if (target == NONE || cells[target] == null) return true;
 
         GamePiece[] sim = (GamePiece[])cells.Clone();
-        if (PieceRules.IsExplosive(sim[target].type))
+        if (PieceRules.IsInvincible(sim[target]))
+        {
+            if (DiesByReflection(sniper, sim[target])) RemoveFrom(sim, sniper); // 無敵の駒を撃つと、狙撃手に返る
+        }
+        else if (PieceRules.IsExplosive(sim[target].type))
         {
             Explode(sim, targetX, targetY);
         }
@@ -369,7 +385,7 @@ public static class CheckRules
         if (front == NONE) return false;
         GamePiece king = cells[front];
         if (king == null || king.player != opponent || king.type != PieceType.King) return false;
-        if (king.hasShield) return false; // 盾の王将は歩で取れないので、王手にならない
+        if (king.hasShield || PieceRules.IsInvincible(king)) return false; // 盾・無敵の王将は歩で取れないので、王手にならない
 
         int pawn = GameHelper.CalcPanelNum(x, y);
         return !CanEscapePawnCheck(cells, cellStates, board.TimeStop != null, pawn, front, opponent);
@@ -409,19 +425,21 @@ public static class CheckRules
                 GamePiece target = cells[to];
                 bool intoBomb = PieceRules.Detonates(piece, target); // 鳥は火薬を爆発させない（味方の火薬には入れない）
                 if (target != null && target.player == defender && !intoBomb) continue;
-                if (!CanAttack(cells, cellStates, pawnBlocker, from, to)) continue;
+                if (!CanAttack(cells, cellStates, pawnBlocker, from, to, true)) continue;
 
                 // 王将が炎上・落とし穴のマスへ逃げても消失するだけなので、回避にならない
                 int toX, toY;
                 GameHelper.CalcPanelPosition(out toX, out toY, to);
                 if (piece.type == PieceType.King && PieceRules.IsHazardFor(cellStates, piece, toX, toY) && !Bounces(piece, target)) continue;
+                if (piece.type == PieceType.King && DiesByReflection(piece, target)) continue; // 無敵の駒を攻撃すると、反射で取られる
 
                 GamePiece[] sim = SimulateMove(cells, cellStates, piece, from, to);
 
                 // 打った歩を取ったら（火薬の爆発に巻き込んだら）、仮の歩は盤上から消える
                 int pawnX, pawnY;
                 GameHelper.CalcPanelPosition(out pawnX, out pawnY, pawn);
-                bool capturedPawn = (to == pawn) || (intoBomb && PieceRules.IsInExplosion(toX, toY, pawnX, pawnY));
+                bool capturedPawn = (to == pawn) || (intoBomb && PieceRules.IsInExplosion(toX, toY, pawnX, pawnY))
+                    || (PieceRules.IsInvincible(piece) && InvincibleRules.Path(piece.type, piece.isPromoted, piece.X, piece.Y, toX, toY).Contains(new MatchSquare(pawnX, pawnY)));
                 if (!IsInCheck(sim, cellStates, stopped, capturedPawn ? null : pawnBlocker, capturedPawn ? NONE : pawnAttack, defender))
                 {
                     return true;
@@ -437,10 +455,22 @@ public static class CheckRules
         return p != null && GameHelper.CalcPanelNum(p.X, p.Y) == i;
     }
 
-    // piece が target のマスへ入ろうとして跳ね返るか（HP が残る相手の巨人）
+    // piece が target のマスへ入ろうとして跳ね返るか（HP が残る相手の巨人・無敵の相手の駒）
     static bool Bounces(GamePiece piece, GamePiece target)
     {
-        return target != null && target.player != piece.player && GiantSurvives(target, 1);
+        return target != null && target.player != piece.player && (GiantSurvives(target, 1) || PieceRules.IsInvincible(target));
+    }
+
+    // 取りを 1 回防ぐ駒か（盾・カウンター・無敵）
+    static bool Guarded(GamePiece p)
+    {
+        return p.hasShield || p.hasCounter || PieceRules.IsInvincible(p);
+    }
+
+    // piece が無敵の相手の駒 target を攻撃すると、反射で取られるか
+    static bool DiesByReflection(GamePiece piece, GamePiece target)
+    {
+        return target != null && target.player != piece.player && PieceRules.IsInvincible(target) && !Guarded(piece) && !GiantSurvives(piece, 1);
     }
 
     // 巨人 g が hits 回の攻撃を受けても残るか（巨人でなければ false）
@@ -475,22 +505,37 @@ public static class CheckRules
         int toX, toY;
         GameHelper.CalcPanelPosition(out toX, out toY, to);
         GamePiece[] sim = (GamePiece[])cells.Clone();
+        // 無敵の駒：通ったマスの相手の駒を取る（火薬は爆発する）
+        if (PieceRules.IsInvincible(piece))
+        {
+            foreach (MatchSquare c in InvincibleRules.Path(piece.type, piece.isPromoted, piece.X, piece.Y, toX, toY))
+            {
+                GamePiece q = At(sim, c.x, c.y);
+                if (q == null || q.player == piece.player) continue;
+                if (PieceRules.Detonates(piece, q)) Explode(sim, c.x, c.y);
+                else if (!Guarded(q) && !GiantSurvives(q, 1)) RemoveFrom(sim, q);
+            }
+        }
         GamePiece target = sim[to];
-        if (Bounces(piece, target)) return sim;
+        if (Bounces(piece, target))
+        {
+            if (DiesByReflection(piece, target)) sim[from] = null;
+            return sim;
+        }
         if (target != null && target != piece && PieceRules.IsGiant(target)) RemoveFrom(sim, target);
         sim[from] = null;
         bool landed = true;
         if (target != null && target != piece && PieceRules.Detonates(piece, target))
         {
             Explode(sim, toX, toY);
-            landed = !PieceRules.IsDestroyedByExplosion(piece.type) && sim[to] == null;
+            landed = (PieceRules.IsInvincible(piece) || !PieceRules.IsDestroyedByExplosion(piece.type)) && sim[to] == null;
         }
-        if (landed) sim[to] = PieceRules.IsHazardFor(cellStates, piece, toX, toY) || (piece.type != PieceType.King && cellStates != null && cellStates.InBlackHole(toX, toY)) ? null : piece;
+        if (landed) sim[to] = PieceRules.IsHazardFor(cellStates, piece, toX, toY) || (piece.type != PieceType.King && !PieceRules.IsInvincible(piece) && cellStates != null && cellStates.InBlackHole(toX, toY)) ? null : piece;
         return sim;
     }
 
     // 討伐任務：配列 cells の上で、(x, y) のボスの席の駒が、同じ筋で手前にある防壁に守られているか（WallRules.IsShielded）
-    static bool IsShieldedByWall(GamePiece[] cells, int x, int y)
+    public static bool IsShieldedByWall(GamePiece[] cells, int x, int y)
     {
         return WallRules.IsShielded((px, py) =>
         {
@@ -526,7 +571,7 @@ public static class CheckRules
     // 駒 piece の (toX, toY) への移動が、壁への攻撃になるか（跳ね返って動かない。巨人は先頭の 1 列に壁があるか）
     public static bool AttacksWall(BoardCells cellStates, GamePiece piece, int toX, int toY)
     {
-        if (cellStates == null || piece == null || cellStates.WallsUnbreakable) return false;
+        if (cellStates == null || piece == null || cellStates.WallsUnbreakable || PieceRules.IsInvincible(piece)) return false; // 無敵の駒は壁を一撃で壊して入る
         if (!PieceRules.IsGiant(piece)) return cellStates.CanHitWall(toX, toY);
         return GiantRules.FrontRowAt(piece.player, new MatchSquare(toX, toY)).Exists(c => cellStates.CanHitWall(c.x, c.y));
     }
@@ -548,7 +593,12 @@ public static class CheckRules
             if (q == null) continue;
             if (PieceRules.IsExplosive(q.type)) { bombs.Add(c); continue; }
             if (q.player == g.player) { blocked = true; continue; }
-            if (q.hasShield || GiantSurvives(q, 1)) { blocked = true; continue; }
+            if (q.hasShield || PieceRules.IsInvincible(q) || GiantSurvives(q, 1))
+            {
+                blocked = true;
+                if (DiesByReflection(g, q)) RemoveFrom(sim, g);
+                continue;
+            }
             RemoveFrom(sim, q);
         }
         if (blocked) return sim;
@@ -587,7 +637,7 @@ public static class CheckRules
         }
         foreach (GamePiece q in victims)
         {
-            if (!PieceRules.IsDestroyedByExplosion(q.type) || GiantSurvives(q, 1)) continue;
+            if (!PieceRules.IsDestroyedByExplosion(q.type) || PieceRules.IsInvincible(q) || GiantSurvives(q, 1)) continue;
             RemoveFrom(sim, q);
         }
     }
@@ -602,7 +652,7 @@ public static class CheckRules
             for (int y = cy - r; y <= cy + r; y++)
             {
                 int i = GameHelper.CalcPanelNum(x, y);
-                if (i == NONE || sim[i] == null || !PieceRules.IsDestroyedByExplosion(sim[i].type)) continue;
+                if (i == NONE || sim[i] == null || PieceRules.IsInvincible(sim[i]) || !PieceRules.IsDestroyedByExplosion(sim[i].type)) continue;
                 if (PieceRules.IsGiant(sim[i]))
                 {
                     if (!GiantSurvives(sim[i], 1)) RemoveFrom(sim, sim[i]);
@@ -623,7 +673,7 @@ public static class CheckRules
 
         int king = FindKing(cells, player);
         if (king == NONE) return false;
-        if (cells[king].hasShield) return false; // 盾の王将は、次の取りを 1 回防ぐので王手ではない（詰みもない）
+        if (cells[king].hasShield || PieceRules.IsInvincible(cells[king])) return false; // 盾の王将は、次の取りを 1 回防ぐので王手ではない（詰みもない）。無敵の王将も同じ
         if (king == blockerAttack) return true;
 
         PlayerType attacker = Opponent(player);
@@ -636,7 +686,7 @@ public static class CheckRules
                 if (!stopped && IsAnchor(p, i) && GiantAttacks(cells, cellStates, blockers, p, king)) return true;
                 continue;
             }
-            if (CanAttack(cells, cellStates, blockers, i, king)) return true;
+            if (CanAttack(cells, cellStates, blockers, i, king, blockerAttack == NONE)) return true; // blockerAttack があれば、仮の駒は攻撃側の駒
         }
         return false;
     }
@@ -689,8 +739,9 @@ public static class CheckRules
         return false;
     }
 
-    // cells[from] の駒が to のマスに利いているか（駒の動きと、途中に駒がないか）
-    static bool CanAttack(GamePiece[] cells, BoardCells cellStates, int[] blockers, int from, int to)
+    // cells[from] の駒が to のマスに利いているか（駒の動きと、途中に駒がないか）。
+    // enemyBlockers：仮の駒が、cells[from] の駒から見て相手の駒か（無敵の駒は貫いて進める）
+    static bool CanAttack(GamePiece[] cells, BoardCells cellStates, int[] blockers, int from, int to, bool enemyBlockers = false)
     {
         GamePiece piece = cells[from];
         if (piece == null || from == to) return false;
@@ -710,7 +761,8 @@ public static class CheckRules
         if (!canMove) return false;
 
         // 障害物チェック（桂馬以外）
-        if (piece.type != PieceType.Knight && IsPathBlocked(cells, cellStates, blockers, fromX, fromY, toX, toY))
+        if (enemyBlockers && PieceRules.IsInvincible(piece)) blockers = null;
+        if (!InvincibleRules.Jumps(piece.type, piece.isPromoted) && IsPathBlocked(cells, cellStates, blockers, fromX, fromY, toX, toY))
         {
             return false;
         }

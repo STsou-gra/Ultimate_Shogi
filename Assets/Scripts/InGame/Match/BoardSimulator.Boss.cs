@@ -97,6 +97,8 @@ public static partial class BoardSimulator
         public int YOf(SnapshotPiece p) => p.y;
         public bool HasShield(SnapshotPiece p) => p.shield;
         public bool HasWing(SnapshotPiece p) => p.HasWing;
+        public bool IsInvincible(SnapshotPiece p) => p.IsInvincible;
+        public void ReflectTo(SnapshotPiece attacker, SnapshotPiece p) => Reflect(s, p, attacker);
         public bool IsUndead(SnapshotPiece p) => p.undead;
         public int HpOf(SnapshotPiece p) => p.hp;
         public int SerialOf(SnapshotPiece p) => p.serial;

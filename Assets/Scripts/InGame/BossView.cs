@@ -612,6 +612,7 @@ public partial class BossView : MonoBehaviour
                 break;
             case BossEventType.HitPiece:
                 if (e.Result == BossEvent.Guarded) AddPopup("盾", e.At, new Color(0.6f, 0.9f, 1f, 1f), 4.5f);
+                else if (e.Result == BossEvent.Invincible) AddPopup("無敵", e.At, MagicFx.InvincibleColor, 4.5f);
                 break;
             case BossEventType.MinionSpawned:
                 AddPopup(e.Piece is GamePiece mp ? TextOf(gameSystem.Boss, PieceNames.Full(mp.type)) : "手下", e.At, new Color(1f, 0.6f, 0.4f, 1f), 3.6f);

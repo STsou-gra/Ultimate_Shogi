@@ -80,6 +80,9 @@ public partial class MagicFx : MonoBehaviour
             gameSystem.CounterGiven += OnCounterGiven;
             gameSystem.CounterGuarded += OnCounterGuarded;
             gameSystem.CounterStruck += OnCounterStruck;
+            gameSystem.InvincibleGiven += OnInvincibleGiven;
+            gameSystem.InvincibleGuarded += OnInvincibleGuarded;
+            gameSystem.InvincibleEnded += OnInvincibleEnded;
             gameSystem.GiantHit += OnGiantHit;
             gameSystem.PieceDefeated += OnPieceDefeatedFx;
         }
@@ -96,6 +99,9 @@ public partial class MagicFx : MonoBehaviour
             gameSystem.CounterGiven -= OnCounterGiven;
             gameSystem.CounterGuarded -= OnCounterGuarded;
             gameSystem.CounterStruck -= OnCounterStruck;
+            gameSystem.InvincibleGiven -= OnInvincibleGiven;
+            gameSystem.InvincibleGuarded -= OnInvincibleGuarded;
+            gameSystem.InvincibleEnded -= OnInvincibleEnded;
             gameSystem.GiantHit -= OnGiantHit;
             gameSystem.PieceDefeated -= OnPieceDefeatedFx;
         }

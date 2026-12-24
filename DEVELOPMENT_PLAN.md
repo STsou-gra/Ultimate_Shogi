@@ -423,7 +423,7 @@ Prototype の魔法スキルの仕組み（`src/defs/magic/`・`src/core/skills.
   - **Prototype との違い（ボム）**：狙うマスを選ぶ段階で選べないマスを押しても解除しない（ワープと同じ）。1 段階目のプレビュー（狙えるマス）は、カーソルが自分の駒のときだけ塗る（Prototype は選べる駒に合わせたときだけ。選べない自分の駒では塗るマスがないので見た目は同じ）。消失のログは「(x, y) でボムが炸裂！」（本編の座標。Prototype は棋譜の符号）。討伐任務では 3×3 がボスに重なると 3 ダメージ（5-12）。
   - 動作確認（2026-11-15）：`Tests/SnapshotTests`（ボムのテストは Prototype の `tests/core/actions.test.js` の 2 件を座標を直して移し、火薬・破壊マスの 1 件を足した。ランダムに指す編成の 1 つにボムを入れた）が 0 件失敗。Unity エディターがない環境で、Unity の参照 DLL（UnityEngine 2021.3 のモジュール。Unity 6 の `destroyCancellationToken` だけ足したもの）と DOTween.dll、UI・TMPro・InputSystem・EventSystems・`Awaitable` のスタブでスクリプト全体（Editor フォルダ・EditMode テストを除く）がコンパイルできることを確かめた。Unity エディターでの動作確認はまだ（下の「ボム・ワープ・魔力の火花の確かめ方」）。
   - 行動の `skill` は `Bomb`・`Warp`・`TestSpark`（Prototype の id は `bomb`・`warp`・`test_spark`）。
-- 超常魔法は「天変地異」「世界の終わり」「アンデッド・パラダイス」「停止世界」（時間停止）を移植済み（下の表）。「ブラックホール」は Unity 版だけの魔法（2026-12-23）。
+- 超常魔法は「天変地異」「世界の終わり」「アンデッド・パラダイス」「停止世界」（時間停止）を移植済み（下の表）。「ブラックホール」（2026-12-23）と「無敵」（2026-12-24）は Unity 版だけの魔法。
 
 **必殺魔法**（Prototype の `src/defs/magic/phalanx.js`・`meteor.js`・`cannon.js` と README の数値・挙動に合わせた。どれも手番を使う）
 
@@ -446,6 +446,7 @@ Prototype の魔法スキルの仕組み（`src/defs/magic/`・`src/core/skills.
 | アンデッド・パラダイス | 30 | 倒された自分の初期配置の駒（王将以外。取り・消失どちらでも）を、自陣のランダムな空きマス（駒がなく、破壊・炎上・落とし穴でないマス）に、成っていない状態でアンデッドとして復活させる。空きマスが足りない分は復活しない（記録はまとめて消える）。相手の持ち駒は減らない。復活できる駒と自陣の空きマスがないときは使えない。アンデッドの決まりは下 |
 | 停止世界 | 30 | 時間を止め、10 回（`MatchConfig.TimeStopMoves`）まで続けて行動できる（移動・打つ・魔法・必殺技・狙撃が各 1 回。同じ駒でもよい。錬成は数えない）。取り・エナジー・爆発・成り・マスの変化は、時間が動き出してからまとめて起こる。「解除」で途中でも終われる。時間停止の決まりは下 |
 | ブラックホール | 30 | 選んだマスを中心に 3×3 のブラックホールを出し、5×5（`MatchConfig.BlackHoleRadius`。盤外にはみ出してもよい）の駒を敵味方問わず飲み込み（消失）、炎上・落とし穴・壁も吸い込んで通常のマスに戻す（破壊マスは戻らない）。盾・巨人と防壁の HP・防壁の守りは効かず、火薬も爆発しない。王将が 5×5 にいる位置は選べない。**対局が終わるまで残り**、あとから入った駒・できた炎上なども飲み込む（王将は残る。通り抜けるだけの駒は消えない。本将棋型は行動・自動行動のたび、合戦将棋型は毎 tick）。穴の中への合駒は消えるので、王手を防ぐ手には数えない。**討伐任務だけは 5 秒で消え**（`BlackHoleSec`。停止世界の間は止まる）、ボスに 0.1 秒ごとに 1 ダメージ（守備の間は 0）を与えて中心へ引き寄せる。ボスの技は止まらず、予告した範囲に当たる |
+| 無敵 | 30 | 自分の駒（王将も可。火薬・アンデッド・巨人は不可。討伐任務では王将だけ）を 1 つ選び、発動したターンを含めて 5 ターン（`InvincibleRules.Turns`。合戦将棋型は 10 秒）の間、無敵にする。取り・消失・押し出し・マスの破壊・ボスの攻撃を受けず、盾・カウンターも減らない。**攻撃したのが駒なら、その駒が代わりに取られる**（反射。その駒の盾・カウンターは効く。王将で攻撃すると王将が取られる。手下にも返るが、ボス本体には返らない）。**移動範囲が 2 倍**（ふつうの動き ＋ 同じ動きを同じ向きに 2 回続けた先）になり、**通ったマスの相手の駒も全部取る**（火薬は爆発させて通り抜ける。走り駒も貫く。桂馬は 1 回目の着地点だけ）。通り抜けられないのは、自分の駒・ボス・破壊マス・一撃で倒せない駒（盾・カウンター・無敵・HP の残る巨人・防壁に守られた駒）。移動先で防がれたら元のマスへ跳ね返る。壁・防壁は一撃で壊してそのまま入り、炎上・落とし穴は通ると消え、ブラックホールは 5×5 に入るだけで消し飛ぶ（無敵の駒の上に開いたものは、何も飲み込まずに消える） |
 
 - **1対局に1回だけ**。使ったら「使用済み」になり、ボタンは押せない。
 - **解放条件**: 最初は使えない。「相手の駒が1つ以上、自陣（自分側の3段）にいる」かつ「盤上の駒数（火薬を除く）が、自分より相手のほうが多い」が同時に成り立つと解放される。一度解放されたら、条件が崩れても解放のまま。侵入には火薬も数える（Prototype と同じ）。
@@ -605,6 +606,7 @@ Prototype の魔法スキルの仕組み（`src/defs/magic/`・`src/core/skills.
 - **1ターンの終わりの演出つきの処理**: 世界の終わりの崩壊は「赤く点滅 → 崩落」を見せてから手番を渡したいので、`OnRoundEnd`（`PassTurn` の中で同期的に呼ばれる）ではなく、その直前に `TurnEndAction` の仕組みで行う（`GameSystem.roundEndActions` の `WorldEndCollapse`。手番側の自動行動のあとに動き、後手の手番のあとだけ `HasWork` が true）。炎上の鎮火は今までどおり `OnRoundEnd`。
 - 世界の終わりの演出は `MagicFx.WorldEndDoom`・`CollapseWarning`（`MagicFx.Transcendent.cs`）、進行中の表示と背景の赤みは `WorldEndView`、盤の外周の光は `GameTickEffects`。
 - ブラックホールの効果は `BlackHoleEffect`、アセットは `BlackHole`・`BlackHole_Definition`。盤面の処理は `GameSystem.BlackHole.cs`（シミュレーションは `BoardSimulator.Skills.cs` の `SwallowByBlackHole`・`SwallowOpenHoles`・`TickBlackHoles`）、開いている穴は `MatchState.BlackHoles`（`BlackHoleField`。局面・ハッシュにも、あるときだけ入る）、ボスへのダメージと引き寄せは両者共通の `BossEngine.BlackHoleTick`・`DragBoss`、演出は `MagicFx.BlackHole.cs`。
+- 無敵（Unity 版だけの魔法。2026-12-24）の効果は `InvincibleEffect`、アセットは `Invincible`・`Invincible_Definition`。状態は期限の数だけで持つ（`GamePiece.invincibleUntil`・`SnapshotPiece.invincibleUntil`。0 = 無敵でない。数え方は炎上と同じ `MatchPolicy.BurnUntilFor`。局面・ハッシュ・千日手の鍵には無敵のときだけ入る）。動きの形と通り道は両者共通の `InvincibleRules`、盤面の処理は `GameSystem.Invincible.cs`（シミュレーションは `BoardSimulator.cs` の `PassThrough`・`SmashObstacle`・`ClearCell`・`Reflect`・`ExpireInvincible`）、ボスの攻撃は `BossEngine.HitPiece`（`BossEvent.Invincible`）、演出は `MagicFx.Invincible.cs` と `GameTickEffects`（虹色の光。切れる間際に点滅）。王将の直接操作では、無敵の間は 1 回で 2 マス進む（行けなければ 1 マス）。テストは `SnapshotTests/InvincibleTests.cs`。
 - アンデッド・パラダイスの効果は `UndeadParadiseEffect`、アセットは `UndeadParadise`・`UndeadParadise_Definition`（`SkillDatabase` に追加済み。Board シーンを直接開いたときのデッキには入れていないので、編成画面の超常の枠で選ぶ）。復活先・復活できる駒は `MagicKit.OwnZoneEmptySquares`・`RevivableFallen`、記録を消すのは `MatchState.ClearFallenInitial`、駒を作るのは `GameSystem.ReviveUndead`（`UndeadRisen` イベント）。
 - アンデッド状態は `GamePiece.isUndead`（`MakeUndead` で本体のスプライトを紫がかった半透明にする）。自動行動は `UndeadMarch`（`TurnEndAction`。`GameSystem` の `turnEndActions` にファランクスの次に登録してある）。取られたときの「成仏」は `GameSystem.CapturePiece` が `VanishPiece`（理由 `GameSystem.ReasonUndeadRest`）に切り替える。
 - アンデッドの見た目は、瘴気・鬼火が `GameTickEffects`、瘴気に染まる・這い上がる・「アンデッド 復活！」・進軍の火・成仏が `MagicFx.Undead.cs`。小さなカットインの色は `TurnEndAction.CutInStyle`（`MiniCutInStyle`。`CutInEffect.PlayMiniAsync` の引数）で変えられる。

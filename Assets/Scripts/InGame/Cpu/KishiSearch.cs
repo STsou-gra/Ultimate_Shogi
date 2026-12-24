@@ -210,6 +210,7 @@ public sealed class KishiSearch : ICpuThinker
     readonly bool[] wing = new bool[N];     // 翼状態
     readonly int[,] hand = new int[2, 8];
     readonly int[] king = { -1, -1 };
+    readonly bool[] kingSafe = new bool[2]; // 無敵の王将か（取れず、攻撃すると返ってくる。2 マス先まで動く。読んでいる間は続くものとする）
     readonly bool[] toHand = { true, true }; // 取った駒が持ち駒になる席か（棋士戦のプレイヤーはならない）
     int stm;
     ulong key;   // 局面の鍵（駒・盾・持ち駒・手番。エナジーは入れない）
@@ -342,7 +343,7 @@ public sealed class KishiSearch : ICpuThinker
             if (p == null) continue;
             int side = p.owner == 0 ? 0 : 1;
             int kind = KindOf(p);
-            if (kind == BLOCK || p.undead)
+            if (kind == BLOCK || p.undead || (p.IsInvincible && kind != OU)) // 王将以外の無敵の駒は、取れない障害物として扱う
             {
                 foreach (MatchSquare c in p.Footprint())
                 {
@@ -355,7 +356,11 @@ public sealed class KishiSearch : ICpuThinker
             bd[sq] = Code(kind, side);
             shield[sq] = p.shield;
             wing[sq] = p.HasWing;
-            if (kind == OU && king[side] < 0) king[side] = sq;
+            if (kind == OU && king[side] < 0)
+            {
+                king[side] = sq;
+                kingSafe[side] = p.IsInvincible;
+            }
         }
         for (int side = 0; side < 2; side++)
         {
@@ -519,10 +524,22 @@ public sealed class KishiSearch : ICpuThinker
                 dist++;
             }
         }
-        return false;
+        // 無敵の王将は、同じ向きに 2 マス先まで届く
+        return kingSafe[by] && king[by] >= 0 && KingDashes(king[by], sq, by);
     }
 
-    bool InCheck(int side) => king[side] >= 0 && Attacked(king[side], side ^ 1);
+    // 無敵の王将（side）が from から 2 マス先の to へ動けるか（途中の相手の駒は貫く。自分の駒・盾の駒・破壊マスは通れない）
+    bool KingDashes(int from, int to, int side)
+    {
+        int dx = X(to) - X(from), dy = Y(to) - Y(from);
+        if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy)) != 2 || dx % 2 != 0 || dy % 2 != 0) return false;
+        int mid = Sq(X(from) + dx / 2, Y(from) + dy / 2);
+        int c = bd[mid];
+        if (c != 0 && (SideOf(c) == side || Kind(c) == BLOCK || shield[mid])) return false;
+        return (!broken[mid] || wing[from]) && CanEnter(to, wing[from]);
+    }
+
+    bool InCheck(int side) => king[side] >= 0 && !kingSafe[side] && Attacked(king[side], side ^ 1);
 
     // side の王将が取られる状態か（王手。盾の張り直しを読む席だけは、盾のある王将は取られないとする）
     bool KingCapturable(int side) => InCheck(side) && !(side == shieldSide && shield[king[side]]);
@@ -565,6 +582,14 @@ public sealed class KishiSearch : ICpuThinker
             if (k == KE)
             {
                 for (int s = -1; s <= 1; s += 2) n = AddTarget(buf, n, side, k, from, fx + 2 * f, fy + s, w, capturesOnly);
+            }
+            if (k == OU && kingSafe[side])
+            {
+                for (int d = 0; d < 8; d++)
+                {
+                    int tx = fx + DX[d] * 2, ty = fy + DY[d] * 2;
+                    if (In(tx, ty) && KingDashes(from, Sq(tx, ty), side)) n = AddTarget(buf, n, side, k, from, tx, ty, w, capturesOnly);
+                }
             }
             for (int d = 0; d < 8; d++)
             {
@@ -622,6 +647,7 @@ public sealed class KishiSearch : ICpuThinker
         if (t != 0 && (SideOf(t) == side || Kind(t) == BLOCK)) return n;
         if (!CanEnter(to, w)) return n;
         bool kingCapture = t != 0 && Kind(t) == OU;
+        if (kingCapture && kingSafe[SideOf(t)]) return n; // 無敵の王将は取れない（攻撃した駒が取られる）
         if (hazard[to] && !w && !kingCapture) return n;   // 炎上・落とし穴に入ると消える（相手の王将を取る手だけは読む）
         if (hole[to] && k != OU && t == 0) return n;      // ブラックホールの範囲に入ると消える（駒を取る手だけは読む）
         if (capturesOnly && t == 0) return n;
@@ -822,7 +848,7 @@ public sealed class KishiSearch : ICpuThinker
     {
         if (IsDrop(m) || IsShieldMove(m)) return false;
         int t = bd[To(m)];
-        return t != 0 && Kind(t) == OU && !shield[To(m)];
+        return t != 0 && Kind(t) == OU && !shield[To(m)] && !kingSafe[SideOf(t)];
     }
 
     // ------------------------------------------------------------
@@ -907,7 +933,7 @@ public sealed class KishiSearch : ICpuThinker
         if (TimeUp()) return 0;
         int opp = stm ^ 1;
         // 相手の王将が取れる（相手が王手を放置した）
-        if (king[opp] >= 0 && !shield[king[opp]] && Attacked(king[opp], stm)) return Mate - ply;
+        if (king[opp] >= 0 && !kingSafe[opp] && !shield[king[opp]] && Attacked(king[opp], stm)) return Mate - ply;
         if (king[stm] < 0) return -(Mate - ply);
         // 千日手：棋士の手番の局面が、今までの局面・読んでいる途中の局面に戻った（盾の張り直しで相手のエナジーが減っていれば、戻ったと見ない）
         if (ply > 0)
@@ -1012,7 +1038,7 @@ public sealed class KishiSearch : ICpuThinker
         nodes++;
         if (TimeUp()) return 0;
         int opp = stm ^ 1;
-        if (king[opp] >= 0 && !shield[king[opp]] && Attacked(king[opp], stm)) return Mate - ply;
+        if (king[opp] >= 0 && !kingSafe[opp] && !shield[king[opp]] && Attacked(king[opp], stm)) return Mate - ply;
         if (king[stm] < 0) return -(Mate - ply);
         bool inCheck = KingCapturable(stm); // 盾の張り直しを読むときは、盾のある王将は取られないので王手と見ない
         if (ply >= MaxPly || qd > 10) return Evaluate();

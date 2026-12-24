@@ -67,17 +67,27 @@ public class GamePiece
     public bool isPromoted, isUndead, hasShield, hasPhalanx, hasWing, IsInitial;
     public int cooldownUntilTick; // 合戦将棋型の連打の間隔（MatchPolicy が読む）
     public int moveCount;
+    public bool hasCounter;
+    public int invincibleUntil; // 無敵の期限（0 = 無敵でない）
     public int hp; // 巨人の HP
     public BoardCells Cells { get; set; }
     public bool CanMove(int toX, int toY)
     {
         if (PieceRules.IsBlockedFor(Cells, this, toX, toY)) return false; // 本体の GamePiece.CanMove と同じ（破壊マス・壁。翼の駒は破壊マスに入れる）
-        return CanMoveByPattern(toX, toY);
+        return CanMoveByReach(toX, toY);
     }
     // 本体の GamePiece.CanAttackWall と同じ
     public bool CanAttackWall(int toX, int toY)
     {
-        return PieceRules.CanAttackWall(Cells, this, toX, toY) && CanMoveByPattern(toX, toY);
+        return PieceRules.CanAttackWall(Cells, this, toX, toY) && CanMoveByReach(toX, toY);
+    }
+    // 本体の GamePiece.CanMoveByReach と同じ（無敵なら 2 回分の動きも）
+    bool CanMoveByReach(int toX, int toY)
+    {
+        if (CanMoveByPattern(toX, toY)) return true;
+        int dx = toX - X, dy = toY - Y;
+        if (invincibleUntil <= 0 || (dx == 0 && dy == 0) || dx % 2 != 0 || dy % 2 != 0) return false;
+        return CanMoveByPattern(X + dx / 2, Y + dy / 2);
     }
     bool CanMoveByPattern(int toX, int toY)
     {

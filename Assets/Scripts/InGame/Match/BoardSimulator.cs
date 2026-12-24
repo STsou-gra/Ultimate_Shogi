@@ -274,9 +274,9 @@ public static partial class BoardSimulator
         // 壁のマスは、攻撃として選べる（GamePiece.CanAttackWall。耐久が 1 減り、元のマスへ跳ね返る）
         bool wall = s.CanAttackWall(p, x, y);
         if (!wall && s.IsBlockedFor(p, x, y)) return false;
-        if (!PieceMoves.CanMoveByPattern(p.type, p.Owner, p.promoted, x - p.x, y - p.y)) return false;
-        // 通り道（桂馬以外）：途中の駒・破壊マス・壁・炎上・落とし穴（翼の駒は壁以外と火薬を通り抜ける）
-        if (p.type != PieceType.Knight && IsPathBlocked(s.Grid, s, p, p.x, p.y, x, y)) return false;
+        if (!p.CanMoveByReach(x - p.x, y - p.y)) return false;
+        // 通り道（桂馬以外）：途中の駒・破壊マス・壁・炎上・落とし穴（翼の駒は壁以外と火薬を通り抜ける。無敵の駒は IsPathBlocked）
+        if (!InvincibleRules.Jumps(p.type, p.promoted) && IsPathBlocked(s.Grid, s, p, p.x, p.y, x, y)) return false;
         if (wall) return true;
         // 討伐任務：ボスのマスには入れる（入ると攻撃して跳ね返る）
         if (s.BossAt(x, y)) return true;
@@ -318,6 +318,7 @@ public static partial class BoardSimulator
     public static bool IsPathBlocked(SnapshotPiece[] grid, BoardSnapshot s, SnapshotPiece mover, int fromX, int fromY, int toX, int toY)
     {
         bool wing = mover != null && mover.HasWing;
+        bool invincible = mover != null && mover.IsInvincible;
         int dx = toX - fromX;
         int dy = toY - fromY;
         if (System.Math.Abs(dx) <= 1 && System.Math.Abs(dy) <= 1) return false;
@@ -333,13 +334,32 @@ public static partial class BoardSimulator
             if (checkX < 0 || checkX > 8 || checkY < 0 || checkY > 8) break;
             int index = GameHelper.CalcPanelNum(checkX, checkY);
             SnapshotPiece q = index != -1 ? grid[index] : null;
-            if (q != null && !(wing && PieceRules.IsExplosive(q.type))) return true;
-            if (s.IsBlockedFor(mover, checkX, checkY) || s.IsHazardFor(mover, checkX, checkY)) return true;
+            if (invincible)
+            {
+                // 無敵の駒：取れる相手の駒・壊せる壁・炎上・落とし穴は、攻撃しながら通り抜ける
+                if (q != null && !PassesThrough(s, mover, q, checkX, checkY)) return true;
+                if (s.IsWall(checkX, checkY) ? !s.CanAttackWall(mover, checkX, checkY) : s.IsBlockedFor(mover, checkX, checkY)) return true;
+            }
+            else
+            {
+                if (q != null && !(wing && PieceRules.IsExplosive(q.type))) return true;
+                if (s.IsBlockedFor(mover, checkX, checkY) || s.IsHazardFor(mover, checkX, checkY)) return true;
+            }
             if (s.BossAt(checkX, checkY)) return true; // 討伐任務：走り駒はボスで止まる
             checkX += stepX;
             checkY += stepY;
         }
         return false;
+    }
+
+    // 無敵の駒 mover が、途中のマス (x, y) の駒 q を攻撃して通り抜けられるか（GameHelper.PassesThrough と同じ）。
+    // 自分の駒（翼なら火薬の上は通れる）と、一撃では倒せない相手の駒（盾・カウンター・無敵・HP が残る巨人・防壁に守られた駒）は通れない
+    static bool PassesThrough(BoardSnapshot s, SnapshotPiece mover, SnapshotPiece q, int x, int y)
+    {
+        if (q.owner == mover.owner) return mover.HasWing && PieceRules.IsExplosive(q.type);
+        if (q.IsWallPiece) return true; // 防壁も一撃で崩す
+        if (s.IsShieldedByWall(x, y)) return false;
+        return !q.shield && !q.counter && !q.IsInvincible && !(q.IsGiant && q.hp != 1);
     }
 
     // owner が持ち駒 type を (x, y) に打てるか（GameSystem の gameRules と CanDropPieceTo と同じ）
@@ -415,7 +435,7 @@ public static partial class BoardSimulator
     public static bool WillBeDestroyedEntering(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
         SnapshotPiece target = s.At(x, y);
-        return target != null && target != p && BoardSnapshot.Detonates(p, target) && PieceRules.IsDestroyedByExplosion(p.type);
+        return target != null && target != p && BoardSnapshot.Detonates(p, target) && PieceRules.IsDestroyedByExplosion(p.type) && !p.IsInvincible;
     }
 
     // 成る（promote）／成らないを選べるか（GameSystem.IsPromoteChoiceAllowed と同じ）
@@ -624,6 +644,7 @@ public static partial class BoardSimulator
             ApplyGiantMove(s, p, x, y);
             return;
         }
+        if (p.IsInvincible) PassThrough(s, p, x, y); // 無敵の駒：通ったマスにも攻撃が当たる
         if (s.BossAt(x, y))
         {
             // 討伐任務：ボスのマスへの移動は攻撃。駒の種類のダメージを与えて、元のマスへ跳ね返る。
@@ -633,6 +654,7 @@ public static partial class BoardSimulator
             p.moveCount++;
             return;
         }
+        if (p.IsInvincible) SmashObstacle(s, p, x, y); // 無敵の駒：移動先の壁・防壁は一撃で壊して、そのまま入る
         if (s.CanHitWall(x, y))
         {
             // 魔法「壁」のマスへの移動は攻撃。壁の耐久を 1 減らして、元のマスへ跳ね返る（防壁と同じく、移動として数え、攻撃したマスが敵陣なら成る）
@@ -675,6 +697,72 @@ public static partial class BoardSimulator
         if (!EnterCell(s, p, x, y)) return; // 炎上・落とし穴のマスに入って消失した（成りも起きない）
         if (promote) p.promoted = true;
         p.moveCount++;
+    }
+
+    // ------------------------------------------------------------
+    //  超常魔法「無敵」（GameSystem.Invincible.cs と同じ。決まりは InvincibleRules）
+    // ------------------------------------------------------------
+
+    // 無敵の駒 p が (x, y) へ動くときに、通るマスを手前から順に攻撃する：壁・防壁を壊し、炎上・落とし穴・ブラックホールを消し、
+    // 相手の駒を取る（火薬は爆発）。自分の駒には当たらない（桂馬は飛び越える）
+    static void PassThrough(BoardSnapshot s, SnapshotPiece p, int x, int y)
+    {
+        foreach (MatchSquare c in InvincibleRules.Path(p.type, p.promoted, p.x, p.y, x, y))
+        {
+            SmashObstacle(s, p, c.x, c.y);
+            ClearCell(s, c.x, c.y);
+            SnapshotPiece q = s.At(c.x, c.y);
+            if (q == null || q.owner == p.owner) continue;
+            if (BoardSnapshot.Detonates(p, q)) Explode(s, c.x, c.y, null);
+            else Capture(s, q, p.Owner, p);
+        }
+    }
+
+    // 無敵の駒 p が (x, y) の壁・防壁を一撃で壊す（なければ何もしない）
+    static void SmashObstacle(BoardSnapshot s, SnapshotPiece p, int x, int y)
+    {
+        s.HitWall(x, y, MatchConfig.WallHp);
+        SnapshotPiece q = s.At(x, y);
+        if (q == null || q.owner == p.owner || !q.IsWallPiece) return;
+        q.hp = 1;
+        HitWall(s, q);
+    }
+
+    // 無敵の駒が (x, y) を通った・入った：炎上・落とし穴を消し、範囲に (x, y) が入るブラックホールを消す
+    static void ClearCell(BoardSnapshot s, int x, int y)
+    {
+        s.blackHoles.RemoveAll(h => h.Covers(x, y));
+        SnapshotCell cell = s.Cell(x, y);
+        if (cell == null || cell.IsWall || !cell.IsHazard) return;
+        cell.state = CellState.Normal;
+        cell.burnUntil = -1;
+        cell.trap = -1;
+        cell.igniteAt = 0;
+        cell.igniteUntil = 0;
+    }
+
+
+    // 無敵の駒が範囲にいるブラックホールを消す（飲み込む前に必ず呼ぶ。GameSystem.EraseBlackHolesNearInvincible）
+    static void EraseBlackHolesNearInvincible(BoardSnapshot s)
+    {
+        if (s.blackHoles.Count == 0) return;
+        s.blackHoles.RemoveAll(h => s.pieces.Exists(p => p.IsInvincible && h.Covers(p.x, p.y)));
+    }
+
+    // 無敵の駒 target への攻撃を、攻撃した駒 attacker に返す：attacker が代わりに取られる（盾・カウンターは効く。attacker も無敵なら何も起きない）
+    static void Reflect(BoardSnapshot s, SnapshotPiece target, SnapshotPiece attacker)
+    {
+        if (attacker == null || attacker.owner == target.owner || attacker.IsInvincible || !s.Contains(attacker)) return;
+        Capture(s, attacker, target.Owner, target);
+    }
+
+    // 期限（炎上と同じ数え方）の来た無敵を終える
+    static void ExpireInvincible(BoardSnapshot s, int now)
+    {
+        foreach (SnapshotPiece p in s.pieces)
+        {
+            if (p.invincibleUntil > 0 && p.invincibleUntil <= now) p.invincibleUntil = 0;
+        }
     }
 
     // 巨人の移動（GameSystem.MoveGiant と同じ。Prototype の play.js の moveGiant）：to は先頭の 1 列の中央のマス。
@@ -825,6 +913,12 @@ public static partial class BoardSimulator
             return false;
         }
         if (s.IsUntouchable(target)) return false;
+        // 無敵：取れない（盾・カウンターも減らない）。攻撃した駒に返る
+        if (target.IsInvincible && target.Owner != by)
+        {
+            Reflect(s, target, attacker);
+            return false;
+        }
         // 巨人：1 回の攻撃で HP -1。HP が残れば取れない（攻撃した駒は跳ね返る）。0 になったら取り（盾・カウンターは付かない）
         if (target.IsGiant && !HitGiant(target)) return false;
         // カウンター：取りを 1 回だけ無効にし（盾より先。盾は残る）、攻撃した駒への反撃を予定する（行動の終わりの ResolveCounters）。
@@ -910,7 +1004,7 @@ public static partial class BoardSimulator
             HitWall(s, p);
             return false;
         }
-        if (s.IsUntouchable(p)) return false;
+        if (s.IsUntouchable(p) || p.IsInvincible) return false; // 無敵の駒は消失しない
         if (p.IsGiant && !HitGiant(p)) return false;
         if (!Kill(s, p)) return false;
         AddEnergy(s, PlayerType.Player1, s.MinionEnergy(p.type)); // 討伐任務：手下は消失で倒してもエナジーになる（手下でなければ 0）
@@ -968,6 +1062,11 @@ public static partial class BoardSimulator
         if (p.IsGiant) return EnterGiantCells(s, p, p.Footprint());
         SnapshotCell cell = s.Cell(x, y);
         if (cell == null) return true;
+        if (p.IsInvincible)
+        {
+            ClearCell(s, x, y); // 無敵の駒は炎上・落とし穴・ブラックホールを消す
+            return true;
+        }
         if (p.HasWing) return true; // 翼状態の駒はマスの効果を受けない（落とし穴も残る）
         if (cell.HasTrap) cell.trap = -1; // 落とし穴：敵味方に関係なく落ちて、穴は消える
         else if (!cell.IsBurning && !cell.IsBroken) return true;
@@ -1053,7 +1152,11 @@ public static partial class BoardSimulator
         if (s.skillsKnown && RunTurnEndActions(s)) return;
 
         // 手番の終わり（TurnState.EndTurn）：後手の手番の終わりなら、期限の来た炎上を鎮火する
-        if (s.Current == s.SecondPlayer) ExtinguishExpired(s, s.turnNumber);
+        if (s.Current == s.SecondPlayer)
+        {
+            ExtinguishExpired(s, s.turnNumber);
+            ExpireInvincible(s, s.turnNumber);
+        }
         s.current = (int)BoardZones.Opponent(s.Current);
         s.moveNumber++;
         // 手番の始まり（TurnState.BeginTurn・OnTurnStarted）：先手の番ならターン数を進め、エナジー +1
