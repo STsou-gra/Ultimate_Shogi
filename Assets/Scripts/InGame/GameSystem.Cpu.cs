@@ -41,7 +41,7 @@ public partial class GameSystem
 
     // CPU が考え始めてよいか（本将棋型：CPU の手番で、演出・自動行動・選択の途中・一時停止中でない。合戦将棋型は RealtimeCpuPacer が決める）
     public bool CanCpuAct => !IsRealtime && IsCpuTurn && !IsPauseHeld && !IsReplaying && !IsBusy && !isRunningTurnEnd && !isWaitingForPromoteChoice
-        && !IsSelectingSkillTarget && !isSelectingSnipeTarget && match != null && gameBoard != null;
+        && !IsSelectingSkillTarget && !isSelectingSnipeTarget && match != null && gameBoard != null && !TutorialHoldsCpu;
 
     // 今の手番の手数（CPU が考えている間に局面が変わっていないかを確かめる）
     public int CurrentMoveNumber => match != null ? match.Turn.MoveNumber : 0;
@@ -72,6 +72,11 @@ public partial class GameSystem
     // 対局の開始時：CPU と対戦なら CpuPlayer を足す
     void SetupCpu()
     {
+        if (IsTutorial)
+        {
+            SetupTutorial(); // チュートリアル：後手の席は、課題の台本か練習相手の CPU・ボス（GameSystem.Tutorial.cs）
+            return;
+        }
         if (IsShogiBoss)
         {
             SetupShogiBossCpu(); // 棋士戦：後手の席は棋士の CPU（GameSystem.ShogiBoss.cs）
@@ -122,7 +127,7 @@ public partial class GameSystem
     {
         if (!UsesAllyCpu) return;
         // CPU と対戦：相手の CPU と同じ強さ（同じ間隔）で王将以外の駒を動かす ／ 2人で対戦：戦闘型の既定の強さ
-        int level = CpuLevels.Clamp(HasCpu ? MatchSetup.CpuLevel : Policy.Ruleset.AllyCpuLevel);
+        int level = CpuLevels.Clamp(IsTutorial && !IsRaid ? TutorialAllyLevel : HasCpu ? MatchSetup.CpuLevel : Policy.Ruleset.AllyCpuLevel);
         foreach (PlayerType side in BothSides)
         {
             int i = (int)side;

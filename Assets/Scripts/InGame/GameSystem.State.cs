@@ -123,6 +123,7 @@ public partial class GameSystem
         gameBoard.Raid = match.HasBoss ? match.Raid : null;
         if (IsRaid && match.Formation != null) raidRecipes = BuildRaidRecipes(match.Formation);
         if (match.Policy.IsShogiBoss) raidRecipes = BuildRaidRecipes(shogiFormation); // 棋士戦：この対局の編成のまま（錬成駒は NORMAL で使えるときだけ入っている）
+        ApplyTutorialRecipes(); // チュートリアルの自由練習：全種類（GameSystem.Tutorial.cs）
         EndBossEffect();
         foreach (PlayerType owner in BothSides)
         {

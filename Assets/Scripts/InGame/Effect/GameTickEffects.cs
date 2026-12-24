@@ -477,6 +477,7 @@ public class GameTickEffects : MonoBehaviour
             if (fx.side == null)
             {
                 if (DG.Tweening.DOTween.IsTweening(piece.transform)) continue;
+                if (Mathf.Abs(piece.transform.lossyScale.x) < 0.01f) continue; // まだ見せていない駒（這い上がる前のアンデッドは大きさ 0）：光の大きさを決められない
                 CreateSideGlow(piece, fx);
                 if (fx.side == null) continue;
                 // 時間停止中はゆらがないので、そのまま出す

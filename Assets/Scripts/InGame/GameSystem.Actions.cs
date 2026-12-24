@@ -58,6 +58,7 @@ public partial class GameSystem
         if (IsCpuTurn && !dispatchingCpu && !replayDispatching) return false; // 棋譜の再生は CPU の手番の行動も出す
         ActionPlan plan = PlanAction(action, out _);
         if (plan == null) return false;
+        if (!dispatchingCpu && !IsTutorialAllowed(plan.Action)) return false; // チュートリアル：課題と違う行動は、案内を出して実行しない
 
         if (IsRealtime)
         {
@@ -86,6 +87,11 @@ public partial class GameSystem
         if (!IsInTurn || match == null || gameBoard == null)
         {
             reason = "対局中の手番ではありません";
+            return null;
+        }
+        if (TutorialDefeated.HasValue)
+        {
+            reason = "局面を作り直しています"; // チュートリアル：王将が取られた・詰んだ
             return null;
         }
         if (IsBusy && !IsOpeningKingMove(a)) // 討伐任務の王将の移動だけは、対局開始の演出の間もできる（GameSystem.Opening.cs）
@@ -352,6 +358,7 @@ public partial class GameSystem
         if (match != null && !match.Policy.Mode.CanForgeSeat(owner)) return "棋士は錬成しません";
         string sealedForge = FortressRules.ForgeBlockReason(FortressFloor); // 要塞：第 1・2 階層は錬成できない
         if (sealedForge != null) return sealedForge;
+        if (IsTutorialForgeBlocked(owner, recipe)) return "今の課題では使いません"; // チュートリアル：課題で錬成する駒だけ
         Player p = PlayerOf(owner);
         if (p == null) return "プレイヤーがいません";
         if (!p.HasEnoughPoint(recipe.cost)) return $"エナジーが {recipe.cost - p.Energy} 足りない";
@@ -365,6 +372,7 @@ public partial class GameSystem
         if (IsOnlineMatch) return true;
         if (match != null && !match.Policy.Mode.CanForgeSeat(owner)) return true;
         if (FortressRules.ForgeBlockReason(FortressFloor) != null) return true;
+        if (IsTutorialForgeBlocked(owner, recipe)) return true; // チュートリアル：課題で錬成する駒だけ
         Player p = PlayerOf(owner);
         if (p == null) return true;
         if (!p.HasEnoughPoint(recipe.cost)) return true;

@@ -52,6 +52,9 @@ public class GameModeDef
     // 先手は錬成できず、取った駒は持ち駒にならない。魔法は討伐任務で使えるものだけ。敵陣への打ち込みの禁止の期間はない（ふつうの将棋と同じ）
     public bool ShogiBoss;
 
+    // チュートリアルか：勝敗で対局を終えず（GameSystem.Tutorial.cs が受け取って局面を作り直す）、千日手・敵陣への打ち込みの禁止もない
+    public bool Tutorial;
+
     // 手番の始めに得るエナジー（プレイヤーの席。0 なら MatchConfig.PointsPerTurn）。棋士戦は魔法を早く試せるように多め
     public int PlayerTurnEnergy;
 
@@ -153,8 +156,8 @@ public class GameModeDef
     public bool RestrictsMagic => BossSeat || ShogiBoss;
 
     // 敵陣に持ち駒を打てない期間があるか（基本対戦だけ。開幕に相手の王将のそばへ打ち込むのを防ぐ決まりなので、
-    // 討伐任務にはない。棋士戦もふつうの将棋と同じく、ない）。false なら解禁のお知らせも出ない
-    public bool HasDropLock => !BossSeat && !ShogiBoss;
+    // 討伐任務にはない。棋士戦もふつうの将棋と同じく、ない。チュートリアルも、すぐ試せるようにない）。false なら解禁のお知らせも出ない
+    public bool HasDropLock => !BossSeat && !ShogiBoss && !Tutorial;
 }
 
 public static class GameModes
@@ -225,7 +228,92 @@ public static class GameModes
         KishiReinforceEvery = 5,
     };
 
-    public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef> { Versus, BossRaid, ShogiRaid, ShogiRaidHard, ShogiRaidExHard };
+    // チュートリアル（TutorialDirector）。ルールは基本対戦と同じで、勝敗・千日手・敵陣への打ち込みの禁止だけがない
+    public static readonly GameModeDef Tutorial = new GameModeDef
+    {
+        Id = "tutorial",
+        Name = "チュートリアル",
+        Tutorial = true,
+    };
+
+    // 討伐任務のチュートリアル（ボス選択から。赤鬼王）。Tutorial のほかは BossRaid と同じ決まりにする（片方を変えたら、もう片方も変える）
+    public static readonly GameModeDef TutorialRaid = new GameModeDef
+    {
+        Id = "tutorialRaid",
+        Name = "チュートリアル（討伐任務）",
+        Tutorial = true,
+        BossSeat = true,
+        TranscendentUnlockedFromStart = true,
+        TimeStopLimitsMoves = false,
+        MinionsGiveEnergy = true,
+        KingAttackCooldownSec = 0.5f,
+        PlayerPlacesForgedPieces = true,
+        AllyPieceIntervalSec = 4f,
+        AllyPieceActiveMax = 5,
+        MagicTargetsKingOnly = true,
+    };
+
+    // 棋士戦のチュートリアル（ボス選択から）。Tutorial のほかは ShogiRaid（NORMAL）と同じ決まりにする
+    public static readonly GameModeDef TutorialShogiRaid = new GameModeDef
+    {
+        Id = "tutorialShogiRaid",
+        Name = "チュートリアル（棋士戦）",
+        Tutorial = true,
+        ShogiBoss = true,
+        TranscendentUnlockedFromStart = true,
+        PlayerTurnEnergy = 3,
+        FullCaptureEnergy = true,
+        MagicTargetsKingOnly = true,
+        KingShieldCooldown = 3,
+        KishiLevel = KishiLevels.Normal,
+    };
+
+    // 棋士戦の自由練習の HARD。Tutorial のほかは ShogiRaidHard と同じ決まりにする
+    public static readonly GameModeDef TutorialShogiRaidHard = new GameModeDef
+    {
+        Id = "tutorialShogiRaidHard",
+        Name = "自由練習（棋士戦・HARD）",
+        Tutorial = true,
+        ShogiBoss = true,
+        TranscendentUnlockedFromStart = true,
+        PlayerTurnEnergy = 2,
+        FullCaptureEnergy = true,
+        MagicTargetsKingOnly = true,
+        KingShieldCooldown = 3,
+        KishiLevel = KishiLevels.Hard,
+    };
+
+    // 棋士戦の自由練習の EX-HARD。Tutorial のほかは ShogiRaidExHard と同じ決まりにする
+    public static readonly GameModeDef TutorialShogiRaidExHard = new GameModeDef
+    {
+        Id = "tutorialShogiRaidExHard",
+        Name = "自由練習（棋士戦・EX-HARD）",
+        Tutorial = true,
+        ShogiBoss = true,
+        TranscendentUnlockedFromStart = true,
+        PlayerTurnEnergy = 1,
+        FullCaptureEnergy = true,
+        MagicTargetsKingOnly = true,
+        KingShieldCooldown = 3,
+        KishiLevel = KishiLevels.ExHard,
+        KishiReinforceEvery = 5,
+    };
+
+    public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef>
+    {
+        Versus, BossRaid, ShogiRaid, ShogiRaidHard, ShogiRaidExHard, Tutorial, TutorialRaid, TutorialShogiRaid, TutorialShogiRaidHard, TutorialShogiRaidExHard,
+    };
+
+    // 棋士戦のチュートリアル・自由練習の難易度のモード
+    public static GameModeDef TutorialShogiRaidOf(int level)
+    {
+        switch (KishiLevels.Clamp(level))
+        {
+            case KishiLevels.Hard: return TutorialShogiRaidHard;
+            case KishiLevels.ExHard: return TutorialShogiRaidExHard;
+            default: return TutorialShogiRaid;
+        }
+    }
 
     // 棋士戦の難易度のモード（KishiLevels。範囲の外は NORMAL）
     public static GameModeDef ShogiRaidOf(int level)
