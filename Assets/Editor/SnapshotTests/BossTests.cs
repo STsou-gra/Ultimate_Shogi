@@ -449,7 +449,7 @@ static partial class SnapshotSuite
             Check(fu.promoted, "攻撃: 攻撃したマスが敵陣なら成る");
             Check(s.bossEvents.Any(e => e.Type == BossEventType.Damaged && e.Amount == 1 && e.Hp == 29), "攻撃: ダメージの通知");
         }
-        // 駒の種類・成り・技・魔法でダメージが変わる
+        // 駒の種類・成り・技・魔法でダメージが変わる（魔法は Prototype の値。本番の値は TestRaidBalance で確かめる）
         {
             PieceType[] types = { PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook, PieceType.King };
             Check(types.Select(t => RaidRules.BossDamage(AKAONI, BossHit.OfPiece(t, false))).SequenceEqual(new[] { 1, 1, 2, 2, 2, 3, 3, 1 }), "ダメージ: 歩 1・香 1・桂 2・銀 2・金 2・角 3・飛 3・王 1");
@@ -549,7 +549,7 @@ static partial class SnapshotSuite
             Check(!PCell(s2, 3, 0).IsBroken && PCell(s2, 3, 5).IsBroken, "破壊砲: ボスのいるマスは壊さない");
             Check(!BoardSimulator.CanApply(s2, PMagic("Cannon", 4, 4)), "破壊砲: 王将のいる範囲は選べない");
         }
-        // ボム：3×3 がボスに重なれば 3
+        // ボム：3×3 がボスに重なれば 3（Prototype の値）
         {
             BoardSnapshot s = Raid(null, 1, null, new[] { "Bomb" });
             FreezeAi(s);
@@ -929,16 +929,32 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     //  状態の往復と決定性（boss.test.js「討伐任務：状態の往復と決定性」）
     // ------------------------------------------------------------
-    // Unity 版だけの調整（赤鬼王：HP 100・王将以外の駒の攻撃は 1 まで ／ 大将軍：HP 100）。この組だけ、本番の値のまま動かす
+    // Unity 版だけの調整（赤鬼王：HP 100・王将以外の駒の攻撃は 1 まで ／ 大将軍：HP 100 ／ 魔法のダメージ）。この組だけ、本番の値のまま動かす
     static void TestRaidBalance()
     {
         Check(AKAONI.Hp == 100 && AKAONI.AllyPieceDamageCap == 1, $"調整: 赤鬼王は HP 100・味方の駒は 1 まで（{AKAONI.Hp}・{AKAONI.AllyPieceDamageCap}）");
         BoardSnapshot s = RaidWith((PieceType.Rook, 4, 3));
         Check(s.boss.hp == 100 && s.boss.maxHp == 100, $"調整: HP 100 で始まる（{s.boss.hp}）");
         Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 2)) && s.boss.hp == 99 && PAt(s, 4, 3) != null, $"調整: 飛車の攻撃は 1・元のマスへ戻る（HP {s.boss.hp}）");
-        Check(RaidRules.BossDamage(AKAONI, BossHit.OfMagic("Meteor")) == 5 && RaidRules.BossDamage(AKAONI, BossHit.OfMagic("Sword")) == 2
-              && RaidRules.BossDamage(AKAONI, BossHit.OfSpecial(PieceType.Rook)) == 3 && RaidRules.BossDamage(AKAONI, BossHit.Snipe) == 2
-              && RaidRules.BossDamage(AKAONI, BossHit.Explosion) == 3, "調整: 魔法・必殺技・狙撃・爆発は変わらない");
+        Check(RaidRules.BossDamage(AKAONI, BossHit.OfSpecial(PieceType.Rook)) == 3 && RaidRules.BossDamage(AKAONI, BossHit.Snipe) == 2
+              && RaidRules.BossDamage(AKAONI, BossHit.Explosion) == 3, "調整: 必殺技・狙撃・爆発は Prototype のまま");
+        int[] magic = new[] { "Bow", "Bomb", "Sword", "Meteor", "Cannon", "BlackHole", "Shield" }.Select(id => RaidRules.BossDamage(AKAONI, BossHit.OfMagic(id))).ToArray();
+        Check(magic.SequenceEqual(new[] { 4, 4, 5, 12, 24, 1, 0 }), $"調整: 弓矢 4・ボム 4・剣 5・隕石 12・破壊砲 24・ブラックホール 1・盾 0（{string.Join("・", magic)}）");
+        Check(RaidRules.BossDamage(BossDefs.Hiryu, BossHit.OfMeteor(true)) == 24, "調整: 空へ落ちる隕石は 2 倍の 24");
+        BoardSnapshot cut = RaidWith((PieceType.King, 4, 3));
+        cut.players[0].energy = 100;
+        Check(BoardSimulator.Apply(cut, PMagic("Sword", 4, 3)) && cut.boss.hp == 95, $"調整: 剣で斬ると 5 減る（HP {cut.boss.hp}）");
+        BoardSnapshot fallen = RaidWith((PieceType.SilverGeneral, 4, 3));
+        fallen.players[0].energy = 100;
+        Check(BoardSimulator.Apply(fallen, PMagic("Meteor", 4, 3)) && fallen.boss.hp == 88, $"調整: 隕石が当たると 12 減る（HP {fallen.boss.hp}）");
+        BoardSnapshot beam = Raid(null, 1, null, new[] { "Cannon" });
+        beam.players[0].energy = 100;
+        Check(BoardSimulator.Apply(beam, PMagic("Cannon", 2, 4)) && beam.boss.hp == 76, $"調整: 破壊砲が当たると 24 減る（HP {beam.boss.hp}）");
+        BoardSnapshot thrown = Raid(null, 1, null, new[] { "Bomb" });
+        thrown.Remove(PAt(thrown, 4, 8)); // 爆弾を投げるのは王将だけなので、王将をボスの前へ
+        PPut(thrown, PieceType.King, 4, 4);
+        thrown.players[0].energy = 100;
+        Check(BoardSimulator.Apply(thrown, Own(MgTo("Bomb", 4, 4, 6, 4), P1)) && thrown.boss.hp == 96, $"調整: ボムが当たると 4 減る（HP {thrown.boss.hp}）");
         BoardSnapshot k = RaidWith((PieceType.King, 4, 3));
         Check(BoardSimulator.Apply(k, PMove(k, 4, 3, 4, 2)) && k.boss.hp == 99, $"調整: 王将の体当たりは 1（HP {k.boss.hp}）");
         Check(BossDefs.All.Where(b => b != AKAONI).All(b => b.AllyPieceDamageCap == 0), "調整: ほかのボスには上限がない");

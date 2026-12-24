@@ -90,6 +90,12 @@ static partial class SnapshotSuite
 
     public static string[] SuiteNames() => Suites.Select(x => x.name).ToArray();
 
+    // 魔法のダメージの Prototype の値（弓矢・ブラックホールは Prototype にないので、調整する前の値）
+    static readonly Dictionary<string, int> PrototypeMagicDamages = new Dictionary<string, int>
+    {
+        { "Sword", 2 }, { "Bomb", 3 }, { "Bow", 2 }, { "Meteor", 5 }, { "Cannon", 8 }, { "BlackHole", 1 },
+    };
+
     // 1 組を動かす。成功したら途中経過の文（Log）と確認の件数を返し、失敗が 1 件でもあれば SuiteFailedException を投げる
     // （文は失敗した確認の一覧と途中経過）。テストの途中の例外はそのまま投げる（作った GameObject は片付ける）
     public static string Run(string name, out int checkCount, out int failCount)
@@ -99,12 +105,15 @@ static partial class SnapshotSuite
         checks = fails = 0;
         failures.Clear();
         log.Clear();
-        // 赤鬼王の HP・味方の駒のダメージの上限は Unity 版だけの調整。ほかの組は Prototype の値（HP 30・上限なし）で確かめる（棋譜・ハッシュの照合のため）
+        // 赤鬼王の HP・味方の駒のダメージの上限・魔法のダメージは Unity 版だけの調整。本番の値で確かめるのは RaidBalance の組だけで、
+        // ほかの組は Prototype の値（HP 30・上限なし・PrototypeMagicDamages）で確かめる（棋譜・ハッシュの照合のため）
         int keepHp = BossDefs.Akaoni.Hp, keepCap = BossDefs.Akaoni.AllyPieceDamageCap;
+        Dictionary<string, int> keepMagic = RaidRules.MagicBossDamages;
         if (name != "RaidBalance")
         {
             BossDefs.Akaoni.Hp = 30;
             BossDefs.Akaoni.AllyPieceDamageCap = 0;
+            RaidRules.MagicBossDamages = PrototypeMagicDamages;
         }
         try
         {
@@ -114,6 +123,7 @@ static partial class SnapshotSuite
         {
             BossDefs.Akaoni.Hp = keepHp;
             BossDefs.Akaoni.AllyPieceDamageCap = keepCap;
+            RaidRules.MagicBossDamages = keepMagic;
             TestBoards.ReleaseAll();
         }
         checkCount = LastCheckCount = checks;
