@@ -111,7 +111,7 @@ public class KishiTutorialView : MonoBehaviour
     static bool Pad => PadInput.ShowPadLabelsFor(-1);
 
     // ルール説明を開くボタン・キーの表示名
-    static string RulesKey => Pad ? PadInput.Name(PadInput.Button.Menu) : "Tab";
+    static string RulesKey => Pad ? $"{PadInput.Name(PadInput.Button.Menu)} → ルール説明" : "Tab";
 
     void BuildPages()
     {
@@ -339,6 +339,11 @@ public class KishiTutorialView : MonoBehaviour
         if (isOpen)
         {
             UpdateModal();
+            return;
+        }
+        if (gameSystem.IsUserPaused)
+        {
+            hintUntil += Time.unscaledDeltaTime; // 一時停止中は、出ている助言の残り時間を減らさない
             return;
         }
         if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput) return;

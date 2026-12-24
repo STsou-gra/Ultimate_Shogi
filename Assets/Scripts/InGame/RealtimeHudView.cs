@@ -99,7 +99,7 @@ public class RealtimeHudView : MonoBehaviour
     private readonly StringBuilder bodyBuilder = new StringBuilder();
     private string shownPauseReason; // 一時停止の理由（前回の表示）。null なら一時停止のメニューの見出し
     private bool pauseTextShown;
-    const float PauseTitleY = 195f; // 一時停止のメニュー（PauseMenuView）の上に「一時停止中」を出す高さ
+    public const float PauseTitleY = 195f; // 一時停止のメニュー（PauseMenuView）の上に「一時停止中」を出す高さ
 
     void Awake()
     {

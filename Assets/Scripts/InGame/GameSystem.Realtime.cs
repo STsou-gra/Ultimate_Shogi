@@ -62,7 +62,7 @@ public partial class GameSystem
     public bool CanSeatOperate(InputSeat s)
     {
         if (s == null || !IsInTurn || isShowingOpening) return false;
-        if (!IsRealtime) return !IsCpuTurn;
+        if (!IsRealtime) return !IsCpuTurn && !IsPauseHeld;
         if (IsRealtimePaused || !s.Owner.HasValue) return false;
         if (seatControllers[(int)s.Owner.Value] != null) return false;
         return timeStop == null || timeStop.Owner == s.Owner.Value;
@@ -278,15 +278,22 @@ public partial class GameSystem
     //  一時停止
     // ------------------------------------------------------------
 
+    // どの戦闘型でも、対局中に止められる（オンライン対戦は相手がいるので止めない）。メニューは PauseMenuView。
+    //  ・合戦将棋型：時間（tick）と入力を止める。出ている演出は最後まで流れる
+    //  ・本将棋型（通常対局・棋士戦）：Time.timeScale を 0 にして、演出の途中・手番の交代の途中でもその場で止める。
+    //    入力・CPU の着手・棋譜の再生・棋士戦の実時間も止める（IsPauseHeld）
+    public bool CanPause => match != null && !IsOnlineMatch;
+
     private bool userPaused = false;
     public bool IsUserPaused => userPaused;
 
     // 再開した直後の 1 フレームも止めておく（一時停止のメニュー（PauseMenuView）で決定した Enter・A などを、対局の操作として読まないように）
     private int resumedFrame = -10;
     bool IsJustResumed => Time.frameCount <= resumedFrame + 1;
+    bool IsPauseHeld => userPaused || IsJustResumed;
 
     // 時間と入力を止めているか（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）
-    public bool IsRealtimePaused => IsRealtime && (userPaused || IsJustResumed || RulesOverlayView.IsBlockingInput || !Application.isFocused);
+    public bool IsRealtimePaused => IsRealtime && (IsPauseHeld || RulesOverlayView.IsBlockingInput || !Application.isFocused);
 
     // 止めている理由（HUD 用。止めていなければ ""）
     public string PauseReason
@@ -307,17 +314,28 @@ public partial class GameSystem
         // 案内文の読み替えはこの対局だけ（次のシーンに持ち越さない）
         if (HandUIManager.StatusFilter == (System.Func<string, string>)FilterSeatStatus) HandUIManager.StatusFilter = null;
         if (HandUIManager.StatusFilter == (System.Func<string, string>)FilterSharedStatus) HandUIManager.StatusFilter = null;
+        if (userPaused && !IsRealtime) Time.timeScale = 1f; // 止めたまま対局を終了した：次のシーンの時間を止めない
     }
 
     public void SetPaused(bool paused)
     {
-        if (!IsRealtime || !IsInTurn || SceneTransition.IsLeaving) return; // 対局を終了して画面が変わる間は、止めたままにする
+        if (!CanPause || !IsInTurn || SceneTransition.IsLeaving) return; // 対局を終了して画面が変わる間は、止めたままにする
         if (userPaused && !paused) resumedFrame = Time.frameCount;
         userPaused = paused;
+        if (!IsRealtime) Time.timeScale = paused ? 0f : replay != null ? replay.Speed : 1f;
         Debug.Log(paused ? "一時停止" : "再開");
     }
 
     public void TogglePause() => SetPaused(!userPaused);
+
+    // 一時停止・再開（Esc。ルール説明・棋譜メニュー・棋士戦の説明を閉じた Esc は数えない）。対局中の毎フレーム、手番の処理の前に呼ぶ
+    void HandlePauseKey()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame) return;
+        if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput || KishiTutorialView.IsBlockingInput) return;
+        TogglePause();
+    }
 
     // 一時停止のメニューの「モード選択に戻る」：対局を途中で終了して（結果は残さない）、モードを選ぶ画面へ移る。
     // 通常対局は対戦モードの画面、討伐任務（と展示の「討伐任務だけ」）は討伐任務のカードがあるタイトル画面
@@ -327,7 +345,7 @@ public partial class GameSystem
         Debug.Log("対局を終了して、モード選択に戻ります");
         foreach (CpuPlayer cpu in FindObjectsByType<CpuPlayer>(FindObjectsSortMode.None)) cpu.CancelThinking();
         MatchSetup.Seed = null; // 次の対局の乱数は新しくする
-        SceneTransition.Load(IsRaid || ExhibitionConfig.RaidOnly ? SceneNames.Title : SceneNames.ModeSelect);
+        SceneTransition.Load(IsRaid || IsShogiBoss || ExhibitionConfig.RaidOnly ? SceneNames.Title : SceneNames.ModeSelect);
     }
 
     // ------------------------------------------------------------
@@ -393,12 +411,6 @@ public partial class GameSystem
     void HandleRealtimeUpdate()
     {
         Keyboard keyboard = Keyboard.current;
-
-        // 一時停止（Esc。ルール説明・棋譜メニューを閉じた Esc は数えない）
-        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !RulesOverlayView.IsBlockingInput && !KifuMenuView.IsBlockingInput)
-        {
-            TogglePause();
-        }
 
         // 両方の席の入力（キーを押した席を操作中にする。対象選択中の席は、範囲の表示を更新するため毎フレーム見る。
         // 王将の直接操作の席（討伐任務）は、スティックを倒し続けている間も王将・カーソルを動かすので毎フレーム見る）

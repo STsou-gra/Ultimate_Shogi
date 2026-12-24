@@ -177,7 +177,7 @@ public partial class GameSystem
     {
         // 成りの選択中・スキルや狙撃の対象選択中・演出中は使えない
         if (isWaitingForPromoteChoice || IsSelectingSkillTarget || isSelectingSnipeTarget || IsBusy) return;
-        if (!IsInTurn || IsCpuTurn || IsReplaying || IsRealtimePaused) return;
+        if (!IsInTurn || IsCpuTurn || IsReplaying || IsPauseHeld || IsRealtimePaused) return;
 
         // 自分のターンであるかチェック
         PlayerType activePlayer = ActiveSide;

@@ -65,6 +65,7 @@ public partial class GameSystem
         // 棋譜の再生の終わり（EndReplay）などで速さが戻されても続くよう、毎フレーム設定する。処理落ちの 1 フレームで演出を飛ばさないよう上限を付ける
         for (float t = 0f; t < KingFallSlowmoSec; t += Mathf.Min(Time.unscaledDeltaTime, 0.1f))
         {
+            while (userPaused && !IsRealtime) yield return null; // 本将棋型の一時停止中は、時間を止めたまま待つ
             Time.timeScale = KingFallTimeScale;
             yield return null;
         }

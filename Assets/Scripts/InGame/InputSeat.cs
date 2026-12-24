@@ -86,7 +86,7 @@ public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Snipe
 //   RT を押しながら A・B・X・Y・RB：魔法 1〜5（編成の枠の順）
 //   LT を押しながら十字キー：錬成するレシピを選ぶ　LT を押しながら A：錬成
 //   （LT・RT を押している間は、ほかのボタンと十字キーはふだんの操作にならない）
-//   Menu は合戦将棋型では一時停止、本将棋型ではルール説明（RulesOverlayView）。成らないの J に当たるボタンはない（十字キーで「成らない」を選んで A）
+//   Menu は一時停止（RulesOverlayView が読む）。成らないの J に当たるボタンはない（十字キーで「成らない」を選んで A）
 // どのパッドを読むかは PadSlot（合戦将棋型の 2 人対戦は先手 0・後手 1。ほかは -1 = どのパッドでも）
 public class SeatKeys
 {

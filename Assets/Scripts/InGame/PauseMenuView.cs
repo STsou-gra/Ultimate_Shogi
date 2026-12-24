@@ -4,18 +4,21 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using TMPro;
 
-// 一時停止中のメニュー（合戦将棋型・討伐任務。GameSystem.IsUserPaused の間だけ出す）。
+// 一時停止中のメニュー（どの戦闘型でも。GameSystem.IsUserPaused の間だけ出す。オンライン対戦にはない）。
 //  ・「対局に戻る」：再開する
 //  ・「ルール説明」：ルール説明（RulesOverlayView）を上に開く。閉じるとこのメニューに戻る
 //  ・「モード選択に戻る」：対局を終了して（結果は残さない）、モードを選ぶ画面へ移る。通常対局は対戦モードの画面（ModeSelect）、
-//    討伐任務はタイトル画面（GameTitle。討伐任務のカードがある画面）
+//    討伐任務・棋士戦はタイトル画面（GameTitle。討伐任務のカードがある画面）
 // 開くたびに「対局に戻る」を選んだ状態から始める（間違って対局を終了しないように）。選んでいるものは黄色で大きく、ほかは小さく出す。
 // 操作：キーボード（↑ ↓・W S で選ぶ・Enter / Space で決定・Esc で対局に戻る）、パッド（十字キー・スティックで選んで A、B・Menu で対局に戻る）、マウス。
 //      一時停止の開始と再開の Esc は GameSystem.Realtime.cs、Menu は RulesOverlayView が読む
-// 部品は実行時に作る（RealtimeHudView.Begin から Create）。暗幕と「一時停止中」の文字は RealtimeHudView の PauseOverlay
+// 部品は実行時に作る。合戦将棋型は RealtimeHudView.Begin から作り、暗幕・「一時停止中」の文字・「一時停止」ボタンは RealtimeHudView のものを使う。
+// 本将棋型は GameSystem.Start から作り、その 3 つもここで作る（ボタンは画面の左下の「棋譜」「ルール」の右）
 public class PauseMenuView : MonoBehaviour
 {
-    const int CanvasOrder = 56;          // RealtimeHudCanvas（55）の暗幕より手前、ルールのボタン（60）より奥
+    const int CanvasOrder = 56;          // 合戦将棋型：RealtimeHudCanvas（55）の暗幕より手前、ルールのボタン（60）より奥
+    const int TurnCanvasOrder = 510;     // 本将棋型：途中で止まったカットイン（500）より手前、ルール説明・棋譜メニュー（1000）より奥
+    const int PauseButtonOrder = 60;     // 本将棋型の「一時停止」ボタン（「棋譜」「ルール」のボタンと同じ）
     const float FocusedScale = 1.15f;    // 選んでいるものの大きさ
     const float UnfocusedScale = 0.8f;   // 選んでいないものの大きさ
     const float ScaleSpeed = 14f;        // 大きさが変わる速さ
@@ -29,6 +32,7 @@ public class PauseMenuView : MonoBehaviour
     Canvas canvas;
     Button[] buttons;
     TextMeshProUGUI help;
+    TextMeshProUGUI pauseLabel; // 本将棋型の「一時停止」ボタンの文字（合戦将棋型は null）
     int focus;
     int hovered = -1;       // マウスが乗っているボタン（なければ -1）
     bool waitPadNeutral;    // 開いたときにスティック・十字キーを倒していたら、離すまで方向を読まない（倒しっぱなしの繰り返しで選択が動かないように）
@@ -49,8 +53,10 @@ public class PauseMenuView : MonoBehaviour
     void Build()
     {
         RuntimeUi.EnsureEventSystem();
-        canvas = RuntimeUi.CreateCanvas("PauseMenuCanvas", transform, CanvasOrder);
+        bool turnBased = !gameSystem.IsRealtime;
+        canvas = RuntimeUi.CreateCanvas("PauseMenuCanvas", transform, turnBased ? TurnCanvasOrder : CanvasOrder);
         TMP_FontAsset font = RuntimeUi.LoadFont();
+        if (turnBased) BuildTurnBasedParts(font);
         buttons = new[]
         {
             NewButton("PauseResumeButton", "対局に戻る", 30f, Resume, font),
@@ -61,6 +67,32 @@ public class PauseMenuView : MonoBehaviour
         help.rectTransform.sizeDelta = new Vector2(1400f, 50f);
         help.rectTransform.anchoredPosition = new Vector2(0f, -360f);
         canvas.gameObject.SetActive(false);
+    }
+
+    // 本将棋型だけの部品：暗幕（後ろのボタンを押せないようにする）・「一時停止中」の文字・「一時停止」ボタン
+    void BuildTurnBasedParts(TMP_FontAsset font)
+    {
+        Image dim = RuntimeUi.CreatePanel("Dim", canvas.transform, RuntimeUi.WithAlpha(Color.black, 0.6f), false);
+        RuntimeUi.Stretch(dim.rectTransform, Vector2.zero, Vector2.zero);
+        TextMeshProUGUI title = RuntimeUi.CreateText("Title", canvas.transform, "一時停止中", 96f, Color.white, TextAlignmentOptions.Center, font);
+        title.rectTransform.sizeDelta = new Vector2(1400f, 130f);
+        title.rectTransform.anchoredPosition = new Vector2(0f, RealtimeHudView.PauseTitleY);
+
+        Canvas buttonCanvas = RuntimeUi.CreateCanvas("PauseButtonCanvas", transform, PauseButtonOrder);
+        Button b = RuntimeUi.CreateButton("PauseButton", buttonCanvas.transform, RuntimeUi.GrayButton, "", 24f, font, out pauseLabel);
+        RuntimeUi.Place((RectTransform)b.transform, Vector2.zero, new Vector2(268f, 20f), new Vector2(112f, 138f));
+        b.onClick.AddListener(() =>
+        {
+            RuntimeUi.ClearUiSelection();
+            gameSystem.TogglePause();
+        });
+        RefreshPauseLabel();
+    }
+
+    void RefreshPauseLabel()
+    {
+        helpPad = PadInput.ShowPadLabels;
+        if (pauseLabel != null) pauseLabel.text = $"一時停止\n[{(helpPad ? PadInput.Name(PadInput.Button.Menu) : "Esc")}]";
     }
 
     Button NewButton(string name, string label, float y, int index, TMP_FontAsset font)
@@ -93,10 +125,10 @@ public class PauseMenuView : MonoBehaviour
             else canvas.gameObject.SetActive(false);
             return; // 開いたフレームのキーは読まない
         }
+        if (helpPad != PadInput.ShowPadLabels) RefreshHelp();
         if (!show) return;
 
         AnimateScale();
-        if (helpPad != PadInput.ShowPadLabels) RefreshHelp();
         if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput || SceneTransition.IsLeaving) return;
 
         // マウスは動かしたときだけ選ぶ（開いた場所にたまたまカーソルがあっても、「対局に戻る」のままにする）
@@ -151,7 +183,7 @@ public class PauseMenuView : MonoBehaviour
 
     void RefreshHelp()
     {
-        helpPad = PadInput.ShowPadLabels;
+        RefreshPauseLabel();
         help.text = helpPad
             ? $"{PadInput.DirName}の上下で選んで A で決定 ／ B・{PadInput.Name(PadInput.Button.Menu)} で対局に戻る"
             : "↑ ↓ で選んで Enter で決定 ／ Esc で対局に戻る（マウスでも選べます）";

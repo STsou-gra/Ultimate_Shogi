@@ -11,7 +11,7 @@ using TMPro;
 // ルール説明のオーバーレイ（Prototype の src/scenes/RulesScene.js の showRules）。
 //
 //  ・画面の左下に「ルール [Tab]」ボタン。押す（Tab キー）と、対局の上にルール説明を重ねて開く。
-//    パッドは Menu。ただし合戦将棋型の対局中の Menu は一時停止で、そのメニュー（PauseMenuView）の「ルール説明」から開く
+//    パッドは Menu。ただし対局中の Menu は一時停止で、そのメニュー（PauseMenuView）の「ルール説明」から開く
 //  ・上のタブでページを切り替え（← → / A D でも可）。長いページはスクロール（ホイール / ↑ ↓ / W S）
 //  ・閉じる：Tab・Esc・Space・「閉じる」ボタン・枠の外をクリック
 //  ・開いている間は対局の操作（カーソル・決定・取消・各キー）を受け付けない（IsBlockingInput）
@@ -103,8 +103,8 @@ public class RulesOverlayView : MonoBehaviour
         overlayCanvas.gameObject.SetActive(false);
     }
 
-    // Menu が一時停止になる対局中か（合戦将棋型・討伐任務。本将棋型・棋士戦と、対局のほかの画面の Menu はルール説明を開く）
-    bool MenuPauses => gameSystem != null && gameSystem.IsRealtime;
+    // Menu が一時停止になる対局中か（オンライン対戦と、対局のほかの画面の Menu はルール説明を開く）
+    bool MenuPauses => gameSystem != null && gameSystem.CanPause;
 
     bool labelPad, labelPauses; // 今の案内を作ったときの値
 
@@ -133,7 +133,7 @@ public class RulesOverlayView : MonoBehaviour
         if (active == this) active = null;
     }
 
-    // パッド：Menu で開く（合戦将棋型の対局中は一時停止）・閉じる、B でも閉じる、LB・RB・十字キーの左右でページ、十字キーの上下・右スティックでスクロール
+    // パッド：Menu で開く（対局中は一時停止）・閉じる、B でも閉じる、LB・RB・十字キーの左右でページ、十字キーの上下・右スティックでスクロール
     void Update()
     {
         Keyboard keyboard = Keyboard.current;
@@ -143,8 +143,9 @@ public class RulesOverlayView : MonoBehaviour
 
         if (!isOpen)
         {
-            // 合戦将棋型の対局中：パッドの Menu は一時停止・再開（キーボードの Esc と同じ）。棋譜メニューを開いている間は何もしない
-            if (padToggle && MenuPauses && gameSystem.IsInTurn)
+            // 対局中：パッドの Menu は一時停止・再開（キーボードの Esc と同じ）。棋譜メニューを開いている間は何もしない。
+            // 棋士戦の始めの説明（KishiTutorialView）を開いている間は、その上にルール説明を開く
+            if (padToggle && MenuPauses && gameSystem.IsInTurn && !KishiTutorialView.IsBlockingInput)
             {
                 if (!KifuMenuView.IsBlockingInput) gameSystem.TogglePause();
                 return;

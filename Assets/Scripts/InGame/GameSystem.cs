@@ -336,6 +336,7 @@ public partial class GameSystem : MonoBehaviour
         {
             // 本将棋型：パッドで操作しているときは、案内文のキーの名前をパッドのボタン名に読み替える
             HandUIManager.StatusFilter = FilterSharedStatus;
+            if (CanPause) PauseMenuView.Create(this, transform); // 合戦将棋型は RealtimeHudView が作る
         }
     }
 
@@ -361,6 +362,7 @@ public partial class GameSystem : MonoBehaviour
                 break;
             case GameState.Player1Turn:
             case GameState.Player2Turn:
+                HandlePauseKey(); // 一時停止（GameSystem.Realtime.cs）
                 if (IsRealtime) HandleRealtimeUpdate(); // 合戦将棋型：両方の席の入力 → 固定刻みで時間を進める
                 else HandleTurnUpdate();
                 break;
@@ -408,6 +410,9 @@ public partial class GameSystem : MonoBehaviour
 
         // ルール説明・棋譜メニュー・棋士戦の説明を開いている間（と閉じた直後）は操作しない
         if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput || KishiTutorialView.IsBlockingInput) return;
+
+        // 一時停止中（と再開した直後）は操作しない
+        if (IsPauseHeld) return;
 
         // 棋譜の再生中は操作しない（行動は再生が出す）
         if (IsReplaying) return;
@@ -746,13 +751,13 @@ public partial class GameSystem : MonoBehaviour
 
     public void OnPromoteConfirmYes()
     {
-        if (!isWaitingForPromoteChoice) return;
+        if (!isWaitingForPromoteChoice || IsPauseHeld) return;
         ResolvePromotionChoice(true);
     }
 
     public void OnPromoteConfirmNo()
     {
-        if (!isWaitingForPromoteChoice) return;
+        if (!isWaitingForPromoteChoice || IsPauseHeld) return;
         ResolvePromotionChoice(false);
     }
 
@@ -941,7 +946,7 @@ public partial class GameSystem : MonoBehaviour
         get
         {
             if (!IsInTurn || IsBusy || isWaitingForPromoteChoice || IsSelectingSkillTarget || IsReplaying) return false;
-            if (IsRealtimePaused) return false; // 合戦将棋型の一時停止中（ルール説明・ウィンドウが非アクティブを含む）
+            if (IsPauseHeld || IsRealtimePaused) return false; // 一時停止中（合戦将棋型はルール説明・ウィンドウが非アクティブを含む）
             if (IsOnlineMatch && CurrentPlayer.PlayerType != NetworkManager.Instance.MyPlayerType) return false;
             if (IsCpuTurn) return false; // CPU の手番は人が操作できない（GameSystem.Cpu.cs）
             return true;

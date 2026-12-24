@@ -305,8 +305,8 @@ public partial class GameSystem
             return;
         }
 
-        // ルール説明・棋譜メニューを開いている間は進めない
-        if (RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput) return;
+        // 一時停止中・ルール説明・棋譜メニューを開いている間は進めない
+        if (IsPauseHeld || RulesOverlayView.IsBlockingInput || KifuMenuView.IsBlockingInput) return;
         r.Wait -= Time.deltaTime;
         if (r.Wait > 0f) return;
 
@@ -388,7 +388,7 @@ public partial class GameSystem
         if (replay == null) return;
         replay = null;
         DetachRealtimeReplay();
-        Time.timeScale = 1f;
+        Time.timeScale = userPaused && !IsRealtime ? 0f : 1f; // 本将棋型の一時停止中に再生を止めても、時間は止めたまま
         KifuSession.LastReplayResult = result.Message;
         if (result.Ok) Debug.Log($"[Kifu] {result.Message}");
         else Debug.LogWarning($"[Kifu] {result.Message}");

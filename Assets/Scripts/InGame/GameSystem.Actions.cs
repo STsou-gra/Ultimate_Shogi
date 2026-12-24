@@ -68,6 +68,7 @@ public partial class GameSystem
             return true;
         }
 
+        if (IsPauseHeld) return false; // 本将棋型の一時停止中
         if (IsOnlineMatch && SendToServer(plan)) return true;
         ExecutePlan(plan);
         return true;

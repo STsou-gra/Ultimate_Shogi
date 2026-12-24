@@ -131,13 +131,13 @@ public partial class GameSystem
 
     private float shogiPlaySec; // 棋士戦にかかった実時間（秒）
 
-    // 棋士戦の実時間を数える（棋士が考えている間・演出の間も含む）。対局開始の演出の間と、説明・ルール・棋譜メニューを開いている間は止める
+    // 棋士戦の実時間を数える（棋士が考えている間・演出の間も含む）。対局開始の演出の間と、一時停止中・説明・ルール・棋譜メニューを開いている間は止める
     IEnumerator CountShogiPlayTime()
     {
         while (currentState != GameState.GameOver)
         {
             yield return null;
-            if (IsInTurn && !isShowingOpening && !RulesOverlayView.IsBlockingInput && !KifuMenuView.IsBlockingInput && !KishiTutorialView.IsBlockingInput)
+            if (IsInTurn && !isShowingOpening && !userPaused && !RulesOverlayView.IsBlockingInput && !KifuMenuView.IsBlockingInput && !KishiTutorialView.IsBlockingInput)
                 shogiPlaySec += Time.unscaledDeltaTime;
         }
     }
