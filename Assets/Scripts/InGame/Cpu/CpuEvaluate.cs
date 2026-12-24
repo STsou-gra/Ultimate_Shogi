@@ -62,6 +62,7 @@ public static class CpuEvaluate
     const double WEnergy = 0.2;        // エナジー 1 あたり
     const double WShield = 0.3;        // 盾の駒 1 つ（取られそうな駒を守る効果は hanging で別に入る）
     const double WCounter = 0.5;       // カウンターの駒 1 つ（取りを無効にして反撃する。hanging でも盾と同じく取られない駒として扱う）
+    const double WInvincible = 2;      // 無敵の駒 1 つ（取られず、攻撃をはね返す。移動範囲も 2 倍だが、それは mobility・hanging に入る）
     const double WPhalanx = 1.5;       // ファランクスの駒 1 つ
     const double WSpecial = 0.6;       // 必殺技が使える駒 1 つ
     const double WTranscendent = 4;    // 超常魔法が解放されていて、まだ使っていない
@@ -105,6 +106,7 @@ public static class CpuEvaluate
             score += sign * PieceValue(p);
             if (p.shield) score += sign * WShield;
             if (p.counter) score += sign * WCounter;
+            if (p.IsInvincible) score += sign * WInvincible;
             if (p.phalanx) score += sign * WPhalanx;
             if (IsSpecialReady(s, p)) score += sign * WSpecial;
             bool[] map = attacks[p.owner];
@@ -144,7 +146,7 @@ public static class CpuEvaluate
         double best = 0;
         foreach (SnapshotPiece p in s.pieces)
         {
-            if (p.Owner != waiting || p.shield || p.counter) continue;
+            if (p.Owner != waiting || p.shield || p.counter || p.IsInvincible) continue;
             if (p.IsGiant && p.hp > 1) continue; // 巨人は HP 1 のときだけ取られる
             bool attacked = false;
             foreach (MatchSquare c in p.Footprint())
@@ -205,7 +207,7 @@ public static class CpuEvaluate
         foreach (SnapshotPiece p in s.pieces)
         {
             if (p.Owner != PlayerType.Player1) continue;
-            if (telegraph && InCells(ai.cells, p))
+            if (telegraph && !p.IsInvincible && InCells(ai.cells, p))
             {
                 score -= p.type == PieceType.King ? WTelegraphKing : WTelegraph * System.Math.Max(0.5, PieceValue(p)) * (p.shield ? 0.3 : 1);
             }
@@ -269,6 +271,6 @@ public static class CpuEvaluate
             if (king != null) return false; // 王将が 2 枚以上：1 枚取られても負けではない
             king = p;
         }
-        return king != null && attacks[GameHelper.CalcPanelNum(king.x, king.y)];
+        return king != null && !king.IsInvincible && attacks[GameHelper.CalcPanelNum(king.x, king.y)];
     }
 }

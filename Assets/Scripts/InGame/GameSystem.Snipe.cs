@@ -174,7 +174,8 @@ public partial class GameSystem
         Debug.Log($"狙撃！ ({sniper.X}, {sniper.Y}) → ({tx}, {ty}) の {HandUIManager.GetJapaneseName(target.type)}");
         pendingActionFxTime = Mathf.Max(pendingActionFxTime, SnipeImpactDelay + SnipeAfterDelay);
         // 盾・カウンターで防がれる（「SNIPE!」を出さない）。時間停止中は盾・カウンターの判定も時間が動き出してから
-        bool guarded = !explosive && (target.hasShield || target.hasCounter) && target.player != sniper.player && timeStop == null;
+        bool invincible = !explosive && PieceRules.IsInvincible(target); // 無敵なら、時間停止中でも弾が狙撃手に返る
+        bool guarded = invincible || (!explosive && (target.hasShield || target.hasCounter) && target.player != sniper.player && timeStop == null);
         bool countered = guarded && target.hasCounter;
         Sniped?.Invoke(new SnipeShot(sniper.player, sniper, new Vector2Int(sniper.X, sniper.Y), new Vector2Int(tx, ty), target.type, explosive, SnipeImpactDelay, guarded));
 
@@ -193,7 +194,8 @@ public partial class GameSystem
             captureFxDelay = 0f;
             ResolveCountersAfterAction(); // カウンターに無効にされたら、狙撃手が前方 1×3 にいれば反撃される
         }
-        ShowStatus(timeStop != null ? (explosive ? "【狙撃】 火薬を撃ち抜いた！" : $"【狙撃】 {targetName}を撃ち抜いた！")
+        ShowStatus(invincible ? $"【狙撃】 無敵の{targetName}が弾をはね返した！"
+            : timeStop != null ? (explosive ? "【狙撃】 火薬を撃ち抜いた！" : $"【狙撃】 {targetName}を撃ち抜いた！")
             : explosive ? "【狙撃】 火薬を撃ち抜いた！ 大爆発！"
             : captured ? $"【狙撃】 {targetName}を撃ち抜いた！"
             : PieceRules.IsWallPiece(target.type) ? (target.hp > 0 ? $"【狙撃】 {targetName}に命中！（残り HP {target.hp}）" : $"【狙撃】 {targetName}を崩した！")

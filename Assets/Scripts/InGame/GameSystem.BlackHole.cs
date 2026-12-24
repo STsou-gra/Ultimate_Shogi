@@ -26,6 +26,7 @@ public partial class GameSystem
     // 開いているブラックホールを 1 tick 進める（合戦将棋型）。1 つでも開いていたら true
     bool TickBlackHoles()
     {
+        EraseBlackHolesNearInvincible();
         if (match.BlackHoles.Count == 0) return false;
         for (int i = 0; i < match.BlackHoles.Count;)
         {
@@ -44,6 +45,7 @@ public partial class GameSystem
     bool SwallowOpenHoles()
     {
         if (match == null || IsRealtime || timeStop != null || !IsInTurn) return false;
+        EraseBlackHolesNearInvincible();
         int n = 0;
         foreach (BlackHoleField hole in match.BlackHoles) n += SwallowPieces(hole.x, hole.y) + SwallowCells(hole.x, hole.y);
         if (n > 0) Debug.Log($"ブラックホールが {n} つ飲み込んだ");

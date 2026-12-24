@@ -70,6 +70,13 @@ public static partial class BoardSimulator
     static bool IsKingAttack(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
         if (p == null || p.type != PieceType.King) return false;
+        if (IsAttackSquare(s, p, x, y)) return true;
+        // 無敵の王将は、通るマスの相手の駒・壁にも攻撃が当たる
+        return p.IsInvincible && InvincibleRules.Path(p.type, p.promoted, p.x, p.y, x, y).Exists(c => IsAttackSquare(s, p, c.x, c.y));
+    }
+
+    static bool IsAttackSquare(BoardSnapshot s, SnapshotPiece p, int x, int y)
+    {
         if (s.BossAt(x, y) || s.CanHitWall(x, y)) return true;
         SnapshotPiece target = s.At(x, y);
         return target != null && target.owner != p.owner;
@@ -173,6 +180,7 @@ public static partial class BoardSimulator
         if (TickBlackHoles(s) && ResolveKingLoss(s)) return;
         IgniteDue(s, s.clockTime);
         ExtinguishExpired(s, s.clockTime);
+        ExpireInvincible(s, s.clockTime);
 
         // 自動行動・世界の終わり・解放は、必殺技・魔法を知っているスナップショットだけ
         if (s.skillsKnown)

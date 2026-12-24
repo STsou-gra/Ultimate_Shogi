@@ -147,6 +147,7 @@ public static class MatchSnapshotIO
             undead = piece.isUndead,
             wing = piece.hasWing,
             counter = piece.hasCounter,
+            invincibleUntil = piece.invincibleUntil,
             held = held,
             hp = PieceRules.IsGiant(piece.type) || PieceRules.IsWallPiece(piece.type) ? piece.hp : 0,
             cooldownUntil = piece.cooldownUntilTick,
@@ -283,6 +284,7 @@ public static class MatchSnapshotIO
         piece.hasPhalanx = ps.phalanx;
         piece.hasWing = ps.wing;
         piece.hasCounter = ps.counter;
+        piece.invincibleUntil = ps.invincibleUntil;
         piece.cooldownUntilTick = ps.cooldownUntil;
         piece.minion = ps.Minion;
         piece.serial = ps.serial;

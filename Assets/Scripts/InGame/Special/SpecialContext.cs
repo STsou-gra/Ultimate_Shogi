@@ -31,7 +31,7 @@ public class SpecialContext
 
     // 次に倒される駒の演出用（SpecialMoveFx が GameSystem.PieceDefeated で読む）
     public float HitTime { get; private set; }           // 倒される瞬間
-    public Vector2Int HitDirection { get; private set; } // 飛ばされる向き（(0,0) ならその場で落ちて消える）
+    public Vector2Int HitDirection { get; internal set; } // 飛ばされる向き（(0,0) ならその場で落ちて消える）
 
     public SpecialContext(GameSystem system, GameBoard board, GamePiece caster, SpecialMoveFx fx)
     {
@@ -205,6 +205,14 @@ public class SpecialContext
             GameSystem.AttackBossByStep(p, tx, ty, viaEffect);
             return null;
         }
+        if (PieceRules.IsInvincible(p))
+        {
+            // 無敵の駒：壁・防壁は一撃で壊して入る（時間停止中の防壁だけは、下で攻撃の予定にして元のマスに残る）
+            HitTime = arrive;
+            HitDirection = dir;
+            GameSystem.SmashObstacle(p, tx, ty);
+            target = PieceAt(tx, ty);
+        }
         if (IsWall(tx, ty))
         {
             // 壁へ入ろうとした → 壁を攻撃して（耐久 -1）、元のマスに残る
@@ -245,10 +253,10 @@ public class SpecialContext
             HitDirection = dir;
             if (!GameSystem.CapturePiece(target, p.player, p))
             {
-                // 取りが防がれた（盾など）：ぶつかって元のマスへ戻る
-                if (Fx != null) Fx.Bump(p, dir, Time);
+                // 取りが防がれた（盾など）：ぶつかって元のマスへ戻る。無敵の駒を攻撃したら、はね返されて自分が倒れることがある
+                if (Fx != null && IsAlive(p)) Fx.Bump(p, dir, Time);
                 Time = arrive;
-                return null;
+                return IsAlive(p) ? (bool?)null : false;
             }
         }
 
@@ -320,6 +328,8 @@ public class SpecialContext
             if (!Capture(q, dir) && Fx != null) Fx.Bump(q, dir, Time);
             return;
         }
+
+        if (PieceRules.IsInvincible(q)) return; // 無敵の駒は押し出されない
 
         GamePiece d = PieceAt(tx, ty);
         if (!IsBlockedFor(q, tx, ty) && (d == null || PieceRules.Detonates(q, d)))

@@ -172,7 +172,8 @@ public partial class GameSystem
         if (timeStop == null || piece == null) return;
         GamePiece target = gameBoard.GetPieceAt(toX, toY);
         // 相手の巨人への攻撃は、その場で跳ね返る（攻撃は予定になる。Prototype の play.js の attackGiant は移動を記録しない）
-        if (target != null && target != piece && target.player != piece.player && PieceRules.IsGiant(target)) return;
+        // 無敵の駒への攻撃も、その場で防がれて跳ね返る
+        if (target != null && target != piece && target.player != piece.player && (PieceRules.IsGiant(target) || PieceRules.IsInvincible(target))) return;
         timeStop.Moves.Add(new TimeStopMove
         {
             Piece = piece,

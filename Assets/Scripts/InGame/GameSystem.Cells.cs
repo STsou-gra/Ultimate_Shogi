@@ -148,6 +148,11 @@ public partial class GameSystem
         BoardCells cells = Cells;
         BoardCell cell = cells != null ? cells.At(x, y) : null;
         if (piece == null || cell == null) return true;
+        if (PieceRules.IsInvincible(piece))
+        {
+            ClearCell(x, y); // 無敵の駒は炎上・落とし穴・ブラックホールを消す（時間停止中もその場で）
+            return true;
+        }
         if (PieceRules.HasWing(piece)) return true;
         if (PieceRules.IsGiant(piece)) return EnterGiantCells(piece, GameBoard.Footprint(piece, piece.X, piece.Y)); // 巨人は占めるマス全部を見る
 

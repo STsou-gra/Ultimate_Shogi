@@ -57,7 +57,8 @@ public partial class GameSystem
     bool WillBeDestroyedEntering(GamePiece piece, int x, int y)
     {
         GamePiece target = gameBoard.GetPieceAt(x, y);
-        return target != null && target != piece && PieceRules.Detonates(piece, target) && PieceRules.IsDestroyedByExplosion(piece.type);
+        return target != null && target != piece && PieceRules.Detonates(piece, target) && PieceRules.IsDestroyedByExplosion(piece.type)
+            && !PieceRules.IsInvincible(piece);
     }
 
     // 駒が移動先に着くまでの秒数（爆発の見た目を合わせる。PieceMoveAnimator の既定の長さ）

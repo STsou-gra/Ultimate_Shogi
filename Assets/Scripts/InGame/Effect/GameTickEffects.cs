@@ -81,6 +81,10 @@ public class GameTickEffects : MonoBehaviour
         public SpriteRenderer counterGlow;
         public SpriteRenderer counterFace;
         public float counterAge;           // 輪が現れてからの秒数（現れる演出用）
+        public Transform invincible;       // 無敵の虹色の光（後ろの光・手前の輪）
+        public SpriteRenderer invincibleGlow;
+        public SpriteRenderer invincibleRing;
+        public float invincibleAge;        // 光が現れてからの秒数（現れる演出用）
         public Transform spear;
         public SpriteRenderer spearGlow;
         public SpriteRenderer spearFace;
@@ -216,7 +220,8 @@ public class GameTickEffects : MonoBehaviour
             bool shielded = piece.hasShield || Time.time < piece.barrierHoldUntil;
             bool bird = PieceRules.IsWingType(piece.type);
             bool countering = piece.hasCounter || Time.time < piece.counterHoldUntil;
-            bool needsFx = piece.isSpecialReady || piece.hasFuse || piece.hasScope || shielded || countering || piece.hasPhalanx || piece.isUndead || piece.hasWing || bird;
+            bool invincible = PieceRules.IsInvincible(piece);
+            bool needsFx = piece.isSpecialReady || piece.hasFuse || piece.hasScope || shielded || countering || invincible || piece.hasPhalanx || piece.isUndead || piece.hasWing || bird;
             PieceFx fx;
             if (!pieceFx.TryGetValue(piece, out fx))
             {
@@ -333,6 +338,23 @@ public class GameTickEffects : MonoBehaviour
             else if (fx.counter != null && fx.counter.gameObject.activeSelf)
             {
                 fx.counter.gameObject.SetActive(false);
+            }
+
+            // 無敵（超常魔法「無敵」）：色の変わり続ける虹色の光をまとい、光の粒をまき散らす
+            if (invincible)
+            {
+                UpdateInvincible(piece, fx, dt);
+                if (Random.value < dt * 14f)
+                {
+                    Vector2 pos = (Vector2)piece.transform.position + ScreenOffset(Random.Range(-28f, 28f), Random.Range(-28f, 28f));
+                    particles.Spawn(fxLayer, pos, ScreenVelocity(Random.Range(-20f, 20f), Random.Range(-60f, -15f)),
+                        Pick(MagicFx.InvincibleColors), Random.Range(0.4f, 0.8f), GlowScale(Random.Range(0.1f, 0.22f)), ORDER_FX,
+                        drag: 1f);
+                }
+            }
+            else if (fx.invincible != null && fx.invincible.gameObject.activeSelf)
+            {
+                fx.invincible.gameObject.SetActive(false);
             }
 
             // ファランクスの槍（Prototype の pieceView.js の spear・Game.tick・events.js の phalanxGiven / phalanxStep）。
@@ -777,9 +799,41 @@ public class GameTickEffects : MonoBehaviour
         fx.auraRing = CreateChildSprite(fx.aura, "Ring", ringSprite, order, new Vector2(0.95f, 1.03f));
     }
 
-    // 時間停止中に置かれた鳥・翼状態になった駒にも、止まったままの翼を出す（羽ばたきは時間が動き出してから）
+    // 無敵の光。色は約 1 秒で虹を一周し、切れる間際（本将棋型は最後のターン、合戦将棋型は最後の 2 秒）は点滅する
+    void UpdateInvincible(GamePiece piece, PieceFx fx, float dt)
+    {
+        if (fx.invincible == null) CreateInvincible(piece, fx);
+        if (!fx.invincible.gameObject.activeSelf)
+        {
+            fx.invincible.gameObject.SetActive(true);
+            fx.invincibleAge = 0f;
+        }
+        fx.invincibleAge += dt;
+        float appear = Mathf.Clamp01(fx.invincibleAge / 0.4f);
+        float hue = worldTime * 1.1f + piece.GetInstanceID() * 0.13f;
+        float beat = 0.5f + 0.5f * Mathf.Sin(worldTime * 9f);
+        bool ending = gameSystem != null && gameSystem.InvincibleRemaining(piece) <= (gameSystem.IsRealtime ? InvincibleEndingTicks : 1);
+        float blink = ending ? 0.35f + 0.65f * Mathf.Round(0.5f + 0.5f * Mathf.Sin(worldTime * 16f)) : 1f;
+        fx.invincibleGlow.color = WithAlpha(MagicFx.InvincibleHue(hue), appear * blink * (0.8f + 0.2f * beat));
+        fx.invincibleRing.color = WithAlpha(MagicFx.InvincibleHue(hue + 0.4f), appear * blink * (0.65f + 0.3f * beat));
+        fx.invincible.localScale = Vector3.one * (Mathf.Lerp(1.7f, 1f, appear) * (1f + 0.05f * beat));
+    }
+
+    private const int InvincibleEndingTicks = 40; // 2 秒（1 tick = 50 ミリ秒）
+
+    void CreateInvincible(GamePiece piece, PieceFx fx)
+    {
+        fx.invincible = new GameObject(InvincibleName).transform;
+        fx.invincible.SetParent(piece.transform, false);
+        fx.invincibleGlow = CreateChildSprite(fx.invincible, "Glow", glowSprite, MinSortingOrder(piece) - 1, new Vector2(1.75f, 1.85f));
+        fx.invincibleRing = CreateChildSprite(fx.invincible, "Ring", ringSprite, MaxSortingOrder(piece) + 2, new Vector2(1f, 1.08f));
+        fx.invincible.gameObject.SetActive(false);
+    }
+
+    // 時間停止中に置かれた鳥・翼状態になった駒・無敵になった駒にも、止まったままの翼・光を出す（動きは時間が動き出してから）
     void ShowFrozenWings(GamePiece piece, PieceFx fx)
     {
+        if (PieceRules.IsInvincible(piece)) UpdateInvincible(piece, fx, 1f);
         if (DG.Tweening.DOTween.IsTweening(piece.transform)) return;
         if (PieceRules.IsWingType(piece.type) && fx.birdWings == null) CreateBirdWings(piece, fx);
         if (piece.hasWing && (fx.wings == null || !fx.wings.gameObject.activeSelf))
@@ -925,6 +979,7 @@ public class GameTickEffects : MonoBehaviour
     private const string AuraName = "SpecialAura";
     private const string BarrierName = "ShieldBarrier";
     private const string CounterName = "CounterRing";
+    private const string InvincibleName = "InvincibleGlow";
     private const string SpearName = "PhalanxSpear";
     private const string UndeadName = "UndeadAura";
     private const string WingsName = "PieceWings";
@@ -933,7 +988,7 @@ public class GameTickEffects : MonoBehaviour
     // 駒に重ねる表示（陣営オーラ・必殺技オーラ・バリア・カウンターの輪・槍・アンデッドの瘴気と鬼火・翼）。駒の描画順を調べるときは数えない
     static bool IsOverlay(Transform t)
     {
-        return t.name == SideName || t.name == AuraName || t.name == BarrierName || t.name == CounterName || t.name == SpearName || t.name == UndeadName
+        return t.name == SideName || t.name == AuraName || t.name == BarrierName || t.name == CounterName || t.name == InvincibleName || t.name == SpearName || t.name == UndeadName
             || t.name == WingsName || t.name == BirdWingsName;
     }
 

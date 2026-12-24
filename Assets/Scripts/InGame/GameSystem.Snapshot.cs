@@ -87,6 +87,7 @@ public partial class GameSystem
                 undead = p.isUndead,
                 wing = p.hasWing,
                 counter = p.hasCounter,
+                invincibleUntil = p.invincibleUntil,
                 initial = p.IsInitial,
                 frozen = IsFrozenInTimeStop(p),
                 pendingPromote = timeStop != null && timeStop.HasPendingPromote(p),
@@ -248,6 +249,7 @@ public partial class GameSystem
             case SparkEffect _: return MagicKind.Spark;
             case BlackHoleEffect _: return MagicKind.BlackHole;
             case BowEffect _: return MagicKind.Bow;
+            case InvincibleEffect _: return MagicKind.Invincible;
             default: return MagicKind.Unknown;
         }
     }

@@ -223,6 +223,8 @@ public partial class GameSystem
         public int YOf(GamePiece p) => p.Y;
         public bool HasShield(GamePiece p) => p.hasShield;
         public bool HasWing(GamePiece p) => PieceRules.HasWing(p);
+        public bool IsInvincible(GamePiece p) => PieceRules.IsInvincible(p);
+        public void ReflectTo(GamePiece attacker, GamePiece p) => sys.Reflect(p, attacker);
         public bool IsUndead(GamePiece p) => p.isUndead;
         public int HpOf(GamePiece p) => p.hp;
         public int SerialOf(GamePiece p) => p.serial;
