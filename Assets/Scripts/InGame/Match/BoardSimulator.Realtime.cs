@@ -59,11 +59,11 @@ public static partial class BoardSimulator
         return s.IsRealtime && kingAttack ? System.Math.Max(cd, Ticks(s.Mode.KingAttackCooldownSec)) : cd;
     }
 
-    // 駒 p を (x, y) へ動かすと、王将の攻撃になるか（ボス・相手の駒のいるマス。GameSystem.IsKingAttack。動かす前に調べる）
+    // 駒 p を (x, y) へ動かすと、王将の攻撃になるか（ボス・壁・相手の駒のいるマス。GameSystem.IsKingAttack。動かす前に調べる）
     static bool IsKingAttack(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
         if (p == null || p.type != PieceType.King) return false;
-        if (s.BossAt(x, y)) return true;
+        if (s.BossAt(x, y) || s.CanHitWall(x, y)) return true;
         SnapshotPiece target = s.At(x, y);
         return target != null && target.owner != p.owner;
     }
@@ -132,7 +132,7 @@ public static partial class BoardSimulator
     //  1. clockTick++。停止世界の間は止まっている時間だけ数え、TimeStopSec 秒で解除する（対局の時間は進めない。2〜6 も行わない）
     //  2. clockTime++
     //  3. 毎秒：エナジー +EnergyPerSec（両者）
-    //  4. 隕石の着弾（駒・ボスに当たる）・着弾した隕石の着火・期限の来た炎上の鎮火
+    //  4. 隕石の着弾（駒・ボスに当たる）・開いているブラックホール・着弾した隕石の着火・期限の来た炎上の鎮火
     //  5. 世界の終わり（WorldEndIntervalSec 秒ごと）・ファランクスとアンデッドの自動行動（AutoActSec 秒ごと。先手 → 後手）
     //  6. 討伐任務：手下 → ボスの AI（BoardSimulator.Boss.cs）→ 勝敗
     //  7. 超常魔法の解放の判定（UnlockCheckSec 秒ごと）
@@ -162,6 +162,7 @@ public static partial class BoardSimulator
             }
         }
         if (LandMeteors(s, s.clockTime) && ResolveKingLoss(s)) return;
+        if (TickBlackHoles(s) && ResolveKingLoss(s)) return;
         IgniteDue(s, s.clockTime);
         ExtinguishExpired(s, s.clockTime);
 

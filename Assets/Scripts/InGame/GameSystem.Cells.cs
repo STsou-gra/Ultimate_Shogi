@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // マスの状態（破壊・炎上・落とし穴・壁）の共通入口（Prototype の effects.js の breakCell / setBurning / setTrap / setWall / enterCell）。
@@ -81,7 +82,7 @@ public partial class GameSystem
     // 壁を建てる（通常魔法「壁」。owner は建てたプレイヤー。Prototype の effects.js の setWall）。
     // 駒がいるマス・破壊マス・炎上のマス・落とし穴のマス・壁のマスには建てられない。建てたら true。
     // 壁のマスは敵味方問わず移動・通過・打ち込みができない（判定は GamePiece.CanMove・GameHelper.IsPathBlocked・CellStateDropRule）。
-    // 対局終了まで残る（BreakCell で壁ごと崩れる。天変地異ではマスと一緒に動く）
+    // 敵味方問わず MatchConfig.WallHp 回攻撃されると崩れる（HitWallCell。BreakCell でも壁ごと崩れる。天変地異ではマスと一緒に動く）
     public bool SetWall(int x, int y, PlayerType owner)
     {
         BoardCells cells = Cells;
@@ -95,6 +96,44 @@ public partial class GameSystem
             return true;
         }
         return cells.SetWall(x, y, owner);
+    }
+
+    // 壁への攻撃が届くまでの秒数（HitWallCell が Cells.Changed の通知の間だけ入れる。BoardCellView が読む）
+    public float WallHitFxDelay { get; private set; }
+
+    // (x, y) の魔法「壁」を 1 回攻撃する：敵味方問わず耐久が減り（ふつうは 1）、0 になったら崩れて通常のマスに戻る（討伐任務の防壁は別。HitWall）。
+    // 移動・必殺技・剣・ボム・弓矢・爆発・隕石・狙撃・ファランクスの槍・ボスの攻撃が、1 回の攻撃につき 1 マス 1 回だけ呼ぶ。
+    // by は攻撃の名前（ログ用）、fxDelay は攻撃が届くまでの秒数（省略すると、今の攻撃の演出に合わせる）。攻撃できる壁でなければ false。
+    // damage は減らす耐久（巨人の移動だけ GiantRules.WallDamage で、一撃で崩す）。時間停止中は予定にして、時間が動き出してから耐久を減らす
+    public bool HitWallCell(int x, int y, string by, float? fxDelay = null, int damage = 1)
+    {
+        BoardCells cells = Cells;
+        if (cells == null || !cells.CanHitWall(x, y)) return false;
+        if (timeStop != null)
+        {
+            DeferCell(TimeStopCellEffect.WallHit, x, y, timeStop.Owner, damage);
+            return true;
+        }
+        float delay = fxDelay ?? (ActiveSpecial != null ? Mathf.Max(0f, ActiveSpecial.HitTime) : Mathf.Max(captureFxDelay, enterCellFxDelay));
+        pendingActionFxTime = Mathf.Max(pendingActionFxTime, delay + 0.3f);
+        boardChangedThisStep = true;
+        WallHitFxDelay = delay;
+        bool broken = cells.HitWall(x, y, damage);
+        WallHitFxDelay = 0f;
+        string by2 = string.IsNullOrEmpty(by) ? "" : $"{by}の";
+        Debug.Log(broken ? $"({x}, {y}) の壁が{by2}攻撃で崩れた！" : $"({x}, {y}) の壁が{by2}攻撃を受けた（耐久 {cells.At(x, y).WallHp} / {MatchConfig.WallHp}）");
+        return true;
+    }
+
+    // 範囲 area の壁を 1 回ずつ攻撃する。1 つでも当たったら true
+    public bool HitWallCells(IEnumerable<Vector2Int> area, string by, float? fxDelay = null)
+    {
+        bool any = false;
+        foreach (Vector2Int c in area)
+        {
+            if (HitWallCell(c.x, c.y, by, fxDelay)) any = true;
+        }
+        return any;
     }
 
     // 駒 piece が (x, y) に入ったときのマスの効果（移動・持ち駒を打つ・スキルで動かしたあとに呼ぶ）。

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 // 駒の種類ごとの性質（Prototype の src/defs/pieces.js の explosive・sniper・capturable と HAND_ORDER）
 // MonoBehaviour に依存しないので、ルール判定・CPU・サーバーからも同じ判定を使える
 public static class PieceRules
@@ -20,6 +22,31 @@ public static class PieceRules
     public static bool IsSniper(PieceType type)
     {
         return type == PieceType.Sniper;
+    }
+
+    // 段 fromX にいる owner の駒から、段 x のマスが見えるか（魔法「弓矢」の射れる範囲）：同じ段（横）と前方すべて。
+    // 後ろ・斜め後ろ（自分より手前の段）は見えない。筋・距離は関係ない（間に駒・壁があれば、矢はそれに当たる：ArrowPath）
+    public static bool IsInView(PlayerType owner, int fromX, int x)
+    {
+        return owner == PlayerType.Player1 ? x >= fromX : x <= fromX;
+    }
+
+    // 魔法「弓矢」の矢が (fromX, fromY) から (toX, toY) へまっすぐ飛ぶときに通るマス（射る駒に近い順。射る駒のマスは除き、的のマスで終わる）。
+    // 長い方の向きに 1 マス進むごとに、直線にいちばん近いマスを通る（桂馬の位置のように、ちょうど 2 マスの真ん中を通るときは両方）
+    public static List<MatchSquare> ArrowPath(int fromX, int fromY, int toX, int toY)
+    {
+        List<MatchSquare> path = new List<MatchSquare>();
+        int dx = System.Math.Abs(toX - fromX), dy = System.Math.Abs(toY - fromY);
+        int sx = System.Math.Sign(toX - fromX), sy = System.Math.Sign(toY - fromY);
+        bool alongX = dx >= dy;
+        int n = System.Math.Max(dx, dy), m = System.Math.Min(dx, dy);
+        for (int i = 1; i <= n; i++)
+        {
+            int low = m * i / n, rest = 2 * (m * i % n);
+            if (rest <= n) path.Add(alongX ? new MatchSquare(fromX + sx * i, fromY + sy * low) : new MatchSquare(fromX + sx * low, fromY + sy * i));
+            if (rest >= n) path.Add(alongX ? new MatchSquare(fromX + sx * i, fromY + sy * (low + 1)) : new MatchSquare(fromX + sx * (low + 1), fromY + sy * i));
+        }
+        return path;
     }
 
     // 巨人（3×3 マスを占める駒。GiantRules）
@@ -123,6 +150,13 @@ public static class PieceRules
     {
         if (cells == null) return false;
         return IsWallCell(cells, x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !HasWing(p));
+    }
+
+    // 駒 p が (x, y) の壁へ動いて攻撃できるか（入れずに跳ね返り、壁の耐久が 1 減る。自分の壁も攻撃できる）。
+    // 空（討伐任務の飛竜）にある壁は、空に入れる翼状態の駒だけ。動きの形・通り道は呼び出し側で調べる
+    public static bool CanAttackWall(BoardCells cells, GamePiece p, int x, int y)
+    {
+        return cells != null && cells.CanHitWall(x, y) && (!cells.IsSky(x, y) || HasWing(p));
     }
 
     // 駒の種類 type を (x, y) に打てないマスか（持ち駒は駒がないので種類で判定する。鳥は破壊マス・空にも打てる）

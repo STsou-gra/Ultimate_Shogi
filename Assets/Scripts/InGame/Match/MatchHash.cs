@@ -154,8 +154,10 @@ public static class MatchHash
                 int burnUntil = c.HasValue && state == CellState.Burning ? c.Value.burnUntil : -1;
                 if (state == CellState.Wall)
                 {
-                    // 壁は [状態, 建てた側]（Prototype の hash.js と同じ）
-                    sb.Append("[\"").Append(state).Append("\",").Append(Player(c.Value.wall)).Append(']');
+                    // 壁は [状態, 建てた側]（Prototype の hash.js と同じ）。攻撃されて傷ついた壁だけ、残りの耐久を足す（Unity 版だけの決まり）
+                    sb.Append("[\"").Append(state).Append("\",").Append(Player(c.Value.wall));
+                    if (c.Value.WallHpLeft < MatchConfig.WallHp) sb.Append(',').Append(c.Value.WallHpLeft);
+                    sb.Append(']');
                     continue;
                 }
                 int trap = c.HasValue && state != CellState.Broken ? c.Value.trap : -1;
@@ -396,6 +398,18 @@ public static class MatchHash
             foreach (MeteorStrike m in s.meteors)
             {
                 sb.Append(",[").Append(m.x).Append(',').Append(m.y).Append(',').Append(m.at).Append(',').Append(m.owner).Append(']');
+            }
+            sb.Append(']');
+        }
+
+        // 開いているブラックホール（あるときだけ）
+        if (s.blackHoles != null && s.blackHoles.Count > 0)
+        {
+            sb.Append(",[\"blackHole\"");
+            foreach (BlackHoleField f in s.blackHoles)
+            {
+                sb.Append(",[").Append(f.x).Append(',').Append(f.y).Append(',').Append(f.since).Append(',').Append(f.until).Append(',')
+                  .Append(f.owner).Append(',').Append(f.caught ? '1' : '0').Append(']');
             }
             sb.Append(']');
         }

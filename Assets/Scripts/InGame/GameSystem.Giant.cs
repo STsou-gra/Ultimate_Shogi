@@ -28,11 +28,14 @@ public partial class GameSystem
         float reach = MoveArrivalDelay(p) * 0.55f;
         // 討伐任務：先頭の 1 列に防壁があれば、どれも攻撃して跳ね返る（移動として数える。Prototype の play.js の moveGiant）
         List<GamePiece> walls = occupants.FindAll(q => q.player != p.player && PieceRules.IsWallPiece(q.type));
-        if (walls.Count > 0)
+        // 魔法「壁」も同じ（どれも一撃で崩す：GiantRules.WallDamage）
+        bool cellWalls = row.Exists(c => Cells.CanHitWall(c.x, c.y));
+        if (walls.Count > 0 || cellWalls)
         {
             if (magicFx != null) magicFx.Bounce(p, tx, ty, reach);
             captureFxDelay = reach;
             foreach (GamePiece w in walls) HitWall(w, HandUIManager.GetJapaneseName(p.type));
+            foreach (MatchSquare c in row) HitWallCell(c.x, c.y, HandUIManager.GetJapaneseName(p.type), null, GiantRules.WallDamage);
             captureFxDelay = 0f;
             CountMove(p);
             return ResolveKingLoss();

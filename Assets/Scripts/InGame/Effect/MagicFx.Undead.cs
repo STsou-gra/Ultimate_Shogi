@@ -6,7 +6,7 @@ using DG.Tweening;
 // view/events.js の undeadRisen・undeadMarch・destroyed のアンデッドの分）。MagicFx の続き（partial）
 //
 //  発動       … 画面が紫に光り、自陣が瘴気に染まる（紫の光・立ち上る緑の火の粉・揺れ）
-//  復活       … 1 体ずつ、土くれが飛び、緑の火が吸い込まれ、紫の衝撃波 → 駒が地面から這い上がる →「アンデッド 復活！」
+//  復活       … 1 体ずつ、土くれが飛び、緑の火が吸い込まれ、紫の衝撃波 → 駒が地面から這い上がる
 //  進軍       … 小さなカットイン「アンデッド進軍！」（GameSystem が UndeadMarch の CutInStyle で出す）→ 各アンデッドから緑の火が散る
 //  成仏       … 倒されたアンデッドから緑の鬼火が天へ昇り、駒の形の光がふわりと昇って消える →「成仏！」
 // アンデッドの駒そのものの見た目（紫がかった半透明・瘴気・鬼火）は GamePiece.MakeUndead と GameTickEffects
@@ -16,8 +16,6 @@ public partial class MagicFx
     private static readonly Color UndeadMiasmaColor = Hex(0x9c4dff);
     private static readonly Color UndeadVeilColor = Hex(0x4a148c);
     private static readonly Color[] UndeadFireColors = { Hex(0x76ff03), Hex(0xb2ff59), Hex(0x69f0ae), Hex(0xccff90) };
-    private static readonly Color UndeadTextColor = Hex(0xb9f6ca);
-    private static readonly Color UndeadOutlineColor = Hex(0x1a0026);
 
     private const int UndeadZoneOrderOffset = 6; // 自陣の瘴気：盤・マスの状態（+3 まで）より手前、駒（10）より奥
 
@@ -114,17 +112,6 @@ public partial class MagicFx
         });
     }
 
-    // 復活が終わった：自陣の中央に「アンデッド 復活！」
-    public void UndeadDone(PlayerType owner, float time)
-    {
-        At(time, () =>
-        {
-            int mid = owner == PlayerType.Player1 ? 1 : BoardCells.Size - 2;
-            Vector3 c = CellWorld(mid, 4);
-            PopText("アンデッド 復活！", c + ScreenUp * (20f * PX), 40f, Color.white, UndeadTextColor, UndeadOutlineColor, 40f, 1.1f);
-        });
-    }
-
     // ------------------------------------------------------------
     //  進軍・成仏
     // ------------------------------------------------------------
@@ -164,8 +151,7 @@ public partial class MagicFx
             fx.Burst(pos, burst);
             fx.Shockwave(pos, UndeadMiasmaColor, 1.4f, 0.4f);
         });
-        // 「成仏！」（消失の理由ごとの色。MagicFx.Vanish.cs）
-        PopVanish(defeat, delay);
+        PopKingVanish(defeat, delay);
     }
 
     // 駒の形の光が、攻撃が届く delay 秒後から昇りながら薄くなって消える（それまではそのマスに残る）

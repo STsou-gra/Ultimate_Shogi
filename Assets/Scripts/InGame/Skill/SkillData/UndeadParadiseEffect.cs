@@ -8,7 +8,7 @@ using UnityEngine;
 //  ・マスは対局の乱数（GameRng）でシャッフルして、倒された順に割り当てる
 //  ・アンデッドは持ち主が操作できず、必殺技も使えず、自分の魔法の対象にも選べない。持ち主の手番の終わりに自動で動く（UndeadMarch）。
 //    相手の攻撃は通常どおり受け、倒されると消失する（成仏）
-// 演出：自陣が瘴気に染まる → 駒が次々と地面から這い上がる →「アンデッド 復活！」（MagicFx.Undead.cs）
+// 演出：自陣が瘴気に染まる → 駒が次々と地面から這い上がる （MagicFx.Undead.cs）
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/UndeadParadise")]
 public class UndeadParadiseEffect : SkillEffect
 {
@@ -58,11 +58,7 @@ public class UndeadParadiseEffect : SkillEffect
       if (tl != null) tl.Wait(RiseInterval);
     }
 
-    if (fx != null)
-    {
-      tl.Wait(0.3f);
-      fx.UndeadDone(owner, tl.Time);
-    }
+    if (fx != null) tl.Wait(0.3f);
 
     List<string> names = kinds.ConvertAll(t => HandUIManager.GetJapaneseName(t) + (counts[t] > 1 ? $"×{counts[t]}" : ""));
     int lost = fallen.Count - n;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 // 狙撃（Prototype の play.js の snipe）。GameSystem の続き（partial）。
 //
-//  ・狙撃手を選んで「狙撃」→ 王将以外の相手の駒（火薬を含む）を選ぶ。射程は無制限で、間の駒も無視する。
+//  ・狙撃手を選んで「狙撃」→ 王将以外の相手の駒（火薬を含む）か、魔法「壁」を選ぶ。射程は無制限で、間の駒も無視する。
 //  ・撃った駒は「取り」（エナジー配分・持ち駒化あり）、火薬ならその場で爆発。手番を消費する
 public partial class GameSystem
 {
@@ -30,8 +30,9 @@ public partial class GameSystem
             for (int y = 0; y < 9; y++)
             {
                 GamePiece q = gameBoard.GetPieceAt(x, y);
+                if (Cells.CanHitWall(x, y)) targets.Add(new Vector2Int(x, y)); // 魔法「壁」も撃てる（耐久 -1）
                 // 討伐任務：防壁に守られた駒は撃てない（防壁は撃てる）
-                if (q != null && q.player != sniper.player && q.type != PieceType.King && !IsShieldedByWall(x, y)) targets.Add(new Vector2Int(x, y));
+                else if (q != null && q.player != sniper.player && q.type != PieceType.King && !IsShieldedByWall(x, y)) targets.Add(new Vector2Int(x, y));
             }
         }
         // 討伐任務：ボスのマスも撃てる
@@ -150,6 +151,19 @@ public partial class GameSystem
             Sniped?.Invoke(new SnipeShot(sniper.player, sniper, new Vector2Int(sniper.X, sniper.Y), new Vector2Int(tx, ty), PieceType.Kooni, false, SnipeImpactDelay));
             int dealt = DamageBoss(BossHit.Snipe, new Vector2Int(tx, ty));
             ShowStatus(timeStop != null ? $"【狙撃】 {bossName}を撃ち抜いた！" : $"【狙撃】 {bossName}に命中！（{dealt} ダメージ）");
+            if (ResolveKingLoss()) return;
+            EndActionTurn();
+            return;
+        }
+        if (sniper != null && IsOnBoard(sniper) && Cells.CanHitWall(tx, ty))
+        {
+            // 魔法「壁」を撃つ（耐久 -1）
+            Debug.Log($"狙撃！ ({sniper.X}, {sniper.Y}) → ({tx}, {ty}) の壁");
+            pendingActionFxTime = Mathf.Max(pendingActionFxTime, SnipeImpactDelay + SnipeAfterDelay);
+            Sniped?.Invoke(new SnipeShot(sniper.player, sniper, new Vector2Int(sniper.X, sniper.Y), new Vector2Int(tx, ty), PieceType.Kooni, false, SnipeImpactDelay));
+            HitWallCell(tx, ty, "狙撃", SnipeImpactDelay);
+            BoardCell hitCell = Cells.At(tx, ty);
+            ShowStatus(timeStop != null ? "【狙撃】 壁を撃ち抜いた！" : hitCell.IsWall ? $"【狙撃】 壁に命中！（残り耐久 {hitCell.WallHp}）" : "【狙撃】 壁を崩した！");
             if (ResolveKingLoss()) return;
             EndActionTurn();
             return;

@@ -6,8 +6,8 @@ using DG.Tweening;
 // view/fx.js の doom・dangerFlash）。MagicFx の続き（partial）
 //
 //  天変地異   … 地鳴り（画面が揺れ、盤から土ぼこり）→ 駒とマスの状態（炎上・落とし穴・壁）が宙に浮く
-//               → 放物線を描いて一斉に新しいマスへ飛ぶ（駒は 1 回転）→ 着地（大きな揺れ・閃光・「天変地異！」）
-//  世界の終わり … 画面が赤黒く暗くなり、盤の中央から画面の外までひびが走る →「世界が崩れ始める……」
+//               → 放物線を描いて一斉に新しいマスへ飛ぶ（駒は 1 回転）→ 着地（大きな揺れ・閃光）
+//  世界の終わり … 画面が赤黒く暗くなり、盤の中央から画面の外までひびが走る
 //  崩壊       … 崩れるマスが赤く点滅 →（マスの板が抜け落ちるのは BoardCellView）→ 揺れ
 //               進行中の「世界の終わり 進行中」表示・背景の赤みは WorldEndView
 //
@@ -188,7 +188,7 @@ public partial class MagicFx
         }
     }
 
-    // 着地：大きな揺れ・閃光・衝撃波・土ぼこり・「天変地異！」。駒とマスの表示を新しいマスにぴったり置き直す
+    // 着地：大きな揺れ・閃光・衝撃波・土ぼこり。駒とマスの表示を新しいマスにぴったり置き直す
     void LandCataclysm(List<Flyer> flyers, Vector3 mid)
     {
         fx.Shake(20f, 0.6f);
@@ -209,7 +209,6 @@ public partial class MagicFx
             }
         }
         if (CellView != null) CellView.SnapVisuals();
-        PopText("天変地異！", mid, 72f, Color.white, Hex(0xff6d00), Hex(0x2a0a00), 40f, 1.1f);
     }
 
     // 土ぼこり（駒・マスの少し下から）
@@ -283,7 +282,6 @@ public partial class MagicFx
             if (newPieceFx != null) newPieceFx.Flash(DangerColor, 0.25f, 0.3f);
         });
         seq.Insert(0.35f, DOVirtual.Float(0f, 1000f, 0.9f, r => cracks.Reveal(r)).SetEase(Ease.OutQuad));
-        seq.InsertCallback(0.9f, () => PopText("世界が崩れ始める……", center, 46f, Color.white, DangerColor, Hex(0x1a0000), 20f, 1.2f));
         // ひびが脈打つ
         seq.Insert(1.25f, DOVirtual.Float(1f, 0.5f, 0.12f, a => { crackA = a; apply(); }).SetLoops(4, LoopType.Yoyo));
         // 暗幕が晴れる（このあと WorldEndView が背景をうっすら赤く染める）
@@ -299,14 +297,12 @@ public partial class MagicFx
     //  世界の終わりの崩壊
     // ------------------------------------------------------------
 
-    // 崩れるマスが赤く点滅する（3 回光って、光ったまま CollapseWarningTime 後に崩れ始める）。「世界が崩れる……」
+    // 崩れるマスが赤く点滅する（3 回光って、光ったまま CollapseWarningTime 後に崩れ始める）
     public void CollapseWarning(List<Vector2Int> cells, float time)
     {
         List<Vector2Int> area = new List<Vector2Int>(cells);
         At(time, () =>
         {
-            Vector3 pos = CellWorld(4, 4) + ScreenUp * 1.2f;
-            PopText("世界が崩れる……", pos, 36f, Color.white, DangerColor, Hex(0x1a0000), 10f, 1f);
             DangerFlash(area);
         });
     }

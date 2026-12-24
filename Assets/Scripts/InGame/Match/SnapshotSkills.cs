@@ -39,6 +39,8 @@ public enum MagicKind
     Bomb,           // ボム（BombEffect。2 段階で選ぶ：駒 → 狙うマス。スナップショットの JSON に数で入るので、足すときは末尾に）
     Counter,        // カウンター（CounterEffect）
     Spark,          // 魔力の火花（SparkEffect。動作確認用：自分の駒を 1 つ選ぶ・盤面への効果はない。編成では選べない）
+    BlackHole,      // ブラックホール（BlackHoleEffect）
+    Bow,            // 弓矢（BowEffect。2 段階で選ぶ：駒 → 射る相手）
 }
 
 // 編成した魔法 1 つ分（SkillDefinition のうち、判定・効果に使う値）
@@ -70,8 +72,10 @@ public class SnapshotSkill
                 case MagicKind.Explosion:
                 case MagicKind.Phalanx:
                 case MagicKind.Meteor:
+                case MagicKind.BlackHole:
                 case MagicKind.Cannon:
                 case MagicKind.Bomb:
+                case MagicKind.Bow:
                 case MagicKind.Spark:
                     return 1;
                 case MagicKind.Swap:
@@ -94,6 +98,7 @@ public class SnapshotSkill
                 case MagicKind.Sword:
                 case MagicKind.Phalanx:
                 case MagicKind.Bomb:
+                case MagicKind.Bow:
                 case MagicKind.Swap:
                 case MagicKind.Spark:
                     return true;
@@ -107,5 +112,5 @@ public class SnapshotSkill
     public int OrientCount => 1;
 
     // 対象を選んだあとに行き先を選ぶか（SkillEffect.UsesDestination。行き先は MatchAction.to）
-    public bool UsesDestination => kind == MagicKind.Bomb;
+    public bool UsesDestination => kind == MagicKind.Bomb || kind == MagicKind.Bow;
 }

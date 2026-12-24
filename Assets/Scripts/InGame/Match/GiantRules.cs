@@ -7,7 +7,8 @@ using System.Collections.Generic;
 // 座標は GamePiece と同じ（x = 段、y = 筋。先手の前は +x）。巨人の X・Y は 3×3 の中央のマスで、盤のデータには占めるマス全部に同じ駒を入れる。
 //  ・移動 … 前へまっすぐ 1〜MaxSteps マス。移動先は「先頭の 1 列（横 3 マス）の中央のマス」で表す（クリックするマス。駒の中央はその 1 つ手前）。
 //           1 マス進むごとに、新しく入る先頭の 1 列が全部入れるマス（盤内・破壊／壁でない・空き／相手の駒／火薬）でなければ、その手前で止まる。
-//           先頭の 1 列に駒・炎上・落とし穴があれば、そこまで（そこで止まる）。時間停止中は動けない
+//           先頭の 1 列に駒・炎上・落とし穴があれば、そこまで（そこで止まる）。時間停止中は動けない。
+//           先頭の 1 列に魔法「壁」があれば、そこへの移動は攻撃になる（壁を一撃で崩す。元の位置へ跳ね返る）
 //  ・打つ … 中央のマスを選ぶ。占めるマスが全部盤内の、駒のいない通常状態のマス（破壊・炎上・落とし穴・壁・時間停止の予定の駒がない）。
 //           前へ 1 マスも動けない位置（相手側の端から 1 段以内に中央）には打てない。序盤は占めるマスが 1 つでも敵陣なら打てない
 //  ・HP … MaxHp。攻撃（取り・消失）を受けるたびに 1 減り、MaxHp 回目で倒れる（それまでの攻撃では、入ろうとした駒は元のマスへ跳ね返る）
@@ -17,6 +18,9 @@ public static class GiantRules
     public const int Radius = 1;    // 中央から端までのマス数
     public const int MaxHp = 3;
     public const int MaxSteps = 5;
+
+    // 魔法「壁」に与えるダメージ：巨人の移動の攻撃は、壁を一撃で崩す（ほかの駒は 1）
+    public const int WallDamage = MatchConfig.WallHp;
 
     // 先頭の 1 列のマスに何があるか（移動の判定用）
     public enum Occupant { Empty, Own, Enemy, Bomb }
@@ -63,9 +67,11 @@ public static class GiantRules
     }
 
     // 中央 (cx, cy) の巨人の移動先（先頭の 1 列の中央のマス。近い順）。
-    // occupant：マスの駒（巨人自身のマスは呼ばれない）、blocked：入れないマス（破壊・壁）、hazard：炎上・落とし穴
+    // occupant：マスの駒（巨人自身のマスは呼ばれない）、blocked：入れないマス（破壊・壁）、hazard：炎上・落とし穴、
+    // wall：攻撃できる壁（移動の手を作るときだけ渡す。先頭の 1 列にあれば、そこまで進む手が壁への攻撃になる。利きの判定では渡さず、壁の手前で止まる）
     public static List<MatchSquare> Moves(PlayerType owner, int cx, int cy,
-        System.Func<int, int, Occupant> occupant, System.Func<int, int, bool> blocked, System.Func<int, int, bool> hazard)
+        System.Func<int, int, Occupant> occupant, System.Func<int, int, bool> blocked, System.Func<int, int, bool> hazard,
+        System.Func<int, int, bool> wall = null)
     {
         List<MatchSquare> res = new List<MatchSquare>();
         int f = Forward(owner);
@@ -75,6 +81,7 @@ public static class GiantRules
             bool ok = true, stop = false;
             foreach (MatchSquare c in row)
             {
+                if (wall != null && BoardCells.InBounds(c.x, c.y) && wall(c.x, c.y)) { stop = true; continue; }
                 if (!BoardCells.InBounds(c.x, c.y) || blocked(c.x, c.y)) { ok = false; break; }
                 Occupant o = occupant(c.x, c.y);
                 if (o == Occupant.Own) { ok = false; break; }

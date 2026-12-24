@@ -129,7 +129,7 @@ public partial class MagicFx
     //  解除：ガラスが割れる
     // ------------------------------------------------------------
 
-    // ひびが走る → TimeStopBreakTime に砕け散る（閃光・破片・揺れ・「時は動き出す」）
+    // ひびが走る → TimeStopBreakTime に砕け散る（閃光・破片・揺れ）
     public void TimeStopShatter(float time)
     {
         At(time, PlayShatter);
@@ -201,11 +201,6 @@ public partial class MagicFx
                 Shards(at, 7, GlassColors, 0f, 170f * PX);
             }
             fx.Shake(16f, 0.5f);
-            // 合戦将棋型は文字を出さない（カットインと同じ扱い。ガラスが割れる演出だけ。Prototype と同じ）
-            if (gameSystem == null || gameSystem.Policy.ShowsCutIns)
-            {
-                PopText("時は動き出す", center + ScreenUp * (90f * PX), 64f, Color.white, TimeStopFxColor, Hex(0x1a1200), 30f, 1.1f);
-            }
         });
         seq.OnKill(() =>
         {

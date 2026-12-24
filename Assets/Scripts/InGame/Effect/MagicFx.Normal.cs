@@ -5,11 +5,11 @@ using DG.Tweening;
 // 通常魔法「魔力の火花」「ワープ」「ボム」の演出（Prototype の view/skillFx.js の spark・warp.out・warp.in・bomb.throw・bomb.blast と、
 // Game.js の animateMove の style 'warp'）。MagicFx の続き（partial）
 //
-//  魔力の火花 … 魔法陣・光の粒・画面シェイク・「きらきら！」
+//  魔力の火花 … 魔法陣・光の粒・画面シェイク
 //  ワープ     … 元のマスと行き先に魔法陣が開き、駒に光が吸い込まれる → 駒がその場で縦に縮んで消え、行き先で伸びて現れる
-//                → 光が弾ける（衝撃波・光の粒・「ワープ！」）
+//                → 光が弾ける（衝撃波・光の粒）
 //  ボム       … 駒が振りかぶり、導火線に火のついた爆弾を狙ったマスへ放物線で投げる（爆発の範囲が赤く明滅）
-//                → 狙ったマスを中心に 3×3 の爆発（範囲が赤く光る。「ボム!!」）。駒の吹き飛びは SpecialMoveFx
+//                → 狙ったマスを中心に 3×3 の爆発（範囲が赤く光る）。駒の吹き飛びは SpecialMoveFx
 public partial class MagicFx
 {
     public static readonly Color SparkColor = Hex(0x7c4dff);
@@ -37,7 +37,6 @@ public partial class MagicFx
             burst.speed = 260f * PX; burst.life = 0.8f; burst.size = 0.25f;
             fx.Burst(pos, burst);
             fx.Shake(6f, 0.25f);
-            PopText("きらきら！", pos + ScreenUp * (36f * PX), 34f, Color.white, Hex(0xb388ff), Hex(0x1a0033), 40f, 0.9f);
         });
     }
 
@@ -99,7 +98,6 @@ public partial class MagicFx
             burst.speed = 220f * PX; burst.life = 0.6f; burst.size = 0.22f;
             fx.Burst(pos, burst);
             fx.Shake(5f, 0.2f);
-            PopText("ワープ！", pos + ScreenUp * (36f * PX), 32f, Color.white, Hex(0xea80fc), Hex(0x2a0033), 40f, 0.9f);
         });
     }
 
@@ -182,7 +180,7 @@ public partial class MagicFx
           .OnComplete(() => { if (bomb != null) Destroy(bomb.gameObject); });
     }
 
-    // 狙ったマス at を中心に 3×3 の爆発（火球・閃光・揺れ。範囲 area が赤く光る。「ボム!!」）
+    // 狙ったマス at を中心に 3×3 の爆発（火球・閃光・揺れ。範囲 area が赤く光る）
     public void BombBlast(Vector2Int at, List<Vector2Int> area, float time)
     {
         List<Vector2Int> cells = new List<Vector2Int>(area);
@@ -197,7 +195,6 @@ public partial class MagicFx
                 foreach (SpriteRenderer sr in hotCells) sr.color = WithAlpha(Hex(0xff3d00), 0.6f * a);
             }).SetLink(hot.gameObject).OnComplete(() => { if (hot != null) Destroy(hot.gameObject); });
 
-            PopText("ボム!!", c + ScreenUp * (20f * PX), 76f, Hex(0xfff59d), Hex(0xd50000), Hex(0x2a0000), 40f, 1.1f);
         });
     }
 }

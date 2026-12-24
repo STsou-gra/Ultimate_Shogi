@@ -74,6 +74,9 @@ public partial class BossView : MonoBehaviour
     private bool bossPlaced;
     private float shakeTime;
     private float flashTime;
+    // ブラックホールのダメージの数字：まだ出していない合計と回数（HolePopupHits 回 = 0.5 秒分ずつ出す）
+    private const int HolePopupHits = 5;
+    private int holeDamage, holeHits;
     private float swingTime;
     private float attackFlashTime;
     private float kingHitTime;        // 王将の HP のバーが揺れて光る残り時間
@@ -567,6 +570,18 @@ public partial class BossView : MonoBehaviour
         if (root == null) return;
         switch (e.Type)
         {
+            case BossEventType.Damaged when e.Source.kind == BossHitKind.Magic && e.Source.magic == RaidRules.BlackHoleId:
+                // ブラックホールは 0.1 秒ごとに当たる：揺れ・光は弱く、数字は HolePopupHits 回分をまとめて出す
+                shakeTime = Mathf.Max(shakeTime, 0.1f);
+                flashTime = Mathf.Max(flashTime, 0.08f);
+                holeDamage += e.Amount;
+                if (++holeHits >= HolePopupHits || e.Hp <= 0)
+                {
+                    AddPopup($"-{holeDamage}", e.At, new Color(0.85f, 0.65f, 1f, 1f), 6.5f);
+                    holeDamage = holeHits = 0;
+                }
+                nextHudRefresh = 0f;
+                break;
             case BossEventType.Damaged:
                 shakeTime = 0.3f;
                 flashTime = 0.25f;

@@ -36,6 +36,18 @@ public static class MatchConfig
     // 超常魔法「停止世界」の時間停止中に行動できる回数（Prototype の CONFIG.TIME_STOP_MOVES。移動・打つ・魔法・必殺技・狙撃が各 1 回）
     public const int TimeStopMoves = 10;
 
+    // 超常魔法「ブラックホール」：3×3 の穴（BlackHoleCoreRadius）が、中心から 2 マスまで（5×5）の駒・炎上・落とし穴・壁を敵味方なく飲み込む。対局が終わるまで残る
+    public const int BlackHoleCoreRadius = 1;
+    public const int BlackHoleRadius = 2;
+    // 討伐任務（盤上にボスがいる対局）のブラックホール：発動してから消えるまでの秒数と、ボスにダメージを与えて引き寄せる間隔（秒）。
+    public const float BlackHoleSec = 5f;
+    public const float BlackHoleHitSec = 0.1f;
+
+    // 通常魔法「壁」の耐久：敵味方問わず 1 回の攻撃で 1 減り、0 になると崩れて通常のマスに戻る（BoardCells.HitWall）。
+    // 巨人の移動の攻撃は一撃で崩す（GiantRules.WallDamage）
+    // 棋譜の版 7 までは、攻撃では壊れない（MatchPolicy.UnbreakableWalls）
+    public const int WallHp = 5;
+
     // 合戦将棋型の時間の単位：1 tick = 50ms（1 秒に 20 回。Prototype の CONFIG.TICK_MS）。対局の時間 MatchState.Clock はこの整数
     public const int TickMs = 50;
 

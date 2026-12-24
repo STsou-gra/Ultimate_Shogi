@@ -30,6 +30,7 @@ public interface IBossHost<TPiece> where TPiece : class
 
     // ---- 盤を読む
     bool IsBlocked(int x, int y);              // 入れないマス（破壊・壁）
+    bool CanHitWall(int x, int y);             // 攻撃できる魔法「壁」のマス（BoardCells.CanHitWall）
     bool IsHazard(int x, int y);               // 入った駒が消失するマス（炎上・落とし穴）
     bool IsPlainCell(int x, int y);            // 通常状態で、落とし穴もないマス
     TPiece PieceAt(int x, int y);
@@ -47,6 +48,7 @@ public interface IBossHost<TPiece> where TPiece : class
     void SetMinion(TPiece p, MinionData d);
 
     // ---- 盤を変える
+    void HitWallCell(int x, int y, string by); // 魔法「壁」を 1 回攻撃する（耐久 -1、0 で崩れる。攻撃できる壁でなければ何もしない）
     void Explode(TPiece bomb);                 // 火薬が爆発する（範囲がボスに重なればボスにも当たる）
     void BreakShield(TPiece p);                // 盾が割れる（駒は残る）
     void VanishUndead(TPiece p);               // アンデッドが成仏する
@@ -313,6 +315,7 @@ public static class BossEngine<TPiece> where TPiece : class
             if (atk.IsBreath)
             {
                 h.Emit(new BossEvent { Type = BossEventType.BreathStart, Attack = atk.Id, Cells = new List<MatchSquare>(ai.cells), Sec = sec, Until = ai.until });
+                HitWalls(h, ai.cells, atk.Id); // 壁に当たるのは、吐き始めの 1 回だけ
                 BreathTick(h, atk);
             }
             else if (atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.GuardStart, Attack = atk.Id, Sec = sec, Until = ai.until });
@@ -940,6 +943,15 @@ public static class BossEngine<TPiece> where TPiece : class
         }
     }
 
+    // マスの一覧にある魔法「壁」を 1 回ずつ攻撃する（討伐任務のボスの攻撃も、壁の耐久を減らす）
+    static void HitWalls(IBossHost<TPiece> h, List<MatchSquare> cells, string attack)
+    {
+        foreach (MatchSquare c in cells)
+        {
+            if (h.CanHitWall(c.x, c.y)) h.HitWallCell(c.x, c.y, AttackName(attack));
+        }
+    }
+
     // マスの一覧にいる駒すべて（ボスの手下は除く）にボスの攻撃を当てる（Prototype の ctx.hitCells）。当たった駒の数
     public static int HitCells(IBossHost<TPiece> h, List<MatchSquare> cells, string attack)
     {
@@ -951,6 +963,7 @@ public static class BossEngine<TPiece> where TPiece : class
             hits.Add(q);
             HitPiece(h, q, attack);
         }
+        HitWalls(h, cells, attack);
         h.Emit(new BossEvent { Type = BossEventType.Attack, Attack = attack, Cells = new List<MatchSquare>(cells), Hits = hits.Count });
         return hits.Count;
     }
@@ -1083,7 +1096,7 @@ public static class BossEngine<TPiece> where TPiece : class
         }
         foreach (TPiece q in trampled)
         {
-            if (h.IsAlive(q) && OverlapsBoss(h, q)) Shove(h, q, dx, dy);
+            if (h.IsAlive(q) && OverlapsBoss(h, q)) Shove(h, q, System.Math.Sign(dx), System.Math.Sign(dy)); // 引き寄せられたあとの 1 歩は 2 マス以上動くことがある
         }
         return true;
     }
@@ -1112,6 +1125,66 @@ public static class BossEngine<TPiece> where TPiece : class
             int sx = System.Math.Sign(dx), sy = System.Math.Sign(dy);
             if (sx == 0 && sy == 0) sx = -1;
             Shove(h, q, sx, sy);
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------
+    //  ブラックホール（超常魔法。対局は GameSystem.BlackHole.cs、シミュレーションは BoardSimulator.Skills.cs から毎 tick 呼ぶ。Unity 版だけの魔法）
+    // ------------------------------------------------------------
+
+    // 開いているブラックホールの、ボスの分の 1 tick（駒・壁を飲み込むのは呼ぶ側）。ボスの AI より先に呼ぶ。
+    //  ・ボスが 5×5 に触れたら捕らえる（caught）。捕らえたら、技で遠くへ動いても消えるまで中心へ引き寄せ続ける
+    //  ・BlackHoleHitSec ごとに、5×5 に重なっていればダメージを与えて、中心へ 1 歩引き寄せる。守備の間はダメージを受けない（引き寄せられはする）
+    //  ・ボスの技は止めない：進撃・跳躍・突進などは予告した範囲へ動いて攻撃し、そのあとまた引き寄せられる
+    public static void BlackHoleTick(IBossHost<TPiece> h, BlackHoleField hole)
+    {
+        BossState b = h.Boss;
+        if (b == null || !b.active || b.dormant || b.hp <= 0 || h.IsOver) return;
+        bool inside = OverlapsBlackHole(b, hole);
+        if (inside) hole.caught = true;
+        if (!hole.caught || (h.Now - hole.since) % Ticks(MatchConfig.BlackHoleHitSec) != 0) return;
+        if (inside && !IsInvulnerable(b)) Damage(h, BossHit.OfMagic(RaidRules.BlackHoleId), new MatchSquare(b.x + b.h / 2, b.y + b.w / 2));
+        if (b.hp > 0 && !h.IsOver) DragBoss(h, hole.x, hole.y);
+    }
+
+    static bool OverlapsBlackHole(BossState b, BlackHoleField hole)
+    {
+        int r = MatchConfig.BlackHoleRadius;
+        return b.x <= hole.x + r && b.x + b.h - 1 >= hole.x - r && b.y <= hole.y + r && b.y + b.w - 1 >= hole.y - r;
+    }
+
+    // ボスの中心を (cx, cy) へ 1 歩引き寄せる（盤からはみ出さない位置まで）。動いたら true。
+    // 今より近くて立てる位置のうち、いちばん手前へ動く（破壊マス・壁に阻まれたら、その先の立てる位置へ飛び越える）。
+    // 攻撃ではないので、行き先の駒は傷つかずに押し出される
+    public static bool DragBoss(IBossHost<TPiece> h, int cx, int cy)
+    {
+        BossState b = h.Boss;
+        if (b == null || !b.active) return false;
+        int tx = System.Math.Max(0, System.Math.Min(BoardCells.Size - b.h, cx - b.h / 2));
+        int ty = System.Math.Max(0, System.Math.Min(BoardCells.Size - b.w, cy - b.w / 2));
+        int now = ShoveDistance(b.x, b.y, tx, ty);
+        MatchSquare? best = null;
+        int bestStep = int.MaxValue, bestLeft = int.MaxValue;
+        foreach (MatchSquare c in BoardOrder())
+        {
+            int left = ShoveDistance(c.x, c.y, tx, ty);
+            if (left >= now || !CanBossStand(h, c.x, c.y)) continue;
+            int step = System.Math.Max(System.Math.Abs(c.x - b.x), System.Math.Abs(c.y - b.y));
+            if (step > bestStep || (step == bestStep && left >= bestLeft)) continue;
+            bestStep = step;
+            bestLeft = left;
+            best = c;
+        }
+        if (!best.HasValue) return false;
+
+        MatchSquare from = new MatchSquare(b.x, b.y);
+        b.x = best.Value.x;
+        b.y = best.Value.y;
+        h.Emit(new BossEvent { Type = BossEventType.Dragged, From = from, To = best.Value });
+        foreach (TPiece q in PiecesIn(h, BossCells(b)))
+        {
+            if (h.IsAlive(q) && OverlapsBoss(h, q)) Shove(h, q, System.Math.Sign(b.x - from.x), System.Math.Sign(b.y - from.y));
         }
         return true;
     }
@@ -1319,11 +1392,11 @@ public static class BossEngine<TPiece> where TPiece : class
         return q == null || h.OwnerOf(q) == PlayerType.Player1;
     }
 
-    // 前へ進む手下の次のマス（プレイヤー側へ 1 マス。進めなければ null。いちばん手前の段にいれば盤の外なので止まる）
+    // 前へ進む手下の次のマス（プレイヤー側へ 1 マス。魔法「壁」があれば、進まずに攻撃する。進めなければ null。いちばん手前の段にいれば盤の外なので止まる）
     public static MatchSquare? PlanForwardStep(IBossHost<TPiece> h, TPiece m)
     {
         int x = h.XOf(m) - 1, y = h.YOf(m);
-        return CanAdvance(h, x, y) ? new MatchSquare(x, y) : (MatchSquare?)null;
+        return CanAdvance(h, x, y) || h.CanHitWall(x, y) ? new MatchSquare(x, y) : (MatchSquare?)null;
     }
 
     // 軍銃兵を 1 tick 進める：撃つ時刻なら撃って次の周期（新しい照準）、撃つ LockSecBefore 秒前で照準を固め、それまでは駒を追う
@@ -1386,6 +1459,7 @@ public static class BossEngine<TPiece> where TPiece : class
             Target = hit ? q : null, Hits = hit ? 1 : 0, Attack = MinionRules.GunshotAttackId,
         });
         if (hit) HitPiece(h, q, MinionRules.GunshotAttackId);
+        else if (h.CanHitWall(cell.x, cell.y)) h.HitWallCell(cell.x, cell.y, AttackName(MinionRules.GunshotAttackId));
     }
 
     // 手下が (x, y) へ動けるか（プレイヤーの駒のマスは「襲う」として動ける）
@@ -1430,7 +1504,15 @@ public static class BossEngine<TPiece> where TPiece : class
         MatchSquare to = target.Value;
         int mx = h.XOf(m), my = h.YOf(m);
         bool CanGo() => forward ? CanAdvance(h, to.x, to.y) : CanStep(h, to.x, to.y, false);
-        if (System.Math.Max(System.Math.Abs(to.x - mx), System.Math.Abs(to.y - my)) != 1 || !CanGo()) return;
+        if (System.Math.Max(System.Math.Abs(to.x - mx), System.Math.Abs(to.y - my)) != 1) return;
+        if (forward && h.CanHitWall(to.x, to.y))
+        {
+            // 前へ進む手下（軍歩兵）は、前の壁を攻撃する（崩しても、進むのは次から）
+            h.Emit(new BossEvent { Type = BossEventType.MinionStrike, Piece = m, At = to });
+            h.HitWallCell(to.x, to.y, AttackName(MinionRules.AttackIdOf(h.TypeOf(m))));
+            return;
+        }
+        if (!CanGo()) return;
         TPiece q = h.PieceAt(to.x, to.y);
         if (q != null)
         {

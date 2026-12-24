@@ -76,6 +76,8 @@ public static partial class BoardSimulator
             return c != null && c.IsBlocked;
         }
 
+        public bool CanHitWall(int x, int y) => s.CanHitWall(x, y);
+        public void HitWallCell(int x, int y, string by) => s.HitWall(x, y);
         public bool IsHazard(int x, int y) => s.IsHazard(x, y);
 
         public bool IsPlainCell(int x, int y)
@@ -138,6 +140,7 @@ public static partial class BoardSimulator
         public void SetFloorCells(bool[] open)
         {
             s.meteors.Clear(); // 前の階層に落ちてくる途中だった隕石は消える
+            s.blackHoles.Clear();
             for (int i = 0; i < s.cells.Length && i < open.Length; i++)
             {
                 SnapshotCell c = s.cells[i];
@@ -146,7 +149,7 @@ public static partial class BoardSimulator
                 c.igniteAt = 0;
                 c.igniteUntil = 0;
                 c.trap = -1;
-                c.wall = -1;
+                c.ClearWall();
             }
         }
 

@@ -411,7 +411,7 @@ public partial class GameSystem
         else if (enemyAhead) ruleHints.ShowNotice(king.X, king.Y, $"{s.Keys.AttackLabel}＋方向で攻撃！");
     }
 
-    // 王将を 1 マス動かす。行き先に敵（ボス・相手の駒）がいれば、attack（攻撃のボタンを押している）のときだけ動かす。
+    // 王将を 1 マス動かす。行き先に敵（ボス・相手の駒）か壁があれば、attack（攻撃のボタンを押している）のときだけ動かす。
     // 押していなくて止まったら enemyAhead を true にする
     bool TryStepKing(GamePiece king, int dx, int dy, bool attack, ref bool enemyAhead)
     {

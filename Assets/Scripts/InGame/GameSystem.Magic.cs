@@ -36,6 +36,7 @@ public partial class GameSystem
         // Count 個の対象を選び終わったら行き先を 1 つ選び、OnCompleteTo を呼ぶ（OnComplete は呼ばない）
         public System.Func<Vector2Int, bool> IsValidDestination;   // その行き先を選べるか（null なら行き先を選ばない）
         public System.Func<string> DestinationPrompt;              // 行き先を選んでいるときの案内文
+        public System.Func<Vector2Int, string> DestinationActionLabel; // 行き先を選んでいるときのカーソルの札
         public System.Action<Vector2Int> OnCompleteTo;             // 行き先まで選び終わった
 
         // 対象が王将に決まっていて、行き先だけを選ぶ（討伐任務のワープ・ボム）。対象の選び直しはできない
@@ -138,13 +139,14 @@ public partial class GameSystem
         if (effect is ShieldEffect) return "王将はもう盾状態";
         if (effect is WingEffect) return "王将はもう翼状態";
         if (effect is BombEffect) return "王将から狙えるマスがない";
+        if (effect is BowEffect) return "王将の横・前方に射れる敵がいない";
         return "今は使えない";
     }
 
     // 自分の駒にかける魔法を、王将だけにかけられる対局か（討伐任務。GameModeDef.MagicTargetsKingOnly）
     public bool MagicTargetsKingOnly => match != null && match.Policy.MagicTargetsKingOnly;
 
-    // skill が、対象の駒を選ばずに王将へかかる魔法か（討伐任務の盾・剣・翼・ワープ・ボム。ワープ・ボムは行き先だけ選ぶ）
+    // skill が、対象の駒を選ばずに王将へかかる魔法か（討伐任務の盾・剣・翼・ワープ・ボム・弓矢。ワープ・ボム・弓矢は行き先だけ選ぶ）
     public bool AutoTargetsKing(SkillDefinition skill)
     {
         return MagicTargetsKingOnly && skill != null && skill.effect != null && skill.effect.PicksOwnPiece && skill.effect.TargetCount == 1;
@@ -311,6 +313,7 @@ public partial class GameSystem
         UpdateActivePlayerSkillUI();
         if (ResolveKingLoss()) return; // スキルで王将が全部いなくなった（爆発では王将は倒せないので、今のスキルでは起きない）
         if (TimeStopAfterAction(false)) return; // 時間停止中は 1 回に数える（使い切ったら予定を処理して、手番を続ける）
+        SwallowOpenHoles(); // 開いているブラックホールの範囲に入った駒を飲み込む
         isActivePlayerInCheck = CheckRules.IsInCheck(gameBoard, player);
         ShowStatus($"【{rankLabel}】 {skill.skillName} 発動！" +
             (string.IsNullOrEmpty(IdleStatusText) ? "" : "\n" + IdleStatusText));
@@ -339,6 +342,7 @@ public partial class GameSystem
             // 2 段階で選ぶ魔法（ワープ・ボム）：対象のあとに行き先 →「魔法」行動に行き先 to を付けて Dispatch
             IsValidDestination = effect.UsesDestination ? (System.Func<Vector2Int, bool>)(pos => effect.IsValidDestination(context, pos)) : null,
             DestinationPrompt = effect.GetDestinationPrompt,
+            DestinationActionLabel = cursor => effect.GetDestinationActionLabel(context, cursor),
             FixedToKing = context.Targets.Count > 0,
             OnCompleteTo = to =>
             {
@@ -457,7 +461,7 @@ public partial class GameSystem
                 // 選べるマスの外枠とカーソルの札（「ここに発動」／「× 選べない」）
                 bool ok = !preview.IsBlocked && (selection.IsChoosingDestination ? selection.IsValidDestination(cursor) : selection.IsValid(cursor));
                 ruleHints.ShowTargeting(Seat, preview.Panels, cursor, ok, selection.AreaColor,
-                    selection.IsChoosingDestination ? "ここへ移す" : selection.Chosen.Count + 1 < selection.Count ? "ここを選ぶ" : "ここに発動");
+                    selection.IsChoosingDestination ? (ok ? selection.DestinationActionLabel(cursor) : "") : selection.Chosen.Count + 1 < selection.Count || selection.IsValidDestination != null ? "ここを選ぶ" : "ここに発動");
             }
             UpdateTargetPrompt(preview);
         }

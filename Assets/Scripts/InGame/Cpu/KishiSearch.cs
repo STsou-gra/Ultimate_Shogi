@@ -204,6 +204,7 @@ public sealed class KishiSearch : ICpuThinker
     readonly int[] bd = new int[N];
     readonly bool[] wall = new bool[N];     // 壁（翼状態でも入れない）
     readonly bool[] broken = new bool[N];   // 破壊マス（翼状態なら入れる）
+    readonly bool[] hole = new bool[N];     // 開いているブラックホールの範囲（入った駒は、王将以外は消える。翼状態でも消える）
     readonly bool[] hazard = new bool[N];   // 炎上・落とし穴（入ると消える。翼状態なら平気）
     readonly bool[] shield = new bool[N];   // 盾（取りを 1 回だけ防ぐ）
     readonly bool[] wing = new bool[N];     // 翼状態
@@ -334,6 +335,7 @@ public sealed class KishiSearch : ICpuThinker
             wall[i] = c.IsWall;
             broken[i] = c.IsBroken;
             hazard[i] = c.IsHazard;
+            hole[i] = s.InBlackHole(X(i), Y(i));
         }
         foreach (SnapshotPiece p in s.pieces)
         {
@@ -599,7 +601,7 @@ public sealed class KishiSearch : ICpuThinker
         }
         for (int to = 0; to < N; to++)
         {
-            if (bd[to] != 0 || wall[to] || broken[to] || hazard[to]) continue;
+            if (bd[to] != 0 || wall[to] || broken[to] || hazard[to] || hole[to]) continue;
             int tx = X(to);
             for (int k = HI; k >= FU; k--)
             {
@@ -621,6 +623,7 @@ public sealed class KishiSearch : ICpuThinker
         if (!CanEnter(to, w)) return n;
         bool kingCapture = t != 0 && Kind(t) == OU;
         if (hazard[to] && !w && !kingCapture) return n;   // 炎上・落とし穴に入ると消える（相手の王将を取る手だけは読む）
+        if (hole[to] && k != OU && t == 0) return n;      // ブラックホールの範囲に入ると消える（駒を取る手だけは読む）
         if (capturesOnly && t == 0) return n;
         if (Promotable(k) && (InZone(side, X(from)) || InZone(side, tx)))
         {
@@ -717,9 +720,9 @@ public sealed class KishiSearch : ICpuThinker
             shield[from] = false;
             wing[from] = false;
             int nc = IsPromote(m) ? Code(Promote(Kind(c)), side) : c;
-            if (hazard[to] && !u.MovedWing)
+            if ((hazard[to] && !u.MovedWing) || (hole[to] && Kind(c) != OU))
             {
-                // 炎上・落とし穴：入った駒は消える（相手の王将を取る手のときだけ読む）
+                // 炎上・落とし穴・ブラックホール：入った駒は消える（炎上・落とし穴は相手の王将を取る手、ブラックホールは駒を取る手のときだけ読む）
                 u.Vanished = true;
                 if (Kind(c) == OU) king[side] = -1;
             }

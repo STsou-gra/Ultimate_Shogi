@@ -302,7 +302,7 @@ public enum BossEventType
     MinionSpawned,  // 手下が現れた（Piece・At・Attack）
     MinionPlanned,  // 手下が次の行き先を決めた（Piece・From・To。動けなければ HasTo = false）
     MinionStep,     // 手下が 1 マス動いた（Piece・From・To）
-    MinionStrike,   // 手下がプレイヤーの駒を襲った（Piece・Target・At）
+    MinionStrike,   // 手下がプレイヤーの駒を襲った・壁を攻撃した（Piece・Target・At。壁なら Target は null）
     Damaged,        // ボスがダメージを受けた（Amount・Hp・MaxHp・Source・At）
     Defeated,       // ボスの HP が 0 になった
     Guarded,        // 守り（守備）の間に当たって、0 ダメージで防いだ（Source・At）
@@ -318,6 +318,7 @@ public enum BossEventType
     FloorOpen,      // 要塞：出口が開いた（Hits：階層。Cells：出口のマス。Text：案内）
     BreathStart,    // 炎の息を吐き始めた（Attack・Cells・Sec：吐き続ける秒数）
     BreathEnd,      // 炎の息を吐き終わって、範囲が炎上した（Attack・Cells：炎上したマス・Sec：炎上する秒数）
+    Dragged,        // ボスがブラックホールに引き寄せられて動いた（From・To はボスの位置。攻撃ではないので、踏まれた駒は傷つかない）
 }
 
 public class BossEvent

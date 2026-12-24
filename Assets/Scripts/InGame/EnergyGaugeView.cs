@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -5,7 +6,8 @@ using DG.Tweening;
 
 // エナジーのゲージ（討伐任務・棋士戦・通常対局（本将棋型・合戦将棋型）で共通の部品）。
 //  横長のバー：墨の地にピンクの中身（エナジー ÷ 上限）、10 ごとの目盛り、上に「見出し 12 / 50」の文字。上限まで溜まると明るくなり「MAX」が付く。
-//  値はここでは持たない（MatchState.Energy）。置く側（PointManager・RealtimeHudView・RaidLoadoutView）が Create で作り、値が変わったら Show を呼ぶ
+//  値はここでは持たない（MatchState.Energy）。置く側（PointManager・RealtimeHudView・RaidLoadoutView）が Create で作り、値が変わったら Show を呼ぶ。
+//  駒を倒して得た分は、光（EnergyOrbFx）が水面（中身の先端）に着いて消えるまで Hold で表示だけ待たせ、Release で増やす（実際の値はすぐに増えている）
 public class EnergyGaugeView : MonoBehaviour
 {
     static readonly Color BackColor = RuntimeUi.Hex(0x2a0f20);
@@ -27,17 +29,54 @@ public class EnergyGaugeView : MonoBehaviour
     private RectTransform tickRoot;
     private TextMeshProUGUI text;
     private string label = "エナジー";
+    private PlayerType owner;
+    private int value = -1;           // 実際の値（-1 = まだ渡されていない）
+    private int max;
+    private int held;                 // 光が届くまで、まだ増やさずに待たせている分
     private int shownValue = -1;      // -1 = まだ書いていない
     private int shownMax = -1;
+    private bool instant = true;      // 次の 1 回は動かさずに出す（最初・隠れていたあと）
+
+    static readonly List<EnergyGaugeView> visible = new List<EnergyGaugeView>(); // 今、画面に出ているゲージ
 
     public RectTransform Rect => rect;
 
+    // player のゲージのうち、今画面に出ているもの（なければ null）
+    public static EnergyGaugeView Find(PlayerType player)
+    {
+        for (int i = visible.Count - 1; i >= 0; i--)
+        {
+            if (visible[i] != null && visible[i].owner == player) return visible[i];
+        }
+        return null;
+    }
+
+    void OnEnable() => visible.Add(this);
+
+    void OnDisable()
+    {
+        visible.Remove(this);
+        instant = true;
+    }
+
+    // 水面（中身の先端）の真ん中のワールド座標（Canvas は ScreenSpaceOverlay なので、画面のピクセルと同じ）。動いている途中の位置も追える
+    public Vector3 SurfacePosition
+    {
+        get
+        {
+            Rect r = rect.rect;
+            float x = Mathf.Lerp(r.xMin, r.xMax, fill.rectTransform.anchorMax.x);
+            return rect.TransformPoint(new Vector3(Mathf.Clamp(x, r.xMin + Inset, r.xMax - Inset), r.center.y, 0f));
+        }
+    }
+
     // parent の子に作る（置き場所は Rect で決める）。font は文字のフォント（null なら本文の字）
-    public static EnergyGaugeView Create(string name, Transform parent, string label, float fontSize, TMP_FontAsset font)
+    public static EnergyGaugeView Create(string name, Transform parent, PlayerType owner, string label, float fontSize, TMP_FontAsset font)
     {
         Image back = NewImage(name, parent, BackColor);
         EnergyGaugeView v = back.gameObject.AddComponent<EnergyGaugeView>();
         v.rect = back.rectTransform;
+        v.owner = owner;
         v.label = label;
         v.frame = back.gameObject.AddComponent<Outline>();
         v.SetFrame(FrameColor, 2f);
@@ -72,11 +111,28 @@ public class EnergyGaugeView : MonoBehaviour
         frame.effectDistance = new Vector2(width, -width);
     }
 
-    // 値を出す（前回と同じなら何もしない）。max は上限（0 = 上限なし）。最初の 1 回は動かさずに出す
+    // 値を渡す。max は上限（0 = 上限なし）。描くのは LateUpdate：同じフレームのうちに Hold されれば、増える前のまま見せられる
     public void Show(int value, int max)
     {
+        this.value = value;
+        this.max = max;
+    }
+
+    // これから光が届く分 amount を、Release まで表示に入れない
+    public void Hold(int amount) => held += amount;
+
+    // 光が届いた：待たせていた分 amount を表示に入れる
+    public void Release(int amount) => held = Mathf.Max(0, held - amount);
+
+    void LateUpdate()
+    {
+        if (value >= 0) Draw(Mathf.Max(0, value - held));
+    }
+
+    // 前回と同じなら何もしない
+    void Draw(int value)
+    {
         if (value == shownValue && max == shownMax) return;
-        bool first = shownValue < 0;
         int delta = value - shownValue;
         shownValue = value;
 
@@ -95,8 +151,9 @@ public class EnergyGaugeView : MonoBehaviour
         RectTransform f = fill.rectTransform;
         f.DOKill();
         fill.DOKill();
-        if (first || !isActiveAndEnabled)
+        if (instant)
         {
+            instant = false;
             f.anchorMax = anchor;
             fill.color = color;
             return;

@@ -99,7 +99,6 @@ public class CannonEffect : SkillEffect
         if (!system.BossAt(c.x, c.y) && !shielded.Contains(c)) system.BreakCell(c.x, c.y); // ボスのいるマス・防壁に守られていた駒のマスは壊さない
       });
     }
-    if (context.Fx != null) context.Fx.CannonDone(cells, owner, tl.Time);
     Debug.Log($"破壊砲が筋 {cells[0].y}〜{cells[cells.Count - 1].y} を撃ち抜いた！ 駒 {lost[0] + lost[1]} 枚が消失（先手 {lost[0]}・後手 {lost[1]}）");
     tl.Wait(0.5f);
   }

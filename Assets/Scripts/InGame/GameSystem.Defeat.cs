@@ -31,8 +31,8 @@ public partial class GameSystem
     // 狙撃の取りの通知中か（狙撃の演出は NewPieceFx が出すので、普段の取りの演出 BasicMoveFx は出さない）
     private bool isSnipeCapture = false;
     public bool IsSnipeCapture => isSnipeCapture;
-    public const float ShieldBreakFxDuration = 0.6f; // 盾が割れてから手番が替わるまで（「GUARD!」を見せる）
-    public const float CounterGuardFxDuration = 0.6f; // カウンターが取りを無効にしてから手番が替わるまで（「COUNTER!」を見せる）
+    public const float ShieldBreakFxDuration = 0.6f; // 盾が割れてから手番が替わるまで（破片と閃光を見せる）
+    public const float CounterGuardFxDuration = 0.6f; // カウンターが取りを無効にしてから手番が替わるまで（衝撃波と閃光を見せる）
     // カウンターが取りを無効にしてから反撃を始めるまで（攻撃した駒が元のマスへ跳ね返るのを見せる。MagicFx.Bounce の戻り 0.22 秒より少し長く）
     public const float CounterStrikeLag = 0.3f;
 
@@ -113,8 +113,8 @@ public partial class GameSystem
             return false;
         }
 
-        AddPoint(defeat.Owner, PieceValues.CapturedSideGain(defeat.Type));
-        AddPoint(by, Policy.CaptureEnergy(by, defeat.Type)); // 棋士戦のプレイヤーは全額
+        defeat.AddEnergyGained(defeat.Owner, AddPoint(defeat.Owner, PieceValues.CapturedSideGain(defeat.Type)));
+        defeat.AddEnergyGained(by, AddPoint(by, Policy.CaptureEnergy(by, defeat.Type))); // 棋士戦のプレイヤーは全額
         BeginKingFall(defeat, attacker); // 通常対局・棋士戦の決着なら、スローモーションの演出（GameSystem.KingFall.cs）
         RemoveDefeatedPiece(defeat);
         AddPieceToHand(by, defeat.Type); // 成った駒も元の駒として持ち駒になる
@@ -332,8 +332,7 @@ public partial class GameSystem
     // 取りの分は CapturePiece の Policy.CaptureEnergy。階層の片づけ・ボスの攻撃で消えた駒はここを通らない）
     void GainMinionEnergy(PieceDefeat defeat)
     {
-        defeat.MinionEnergy = Policy.MinionEnergy(defeat.Type);
-        AddPoint(PlayerType.Player1, defeat.MinionEnergy);
+        defeat.AddEnergyGained(PlayerType.Player1, AddPoint(PlayerType.Player1, Policy.MinionEnergy(defeat.Type)));
     }
 
     bool IsOnBoard(GamePiece piece)

@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 587807e885a34223916094a16ba027e7, type: 3}
+  m_Name: BlackHole_Definition
+  m_EditorClassIdentifier: Assembly-CSharp::SkillDefinition
+  skillName: "\u30D6\u30E9\u30C3\u30AF\u30DB\u30FC\u30EB"
+  icon: {fileID: 0}
+  cost: 30
+  description: "\u30DE\u30B9\u30921\u3064\u9078\u3073\u3001\u305D\u3053\u3092\u4E2D\u5FC3\u306B3\u00D73\u306E\u30D6\u30E9\u30C3\u30AF\u30DB\u30FC\u30EB\u3092\u51FA\u3059\u3002\u5BFE\u5C40\u304C\u7D42\u308F\u308B\u307E\u3067\u6B8B\u308A\u30015\u00D75\u306B\u5165\u3063\u305F\u99D2\u3092\u6575\u5473\u65B9\u554F\u308F\u305A\u98F2\u307F\u8FBC\u307F\u7D9A\u3051\u308B\uFF08\u76FE\u30FBHP\u306F\u7121\u52B9\u3002\u738B\u5C06\u306F\u6B8B\u308B\uFF09\u3002\u708E\u4E0A\u30FB\u843D\u3068\u3057\u7A74\u30FB\u58C1\u3082\u5438\u3044\u8FBC\u3093\u3067\u5143\u306E\u30DE\u30B9\u306B\u623B\u3059\u3002\u738B\u5C06\u3092\u5DFB\u304D\u8FBC\u3080\u4F4D\u7F6E\u306F\u9078\u3079\u306A\u3044\u3002\u8A0E\u4F10\u4EFB\u52D9\u3067\u306F5\u79D2\u3067\u6D88\u3048\u3001\u30DC\u30B9\u306B0.1\u79D2\u3054\u3068\u306B1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3066\u4E2D\u5FC3\u3078\u5F15\u304D\u5BC4\u305B\u308B\u3002"
+  effect: {fileID: 11400000, guid: a95c1ac049bd4a57ab306fb348603438, type: 2}
+  rank: 2
+  endsTurn: 1
+  color: {r: 0.6117647, g: 0.3019608, b: 1, a: 1}

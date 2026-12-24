@@ -44,6 +44,9 @@ public static class SnapshotRules
         int to = GameHelper.CalcPanelNum(toX, toY);
         if (from == NONE || to == NONE) return true;
 
+        // 壁への攻撃では、駒は動かない（壁が崩れても、王手は防げない）
+        if (s.MoveAttacksWall(piece, toX, toY)) return !IsInCheck(cells, s, null, NONE, piece.Owner);
+
         if (piece.IsGiant)
         {
             // 巨人：先頭の 1 列に相手の最後の王将がいれば、取って勝ち
@@ -72,6 +75,7 @@ public static class SnapshotRules
         SnapshotPiece[] cells = s.Grid;
         if (CountKings(cells, sniper.Owner) != 1) return true;
         int target = GameHelper.CalcPanelNum(targetX, targetY);
+        if (s.CanHitWall(targetX, targetY)) return !IsInCheck(cells, s, null, NONE, sniper.Owner); // 壁を撃っても、王手は防げない
         if (target == NONE || cells[target] == null) return true;
         SnapshotPiece[] sim = (SnapshotPiece[])cells.Clone();
         if (PieceRules.IsExplosive(sim[target].type)) Explode(sim, targetX, targetY);
@@ -85,8 +89,8 @@ public static class SnapshotRules
     {
         SnapshotPiece[] cells = s.Grid;
         if (CountKings(cells, player) != 1) return true;
-        // 炎上のマスに打った駒はすぐ消失するので、通り道をふさげない（鳥は消失しないので、ふさげる）
-        if (!PieceRules.IsGiant(type) && s.IsHazardForType(type, x, y)) return !IsInCheck(cells, s, null, NONE, player);
+        // 炎上のマスに打った駒はすぐ消失するので、通り道をふさげない（鳥は消失しないので、ふさげる）。ブラックホールに飲み込まれるマスも同じ
+        if (s.InBlackHole(x, y) || (!PieceRules.IsGiant(type) && s.IsHazardForType(type, x, y))) return !IsInCheck(cells, s, null, NONE, player);
         return !IsInCheck(cells, s, DropBlockers(type, x, y), NONE, player);
     }
 
@@ -212,7 +216,7 @@ public static class SnapshotRules
             Explode(sim, toX, toY);
             landed = !PieceRules.IsDestroyedByExplosion(piece.type) && sim[to] == null;
         }
-        if (landed) sim[to] = s.IsHazardFor(piece, toX, toY) ? null : piece;
+        if (landed) sim[to] = s.IsHazardFor(piece, toX, toY) || (piece.type != PieceType.King && s.InBlackHole(toX, toY)) ? null : piece;
         return sim;
     }
 

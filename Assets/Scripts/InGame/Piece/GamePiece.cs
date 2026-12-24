@@ -119,6 +119,12 @@ public abstract class GamePiece : MonoBehaviour
         return CanMoveByPattern(toX, toY);
     }
 
+    // 駒の動きで (toX, toY) の壁を攻撃できるか（入れずに跳ね返り、壁の耐久が 1 減る。途中のマスは CanMove と同じく呼び出し側で調べる）
+    public bool CanAttackWall(int toX, int toY)
+    {
+        return PieceRules.CanAttackWall(Cells, this, toX, toY) && CanMoveByPattern(toX, toY);
+    }
+
     // 駒ごとの動きの形（向き・距離だけ。マスの状態や途中の駒は見ない）
     protected abstract bool CanMoveByPattern(int toX, int toY);
 

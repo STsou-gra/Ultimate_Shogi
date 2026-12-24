@@ -123,6 +123,7 @@ public partial class GameSystem
 
         // 討伐任務：範囲がボスに重なれば、1 回の爆発につき 1 回ダメージ
         if (Boss != null) HitBossCells(MagicKit.SquareArea(cx, cy, r), BossHit.Explosion);
+        HitWallCells(MagicKit.SquareArea(cx, cy, r), "爆発", fxDelay); // 範囲の壁は 1 回ずつ攻撃を受ける
 
         // 誘爆（MatchConfig.ChainExplosion のときだけ）
         foreach (Vector2Int c in chain)

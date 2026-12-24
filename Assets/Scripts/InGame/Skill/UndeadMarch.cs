@@ -94,7 +94,7 @@ public class UndeadMarch : TurnEndAction
         {
             for (int y = 0; y < BoardCells.Size; y++)
             {
-                if (PieceRules.IsHazardFor(board.Cells, p, x, y)) continue;
+                if (PieceRules.IsHazardFor(board.Cells, p, x, y) || CheckRules.AttacksWall(board.Cells, p, x, y)) continue; // 壁は攻撃しない
                 if (MoveRule.IsLegalMove(p, x, y, board)) return true;
             }
         }
@@ -120,7 +120,7 @@ public class UndeadMarch : TurnEndAction
         {
             for (int y = 0; y < BoardCells.Size; y++)
             {
-                if (PieceRules.IsHazardFor(board.Cells, p, x, y)) continue;
+                if (PieceRules.IsHazardFor(board.Cells, p, x, y) || CheckRules.AttacksWall(board.Cells, p, x, y)) continue; // 壁は攻撃しない
                 if (MoveRule.IsLegalMove(p, x, y, board)) result.Add(new Vector2Int(x, y));
             }
         }

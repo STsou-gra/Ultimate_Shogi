@@ -221,7 +221,7 @@ public static class RulesBook
         p.Text("錬成：初期配置に置いた駒の種類（王将を除く）は、対局中に錬成できる。それに加えて「錬成駒」を選べる（数はボスごと。初期配置に置いていない種類から）。")
          .Text($"錬成のコスト（エナジー）… {string.Join("・", forge)}", 2)
          .Text("魔法スキル：討伐任務で使えるものだけを編成できる（相手の駒・王将を前提にした魔法は使えない）。超常魔法は最初から解放済み。", 1)
-         .Text("盾・剣・翼・ワープ・ボムは王将だけにかかる（ほかの味方の駒にはかけられない）。ファランクスは王将にかけられないので、討伐任務では使えない。", 1);
+         .Text("盾・剣・翼・ワープ・ボム・弓矢は王将だけにかかる（ほかの味方の駒にはかけられない）。ファランクスは王将にかけられないので、討伐任務では使えない。", 1);
 
         p.Heading("ボスとの戦い")
          .Text("ボスは盤のマスを占める（駒ではないので、取れない・押せない）。走り駒はボスで止まり、持ち駒はボスのマスに打てない。")
@@ -230,7 +230,7 @@ public static class RulesBook
          .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
          .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.LevelNames(BossDefs.Akaoni)}には、王将以外の駒の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
          .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
-         .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）", 2)
+         .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・弓矢 {RaidRules.MagicBossDamage("Bow")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）・ブラックホール {RaidRules.MagicBossDamage(RaidRules.BlackHoleId)}（{MatchConfig.BlackHoleSec:0} 秒間、{MatchConfig.BlackHoleHitSec:0.0} 秒ごと）", 2)
          .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}（駒を動かす・必殺技を使うだけでは増えない）。")
          .Text($"手下を倒したときのエナジー … {MinionEnergyText()}（取る・狙撃・魔法・爆発など、どの倒し方でも）", 2)
          .Text("ボスの攻撃：範囲を予告の秒数だけ前から赤く光らせ、技の名前と残り秒数を出す。範囲は予告の始めに決まり、そのあと動かない（弓の照準だけは、固まるまで駒を追う）。")
@@ -335,7 +335,7 @@ public static class RulesBook
          .Text(Pad ? "攻撃：A を押しながら敵の方へ倒すと体当たり。"
                    : $"攻撃：A（キーボードは {SeatKeys.Label(k.Attack, 0)}・{SeatKeys.Label(k.Attack, 1)}）を押しながら敵の方へ倒すと体当たり。", 1)
          .Text("錬成：Y で王将の上に錬成する駒を選ぶ帯が出る（王将は止まる）。帯はコストの安い順で、開いたときはいちばん安い駒が真ん中。LB で左（安い方）・RB で右（高い方）へ動かし、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。選んでいる駒の説明は右下に出る。", 1)
-         .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。盾・剣・翼は決定するとすぐ王将にかかる。ワープ・ボムは行き先（狙うマス）を、壁・隕石・破壊砲は使うマスを選んで A で発動。超常魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
+         .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。盾・剣・翼は決定するとすぐ王将にかかる。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）を、壁・隕石・破壊砲・ブラックホールは使うマスを選んで A で発動。ほかの超常魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
          .Text(Pad ? null : $"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。メニューの中は {SeatKeys.Label(k.Left, 0)}・{SeatKeys.Label(k.Right, 0)} で選び、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で戻る。", 1)
          .Text("画面の左上にボスのパネル（HP・今の行動と残り秒数・王将の耐久・攻撃の一覧・大将軍は残りの兵の数）。")
          .Text("画面の左に魔法スキル、右に錬成駒の一覧（編成で選んだもの。アイコンとコスト、コストの安い順）。今使えるものは地が赤、使えないものは黒。右の列の錬成駒の一覧の下に操作方法、その下にプレイヤーのパネル（エナジー・今の状況）。")
@@ -460,7 +460,7 @@ public static class RulesBook
              : "エナジーは駒錬成と魔法スキルに使う。");
 
         p.Heading("取りと消失")
-         .Text("取り（通常の移動・必殺技・狙撃・剣・ファランクスなど）：上のエナジー配分あり。取った駒は持ち駒になる。")
+         .Text("取り（通常の移動・必殺技・狙撃・剣・弓矢・ファランクスなど）：上のエナジー配分あり。取った駒は持ち駒になる。")
          .Text("消失（火薬の爆発・爆発・ボム・隕石・破壊砲・炎上・落とし穴・マス破壊など）：エナジーなし。持ち駒にもならない。")
          .Text("王将は爆発（火薬・魔法の「爆発」）では倒せない（範囲にいても残る）。")
          .Text("盾：盾状態の駒（水色の六角形のバリア）は、相手の取りを1回だけ防ぐ（盾は割れる）。消失は防げない。")
@@ -478,8 +478,9 @@ public static class RulesBook
         bool hasWall = FindEffect<WallEffect>(src) != null;
         if (hasWall)
         {
-            p.Text("壁：石積みの壁（縁の色＝建てた側）。敵味方問わず、移動・通過・打ち込みができない（走り駒・突進技は手前で止まり、光線もさえぎる）。")
-             .Text("桂の跳躍は飛び越せ、狙撃はさえぎらない。対局終了まで残る（取り・爆発・隕石・炎上では壊れない。マスが破壊されると壁ごと崩れる）。", 2);
+            p.Text($"壁：石積みの壁（縁の色＝建てた側）。敵味方問わず、通り抜け・打ち込みができず、光線もさえぎる。右下の数字は残りの耐久（建てたときは {MatchConfig.WallHp}）。")
+             .Text($"どちらの側の攻撃でも 1 回につき耐久が 1 減り、{MatchConfig.WallHp} 回で崩れて通常のマスに戻る。動かした駒は、壁に当たると元のマスに残る。", 2)
+             .Text("桂の跳躍は飛び越せ、狙撃はさえぎらない。マスが破壊されると壁ごと崩れ、ブラックホールには飲み込まれる。", 2);
         }
         p.Text(hasWall
             ? "走り駒（香車・角行・飛車）は炎上・落とし穴のマスで止まり、破壊マス・壁の手前で止まる。"
@@ -586,7 +587,7 @@ public static class RulesBook
                    : "自分の手番に、画面の魔法ボタン（名前とコスト）を押す。発動するとエナジーを払う。")
          .Text($"対象を選ぶ魔法は、光っているマスにカーソルを合わせて {Ok}。{Cancel} で取り消せる（取り消したらエナジーは減らない）。")
          .Text($"範囲を選ぶ魔法は、カーソル位置の範囲が塗られる。赤い範囲は選べない。向きのある魔法は {(Pad ? "LB" : "R キー")}で向きを変える。")
-         .Text(HasDestinationMagic(src) ? $"2段階で選ぶ魔法（ワープ・ボム）は、対象の駒で {Ok} → 光っている行き先（ボムは狙うマス）で {Ok}。行き先を選んでいるときに同じ駒で {Ok} を押すと駒を選び直せる（ほかの光る駒で {Ok} でも選び直せる）。" : null)
+         .Text(HasDestinationMagic(src) ? $"2段階で選ぶ魔法（ワープ・ボム・弓矢）は、対象の駒で {Ok} → 光っている行き先（ボムは狙うマス、弓矢は射る相手）で {Ok}。行き先を選んでいるときに同じ駒で {Ok} を押すと駒を選び直せる（ほかの光る駒で {Ok} でも選び直せる）。" : null)
          .Text("「手番を使う」魔法は、駒を動かす・打つ代わりになる。「手番を使わない」魔法は、使ったあとも続けて指せる。")
          .Text("エナジーが足りない・効果の対象がないときは押せない。");
         if (HasRank(src, SkillRank.Transcendent))
@@ -645,10 +646,16 @@ public static class RulesBook
         SkillDefinition bomb = FindEffect<BombEffect>(src);
         if (bomb != null) BombDetail(p.Heading($"{bomb.skillName}（通常魔法）"));
 
+        SkillDefinition bow = FindEffect<BowEffect>(src);
+        if (bow != null) BowDetail(p.Heading($"{bow.skillName}（通常魔法）"));
+
         if (HasRank(src, SkillRank.Transcendent)) UnlockDetail(p.Heading("超常魔法の解放条件"));
 
         SkillDefinition timeStop = FindEffect<TimeStopEffect>(src);
         if (timeStop != null) TimeStopDetail(p.Heading($"{timeStop.skillName}（時間停止）"));
+
+        SkillDefinition blackHole = FindEffect<BlackHoleEffect>(src);
+        if (blackHole != null) BlackHoleDetail(p.Heading($"{blackHole.skillName}（超常魔法）"));
 
         SkillDefinition undead = FindEffect<UndeadParadiseEffect>(src);
         if (undead != null) UndeadDetail(p.Heading($"{undead.skillName}（アンデッド）"));
@@ -709,8 +716,10 @@ public static class RulesBook
             else if (s.effect is CounterEffect) CounterDetail(p);
             else if (s.effect is WarpEffect) WarpDetail(p);
             else if (s.effect is BombEffect) BombDetail(p);
+            else if (s.effect is BowEffect) BowDetail(p);
             if (s.rank == SkillRank.Transcendent) UnlockDetail(p);
             if (s.effect is TimeStopEffect) TimeStopDetail(p);
+            else if (s.effect is BlackHoleEffect) BlackHoleDetail(p);
             else if (s.effect is UndeadParadiseEffect) UndeadDetail(p);
         }
         else if (s != null && s.rank == SkillRank.Transcendent)
@@ -728,10 +737,13 @@ public static class RulesBook
     static void WallDetail(RulesPage p, SkillDefinition wall)
     {
         p.Text("自陣か中立の空きマス（駒がなく、破壊・炎上・落とし穴・壁でないマス）に壁を建てる。縁の色＝建てた側。")
-         .Text("壁のマスは敵味方問わず、移動・通過・持ち駒の打ち込みができない：")
-         .Text("走り駒・突進技（突撃・貫通槍）は壁の手前で止まり、光線（光芒四射・龍王旋風）は壁に当たって止まる。押し出された駒（金剛衝）は壁にぶつかって止まる。", 2)
+         .Text("壁のマスは敵味方問わず、入れず、通り抜けられず、持ち駒も打てない：")
+         .Text("光線（光芒四射・龍王旋風）は壁に当たって止まる。押し出された駒（金剛衝）は壁にぶつかって止まる（耐久は減らない）。", 2)
          .Text("ファランクスの前進・アンデッドの自動行動も壁を通れない。桂の跳躍（通常の移動・天馬跳躍）は飛び越せる。狙撃はさえぎらない。", 2)
-         .Text("壁は対局終了まで残る（取り・爆発・隕石・炎上では壊れない）。マスが破壊される（破壊砲・世界の終わり）と壁ごと崩れる。天変地異ではマスと一緒に動く。");
+         .Text($"壁は敵味方問わず {MatchConfig.WallHp} 回攻撃されると崩れて、通常のマスに戻る（自分の壁も攻撃できる）。1 回の攻撃で減る耐久は 1（巨人の移動だけは一撃で崩す）：")
+         .Text("移動 … 動ける先に壁があれば選べる。壁を攻撃して、駒は元のマスに残る（1 手として数える。王手を防ぐ手にはならない）。突撃・貫通槍は壁の手前まで進み、天馬跳躍は元のマスに残る。巨人は先頭の 3 マスの壁を、残りの耐久に関係なく全部一撃で崩す。", 2)
+         .Text("そのほか … 金剛衝の周囲8マス・光線・狙撃・剣・ボム・弓矢・隕石・爆発・ファランクスの槍・討伐任務のボスと兵の攻撃。範囲にある壁は 1 マスにつき 1 回攻撃を受ける。", 2)
+         .Text("炎上では壊れない。マスが破壊される（破壊砲・世界の終わり）と壁ごと崩れ、ブラックホールには飲み込まれる。天変地異ではマスと一緒に動く（耐久もそのまま）。");
     }
 
     static void PhalanxDetail(RulesPage p)
@@ -761,7 +773,7 @@ public static class RulesBook
     {
         p.Text("カウンター状態ではない自分の駒（王将も可。アンデッドは不可）を1つ選んでカウンター状態にする（駒を囲んで回る赤橙の輪）。")
          .Text("相手の「取り」を1回だけ無効にし、攻撃した駒を元のマスへ戻す：")
-         .Text("移動・必殺技（突進・光線・押し出しの場外）・狙撃・剣・ファランクスの槍など。突進技はカウンターの駒の手前で止まる（盾と同じ）。", 2)
+         .Text("移動・必殺技（突進・光線・押し出しの場外）・狙撃・剣・弓矢・ファランクスの槍など。突進技はカウンターの駒の手前で止まる（盾と同じ）。", 2)
          .Text("戻った駒がカウンター状態だった駒の前方1×3マス（左前・前・右前）にいれば、そのマスへ動いて取る（反撃）：")
          .Text("反撃も「取り」なので盾で防がれる（相手がカウンター状態なら、さらに反撃が返ってくる）。移動回数には数えないが、敵陣に入る・出ると成る。", 2)
          .Text("爆発・ボム・隕石・破壊砲などの消失には効かない。停止世界の中での取りも無効にできない（時間が動き出すとそのまま取られる）。")
@@ -785,11 +797,31 @@ public static class RulesBook
          .Text("駒にカーソルを合わせると狙えるマスが、狙うマスにカーソルを合わせると爆発の範囲が塗られる。", 2);
     }
 
+    static void BowDetail(RulesPage p)
+    {
+        p.Text("自分の駒を1つ選び、次にその駒から見える範囲にいる相手の駒を1つ選んで射抜く。")
+         .Text("見える範囲は、その駒の横（同じ段）と前方すべて。距離は問わない。後ろ・斜め後ろの駒は狙えない。", 2)
+         .Text("矢はまっすぐ飛ぶ。軌道の途中に駒（味方も）や壁があると、いちばん手前のものに当たり、狙った相手には届かない。途中に王将がいる相手は狙えない。相手にカーソルを合わせると、当たるところまでの軌道が塗られる。", 2)
+         .Text("射抜いた相手の駒は取りになる（持ち駒になり、エナジーも得る）。盾・カウンターでは防がれ、火薬はその場で爆発する。味方に当たると、その駒は消失する。王将は射れない。")
+         .Text($"討伐任務では王将が射る（駒を選ばず、射る相手だけを選ぶ）。ボスも射れる（{RaidRules.MagicBossDamage("Bow")} ダメージ）。防壁に守られた敵は射れない。");
+    }
+
     static void UnlockDetail(RulesPage p)
     {
         p.Text("最初は使えない。次の2つが同時に成り立つと解放される（一度解放されたら、条件が崩れても解放のまま）。")
          .Text("① 相手の駒が1つ以上、自陣（自分側の3段）にいる　② 盤上の駒の数（火薬を除く）が、自分より相手のほうが多い", 2)
          .Text("達成状況（侵入 ○／×、駒数）は超常魔法のボタンの下に出る。1対局に1回だけ使える（使うと「使用済み」）。");
+    }
+
+    static void BlackHoleDetail(RulesPage p)
+    {
+        int size = MatchConfig.BlackHoleRadius * 2 + 1, core = MatchConfig.BlackHoleCoreRadius * 2 + 1;
+        p.Text($"選んだマスを中心に {core}×{core} のブラックホールが現れ、{size}×{size} にある駒を、敵味方問わず飲み込む（盤外にはみ出してもよい）。対局が終わるまで残り、あとから入った駒も飲み込む（王将は残る）。")
+         .Text("飲み込まれた駒は消失する。盾・巨人の HP・防壁とその守りでは防げず、火薬は爆発しない。炎上・落とし穴・壁も吸い込まれて、通常のマスに戻る（破壊されたマスは戻らない）。", 2)
+         .Text($"どちらかの王将が {size}×{size} に入る位置は選べない。", 2)
+         .Text($"討伐任務では {MatchConfig.BlackHoleSec:0} 秒たつと消える。残っている間は、入ってきた手下も飲み込む：")
+         .Text($"{size}×{size} に触れているボスは、{MatchConfig.BlackHoleHitSec:0.0} 秒ごとに {RaidRules.MagicBossDamage(RaidRules.BlackHoleId)} ダメージを受ける（守備の間は受けない）。", 2)
+         .Text("一度触れたボスは、進撃・突進・跳躍などで動いても、消えるまで中心へ引き寄せられる。ボスの攻撃は予告した範囲にそのまま当たる。", 2);
     }
 
     static void TimeStopDetail(RulesPage p)

@@ -10,7 +10,7 @@ using DG.Tweening;
 //  決着     … 通常対局・棋士戦で最後の王将を取った：スローモーションの中で、叩いた光 → 王将が震える → 弾き飛ばされて取られる（KingFall）
 //  手番     … 対局の最初に「対局開始」、2手目からは手番の始まりに「☗ 先手の番」「☖ 後手の番」
 //  打ち込み解禁 … 「敵陣への打ち込み 解禁！」
-//  エナジー … 増減のたびに、そのプレイヤーの側の盤の縁（自陣の奥の辺）に「+N エナジー」「-N エナジー」（討伐任務・棋士戦は「-N」だけ）
+//  エナジー … 駒を倒して得たときは、倒したマスから光がゲージへ集まる（EnergyOrbFx）。増減の文字は出さない
 // 必殺技・魔法の中の取りは SpecialMoveFx、狙撃は NewPieceFx が演出するので、ここでは扱わない。
 // シーンに置かなくても GameSystem が自動で追加する
 public class BasicMoveFx : MonoBehaviour
@@ -24,6 +24,7 @@ public class BasicMoveFx : MonoBehaviour
     private GameBoard gameBoard;
     private PieceFx fx;
     private NewPieceFx newPieceFx;
+    private EnergyOrbFx energyOrbs;
     private Camera cam;
 
     void Start()
@@ -33,6 +34,8 @@ public class BasicMoveFx : MonoBehaviour
         fx = FindAnyObjectByType<PieceFx>();
         if (fx == null) fx = new GameObject("PieceFx").AddComponent<PieceFx>();
         newPieceFx = FindAnyObjectByType<NewPieceFx>();
+        energyOrbs = new GameObject("EnergyOrbFx").AddComponent<EnergyOrbFx>();
+        energyOrbs.Init(fx.GlowSprite);
         cam = Camera.main;
         if (gameSystem != null) gameSystem.PieceDefeated += OnPieceDefeated;
     }
@@ -49,7 +52,7 @@ public class BasicMoveFx : MonoBehaviour
     // ------------------------------------------------------------
     void OnPieceDefeated(PieceDefeat defeat)
     {
-        if (defeat.MinionEnergy > 0) MinionEnergy(defeat);
+        EnergyLights(defeat); // 必殺技・狙撃・魔法・爆発で倒したときも出す
         if (defeat.Kind != DefeatKind.Capture || !defeat.By.HasValue || defeat.Piece == null) return;
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         if (newPieceFx == null) return;
@@ -59,7 +62,6 @@ public class BasicMoveFx : MonoBehaviour
             KingFall(fall); // 決着の取り（必殺技・狙撃の取りでも、ここで演出する）
             return;
         }
-        CaptureEnergy(defeat); // 取ったマスに「+N」（必殺技・狙撃の取りでも出す）
         if (gameSystem.ActiveSpecial != null || gameSystem.IsSnipeCapture) return;
 
         if (defeat.Type == PieceType.King)
@@ -174,42 +176,31 @@ public class BasicMoveFx : MonoBehaviour
         seq.OnComplete(() => Destroy(ghost));
     }
 
-    // 取りのエナジー（3章：取られた側が駒の価値の全額、取った側が半分。棋士戦のプレイヤーは取った側でも全額）を、取ったマスから浮かせて見せる。
-    // 盤の縁の「+N エナジー」（Energy）は今までどおり。こちらは「どこで・誰が・いくつ」得たかを盤の上で分かるようにするもの。
-    // エナジーを使わない席（討伐任務のボス・棋士戦の棋士）の分は出さない
-    void CaptureEnergy(PieceDefeat defeat)
+    // 駒を倒して得たエナジー：倒したマスから、得た側のゲージの水面（中身の先端）へ光が集まり、消えるとその分だけゲージが増える。
+    // 取り（取った側・取られた側の両方）も、消失・崩壊で倒した手下も同じ。エナジーを使わない席（討伐任務のボス・棋士戦の棋士）の分は出さない
+    void EnergyLights(PieceDefeat defeat)
     {
-        if (defeat.Type == PieceType.King || gameSystem == null || gameSystem.IsTimeStopped) return;
-        PlayerType by = defeat.By.Value;
-        MatchPolicy policy = gameSystem.Match.Policy;
-        int byGain = policy.UsesEnergy(by) ? policy.CaptureEnergy(by, defeat.Type) : 0;
-        int ownerGain = policy.UsesEnergy(defeat.Owner) ? PieceValues.CapturedSideGain(defeat.Type) : 0;
-        string ownerLabel = policy.UsesEnergy(by) ? "取られた側も" : "取られた"; // 取った側の分を出さないなら「も」は付けない
-        if (byGain <= 0 && ownerGain <= 0) return;
-        Vector3 at = CellWorld(defeat.X, defeat.Y);
-        Color byColor = by == PlayerType.Player1 ? Player1Color : Player2Color;
-        Color ownerColor = defeat.Owner == PlayerType.Player1 ? Player1Color : Player2Color;
-        float delay = Mathf.Max(0.15f, gameSystem.CaptureFxDelay) + 0.1f;
-        DOVirtual.DelayedCall(delay, () =>
-        {
-            if (newPieceFx == null) return;
-            if (byGain > 0) newPieceFx.PopText($"取った +{byGain}", at + ScreenUp * (12f * PX), 34f, Color.white, byColor, Hex(0x0a0a1a), 34f, 1.3f);
-            if (ownerGain > 0) newPieceFx.PopText($"{ownerLabel} +{ownerGain}", at - ScreenUp * (22f * PX), 24f, Color.white, ownerColor, Hex(0x0a0a1a), 26f, 1.3f);
-        }, false).SetLink(gameObject);
+        if (energyOrbs == null || defeat.Type == PieceType.King) return;
+        SendLights(defeat, PlayerType.Player1);
+        SendLights(defeat, PlayerType.Player2);
     }
 
-    // 討伐任務：手下を魔法・爆発などの消失で倒した・防壁を崩したエナジーを、そのマスから浮かせて見せる（取りの分は CaptureEnergy）
-    void MinionEnergy(PieceDefeat defeat)
+    void SendLights(PieceDefeat defeat, PlayerType to)
     {
-        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
-        if (newPieceFx == null || gameSystem.IsTimeStopped) return;
-        Vector3 at = CellWorld(defeat.X, defeat.Y) + ScreenUp * (12f * PX);
+        int gain = defeat.EnergyGained(to);
+        if (gain <= 0 || !gameSystem.Match.Policy.UsesEnergy(to)) return;
+        EnergyGaugeView gauge = EnergyGaugeView.Find(to);
+        if (gauge == null) return;
+        // 席のパネルのゲージは 0.1 秒ごとにしか値を受け取らない。待たせる分を古い値から引いて一瞬下がらないよう、先に今の値を渡す
+        gauge.Show(gameSystem.Match.Energy.Get(to), gameSystem.Match.Energy.Max);
+        energyOrbs.Launch(CellWorld(defeat.X, defeat.Y), gauge, gain, HitDelay());
+    }
+
+    // 光を出すまでの秒数：攻撃が駒に届いた直後。必殺技・魔法・自動行動の中では、その技の攻撃が届く時刻
+    float HitDelay()
+    {
         float hit = gameSystem.ActiveSpecial != null ? gameSystem.ActiveSpecial.HitTime : gameSystem.CaptureFxDelay;
-        int gain = defeat.MinionEnergy;
-        DOVirtual.DelayedCall(Mathf.Max(0.15f, hit) + 0.1f, () =>
-        {
-            if (newPieceFx != null) newPieceFx.PopText($"撃破 +{gain}", at, 34f, Color.white, Player1Color, Hex(0x0a0a1a), 34f, 1.3f);
-        }, false).SetLink(gameObject);
+        return Mathf.Max(0.15f, hit);
     }
 
     // ------------------------------------------------------------
@@ -345,38 +336,6 @@ public class BasicMoveFx : MonoBehaviour
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         if (newPieceFx == null) return;
         DOVirtual.DelayedCall(0.5f, () => newPieceFx.PopText(text, ScreenCenter + ScreenUp * 1.2f, 48f, Color.white, Hex(0x7c4dff), Hex(0x14002a), 10f, 1.4f), false).SetLink(gameObject);
-    }
-
-    // エナジーの増減：そのプレイヤーの側の盤の縁（自陣の奥の辺の真ん中）に出す。CellWorld は (段, 筋) の順。
-    //  ふつうは盤の外（盤の上・下の余白）から縁へ寄せる
-    //  合戦将棋型で自陣が画面の上：盤の上の外は経過時間の帯（RealtimeHudView）に隠れるので、縁のすぐ内側から盤の内側へ沈ませる
-    // 盤の左右の外には出さない（左右の列の UI に隠れる）
-    public void Energy(PlayerType player, int delta)
-    {
-        if (delta == 0) return;
-        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
-        if (newPieceFx == null) return;
-        bool forward = SpecialContext.Forward(player) > 0;
-        Vector3 outside = CellWorld(forward ? -1 : 9, 4); // 自陣の奥の、盤の外の 1 マス
-        Vector3 inside = CellWorld(forward ? 0 : 8, 4);   // 自陣のいちばん奥の段
-        Vector3 edge = (outside + inside) * 0.5f;
-        float inward = Vector3.Dot(inside - outside, ScreenUp) >= 0f ? 1f : -1f; // 縁から盤が画面の上へ続くなら +1（自陣が画面の下）
-        bool underTopBar = inward < 0f && gameSystem != null && gameSystem.IsRealtime;
-        Vector3 pos = underTopBar ? edge + ScreenUp * (inward * 16f * PX)   // 縁のすぐ内側
-                                  : edge - ScreenUp * (inward * 22f * PX);  // 盤の外の余白（画面の端との間は 55px ほどしかない）
-        float rise = underTopBar ? 30f * inward : 16f * inward;             // 盤の内側の向きへ動かす
-        Color color = player == PlayerType.Player1 ? Player1Color : Player2Color;
-        if (delta > 0)
-        {
-            newPieceFx.PopText($"+{delta} エナジー", pos, 26f, Color.white, color, Hex(0x0a0a1a), rise, 0.9f);
-            PieceFx.BurstOptions burst = PieceFx.BurstOptions.Default;
-            burst.count = 10; burst.colors = new[] { color, Color.white }; burst.speed = 120f * PX; burst.life = 0.5f; burst.size = 0.18f;
-            if (fx != null) fx.Burst(pos, burst);
-        }
-        else
-        {
-            newPieceFx.PopText($"-{-delta} エナジー", pos, 26f, Color.white, Hex(0xb388ff), Hex(0x0a0a1a), rise, 0.9f);
-        }
     }
 
     static Color Hex(int rgb)

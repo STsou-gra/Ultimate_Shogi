@@ -155,7 +155,7 @@ public class RealtimeHudView : MonoBehaviour
     // 討伐任務の席のパネルのゲージ（左右は見出しと同じ幅）
     static EnergyGaugeView NewGauge(SeatParts parts)
     {
-        EnergyGaugeView g = EnergyGaugeView.Create("EnergyGauge", parts.rect, "エナジー", 19f, parts.header.font);
+        EnergyGaugeView g = EnergyGaugeView.Create("EnergyGauge", parts.rect, PlayerType.Player1, "エナジー", 19f, parts.header.font);
         RectTransform rt = g.Rect;
         rt.anchorMin = new Vector2(0f, 1f);
         rt.anchorMax = new Vector2(1f, 1f);

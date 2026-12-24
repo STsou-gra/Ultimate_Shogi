@@ -42,7 +42,7 @@ public class PointManager : MonoBehaviour
     {
         scoreText.enabled = false; // 「Point:」の文字は出さない（子のゲージだけ見せる）
         bool upper = owner == PlayerType.Player2;
-        gauge = EnergyGaugeView.Create(upper ? "EnergyGauge_Player2" : "EnergyGauge_Player1", scoreText.transform,
+        gauge = EnergyGaugeView.Create(upper ? "EnergyGauge_Player2" : "EnergyGauge_Player1", scoreText.transform, owner,
             upper ? "☖ 後手　エナジー" : "☗ 先手　エナジー", 24f, scoreText.font);
         RectTransform rt = gauge.Rect;
         rt.anchorMin = new Vector2(0f, upper ? 0.5f : 0f);

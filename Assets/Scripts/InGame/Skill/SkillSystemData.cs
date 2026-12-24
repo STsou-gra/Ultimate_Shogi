@@ -174,6 +174,12 @@ public abstract class SkillEffect : ScriptableObject
     return "行き先のマスを選択";
   }
 
+  // 行き先の呼び名（討伐任務の魔法の説明欄の「決定のあと、○○を選ぶ」）
+  public virtual string DestinationName => "行き先";
+
+  // 行き先を選んでいるときの、カーソルの札（cursor が選べる行き先のとき）
+  public virtual string GetDestinationActionLabel(SkillContext context, Vector2Int cursor) => "ここへ移す";
+
   // 行き先を選んでいる段階で、カーソルの行き先 cursor（IsValidDestination が true のマス）で起こる効果の範囲。
   // null なら範囲を塗らない（Prototype の skill.preview に origin が渡るとき。ボムの爆発の 3×3）
   public virtual List<Vector2Int> GetDestinationAreaCells(SkillContext context, Vector2Int cursor)
