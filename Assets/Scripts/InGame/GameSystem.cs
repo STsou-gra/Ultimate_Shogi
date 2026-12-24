@@ -112,6 +112,7 @@ public partial class GameSystem : MonoBehaviour
 
     // 演出の途中（対局開始の演出・行動の演出・超常魔法の解放の演出）で、操作を受け付けないか。
     // 合戦将棋型は行動の演出を待たない（MatchPolicy.AwaitsEffects）ので、対局開始の演出のほかは、演出中でも操作できる
+    // （討伐任務の王将の移動だけは、対局開始の演出の間もできる。IsOpeningKingMove）
     bool IsBusy => isShowingOpening || ((isResolvingAction || isShowingUnlock) && (match == null || match.Policy.AwaitsEffects));
 
     // スキルボタン（処理は GameSystem.Magic.cs）
@@ -279,6 +280,7 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.SkyActsAsGround = IsReplaying && replay.Kifu.SkyActsAsGround; // 版 9 まで：空のマスも炎上し、隕石が激突する
         match.Policy.OldBossTelegraph = IsReplaying && replay.Kifu.OldBossTelegraph; // 版 10 まで：ボスの攻撃の予告が長い
         match.Policy.OldBossAim = IsReplaying && replay.Kifu.OldBossAim; // 版 11 まで：ボスの攻撃は駒を見ずに行き先・範囲を選ぶ
+        match.Policy.NoOpeningMoves = IsReplaying && replay.Kifu.NoOpeningMoves; // 版 12 まで：対局開始の演出の間は王将も動かせない
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
         if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;

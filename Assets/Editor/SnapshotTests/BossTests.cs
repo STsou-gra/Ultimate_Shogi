@@ -31,6 +31,7 @@ static partial class SnapshotSuite
         TestRaidKingOnly();
         TestRaidAllyPieces();
         TestRaidKingAttackCooldown();
+        TestRaidOpeningKingMoves();
         TestRaidMagicKingOnly();
     }
 
@@ -106,6 +107,27 @@ static partial class SnapshotSuite
             SnapshotPiece fu = PAt(s, 4, 3);
             Check(BoardSimulator.Apply(s, PMove(s, 4, 3, 4, 2)) && fu.cooldownUntil == 6, $"王将以外の攻撃: 6 tick のまま（{fu.cooldownUntil}）");
         }
+    }
+
+    // ------------------------------------------------------------
+    //  討伐任務の対局開始の演出の間（tick 0）の王将の移動：間隔が付かず続けて動ける。攻撃・ほかの駒・時間が動き出したあとは今までどおり
+    // ------------------------------------------------------------
+    static void TestRaidOpeningKingMoves()
+    {
+        BoardSnapshot s = RaidWith((PieceType.King, 1, 4), (PieceType.Pawn, 0, 6));
+        FreezeAi(s);
+        SnapshotPiece king = PAt(s, 1, 4);
+        int energy = s.players[0].energy;
+        Check(BoardSimulator.Apply(s, PMove(s, 1, 4, 2, 4)) && BoardSimulator.Apply(s, PMove(s, 2, 4, 3, 5)) && king.cooldownUntil == 0, "開始の演出中: 王将は時間 0 のまま続けて動ける");
+        Check(s.clockTick == 0 && s.clockTime == 0 && s.players[0].energy == energy, "開始の演出中: 時間もエナジーも変わらない");
+        SnapshotPiece fu = PAt(s, 0, 6);
+        Check(BoardSimulator.Apply(s, PMove(s, 0, 6, 0, 5)) && fu.cooldownUntil == 6, $"開始の演出中: 王将以外は間隔が付く（{fu.cooldownUntil}）");
+        BoardSimulator.Advance(s, 1);
+        Check(BoardSimulator.Apply(s, PMove(s, 3, 5, 3, 4)) && king.cooldownUntil == 7 && !BoardSimulator.CanApply(s, PMove(s, 3, 4, 3, 5)), $"開始のあと: 王将の移動に間隔が付く（{king.cooldownUntil}）");
+
+        BoardSnapshot old = RaidWith((PieceType.King, 1, 4));
+        old.noOpeningMoves = true;
+        Check(BoardSimulator.Apply(old, PMove(old, 1, 4, 2, 4)) && PAt(old, 2, 4).cooldownUntil == 6, "版 12 までの棋譜: tick 0 の王将の移動にも間隔が付く");
     }
 
     // ------------------------------------------------------------
@@ -1362,6 +1384,7 @@ static partial class SnapshotSuite
             BoardSimulator.SetupRaid(s, kifuBoss, f);
             s.oldBossTelegraph = true;              // Prototype は予告が長い（赤鬼王は 5 秒）
             s.oldBossAim = true;                    // Prototype は駒を見ずに行き先・範囲を選ぶ
+            s.noOpeningMoves = true;                // Prototype は tick 0 の王将の移動にも間隔が付く
             s.moveEnergy = RaidRules.OldMoveEnergy; // Prototype は移動・必殺技ごとに +2 エナジー
 
             List<KifuJson> actions = k.GetProperty("actions").EnumerateArray().ToList();

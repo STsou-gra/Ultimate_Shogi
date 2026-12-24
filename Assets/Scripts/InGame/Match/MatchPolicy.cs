@@ -73,6 +73,8 @@ public class MatchPolicy
     public bool OldBossTelegraph { get; set; }
     // 版 11 までの棋譜の再生：ボスの攻撃の行き先・範囲は、駒を見ずに選ぶ（KifuFile.OldBossAim。選び方は BossEngine.PickAimed）
     public bool OldBossAim { get; set; }
+    // 版 12 までの棋譜の再生：対局開始の演出の間は王将も動かせず、tick 0 の移動にも連打の間隔が付く（KifuFile.NoOpeningMoves）
+    public bool NoOpeningMoves { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない
@@ -268,6 +270,14 @@ public class MatchPolicy
     {
         if (!IsRealtime || !kingAttack) return PieceCooldownTicks;
         return System.Math.Max(PieceCooldownTicks, SecToTicks(Mode.KingAttackCooldownSec));
+    }
+
+    // 連打の間隔を付けない行動か：討伐任務の、時間が動き出す前（tick 0）の王将の移動（攻撃は除く）。
+    // 対局開始の演出の間は時間が 0 のまま進まないので、間隔を付けると 2 歩目が動けなくなる（GameSystem.Opening.cs）
+    public bool WaivesKingCooldown(MatchActionType action, PieceType piece, bool kingAttack)
+    {
+        return IsRealtime && IsRaid && !NoOpeningMoves && Clock != null && Clock.Tick == 0
+            && action == MatchActionType.Move && piece == PieceType.King && !kingAttack;
     }
 
     // 駒 p が連打の間隔のために、まだ行動できないか

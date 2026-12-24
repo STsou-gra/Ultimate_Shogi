@@ -395,10 +395,11 @@ public partial class GameSystem
         GamePiece king = DirectKingOf(me);
         if (king == null) return;
         if (Policy.IsCoolingDown(king) || IsFrozenInTimeStop(king) || HasQueuedMoveOf(me, king)) return;
+        if (Time.unscaledTime < openingKingReadyAt) return; // tick 0 の移動には連打の間隔が付かないので、実時間で空ける（GameSystem.Opening.cs）
 
         // 画面の向き（右 +x・上 +y）→ 盤の向き（段 x は上が +、筋 y は右が +。合戦将棋型は盤を回さない）
         int dx = dir.y, dy = dir.x;
-        bool attack = s.Keys.AttackHeld && !s.AttackWaitsRelease;
+        bool attack = s.Keys.AttackHeld && !s.AttackWaitsRelease && !isShowingOpening; // 対局開始の演出の間は攻撃できない
         bool enemyAhead = false;
         bool moved = TryStepKing(king, dx, dy, attack, ref enemyAhead);
         if (!moved && dx != 0 && dy != 0)
@@ -406,9 +407,10 @@ public partial class GameSystem
             // 斜めの先へ行けない（盤の端・自分の駒・壁・攻撃しないときの敵など）：縦、横の順に試して、壁に沿って滑るように動く
             moved = TryStepKing(king, dx, 0, attack, ref enemyAhead) || TryStepKing(king, 0, dy, attack, ref enemyAhead);
         }
+        if (moved && match.Clock.Tick == 0) openingKingReadyAt = Time.unscaledTime + KingGlideSec;
         if (ruleHints == null) return;
         if (moved) ruleHints.HideNotice();
-        else if (enemyAhead) ruleHints.ShowNotice(king.X, king.Y, $"{s.Keys.AttackLabel}＋方向で攻撃！");
+        else if (enemyAhead && !isShowingOpening) ruleHints.ShowNotice(king.X, king.Y, $"{s.Keys.AttackLabel}＋方向で攻撃！");
     }
 
     // 王将を 1 マス動かす。行き先に敵（ボス・相手の駒）か壁があれば、attack（攻撃のボタンを押している）のときだけ動かす。

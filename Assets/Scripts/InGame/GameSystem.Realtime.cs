@@ -428,6 +428,7 @@ public partial class GameSystem
                 HandleTurnUpdate();
                 if (pressed || !direct) selectionsDirty = true; // 王将の直接操作は、表示が変わったときに自分で印を付ける
             }
+            if (isShowingOpening) UpdateOpeningKing(); // 討伐任務：対局開始の演出の間も王将だけ動かせる（GameSystem.Opening.cs）
             if (IsInTurn) UseSeat(focusSide);
         }
 
@@ -506,17 +507,7 @@ public partial class GameSystem
         }
 
         // 2. キューの行動を積んだ順に実行する
-        if (realtimeQueue.Count > 0)
-        {
-            List<QueuedAction> queue = new List<QueuedAction>(realtimeQueue);
-            realtimeQueue.Clear();
-            foreach (QueuedAction q in queue)
-            {
-                if (!IsInTurn) break;
-                if (q.From != null && !IsSeatControllerAttached(q.From) && !IsActiveAllyCpu(q.From)) continue; // 外された Controller（終わった再生など）の行動
-                RunRealtimeAction(q);
-            }
-        }
+        RunRealtimeQueue();
         if (!IsInTurn)
         {
             EndRealtimeReplayAtGameOver();
@@ -537,6 +528,20 @@ public partial class GameSystem
             RefreshFocusUI();
         }
         RealtimeTicked?.Invoke();
+    }
+
+    // キューの行動を積んだ順に実行する（時間は進めない）
+    void RunRealtimeQueue()
+    {
+        if (realtimeQueue.Count == 0) return;
+        List<QueuedAction> queue = new List<QueuedAction>(realtimeQueue);
+        realtimeQueue.Clear();
+        foreach (QueuedAction q in queue)
+        {
+            if (!IsInTurn) break;
+            if (q.From != null && !IsSeatControllerAttached(q.From) && !IsActiveAllyCpu(q.From)) continue; // 外された Controller（終わった再生など）の行動
+            RunRealtimeAction(q);
+        }
     }
 
     // キューの行動を 1 つ実行する（行動したプレイヤーの席に切り替えて、判定 → 実行 → 行動のあとの処理）
@@ -614,6 +619,7 @@ public partial class GameSystem
     {
         match.Turn.AdvanceMove();
         int cd = Policy.CooldownTicksAfter(kingAttack);
+        if (plan.Piece != null && Policy.WaivesKingCooldown(plan.Action.type, plan.Piece.type, kingAttack)) cd = 0; // 対局開始の演出の間の王将の移動
         if (cd > 0 && plan.Piece != null && IsOnBoard(plan.Piece)) plan.Piece.cooldownUntilTick = match.Clock.Tick + cd;
 
         TimeStopState ts = timeStop;

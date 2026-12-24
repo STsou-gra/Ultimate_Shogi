@@ -88,7 +88,7 @@ public partial class GameSystem
             reason = "対局中の手番ではありません";
             return null;
         }
-        if (IsBusy)
+        if (IsBusy && !IsOpeningKingMove(a)) // 討伐任務の王将の移動だけは、対局開始の演出の間もできる（GameSystem.Opening.cs）
         {
             reason = "演出中です";
             return null;

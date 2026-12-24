@@ -59,6 +59,13 @@ public static partial class BoardSimulator
         return s.IsRealtime && kingAttack ? System.Math.Max(cd, Ticks(s.Mode.KingAttackCooldownSec)) : cd;
     }
 
+    // 連打の間隔を付けない行動か（MatchPolicy.WaivesKingCooldown：討伐任務の、対局開始の演出の間の王将の移動）
+    static bool WaivesKingCooldown(BoardSnapshot s, MatchActionType action, PieceType piece, bool kingAttack)
+    {
+        return s.IsRealtime && s.Mode.BossSeat && !s.noOpeningMoves && s.clockTick == 0
+            && action == MatchActionType.Move && piece == PieceType.King && !kingAttack;
+    }
+
     // 駒 p を (x, y) へ動かすと、王将の攻撃になるか（ボス・壁・相手の駒のいるマス。GameSystem.IsKingAttack。動かす前に調べる）
     static bool IsKingAttack(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
@@ -100,6 +107,7 @@ public static partial class BoardSimulator
         bool forge = type == MatchActionType.Forge;
         s.moveNumber++;
         int cd = CooldownTicksAfter(s, kingAttack);
+        if (piece != null && WaivesKingCooldown(s, type, piece.type, kingAttack)) cd = 0;
         if (cd > 0 && piece != null && s.Contains(piece)) piece.cooldownUntil = s.clockTick + cd;
 
         if (s.timeStopped)

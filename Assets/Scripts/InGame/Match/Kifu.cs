@@ -122,7 +122,9 @@ public class KifuFile
     // 版 11：討伐任務のボスの攻撃の予告が短くなり、難易度の差が大きくなった（形式は同じ）。版 10 までの棋譜は、今までの長さのまま再生する
     // 版 12：討伐任務のボスの突進・進撃・暴れ回り・炎の息・薙ぎ払いが、プレイヤーの駒のいるところを狙いやすくなった（形式は同じ）。
     //        版 11 までの棋譜は、駒を見ずに選ぶまま再生する
-    public const int Version = 12;
+    // 版 13：討伐任務（合戦将棋型）で、対局開始の演出の間も王将を動かせるようになった（tick 0 の移動に連打の間隔が付かない。形式は同じ）。
+    //        版 12 までの棋譜は、間隔が付くまま再生する
+    public const int Version = 13;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -178,6 +180,8 @@ public class KifuFile
     public bool OldBossTelegraph => version < 11;
     // ボスの攻撃の行き先・範囲を、駒を見ずに選ぶ決まりの棋譜か（版 11 まで。MatchPolicy.OldBossAim）
     public bool OldBossAim => version < 12;
+    // 対局開始の演出の間は王将も動かせず、tick 0 の移動にも連打の間隔が付く決まりの棋譜か（版 12 まで。MatchPolicy.NoOpeningMoves）
+    public bool NoOpeningMoves => version < 13;
 
     public string ToJson()
     {
