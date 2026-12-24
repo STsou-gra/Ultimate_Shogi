@@ -21,9 +21,10 @@ using UnityEngine;
 //   KishiSearch（ふつうの将棋だけを深く読む）。行動は移動・打つだけに絞る（魔法・錬成・必殺技・狙撃は使わない）。
 //   千日手を避けるため、今までの棋士の手番の局面を覚えて KishiSearch に渡す。毎局同じ将棋にならないよう、対局の乱数の種で少し揺らす（kishiJitter）。難易度（KishiLevels）で考える時間・揺らぎが変わる（盾の張り直しは、どの難易度でも読む）
 //
-//  味方の CPU（合戦将棋型の基本対戦：人が動かすのは王将だけ。GameSystem.Cpu.cs の AttachAllyCpus）も同じクラスを使う：
+//  味方の CPU（合戦将棋型：人が動かすのは王将だけ。GameSystem.Cpu.cs の AttachAllyCpus）も同じクラスを使う：
 //   ActionFilter で考える行動を「王将以外の駒の移動・狙撃と、持ち駒を打つ」に絞り（必殺技は使わない）、IsAlly で席の案内文を出さない
-//   （人の案内文を「考えています」で上書きしない）
+//   （人の案内文を「考えています」で上書きしない）。
+//   討伐任務は駒ごとに考える（BeginThinkingPiece。AllyPiecePacer から）：その駒の手だけを調べ、待機のほうが良ければ動かない
 public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
 {
     public PlayerType Side { get; private set; }
@@ -132,6 +133,20 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
         return true;
     }
 
+    // 討伐任務の味方の駒：piece（null なら持ち駒を打つ手）だけの次の一手を考え始める（AllyPiecePacer から）。
+    // 動かないほうがよければ、結果は null（待機）。できる手がなければ false
+    public bool BeginThinkingPiece(GameSystem system, PlayerType seat, GamePiece piece)
+    {
+        if (thinking) CancelThinking();
+        legal = system.LegalPieceActions(seat, piece);
+        if (ActionFilter != null) legal = legal.FindAll(ActionFilter);
+        if (legal.Count == 0) return false;
+        BoardSnapshot snapshot = system.CaptureSnapshot(false);
+        snapshot.current = (int)seat;
+        StartSearch(snapshot, null, legal.ConvertAll(a => a.Clone()), true); // 乱数の種は写しの局面から作る（考える側で。ハッシュを取るより軽い）
+        return true;
+    }
+
     // 合戦将棋型：考え終わったか（スレッドが使えないときは、1 フレームに 1 回だけ少し考える）
     public bool PollThinking(GameSystem system, out MatchAction result)
     {
@@ -182,8 +197,8 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
         }
     }
 
-    // 写しの局面 snapshot で考え始める（別スレッド、またはフレームごとに区切る）
-    void StartSearch(BoardSnapshot snapshot, uint? seed, List<MatchAction> rootLegal)
+    // 写しの局面 snapshot で考え始める（別スレッド、またはフレームごとに区切る）。allowWait なら、何もしない（結果は null）も選べる
+    void StartSearch(BoardSnapshot snapshot, uint? seed, List<MatchAction> rootLegal, bool allowWait = false)
     {
         thinking = true;
         startedAt = Time.unscaledTime;
@@ -192,7 +207,7 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
             StartKishiSearch(snapshot, rootLegal);
             return;
         }
-        CpuSearch.Options options = new CpuSearch.Options { Level = Level, TimeLimitMs = TimeLimitMs, Seed = seed };
+        CpuSearch.Options options = new CpuSearch.Options { Level = Level, TimeLimitMs = TimeLimitMs, Seed = seed, AllowWait = allowWait };
 
         if (CanUseThreads)
         {

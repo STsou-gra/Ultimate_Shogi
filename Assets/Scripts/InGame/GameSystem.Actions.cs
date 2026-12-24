@@ -495,6 +495,28 @@ public partial class GameSystem
         }
     }
 
+    // 合戦将棋型：player の盤上の駒 piece だけの、今できる行動（移動・狙撃・必殺技）。piece が null なら持ち駒を打つ手だけ（味方の CPU が駒ごとに考えるとき）
+    public List<MatchAction> LegalPieceActions(PlayerType player, GamePiece piece)
+    {
+        List<MatchAction> res = new List<MatchAction>();
+        if (!IsRealtime || !IsInTurn || match == null || gameBoard == null || IsBusy) return res;
+        if (!Policy.IsPlayerSeat(player) || timeStop != null) return res;
+        InputSeat prev = seat;
+        UseSeat(player);
+        try
+        {
+            if (piece == null) AddDropActions(res, player);
+            else if (piece.player == player && IsOnBoard(piece) && !Policy.IsCoolingDown(piece)) AddPieceActions(res, piece);
+            foreach (MatchAction a in res) a.Owner = player;
+            return res;
+        }
+        finally
+        {
+            seat = prev;
+            if (IsInTurn && prev != null && prev.Owner.HasValue) UseSeat(prev.Owner.Value);
+        }
+    }
+
     List<MatchAction> LegalActionsOfCurrent(PlayerType player)
     {
         List<MatchAction> res = new List<MatchAction>();
@@ -522,21 +544,7 @@ public partial class GameSystem
 
         // 持ち駒
         Player owner = PlayerOf(player);
-        if (owner != null)
-        {
-            foreach (PieceType type in PieceRules.HandOrder)
-            {
-                int count;
-                if (!owner.Hand.TryGetValue(type, out count) || count <= 0) continue;
-                for (int x = 0; x < BoardCells.Size; x++)
-                {
-                    for (int y = 0; y < BoardCells.Size; y++)
-                    {
-                        if (CanDropPieceTo(player, type, x, y)) res.Add(MatchAction.Drop(type, new Vector2Int(x, y)));
-                    }
-                }
-            }
-        }
+        AddDropActions(res, player);
 
         // 魔法（同じ Id の魔法は 1 回だけ。Dispatch は Id で編成から探すので、同じ行動になる）
         if (owner != null && owner.SkillDeck != null && owner.SkillDeck.skills != null)
@@ -563,6 +571,25 @@ public partial class GameSystem
         // 王将だけ操作の停止世界の間は、王将の行動・魔法・錬成・解除だけ（PlanAction と同じ）
         if (timeStop != null && UsesAllyCpu) res.RemoveAll(IsBlockedInKingOnlyTimeStop);
         return res;
+    }
+
+    // player の持ち駒を打つ行動
+    void AddDropActions(List<MatchAction> res, PlayerType player)
+    {
+        Player owner = PlayerOf(player);
+        if (owner == null) return;
+        foreach (PieceType type in PieceRules.HandOrder)
+        {
+            int count;
+            if (!owner.Hand.TryGetValue(type, out count) || count <= 0) continue;
+            for (int x = 0; x < BoardCells.Size; x++)
+            {
+                for (int y = 0; y < BoardCells.Size; y++)
+                {
+                    if (CanDropPieceTo(player, type, x, y)) res.Add(MatchAction.Drop(type, new Vector2Int(x, y)));
+                }
+            }
+        }
     }
 
     // 盤上の自分の駒 p の行動（移動・狙撃・必殺技）

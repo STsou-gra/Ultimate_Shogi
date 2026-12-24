@@ -462,7 +462,7 @@ public partial class GameSystem
         //     停止世界の間は（どちらの席の味方も）止まる：考えている途中をやめ、時間が動き出してから間隔を数え直す
         for (int i = 0; i < allyCpus.Length; i++)
         {
-            RealtimeCpuPacer ally = allyCpus[i];
+            IAllyCpuPacer ally = allyCpus[i];
             if (ally == null || seatControllers[i] != null) continue;
             if (timeStop != null)
             {
@@ -1164,11 +1164,120 @@ public interface IRealtimeCpuBrain
     void CancelThinking();
 }
 
+// 人の席の、王将以外の駒を動かす味方の CPU（GameSystem.Cpu.cs の AttachAllyCpus）。基本対戦は RealtimeCpuPacer・討伐任務は AllyPiecePacer
+public interface IAllyCpuPacer : IRealtimeSeatController
+{
+    // 考えている途中をやめて、間隔を数え直す（停止世界の間・付け直したとき）
+    void Reset();
+}
+
+// 討伐任務の味方の CPU：王将以外の駒が、1 枚ずつ自分の間隔（MatchPolicy.AllyPieceIntervalTicks）で動く。
+//  ・同時に動くのは MatchPolicy.AllyPieceActiveMax 枚まで。残りは休み、枠が空いたら入る。錬成した駒はすぐ枠に入る（選び方は AllyPieceSchedule）
+//  ・時間は駒ごとに持ち、始めの 1 回をずらす（AllyPieceSchedule）。考える CpuPlayer は席に 1 つだけで、時間の来た駒を 1 枚ずつ順に考える（処理が駒の数だけ重ならないように）
+//  ・その駒の手だけを調べ、動かないほうがよければ何もしない（待機。休んでいる駒がいれば枠を譲る）。考え終わった時刻から次の間隔を数える
+//  ・考えている間にその駒がいなくなった・別のマスへ動かされた・実行できなくなったときは、少し待ってから考え直す
+//  ・持ち駒が残っているとき（錬成した駒を置けなかったとき）は、持ち駒を打つ手も 1 枚の駒と同じように考える（HandKey）
+public class AllyPiecePacer : IAllyCpuPacer
+{
+    // 予定表の中で「持ち駒を打つ」を表す目印
+    public static readonly object HandKey = new object();
+
+    const float RetrySec = 0.5f; // 考えた手が使えなかったとき、考え直すまでの秒数
+
+    private readonly CpuPlayer brain;
+    private readonly AllyPieceSchedule schedule = new AllyPieceSchedule();
+    private readonly List<object> pieces = new List<object>();
+    private object current;      // 考えている（最後に考えた）駒
+    private int fromX, fromY;    // 考え始めたときのマス
+    private bool thinking;
+    private int lastTick = -1;
+
+    public AllyPiecePacer(CpuPlayer brain)
+    {
+        this.brain = brain;
+    }
+
+    public IEnumerable<MatchAction> RealtimeActions(GameSystem system, PlayerType seat)
+    {
+        MatchClock clock = system.Match != null ? system.Match.Clock : null;
+        int interval = system.Policy.AllyPieceIntervalTicks;
+        if (clock == null || interval <= 0) return null;
+        if (clock.Tick < lastTick) Reset(); // 局面を読み込んで時間が戻った
+        lastTick = clock.Tick;
+
+        system.CollectAllyPieces(seat, pieces);
+
+        if (thinking)
+        {
+            if (!brain.PollThinking(system, out MatchAction result)) return null;
+            thinking = false;
+            if (result == null)
+            {
+                schedule.Rest(current, clock.Tick, clock.Tick + interval); // 待機
+                return null;
+            }
+            schedule.SetNext(current, clock.Tick + interval);
+            if (!IsStillThere(current))
+            {
+                Retry(clock.Tick);
+                return null;
+            }
+            result.Owner = seat;
+            return new[] { result };
+        }
+
+        // 考えている間は枠を変えない（考えている駒が、錬成した駒と入れ替わらないように）
+        schedule.Sync(pieces, clock.Tick, interval, system.Policy.AllyPieceActiveMax, system.AllyDistanceToBoss);
+        object next = schedule.Next(pieces, clock.Tick);
+        if (next == null) return null;
+        current = next;
+        GamePiece piece = next as GamePiece; // 持ち駒なら null
+        if (piece != null)
+        {
+            fromX = piece.X;
+            fromY = piece.Y;
+        }
+        thinking = brain.BeginThinkingPiece(system, seat, piece);
+        if (!thinking) schedule.Rest(current, clock.Tick, clock.Tick + MatchPolicy.SecToTicks(RetrySec)); // 今できる手がない（囲まれているなど）
+        return null;
+    }
+
+    // 考えた駒が、考え始めたときのマスにまだいるか（いなければ、そのマスの別の駒を動かしてしまう）
+    private bool IsStillThere(object key)
+    {
+        if (key == HandKey) return true;
+        return pieces.Contains(key) && key is GamePiece p && p.X == fromX && p.Y == fromY;
+    }
+
+    private void Retry(int now)
+    {
+        if (current != null) schedule.SetNext(current, now + MatchPolicy.SecToTicks(RetrySec));
+    }
+
+    public void Reset()
+    {
+        if (thinking) brain.CancelThinking();
+        thinking = false;
+        current = null;
+        schedule.Restart();
+        lastTick = -1;
+    }
+
+    public void OnRejected(GameSystem system, MatchAction action, string reason)
+    {
+        if (system.Match != null && system.Match.Clock != null) Retry(system.Match.Clock.Tick);
+    }
+
+    public void OnAction(GameSystem system, MatchAction entry)
+    {
+    }
+}
+
 // CPU を一定の間隔で動かす Controller（Prototype の CpuController.realtimeActions。間隔は Lv0 2.0 秒／Lv1 1.5 秒／Lv2 1.2 秒）。
 //  ・前の行動を決めてから CpuIntervalTicks(level) tick たったら、その席を手番にした写しの局面で考え始める（IRealtimeCpuBrain。考えている間も時間は進む）
 //  ・考え終わったら、その tick に行動を返す（そのときの局面で判定し、できなければ捨てる）。次に考え始めるのは、考え終わった時刻から数える
 //  ・同期で選ぶ関数（choose）を渡してもよい（テスト・簡単な CPU 用。その tick にすぐ返す）
-public class RealtimeCpuPacer : IRealtimeSeatController
+public class RealtimeCpuPacer : IAllyCpuPacer
 {
     private readonly int level;
     private readonly System.Func<GameSystem, PlayerType, MatchAction> choose;

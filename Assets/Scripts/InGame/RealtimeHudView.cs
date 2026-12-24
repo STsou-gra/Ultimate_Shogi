@@ -328,9 +328,9 @@ public class RealtimeHudView : MonoBehaviour
             if (ally != null)
             {
                 // 王将だけ操作：王将以外の駒・持ち駒は味方の CPU が動かす（討伐任務は右の列の幅に合わせて短く）
-                float sec = MatchPolicy.TicksToSec(gameSystem.Policy.CpuIntervalTicks(ally.Level));
-                if (gameSystem.IsRaid) sb.Append($"<size=85%>王将以外は味方の CPU（{CpuLevels.Label(ally.Level)}・{sec:0.0} 秒ごと）が動かす</size>\n");
-                else sb.Append($"<size=85%>王将だけ操作：ほかの駒・持ち駒は味方の CPU（必殺技なし・{CpuLevels.Label(ally.Level)}・{sec:0.0} 秒ごと）が動かす</size>\n");
+                string every = gameSystem.AllyIntervalText(ally.Level);
+                if (gameSystem.IsRaid) sb.Append($"<size=85%>王将以外は味方の CPU（{every}）が動かす</size>\n");
+                else sb.Append($"<size=85%>王将だけ操作：ほかの駒・持ち駒は味方の CPU（必殺技なし・{CpuLevels.Label(ally.Level)}・{every}）が動かす</size>\n");
             }
         }
         // 討伐任務の魔法は左の列の一覧（RaidLoadoutView）に出すので、ここには並べない

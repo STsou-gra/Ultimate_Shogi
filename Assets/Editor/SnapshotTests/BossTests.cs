@@ -29,6 +29,7 @@ static partial class SnapshotSuite
         TestMinionEnergy();
         TestRaidKifus();
         TestRaidKingOnly();
+        TestRaidAllyPieces();
         TestRaidKingAttackCooldown();
         TestRaidMagicKingOnly();
     }
@@ -134,6 +135,129 @@ static partial class SnapshotSuite
                 && MatchPolicy.IsHumanActionUnderKingOnly(MatchAction.Drop(PieceType.Pawn, new Vector2Int(4, 4)), null, s.Mode.PlayerPlacesForgedPieces),
                 "討伐任務: 王将だけ操作で、錬成した駒は人が置ける（停止世界の中でも）");
         }
+    }
+
+    // ------------------------------------------------------------
+    //  討伐任務の味方の駒は、1 枚ずつ自分の間隔で動く（GameSystem.Realtime.cs の AllyPiecePacer）：間隔・ずらし方（AllyPieceSchedule）・待機（CpuSearch.Options.AllowWait）
+    // ------------------------------------------------------------
+    static void TestRaidAllyPieces()
+    {
+        int interval = new MatchPolicy(K, null, GameModes.BossRaid).AllyPieceIntervalTicks;
+        Check(interval == 4 * Sec, $"味方の駒: 討伐任務は 1 枚ずつ 4 秒ごと（{interval} tick）");
+        Check(new MatchPolicy(K, null).AllyPieceIntervalTicks == 0 && new MatchPolicy(K, null).CpuIntervalTicks(1) == 30, "味方の駒: 基本対戦は今までどおり、全体で 1.5 秒ごとに 1 手");
+
+        // 予定表：どの駒も間隔ごとに 1 回ずつ・始めの 1 回は重ならない・いなくなった駒は外れ、増えた駒は加わる
+        {
+            AllyPieceSchedule plan = new AllyPieceSchedule();
+            List<object> pieces = Enumerable.Range(0, 8).Select(i => new object()).ToList();
+            Dictionary<object, List<int>> turns = pieces.ToDictionary(p => p, p => new List<int>());
+            for (int now = 0; now < interval * 5; now++)
+            {
+                plan.Sync(pieces, now, interval, 0, null);
+                object p = plan.Next(pieces, now);
+                if (p == null) continue;
+                turns[p].Add(now);
+                plan.SetNext(p, now + interval);
+            }
+            Check(turns.Values.All(t => t.Count >= 4 && t.Zip(t.Skip(1), (a, b) => b - a).All(d => d >= interval && d <= interval + 1)), "味方の駒: 8 枚とも 4 秒ごとに順番が来る");
+            List<int> first = turns.Values.Select(t => t[0]).OrderBy(v => v).ToList();
+            Check(first.Distinct().Count() == 8 && first[0] >= interval / 4 && first[7] <= interval, $"味方の駒: 始めの 1 回は 1〜4 秒の間でずれる（{string.Join(",", first)}）");
+            object added = new object();
+            pieces.RemoveRange(0, 3);
+            pieces.Add(added);
+            plan.Sync(pieces, 1000, interval, 0, null);
+            Check(plan.Count == 6, "味方の駒: 倒れた駒は外れ、錬成した駒は加わる");
+            foreach (object p in pieces) plan.SetNext(p, 2000);
+            plan.SetNext(added, 1500);
+            Check(plan.Next(pieces, 1499) == null && plan.Next(pieces, 1500) == added, "味方の駒: 時間の来た駒だけ考える");
+            Check(plan.Next(pieces, 2000) == added, "味方の駒: 前から待っている駒が先");
+        }
+
+        // 同時に動く枚数：ボスに近い 5 枚だけが動き、倒れた・待機した駒の枠に、休んでいる駒が入る。錬成した駒はすぐ入る
+        {
+            int limit = new MatchPolicy(K, null, GameModes.BossRaid).AllyPieceActiveMax;
+            Check(limit == 5, $"同時に動く駒: 討伐任務は 5 枚まで（{limit}）");
+            AllyPieceSchedule plan = new AllyPieceSchedule();
+            List<object> pieces = Enumerable.Range(0, 10).Select(i => (object)i).ToList(); // 番号＝ボスまでの距離
+            Func<object, int> far = o => (int)o;
+            string Active() => string.Join(",", pieces.Where(plan.IsActive));
+            HashSet<object> moved = new HashSet<object>();
+            for (int now = 0; now < interval * 5; now++)
+            {
+                plan.Sync(pieces, now, interval, limit, far);
+                object p = plan.Next(pieces, now);
+                if (p == null) continue;
+                moved.Add(p);
+                plan.SetNext(p, now + interval);
+            }
+            Check(Active() == "0,1,2,3,4" && moved.Count == 5, $"同時に動く駒: ボスに近い 5 枚だけが動く（{Active()}・{moved.Count}）");
+            pieces.Remove(2);
+            plan.Sync(pieces, 500, interval, limit, far);
+            Check(Active() == "0,1,3,4,5", $"同時に動く駒: 倒れた駒の枠に、次に近い駒が入る（{Active()}）");
+            plan.Rest(0, 501, 501 + interval);
+            plan.Sync(pieces, 501, interval, limit, far);
+            Check(Active() == "1,3,4,5,6", $"同時に動く駒: 待機した駒は枠を譲る（近くてもすぐには戻らない。{Active()}）");
+            pieces.Add(20);
+            plan.Sync(pieces, 502, interval, limit, far);
+            Check(Active() == "1,3,4,5,20", $"同時に動く駒: 錬成した駒はすぐ入り、いちばん遠い駒が休む（{Active()}）");
+            pieces.AddRange(new object[] { 21, 22, 23, 24, 25 });
+            plan.Sync(pieces, 503, interval, limit, far);
+            Check(plan.ActiveCount == 5 && plan.IsActive(20) && Active() == "20,21,22,23,24", $"同時に動く駒: まだ番の来ていない錬成した駒は追い出さない（{Active()}）");
+            plan.SetNext(20, 600);
+            plan.Sync(pieces, 504, interval, limit, far);
+            Check(Active() == "21,22,23,24,25", $"同時に動く駒: 番が済んだら、次の錬成した駒と入れ替わる（{Active()}）");
+            plan.Restart();
+            plan.Sync(pieces, 2000, interval, limit, far);
+            Check(Active() == "21,22,23,24,25" && plan.Next(pieces, 2000) == null && plan.Next(pieces, 2000 + interval) != null, "同時に動く駒: 停止世界のあとは、枠はそのままで間隔を数え直す");
+            List<object> few = new List<object> { 1, 2 };
+            plan.Sync(few, 3000, interval, limit, far);
+            plan.Rest(1, 3001, 3001 + interval);
+            Check(plan.Count == 2 && plan.ActiveCount == 2 && plan.IsActive(1), "同時に動く駒: 交代する駒がいなければ、待機しても枠に残る");
+        }
+
+        // その駒の手だけを調べる：ボスの隣の駒は攻撃し、離れた駒はボスへ近づく。どちらも片方だけが動き続けることはない
+        foreach (int level in new[] { 1, 2 })
+        {
+            BoardSnapshot s = RaidWith((PieceType.Rook, 4, 3), (PieceType.GoldGeneral, 0, 7));
+            FreezeAi(s);
+            MatchAction rook = ChooseFor(s, PAt(s, 4, 3), level), gold = ChooseFor(s, PAt(s, 0, 7), level);
+            Check(rook != null && s.BossAt(rook.to.x, rook.to.y), $"味方の駒 Lv{level}: ボスの隣の飛車は攻撃する（{rook}）");
+            Check(gold != null && gold.from.x == 1 && gold.from.y == 0 && gold.to.x > gold.from.x, $"味方の駒 Lv{level}: 離れた金も、自分の番にボスへ近づく（{gold}）");
+        }
+
+        // 待機：動くと今より悪くなるなら動かない（AllowWait がなければ、悪くなっても必ず動く）
+        foreach (int level in new[] { 1, 2 })
+        {
+            BoardSnapshot s = RaidWith((PieceType.GoldGeneral, 4, 3));
+            FreezeAi(s);
+            SnapshotPiece gold = PAt(s, 4, 3);
+            List<MatchAction> back = PieceMovesOf(s, gold).FindAll(a => a.to.x < gold.x); // 後ろへ下がる手だけ
+            Check(back.Count > 0, "待機: 下がる手がある");
+            CpuSearch.Options o = Opt(level);
+            Check(CpuSearch.Choose(s.Clone(), o, back) != null, $"待機 Lv{level}: AllowWait がなければ必ず動く（今までどおり）");
+            o = Opt(level);
+            o.AllowWait = true;
+            MatchAction c = CpuSearch.Choose(s.Clone(), o, back);
+            Check(c == null, $"待機 Lv{level}: 下がるより待機を選ぶ（{c}）");
+        }
+    }
+
+    // 盤上の駒 p の移動・狙撃（味方の CPU の候補）
+    static List<MatchAction> PieceMovesOf(BoardSnapshot s, SnapshotPiece p)
+    {
+        return BoardSimulator.LegalActions(s, P1).FindAll(a => a.from.IsOnBoard && a.from.x == p.x && a.from.y == p.y && MatchPolicy.IsAllyActionUnderKingOnly(a, p.type));
+    }
+
+    // 味方の CPU が駒 p の番に選ぶ手（待機なら null。CpuPlayer.BeginThinkingPiece と同じ）
+    static MatchAction ChooseFor(BoardSnapshot s, SnapshotPiece p, int level)
+    {
+        List<MatchAction> legal = PieceMovesOf(s, p);
+        if (legal.Count == 0) return null;
+        CpuSearch.Options o = Opt(level);
+        o.AllowWait = true;
+        BoardSnapshot view = s.Clone();
+        view.current = (int)P1;
+        return CpuSearch.Choose(view, o, legal);
     }
 
     // ------------------------------------------------------------

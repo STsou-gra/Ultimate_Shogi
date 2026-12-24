@@ -56,6 +56,7 @@
     <Compile Include="../../Assets/Scripts/InGame/Match/RepetitionTracker.cs" Link="Game/RepetitionTracker.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/SnapshotRules.cs" Link="Game/SnapshotRules.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Cpu/CpuEvaluate.cs" Link="Game/CpuEvaluate.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/Cpu/AllyPieceSchedule.cs" Link="Game/AllyPieceSchedule.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Cpu/CpuSearch.cs" Link="Game/CpuSearch.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Cpu/KishiSearch.cs" Link="Game/KishiSearch.cs" />
     <Compile Include="../../Assets/Scripts/InGame/GameHelper.cs" Link="Game/GameHelper.cs" />

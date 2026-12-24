@@ -40,6 +40,14 @@ public class GameModeDef
     // （持ち駒を打つ行動を、味方の CPU だけでなくプレイヤーも出せる。停止世界の間も打てる）。討伐任務：錬成メニューで駒とマスを選んで置く
     public bool PlayerPlacesForgedPieces;
 
+    // 王将だけ操作のとき、味方の CPU の駒が 1 枚ずつ自分の間隔（秒）で動くか。0 なら、席の全部の駒から 1 手ずつ選ぶ（BattleRuleset.CpuIntervalSec の間隔。基本対戦）。
+    // 1 枚ずつのときは、その駒の手だけを調べ、動かないほうがよければ待機する（GameSystem.Realtime.cs の AllyPiecePacer）
+    public float AllyPieceIntervalSec;
+
+    // 1 枚ずつ動くとき、同時に動く味方の駒の枚数の上限（0 なら制限なし）。残りの駒は、枠が空くまで休む（AllyPieceSchedule）。
+    // 味方の火力はほぼ「枚数 ÷ 間隔」で決まる。赤鬼王（HP 100）では、枚数を間隔（秒）の 1.25 倍くらいまでにすると、早く倒れすぎない
+    public int AllyPieceActiveMax;
+
     // 棋士戦（本将棋型のボス）か：後手の席は棋士の CPU がふつうの将棋を指し、先手（プレイヤー）は王将 1 枚と魔法だけで戦う。
     // 先手は錬成できず、取った駒は持ち駒にならない。魔法は討伐任務で使えるものだけ。敵陣への打ち込みの禁止の期間はない（ふつうの将棋と同じ）
     public bool ShogiBoss;
@@ -167,6 +175,8 @@ public static class GameModes
         MinionsGiveEnergy = true,
         KingAttackCooldownSec = 0.5f,
         PlayerPlacesForgedPieces = true,
+        AllyPieceIntervalSec = 4f,
+        AllyPieceActiveMax = 5,
         MagicTargetsKingOnly = true,
     };
 

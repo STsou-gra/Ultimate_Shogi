@@ -351,7 +351,8 @@ public static class BossDefs
     static readonly float[] OldTelegraphRates = { 1f, 0.8f, 0.6f };
 
     // 赤鬼王（Prototype の src/defs/bosses/akaoni.js）：3×3・HP 100（Prototype は 30）・行動ペース 5 秒・攻撃 5 種。
-    // Prototype は人がすべての駒を動かす前提の HP 30。Unity 版は味方の CPU が 1.5 秒ごとに攻撃し続けるので、HP と味方の駒のダメージを調整している
+    // Prototype は人がすべての駒を動かす前提の HP 30。Unity 版は味方の CPU が攻撃し続けるので、HP と味方の駒のダメージを調整している
+    // （調整したときは席全体で 1.5 秒ごとに 1 手。今は同時に 5 枚まで、1 枚ずつ約 4 秒ごと。GameModeDef.AllyPieceIntervalSec・AllyPieceActiveMax）
     // 開始位置は盤の奥の中央（Prototype の (3,0)〜(5,2) ＝ Unity の段 6〜8・筋 3〜5）
     // 難易度で名前と色が変わる：NORMAL は赤鬼王・HARD は黄鬼王・EX-HARD は黒鬼王（白い稲妻のオーラ）。
     // 今の難易度の違いは、見た目と攻撃の速さ（行動ペース・予告の長さ）だけ。数値は仮（難易度ごとの攻撃は、これから AkaoniOf の Attacks に足す）

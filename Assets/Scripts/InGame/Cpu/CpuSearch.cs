@@ -28,6 +28,7 @@ public sealed class CpuSearch : ICpuThinker
         public uint? Seed;               // 省略すると盤面から作る
         public double TimeLimitMs = 1500; // 考える時間の上限（Now で測る）
         public int Top = 10;              // Lv2 で応手まで読む手の数
+        public bool AllowWait;            // 何もしない（待機）も候補に入れる。待機がいちばん良ければ Result は null（合戦将棋型だけ。Lv0 は待機しない）
         public System.Func<double> Now;   // 経過時間（ミリ秒）を返す関数。省略すると Stopwatch
     }
 
@@ -112,6 +113,12 @@ public sealed class CpuSearch : ICpuThinker
 
         // 1 手読み
         List<Scored> scored = new List<Scored>();
+        if (o.AllowWait && root.IsRealtime)
+        {
+            // 待機：盤面はそのまま。同点なら待機にする（ほかの手に足す CPU の乱数の上限 0.01 を足しておく）
+            BoardSnapshot c = Simulate(root, null);
+            scored.Add(new Scored { Action = null, After = c, Value = CpuEvaluate.Evaluate(c, me) + 0.01 });
+        }
         foreach (MatchAction a in Order(tried))
         {
             if (scored.Count > 0 && OutOfTime) break;
@@ -230,7 +237,7 @@ public sealed class CpuSearch : ICpuThinker
         }
     }
 
-    // 複製した局面で行動 a を試した結果の局面（実行できなければ null）。
+    // 複製した局面で行動 a を試した結果の局面（実行できなければ null）。a が null なら待機（何もしない）。
     // 時間停止中で、まだ自分の行動が続くなら、そこで時間停止を解除した結果にする（取り・爆発などを解決してから評価する）
     BoardSnapshot Simulate(BoardSnapshot s, MatchAction a)
     {
@@ -239,8 +246,8 @@ public sealed class CpuSearch : ICpuThinker
         PlayerType actor = s.Current;
         bool rt = s.IsRealtime;
         c.rngState = (uint)(rng.Next() * 4294967296.0); // 結果の乱数を先読みしない
-        if (!BoardSimulator.ApplyForSearch(c, a)) return null;
-        if (c.timeStopped && c.timeStopOwner == (int)actor && (rt || c.Current == actor) && !c.gameOver && !IsTimeStopCast(s, a))
+        if (a != null && !BoardSimulator.ApplyForSearch(c, a)) return null;
+        if (a != null && c.timeStopped && c.timeStopOwner == (int)actor && (rt || c.Current == actor) && !c.gameOver && !IsTimeStopCast(s, a))
         {
             BoardSimulator.ApplyForSearch(c, Owned(MatchAction.ReleaseTimeStop(), c, actor));
         }

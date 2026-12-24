@@ -293,6 +293,12 @@ public class MatchPolicy
         return System.Math.Max(1, SecToTicks(list[i]));
     }
 
+    // 味方の CPU の駒が 1 枚ずつ動く間隔の tick（討伐任務。GameModeDef.AllyPieceIntervalSec）。0 なら 1 枚ずつではなく、席の全部の駒から 1 手ずつ（CpuIntervalTicks）
+    public int AllyPieceIntervalTicks => PlayersControlKingOnly && Mode.AllyPieceIntervalSec > 0f ? System.Math.Max(1, SecToTicks(Mode.AllyPieceIntervalSec)) : 0;
+
+    // 1 枚ずつ動くとき、同時に動く味方の駒の枚数の上限（0 なら制限なし。GameModeDef.AllyPieceActiveMax）
+    public int AllyPieceActiveMax => Mode.AllyPieceActiveMax;
+
     // ------------------------------------------------------------
     //  表示
     // ------------------------------------------------------------
