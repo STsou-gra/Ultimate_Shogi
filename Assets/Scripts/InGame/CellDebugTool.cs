@@ -77,7 +77,7 @@ public class CellDebugTool : MonoBehaviour
             }
             else
             {
-                message = gameSystem.SetBurning(x, y, burnTurns) ? $"{burnTurns} ターン炎上させた" : "炎上できない（破壊マス・壁）";
+                message = gameSystem.SetBurning(x, y, burnTurns) ? $"{burnTurns} ターン炎上させた" : "炎上できない（破壊マス・壁・空）";
             }
         }
         else if (wallKey)

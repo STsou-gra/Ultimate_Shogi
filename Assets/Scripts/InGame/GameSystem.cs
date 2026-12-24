@@ -275,7 +275,10 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.MoveEnergy = IsReplaying ? replay.Kifu.MoveEnergy : 0; // 版 6 までの討伐任務の棋譜は、移動ごとの +2 ありで再生する
         match.Policy.OldCaptureEnergy = IsReplaying && replay.Kifu.OldCaptureEnergy; // 版 5 まで
         match.Policy.UnbreakableWalls = IsReplaying && replay.Kifu.UnbreakableWalls; // 版 7 まで：壁は攻撃では壊れない
+        match.Policy.DashHitsLandingOnly = IsReplaying && replay.Kifu.DashHitsLandingOnly; // 版 8 まで：飛竜の突進は行き先だけに当たる
+        match.Policy.SkyActsAsGround = IsReplaying && replay.Kifu.SkyActsAsGround; // 版 9 まで：空のマスも炎上し、隕石が激突する
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
+        if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;
         match.Policy.MeteorHitsImmediately = IsReplaying && replay.Kifu.MeteorHitsImmediately; // 版 3 まで
         match.Policy.IgnitesImmediately = IsReplaying && replay.Kifu.IgnitesImmediately; // 版 2 までの棋譜は、今までの決まりで再生する

@@ -14,6 +14,7 @@ using DG.Tweening;
 //  壁       … 魔法陣から土煙が立ち上る → 壁がせり上がる（衝撃波・石くれ・シェイク。石積みの壁の見た目は BoardCellView）
 //  ファランクス … 魔法陣・衝撃波。槍のマーカーは GameTickEffects。自動行動では槍が弾む → 前進 → 槍の突き
 //  隕石     … 落下予告（範囲が赤く明滅）→ 斜め上から光の尾を引いて落下 → 着弾（爆発・閃光・衝撃波・土くれ）
+//             範囲がすべて空（飛竜）なら、着弾せずに雲を抜けて空の底へ小さくなりながら落ちていく
 //  破壊砲   … 充填（範囲が明滅・発射口に光が集まる）→ 盤の端から端へ極太の破壊光線
 //  天変地異・世界の終わり（超常魔法）… MagicFx.Transcendent.cs
 //  アンデッド・パラダイス（超常魔法）… MagicFx.Undead.cs
@@ -571,11 +572,12 @@ public partial class MagicFx : MonoBehaviour
                 foreach (SpriteRenderer sr in warnCells) sr.color = WithAlpha(Hex(0xff1744), 0.35f * a);
             }).SetLoops(-1, LoopType.Yoyo).SetLink(warn.gameObject);
 
-            Meteor(target, dir, MeteorColor, MeteorFallTime, strike, landed =>
+            bool IntoSky() => gameBoard != null && gameBoard.Cells.FallsIntoSky(area);
+            Meteor(target, dir, MeteorColor, MeteorFallTime, strike, IntoSky, landed =>
             {
                 blink.Kill();
                 if (warn != null) Destroy(warn.gameObject);
-                if (landed) MeteorImpact(target, area);
+                if (landed && !IntoSky()) MeteorImpact(target, area);
             });
         });
     }
@@ -602,8 +604,9 @@ public partial class MagicFx : MonoBehaviour
 
     }
 
-    // 隕石の落下（斜め上から光の尾を引き、拡大しながら target へ落ちる）。終わったら onEnd（着弾したら true ／ 予定が消えて落ちなかったら false）
-    void Meteor(Vector3 target, float dir, Color color, float duration, MeteorStrike strike, System.Action<bool> onEnd)
+    // 隕石の落下（斜め上から光の尾を引き、拡大しながら target へ落ちる）。終わったら onEnd（着弾したら true ／ 予定が消えて落ちなかったら false）。
+    // 盤の高さに届いたとき intoSky が true なら、激突せずにそのまま空の底へ落ちていく（Sink）
+    void Meteor(Vector3 target, float dir, Color color, float duration, MeteorStrike strike, System.Func<bool> intoSky, System.Action<bool> onEnd)
     {
         Vector3 start = target + ScreenRight * (dir * 460f * PX) + ScreenUp * (620f * PX);
         Vector3 u = target - start;
@@ -655,14 +658,65 @@ public partial class MagicFx : MonoBehaviour
                 fx.Particle(hp + (Vector3)(new Vector2(Random.Range(-12f, 12f), Random.Range(-12f, 12f)) * s * PX), o);
             }
         }
+        // 空の底へ落ちていく：盤の高さを抜けたので駒・ボスの下に描き、遠ざかるにつれて小さく・空の色にかすんでいく
+        void Sink()
+        {
+            foreach (SpriteRenderer sr in tailSprites) sr.sortingOrder = SkyFallOrder;
+            halo.sortingOrder = SkyFallOrder;
+            rock.sortingOrder = SkyFallOrder + 1;
+            coreGlow.sortingOrder = SkyFallOrder + 1;
+            CloudPuff(target, 12, 230f, 0.5f, 0.5f); // 雲を突き抜ける
+            Color haloColor = halo.color, coreColor = coreGlow.color;
+            Vector3 bottom = target + u * SkyFallDistance;
+            DOVirtual.Float(0f, 1f, SkyFallTime, t =>
+            {
+                if (root == null) return;
+                float s = Mathf.Lerp(1.25f, 0.08f, t);
+                float a = 1f - t * t;
+                Vector3 p = Vector3.Lerp(target, bottom, t);
+                root.position = new Vector3(p.x, p.y, target.z - 0.02f);
+                head.localScale = Vector3.one * s;
+                rock.transform.localRotation *= Quaternion.Euler(0f, 0f, 0.12f * Mathf.Rad2Deg);
+                rock.color = WithAlpha(Color.Lerp(Color.white, SkyHazeColor, t), a);
+                halo.color = WithAlpha(haloColor, haloColor.a * a);
+                coreGlow.color = WithAlpha(coreColor, coreColor.a * a);
+                for (int i = 0; i < 3; i++)
+                {
+                    tailSprites[i].transform.localScale = new Vector3(tails[i, 1] * s * PX, tails[i, 0] * 2f * s * PX, 1f);
+                    tailSprites[i].color = WithAlpha(tailColors[i], tailColors[i].a * a);
+                }
+            }).SetEase(Ease.OutQuad).SetLink(root.gameObject).OnComplete(() =>
+            {
+                CloudPuff(bottom, 5, 50f, 0.25f, 0.6f); // 雲の中へ消えた
+                if (root != null) Destroy(root.gameObject);
+            });
+        }
         void End(bool landed)
         {
-            if (root != null) Destroy(root.gameObject);
+            if (root != null)
+            {
+                if (landed && intoSky != null && intoSky()) Sink();
+                else Destroy(root.gameObject);
+            }
             onEnd?.Invoke(landed);
         }
 
         if (strike != null && gameSystem != null) StartCoroutine(FollowMeteor(strike, duration, Fall, End));
         else DOVirtual.Float(0f, 1f, duration, Fall).SetEase(Ease.InQuad).SetLink(root.gameObject).OnComplete(() => End(true));
+    }
+
+    private const float SkyFallTime = 0.8f;      // 空の底へ落ちて見えなくなるまでの秒
+    private const float SkyFallDistance = 1.1f;  // その間に進む距離（マス。遠ざかるので短い）
+    private const int SkyFallOrder = 1;          // 空の表示（SkyView。盤と同じ 0）のすぐ上・予告の範囲と駒の下
+    private static readonly Color SkyHazeColor = Hex(0x90caf9);
+
+    // 雲のかけらが散る（speed は px / 秒）
+    void CloudPuff(Vector3 pos, int count, float speed, float size, float alpha)
+    {
+        PieceFx.BurstOptions cloud = PieceFx.BurstOptions.Default;
+        cloud.count = count; cloud.colors = new[] { Color.white, Hex(0xe3f2fd), Hex(0xbbdefb) }; cloud.speed = speed * PX;
+        cloud.life = 0.7f; cloud.size = size; cloud.grow = 0.8f; cloud.shrink = false; cloud.alpha = alpha; cloud.drag = 0.9f;
+        fx.Burst(pos, cloud);
     }
 
     // 合戦将棋型の隕石：対局の時間（GameSystem.MeteorProgress）に合わせて落とす。一時停止・停止世界の間は空中で止まる。
@@ -1054,7 +1108,7 @@ public static partial class MagicSprites
         if (raidBossId == null) return;
         // 討伐任務：ボスと武器・手下・照準・王将の盾・矢印（BossSprites.cs）
         _ = BossSprite(raidBossId); _ = BossWeapon(raidBossId);
-        _ = Reticle; _ = GuardRing; _ = BossArrow; _ = SlashArc; _ = GroundCrack;
+        _ = Reticle; _ = GuardRing; _ = BossArrow; _ = SlashArc; _ = GroundCrack; _ = StunStar;
         BossDef raidBoss = BossDefs.ById(raidBossId);
         int level = raidBoss != null ? raidBoss.Level : 0;
         foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type)) _ = MinionSprite(type, level);

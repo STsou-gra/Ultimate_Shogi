@@ -812,14 +812,20 @@ public static partial class BoardSimulator
 
     // 隕石の着弾（MeteorEffect.Land）：その時点で 3×3 にいる駒がすべて消失し、ボスに重なれば当たる。
     // 選ぶときに王将を巻き込めないのと同じで、落下中に入ってきた王将は残る
+    // 範囲がすべて空なら激突せずに落ちていき、飛んでいるボスにだけ当たる（2 倍のダメージと気絶。駒・壁には当たらない）
     static void LandMeteor(BoardSnapshot s, MeteorStrike m)
     {
         List<MatchSquare> area = SquareArea(m.x, m.y, 1);
+        if (s.FallsIntoSky(area))
+        {
+            HitBossCells(s, area, BossHit.OfMeteor(true));
+            return;
+        }
         foreach (SnapshotPiece q in PiecesIn(s, area)) // 巨人は何マス重なっても 1 回
         {
             if (q.type != PieceType.King) Vanish(s, q);
         }
-        HitBossCells(s, area, BossHit.OfMagic(RaidRules.MeteorId)); // 炎上はボスに効かない
+        HitBossCells(s, area, BossHit.OfMeteor(false)); // 炎上はボスに効かない
         HitWallCells(s, area); // 範囲の壁は 1 回ずつ攻撃を受ける
     }
 
@@ -1098,7 +1104,7 @@ public static partial class BoardSimulator
     static void SetBurning(BoardSnapshot s, int x, int y, int turns, int delayTicks)
     {
         SnapshotCell c = s.Cell(x, y);
-        if (c == null || c.IsBlocked || turns <= 0) return; // 破壊マス・壁は炎上しない
+        if (c == null || c.IsBlocked || s.NeverBurns(x, y) || turns <= 0) return; // 破壊マス・壁・空は炎上しない
         int until = BurnUntilFor(s, turns); // 本将棋型：最後のターン ／ 合戦将棋型：期限の clockTime
         if (delayTicks > 0)
         {
@@ -1122,13 +1128,15 @@ public static partial class BoardSimulator
     // BoardCells.IgniteDue：着火の時刻が now 以下になったマスを炎上させる（待つ間に壁が建ったマスは炎上しない）
     static void IgniteDue(BoardSnapshot s, int now)
     {
-        foreach (SnapshotCell c in s.cells)
+        for (int i = 0; i < s.cells.Length; i++)
         {
+            SnapshotCell c = s.cells[i];
             if (c.igniteAt <= 0 || c.igniteAt > now) continue;
             int until = c.igniteUntil;
             c.igniteAt = 0;
             c.igniteUntil = 0;
-            BurnUntil(c, until);
+            GameHelper.CalcPanelPosition(out int x, out int y, i);
+            if (!s.NeverBurns(x, y)) BurnUntil(c, until);
         }
     }
 

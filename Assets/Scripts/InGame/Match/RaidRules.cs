@@ -374,6 +374,10 @@ public static class RaidRules
     // 隕石の魔法の Id（着弾は発動のあとなので、ダメージの種類をここから作る）
     public const string MeteorId = "Meteor";
 
+    // 範囲がすべて空の隕石（激突せずに落ちていく）が、飛んでいるボスに当たったとき：ダメージの倍率と、気絶する秒数
+    public const int SkyfallDamageRate = 2;
+    public const float SkyfallStunSec = 5f;
+
     // ブラックホールの魔法の Id（ダメージは発動のあと毎 tick の処理で与えるので、種類をここから作る）
     public const string BlackHoleId = "BlackHole";
 
@@ -400,7 +404,7 @@ public static class RaidRules
         {
             case BossHitKind.Piece: return PieceBossDamage(hit.piece, hit.promoted);
             case BossHitKind.Special: return SpecialBossDamage;
-            case BossHitKind.Magic: return MagicBossDamage(hit.magic);
+            case BossHitKind.Magic: return MagicBossDamage(hit.magic) * (hit.skyfall ? SkyfallDamageRate : 1);
             case BossHitKind.Explosion: return ExplosionBossDamage;
             case BossHitKind.Snipe: return SnipeBossDamage;
             case BossHitKind.Phalanx: return PhalanxBossDamage;

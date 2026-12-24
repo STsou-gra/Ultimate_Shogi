@@ -82,7 +82,7 @@ public class BossDef
     public string NameWithLevel(int level) => HasLevels ? $"{BossDefs.OfLevel(this, level).Name}　{KishiLevels.Label(level)}" : Name;
 
     // 空（飛竜）：この段から先（中立陣地・敵陣）は空で、翼状態でない駒は入れない・通れない・打てない・ワープや押し出しでも入らない。
-    // 翼状態の駒（鳥・魔法「翼」の駒）は入れる。ボス・炎上マスには関係しない。空のない盤は BoardCells.Size
+    // 翼状態の駒（鳥・魔法「翼」の駒）は入れる。ボスには関係しない。空は炎上せず、範囲がすべて空の隕石は激突せずに落ちていく（BoardCells.NeverBurns・FallsIntoSky）。空のない盤は BoardCells.Size
     public int SkyFromX = BoardCells.Size;
     public bool HasSky => SkyFromX < BoardCells.Size;
 
@@ -285,22 +285,23 @@ public static class BossAttacks
 
     // ---- 飛竜の攻撃
 
-    // 突進：盤の中の立てる位置（今いるところは除く）から行き先を 1 つランダムに選び、予告のあとその 3×3 へ突っ込んで移動する。
-    // 空を飛んで移るので、当たるのは行き先の 3×3 だけ（途中のマスには当たらない）。生き残った駒は外へはじき飛ばす（跳躍と同じ）
+    // 突進：盤の中の立てる位置（今いるところは除く）から行き先を 1 つランダムに選び、予告のあとそこへまっすぐ突っ込んで移動する。
+    // 当たるのは、行き先の 3×3 と、そこまでに体（3×3）が通るマスすべて（BossEngine.DashCells）。行き先で生き残った駒は外へはじき飛ばし
+    // （跳躍と同じ）、通り道で生き残った駒は進む向きの横へはじき飛ばす（BossEngine.KnockAside）。棋譜の版 8 までは行き先の 3×3 だけ（MatchPolicy.DashHitsLandingOnly）
     public static readonly BossAttackDef HiryuDash = new BossAttackDef
     {
-        Id = "hiryuDash", Name = "突進", Summary = "ランダムな場所（3×3）へ突っ込んで移動",
-        Description = "盤のどこか（3×3）へランダムに狙いを定め、突っ込んで移動する。行き先は予告の間ずっと表示される。ぶつかった王将は被弾し、外へはじき飛ばされる。",
+        Id = "hiryuDash", Name = "突進", Summary = "ランダムな場所へ突っ込み、通り道も攻撃",
+        Description = "盤のどこか（3×3）へランダムに狙いを定め、まっすぐ突っ込んで移動する。行き先だけでなく、通り道のマスすべてに当たる。範囲は予告の間ずっと表示される。ぶつかった王将は被弾し、外へはじき飛ばされる。",
         TelegraphSec = 3f, Color = 0xff9100,
     };
 
     // 炎の息：飛竜を起点に、横 BreathWidth × 縦 BreathDepth マス（盤の外は切る）をまっすぐか斜め（左右）に焼く。段の方向は王将のいる側。
     // 吐いている間（BossDef.BreathSec 秒）は範囲に当たり判定が出続け、同じ駒には BreathHitSec 秒に 1 回当たる。
-    // 吐き終わると、範囲のマスが吐いた時間と同じ秒数だけ炎上する。DurationSec は BreathSec のないボスのときの値
+    // 吐き終わると、範囲のマス（空を除く）が吐いた時間と同じ秒数だけ炎上する。DurationSec は BreathSec のないボスのときの値
     public static readonly BossAttackDef HiryuBreath = new BossAttackDef
     {
         Id = "hiryuBreath", Name = "炎の息", Summary = "縦か斜めに3×9の炎。終わると炎上マス",
-        Description = "横 3 × 縦 9 マスの炎を、まっすぐか斜めに吐き続ける。吐いている間は範囲に入った駒にも当たり、吐き終わると範囲のマスが同じ秒数だけ炎上する。",
+        Description = "横 3 × 縦 9 マスの炎を、まっすぐか斜めに吐き続ける。吐いている間は範囲に入った駒にも当たり、吐き終わると範囲の地上のマスが同じ秒数だけ炎上する（空は炎上しない）。",
         TelegraphSec = 3f, DurationSec = 3f, IsBreath = true, Color = 0xff3d00,
     };
     public const int BreathWidth = 3;

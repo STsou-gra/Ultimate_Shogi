@@ -110,6 +110,26 @@ public class BoardCells
 
     public bool IsSky(int x, int y) => x >= SkyFrom && InBounds(x, y);
 
+    // 空も地上のマスと同じく炎上し、隕石が激突する決まりか（版 9 までの棋譜の再生。MatchPolicy.SkyActsAsGround）
+    public bool SkyActsAsGround { get; set; }
+
+    // 炎上しないマスか（空。燃えるものがない）
+    public bool NeverBurns(int x, int y) => !SkyActsAsGround && IsSky(x, y);
+
+    // 範囲 area に落ちた隕石が、激突せずに空へ落ちていくか：地上のマス（空でも破壊マスでもないマス）が 1 つもない。
+    // BoardSnapshot.FallsIntoSky と同じ
+    public bool FallsIntoSky(IEnumerable<Vector2Int> area)
+    {
+        if (SkyActsAsGround) return false;
+        bool sky = false;
+        foreach (Vector2Int c in area)
+        {
+            if (IsSky(c.x, c.y)) sky = true;
+            else if (InBounds(c.x, c.y) && !IsBroken(c.x, c.y)) return false;
+        }
+        return sky;
+    }
+
     // 壁が攻撃では壊れない決まりか（版 7 までの棋譜の再生。MatchPolicy.UnbreakableWalls）。盤の決まりで、マスの状態とは別に持つ
     public bool WallsUnbreakable { get; set; }
 
@@ -202,23 +222,23 @@ public class BoardCells
 
     // マスを炎上させる（BurnUntil = until。期限が ExtinguishExpired の now 以下になったら鎮火する）。
     // 期限は戦闘型で単位が違う（本将棋型：ターン数 ／ 合戦将棋型：対局の時間の tick。MatchPolicy.BurnUntilFor が計算する）。
-    // すでに炎上中なら、終わるのが遅い方を残す。破壊マス・壁のマスは炎上しない。炎上させたら true
+    // すでに炎上中なら、終わるのが遅い方を残す。破壊マス・壁のマス・空は炎上しない。炎上させたら true
     public bool SetBurningUntil(int x, int y, int until)
     {
         BoardCell cell = At(x, y);
-        if (cell == null || cell.IsBlocked) return false; // 破壊マス・壁は炎上しない
+        if (cell == null || cell.IsBlocked || NeverBurns(x, y)) return false; // 破壊マス・壁・空は炎上しない
         cell.BurnUntil = cell.IsBurning && cell.BurnUntil.HasValue ? Mathf.Max(cell.BurnUntil.Value, until) : until;
         cell.State = CellState.Burning;
         Changed?.Invoke(x, y, CellChange.Burning);
         return true;
     }
 
-    // at になったらマスを炎上させる予定を入れる（期限は until。合戦将棋型の隕石。IgniteDue が着火する）。破壊マス・壁には入れない。
+    // at になったらマスを炎上させる予定を入れる（期限は until。合戦将棋型の隕石。IgniteDue が着火する）。破壊マス・壁・空には入れない。
     // すでに予定があれば、着火は早い方・期限は遅い方にする。入れたら true（マスの状態はまだ変わらないので Changed は出さない）
     public bool ScheduleBurning(int x, int y, int at, int until)
     {
         BoardCell cell = At(x, y);
-        if (cell == null || cell.IsBlocked || at <= 0) return false;
+        if (cell == null || cell.IsBlocked || NeverBurns(x, y) || at <= 0) return false;
         cell.IgniteAt = cell.WillIgnite ? Mathf.Min(cell.IgniteAt, at) : at;
         cell.IgniteUntil = Mathf.Max(cell.IgniteUntil, until);
         return true;

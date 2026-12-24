@@ -61,6 +61,7 @@ public static partial class BoardSimulator
         public RaidState Raid => s.raid;
         public int Now => s.clockTime;
         public bool IsOver => s.gameOver;
+        public bool DashHitsLandingOnly => s.dashHitsLandingOnly;
 
         public double NextRandom()
         {
@@ -123,7 +124,7 @@ public static partial class BoardSimulator
         public bool Ignite(int x, int y, int ticks)
         {
             SnapshotCell c = s.Cell(x, y);
-            if (c == null || c.IsBlocked || ticks <= 0) return false;
+            if (c == null || c.IsBlocked || s.NeverBurns(x, y) || ticks <= 0) return false;
             BurnUntil(c, s.clockTime + ticks);
             return true;
         }

@@ -9,7 +9,7 @@ using DG.Tweening;
 //  ・盤上：ボスの駒（3×3 マスの大きな将棋の駒。動くときは滑らかに追う。赤鬼王・大将軍）・向きの印（金棒／大剣）・攻撃の予告の範囲（赤く光るマス。
 //    駒に当てない出陣命令は青）と「技の名前 ＋ 残り秒数」・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
 //    手下（小赤鬼・軍歩兵）の次の行き先の矢印（動く 1 秒前から）・弓と軍銃兵の照準（駒を追う間は黄・固まったら赤）・
-//    守備のバリア（青い輪）・ダメージの数字・攻撃が当たった瞬間の光・倒れたときの爆発（小さな爆発が続いてから大爆発して消える）
+//    守備のバリア（青い輪）・気絶（傾いてふらつき、頭の上を星が回る）・ダメージの数字・攻撃が当たった瞬間の光・倒れたときの爆発（小さな爆発が続いてから大爆発して消える）
 //  ・画面の左上（左の列の上。下に魔法の一覧 RaidLoadoutView が続く）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の HP のバー・
 //    攻撃の名前の一覧（予告・行動中の攻撃はその範囲も））
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
@@ -58,6 +58,7 @@ public partial class BossView : MonoBehaviour
     private TextMeshPro label;        // 予告の「技の名前 ＋ 残り秒数」
     private BossAttackDef labelAtk;   // label に今書いてある文字列の元（技・行動中か・残り秒）。同じなら作り直さない
     private bool labelActing;
+    private bool labelStunned;
     private int labelSec = -1;
     private SpriteRenderer stepArrow; // 暴れ回りの次の 1 歩
     private readonly List<SpriteRenderer> minionArrows = new List<SpriteRenderer>();
@@ -323,7 +324,7 @@ public partial class BossView : MonoBehaviour
         }
         if (raging && breathing) c = Color.Lerp(Color.white, new Color(1f, 0.82f, 0.68f, 1f), 0.4f + 0.6f * pulse); // 炎の息：炎に照らされる
         else if (raging) c = Color.Lerp(Color.white, new Color(1f, 0.25f, 0.2f, 1f), 0.35f + 0.45f * pulse);
-        if (ai.phase == BossAiState.Resting && alive) c = new Color(0.72f, 0.72f, 0.8f, 1f); // 休憩中
+        if ((ai.phase == BossAiState.Resting || ai.phase == BossAiState.Stunned) && alive) c = new Color(0.72f, 0.72f, 0.8f, 1f); // 休憩中・気絶中
         if (flashTime > 0f) c = Color.Lerp(c, new Color(1f, 1f, 0.6f, 1f), flashTime / 0.25f);
         if (dying) c = Color.Lerp(new Color(1f, 0.3f, 0.2f, 1f), Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 40f));
         // 倒れたら消える：爆発の途中は残し、大爆発で一気に消す（爆発していない＝局面の読み込みなどは、ゆっくり消えていく）
@@ -333,6 +334,7 @@ public partial class BossView : MonoBehaviour
         c.a = alpha;
         bossSr.color = c;
         ApplyMotion(b, alpha);
+        UpdateStun(b, ai);
 
         // 向きの印（金棒）：ふだんは向いている側の端に置く。攻撃では大きく振る（UpdateWeapon）
         Vector2 dir = LocalDir(b.facingX, b.facingY);
@@ -415,7 +417,8 @@ public partial class BossView : MonoBehaviour
     {
         bool alive = b.hp > 0 && !b.dormant;
         BossAttackDef atk = BossAttacks.ById(ai.attack);
-        bool show = false, acting = false;
+        bool stunned = IsStunned(b, ai);
+        bool show = stunned, acting = false;
         Vector3 at = bossPos;
         if (alive && ai.phase == BossAiState.Telegraph && atk != null)
         {
@@ -425,6 +428,7 @@ public partial class BossView : MonoBehaviour
                 Vector2 sum = Vector2.zero;
                 foreach (MatchSquare c in ai.cells) sum += GameHelper.CalcPanelLocation(c.x, c.y);
                 at = sum / ai.cells.Count;
+                if (ai.hasNext && IsDash(ai.attack)) at = CenterOf(b, ai.next.x, ai.next.y); // 突進は通り道も範囲なので、行き先に出す
             }
         }
         else if (alive && ai.phase == BossAiState.Acting && atk != null)
@@ -439,12 +443,13 @@ public partial class BossView : MonoBehaviour
         }
         label.gameObject.SetActive(true);
         // 文字列は技・行動中か・残り秒が変わったときだけ作る（色と位置は毎フレーム）
-        if (atk != labelAtk || acting != labelActing || secLeft != labelSec)
+        if (atk != labelAtk || acting != labelActing || stunned != labelStunned || secLeft != labelSec)
         {
+            labelStunned = stunned;
             labelAtk = atk;
             labelActing = acting;
             labelSec = secLeft;
-            string atkName = TextOf(b, atk.Name);
+            string atkName = stunned ? "気絶" : TextOf(b, atk.Name);
             label.text = acting ? $"{atkName}中  <size=140%>{secLeft}</size>" : $"{atkName}  <size=140%>{secLeft}</size>";
         }
         label.color = Color.Lerp(Color.white, new Color(1f, 0.85f, 0.3f, 1f), pulse);
@@ -585,7 +590,8 @@ public partial class BossView : MonoBehaviour
             case BossEventType.Damaged:
                 shakeTime = 0.3f;
                 flashTime = 0.25f;
-                AddPopup($"-{e.Amount}", e.At, new Color(1f, 0.95f, 0.4f, 1f), 7f);
+                AddPopup($"-{e.Amount}", e.At, new Color(1f, 0.95f, 0.4f, 1f), e.Source.skyfall ? 10f : 7f);
+                if (e.Source.skyfall) OnSkyfallHit(gameSystem.Boss);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.Attack:
@@ -893,6 +899,7 @@ public partial class BossView : MonoBehaviour
             else if (timeStopped) stateText.text = "時間停止中";
             else if (ai.phase == BossAiState.Telegraph && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」まで {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」中　残り {secLeft} 秒</color>";
+            else if (ai.phase == BossAiState.Stunned) stateText.text = $"<color=#69F0AE>気絶中！ 攻撃のチャンス</color>　あと {secLeft} 秒";
             else if (ai.phase == BossAiState.Resting) stateText.text = $"<color=#69F0AE>攻撃のチャンス！</color>　あと {secLeft} 秒";
             else stateText.text = $"次の攻撃の予告まで {secLeft} 秒";
         }

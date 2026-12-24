@@ -12,6 +12,7 @@ using System.Collections.Generic;
 //                          └ 続く行動（暴れ回り・守備）：期限 → acting
 //                          └ 炎の息も続く行動：吐いている間、予告した範囲に当たり判定が出続け、終わると範囲が炎上する
 //    acting（毎 tick）→ 期限 → resting（休憩。行動ペースを数えない。休憩のない行動は cooldown）→ 期限 → cooldown
+//    stunned（気絶。Stun）→ 期限 → cooldown。空を落ちてきた隕石が当たると、どの状態からでも今の予告・行動を取り消してここへ移る
 //  手下（ボスの席の駒）も、毎 tick ボスの AI の前に進める（現れた順）。動き方は駒の種類で決まる（MinionRules.PatternOf）：
 //    小赤鬼＝周り 8 マスで襲う・王将へ近づく ／ 軍歩兵＝前へ 1 マスずつ ／ 軍銃兵＝照準で追った駒のマスを撃つ ／ 防壁＝動かない。
 //  停止世界の間・勝敗がついたあとは進めない（呼ぶ側と Tick が見る）。ボスの HP が 0 になったあとは、手下が残っていると勝てないボス
@@ -27,6 +28,7 @@ public interface IBossHost<TPiece> where TPiece : class
     int Now { get; }                           // 対局の時間（tick）
     bool IsOver { get; }                       // 勝敗がついている
     double NextRandom();                       // 対局の乱数（0 以上 1 未満）
+    bool DashHitsLandingOnly { get; }          // 飛竜の突進が、行き先の 3×3 だけに当たる決まりか（版 8 までの棋譜の再生。MatchPolicy.DashHitsLandingOnly）
 
     // ---- 盤を読む
     bool IsBlocked(int x, int y);              // 入れないマス（破壊・壁）
@@ -56,7 +58,7 @@ public interface IBossHost<TPiece> where TPiece : class
     void Smash(TPiece p);                      // 撃破：盤から消え、持ち主が駒の価値ぶんのエナジーを得る（誰の持ち駒にもならない）
     void Destroy(TPiece p);                    // 駒を盤から消す（押し出す先がないとき。エナジーなし）
     void Relocate(TPiece p, int x, int y);     // 駒を (x, y) へ動かし、入ったマスの効果を受けさせる（押し出し・手下の 1 歩。巨人は中央のマス）
-    bool Ignite(int x, int y, int ticks);      // マスを今から ticks のあいだ炎上させる（すでにいる駒には影響しない。破壊マス・壁は炎上しない）。炎上したら true
+    bool Ignite(int x, int y, int ticks);      // マスを今から ticks のあいだ炎上させる（すでにいる駒には影響しない。破壊マス・壁・空は炎上しない）。炎上したら true
     TPiece SpawnMinion(PieceType type, int x, int y);   // ボスの席（後手）の駒を (x, y) に置く（防壁なら HP を WallRules.MaxHp にする）
 
     // ---- 要塞（Match/FortressEngine.cs）
@@ -95,6 +97,28 @@ public static class BossEngine<TPiece> where TPiece : class
     }
 
     public static List<MatchSquare> BossCells(BossState b) => BossCells(b, b.x, b.y);
+
+    // ボスが今の位置から (tx, ty) へまっすぐ動くときに、体が通るマス（飛竜の突進の範囲。手前から行き先の順）。
+    // 長い方の軸に 1 マスずつ進め、もう一方の軸は四捨五入した位置を通る（整数だけで計算する）。
+    // 今いるマスは、行き先と重なるところだけ入れる
+    public static List<MatchSquare> DashCells(BossState b, int tx, int ty)
+    {
+        int dx = tx - b.x, dy = ty - b.y;
+        int n = System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy));
+        List<MatchSquare> res = new List<MatchSquare>();
+        for (int k = 1; k <= n; k++)
+        {
+            foreach (MatchSquare c in BossCells(b, b.x + RoundDiv(dx * k, n), b.y + RoundDiv(dy * k, n)))
+            {
+                if (k < n && b.Covers(c.x, c.y)) continue;
+                if (!res.Contains(c)) res.Add(c);
+            }
+        }
+        return res;
+    }
+
+    // a ÷ n（n > 0）の四捨五入（0.5 は 0 から遠い方。左右・前後で対称になる）
+    static int RoundDiv(int a, int n) => System.Math.Sign(a) * ((2 * System.Math.Abs(a) + n) / (2 * n));
 
     // 盤の全マス（Prototype の「y = 0 から、各段は x = 0 から」の順）
     static IEnumerable<MatchSquare> BoardOrder(int margin = 0)
@@ -294,7 +318,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 }
                 return;
             }
-            default: // Resting
+            default: // Resting・Stunned
                 ClearAttack(ai, false);
                 Enter(h, BossAiState.Cooldown, def.CooldownSec);
                 return;
@@ -760,7 +784,7 @@ public static class BossEngine<TPiece> where TPiece : class
             }
             case "hiryuDash":
             {
-                // 突進：盤の中の立てる位置（今いるところは除く）からランダムに 1 つ。範囲は行き先の 3×3（行き先は ai.next）
+                // 突進：盤の中の立てる位置（今いるところは除く）からランダムに 1 つ（行き先は ai.next）。範囲は行き先までに体が通るマスすべて
                 List<MatchSquare> ok = new List<MatchSquare>();
                 foreach (MatchSquare c in BoardOrder())
                 {
@@ -770,7 +794,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 b.ai.hasData = true;
                 b.ai.hasNext = true;
                 b.ai.next = ok[Pick(h, ok.Count)];
-                return BossCells(b, b.ai.next.x, b.ai.next.y);
+                return h.DashHitsLandingOnly ? BossCells(b, b.ai.next.x, b.ai.next.y) : DashCells(b, b.ai.next.x, b.ai.next.y);
             }
             case "hiryuBreath":
                 return BreathCells(h);
@@ -858,7 +882,7 @@ public static class BossEngine<TPiece> where TPiece : class
         }
     }
 
-    // 吐き終わった：範囲のマスを、吐いた時間と同じだけ炎上させる（その場にいる駒には影響せず、あとから入った駒が消失する）
+    // 吐き終わった：範囲のマス（空を除く）を、吐いた時間と同じだけ炎上させる（その場にいる駒には影響せず、あとから入った駒が消失する）
     static void EndBreath(IBossHost<TPiece> h, BossAttackDef atk)
     {
         float sec = h.Boss.Def.DurationOf(atk);
@@ -907,9 +931,15 @@ public static class BossEngine<TPiece> where TPiece : class
             if (ai.hasNext) MoveBoss(h, ai.next.x - h.Boss.x, ai.next.y - h.Boss.y, atk.Id);
             return;
         }
-        if (atk.Id == "maouJump" || atk.Id == "hiryuDash")
+        if (atk.Id == "maouJump")
         {
             if (ai.hasNext) JumpBoss(h, ai.next.x, ai.next.y, atk.Id);
+            return;
+        }
+        if (atk.Id == "hiryuDash")
+        {
+            // 突進：予告した範囲（通り道と行き先）に当てて移る。予告の間にブラックホールで引き寄せられていても、範囲は予告のまま
+            if (ai.hasNext) JumpBoss(h, ai.next.x, ai.next.y, atk.Id, cells);
             return;
         }
         if (atk.Id == "deploy")
@@ -1102,23 +1132,31 @@ public static class BossEngine<TPiece> where TPiece : class
     }
 
     // ボスを (x, y) へ跳ばして着地させる（跳躍）。着地点にいる駒は踏まれる（攻撃を受けたのと同じ）。生き残った駒（盾・王将）とボスの手下は、
-    // ボスの中心から離れる向きへはじき飛ばす（ノックバック。塞がっていれば、いちばん近い空きマス）。着地点に立てなければ跳ばない
-    public static bool JumpBoss(IBossHost<TPiece> h, int x, int y, string attack)
+    // ボスの中心から離れる向きへはじき飛ばす（ノックバック。塞がっていれば、いちばん近い空きマス）。着地点に立てなければ跳ばない。
+    // cells：当てる範囲（飛竜の突進：着地点と通り道。壁にも当たる）。null なら着地点だけ。通り道で生き残った駒は、範囲の外へはじき飛ばす（KnockAside）
+    public static bool JumpBoss(IBossHost<TPiece> h, int x, int y, string attack, List<MatchSquare> cells = null)
     {
         BossState b = h.Boss;
         if (b == null || !b.active || !CanBossStand(h, x, y)) return false;
         MatchSquare from = new MatchSquare(b.x, b.y);
         b.x = x;
         b.y = y;
-        h.Emit(new BossEvent { Type = BossEventType.Step, From = from, To = new MatchSquare(b.x, b.y), Attack = attack });
-        List<TPiece> trampled = PiecesIn(h, BossCells(b));
+        h.Emit(new BossEvent
+        {
+            Type = BossEventType.Step, From = from, To = new MatchSquare(b.x, b.y), Attack = attack,
+            Cells = cells != null ? new List<MatchSquare>(cells) : null,
+        });
+        List<TPiece> trampled = PiecesIn(h, cells ?? BossCells(b)); // 巨人は何マス重なっても 1 回
         foreach (TPiece q in trampled)
         {
             if (!IsMinion(h, q)) HitPiece(h, q, attack);
         }
+        if (cells != null) HitWalls(h, cells, attack);
+        List<TPiece> shoved = new List<TPiece>();
         foreach (TPiece q in trampled)
         {
             if (!h.IsAlive(q) || !OverlapsBoss(h, q)) continue;
+            shoved.Add(q);
             // ボスの中心から駒への向き（中心のマスにいた駒は、プレイヤー側へ）
             int dx = 2 * h.XOf(q) - (2 * b.x + b.h - 1);
             int dy = 2 * h.YOf(q) - (2 * b.y + b.w - 1);
@@ -1126,7 +1164,72 @@ public static class BossEngine<TPiece> where TPiece : class
             if (sx == 0 && sy == 0) sx = -1;
             Shove(h, q, sx, sy);
         }
+        if (cells == null) return true;
+        // 通り道の駒は、着地点の駒の行き先が決まってから動かす（着地点の駒は必ずどかすので、先に空きマスを使う）
+        foreach (TPiece q in trampled)
+        {
+            if (h.IsAlive(q) && !IsMinion(h, q) && !shoved.Contains(q)) KnockAside(h, q, from, cells);
+        }
         return true;
+    }
+
+    // 突進（from から今のボスの位置まで。範囲は path）の通り道で生き残った駒 q を、進む向きに直角な横（駒のいる側）へ、範囲の外まではじき飛ばす。
+    // ちょうど中央の線にいた駒は、近く出られる側へ。塞がっていれば、範囲の外でいちばん近い空きマス → 範囲の中の空きマス → なければその場に残る。
+    // ボスの下にはいないので、炎上・落とし穴のマスへは飛ばさない
+    static void KnockAside(IBossHost<TPiece> h, TPiece q, MatchSquare from, List<MatchSquare> path)
+    {
+        BossState b = h.Boss;
+        int vx = b.x - from.x, vy = b.y - from.y;
+        int qx = h.XOf(q), qy = h.YOf(q);
+        // 進む向きの線のどちら側にいるか（外積の符号。中心どうしの差を 2 倍して整数で比べる）
+        int side = System.Math.Sign(vx * (2 * qy - (2 * from.y + b.w - 1)) - vy * (2 * qx - (2 * from.x + b.h - 1)));
+        MatchSquare? to = null;
+        int bestD = int.MaxValue;
+        foreach (int s in side != 0 ? new[] { side } : new[] { 1, -1 })
+        {
+            MatchSquare? c = KnockTarget(h, q, -vy * s, vx * s, path);
+            if (!c.HasValue) continue;
+            int d = ShoveDistance(c.Value.x, c.Value.y, qx, qy);
+            if (d >= bestD) continue;
+            bestD = d;
+            to = c;
+        }
+        foreach (List<MatchSquare> avoid in new[] { path, null })
+        {
+            if (to.HasValue) break;
+            foreach (MatchSquare c in BoardOrder(PieceRules.IsGiant(h.TypeOf(q)) ? 1 : 0))
+            {
+                int d = ShoveDistance(c.x, c.y, qx, qy);
+                if (d == 0 || d >= bestD || !CanKnockTo(h, q, c.x, c.y, avoid)) continue;
+                bestD = d;
+                to = c;
+            }
+        }
+        if (!to.HasValue) return;
+        h.Emit(new BossEvent { Type = BossEventType.Shove, Piece = q, From = new MatchSquare(qx, qy), To = to.Value });
+        h.Relocate(q, to.Value.x, to.Value.y);
+    }
+
+    // 駒 q を (px, py) の向き（8 方向に丸める）へ飛ばしたとき、範囲 path を出て最初のマス。そこに入れなければ null
+    static MatchSquare? KnockTarget(IBossHost<TPiece> h, TPiece q, int px, int py, List<MatchSquare> path)
+    {
+        int ax = System.Math.Abs(px), ay = System.Math.Abs(py);
+        int dx = 2 * ax >= ay ? System.Math.Sign(px) : 0, dy = 2 * ay >= ax ? System.Math.Sign(py) : 0;
+        for (int k = 1; k < BoardCells.Size; k++)
+        {
+            int x = h.XOf(q) + dx * k, y = h.YOf(q) + dy * k;
+            if (!In(x, y)) return null;
+            if (Footprint(h, q, x, y).Exists(c => path.Contains(c))) continue;
+            return CanKnockTo(h, q, x, y, path) ? new MatchSquare(x, y) : (MatchSquare?)null;
+        }
+        return null;
+    }
+
+    // 駒 q を (x, y) へはじき飛ばせるか（空いた通常のマス。avoid があれば、その範囲にかからないこと）
+    static bool CanKnockTo(IBossHost<TPiece> h, TPiece q, int x, int y, List<MatchSquare> avoid)
+    {
+        if (!(PieceRules.IsGiant(h.TypeOf(q)) ? GiantFits(h, q, x, y, true) : IsFree(h, q, x, y, true))) return false;
+        return avoid == null || !Footprint(h, q, x, y).Exists(c => avoid.Contains(c));
     }
 
     // ------------------------------------------------------------
@@ -1551,7 +1654,21 @@ public static class BossEngine<TPiece> where TPiece : class
         b.hp -= amount;
         h.Emit(new BossEvent { Type = BossEventType.Damaged, Amount = amount, Hp = b.hp, MaxHp = b.maxHp, Source = hit, At = at });
         if (b.hp <= 0) h.Emit(new BossEvent { Type = BossEventType.Defeated });
+        else if (hit.skyfall) Stun(h, RaidRules.SkyfallStunSec);
         return amount;
+    }
+
+    // ボスが体勢を崩して、sec 秒間気絶する：今の予告・行動は取り消し（炎の息は途中で止まり、範囲は炎上しない）、
+    // 気絶が終わったら行動ペースから数え直す。気絶の間にまた当たれば、そこから sec 秒
+    static void Stun(IBossHost<TPiece> h, float sec)
+    {
+        BossState b = h.Boss;
+        BossAiState ai = b.ai;
+        if (ai.phase == BossAiState.Telegraph) h.Emit(new BossEvent { Type = BossEventType.TelegraphEnd });
+        else if (ai.phase == BossAiState.Acting) ai.last = ai.attack;
+        ClearAttack(ai, false);
+        Enter(h, BossAiState.Stunned, sec);
+        h.Emit(new BossEvent { Type = BossEventType.Stunned, At = new MatchSquare(b.x + b.h / 2, b.y + b.w / 2), Sec = sec, Until = ai.until });
     }
 }
 

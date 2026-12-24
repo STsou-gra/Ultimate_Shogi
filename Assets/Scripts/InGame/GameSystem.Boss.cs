@@ -198,6 +198,7 @@ public partial class GameSystem
         public int Now => sys.match.Clock != null ? sys.match.Clock.Time : 0;
         public bool IsOver => !sys.IsInTurn;
         public double NextRandom() => sys.match.Rng.Next();
+        public bool DashHitsLandingOnly => sys.match.Policy.DashHitsLandingOnly;
 
         public bool IsBlocked(int x, int y) => sys.Cells != null && sys.Cells.IsBlocked(x, y);
         public bool CanHitWall(int x, int y) => sys.Cells != null && sys.Cells.CanHitWall(x, y);
@@ -379,6 +380,10 @@ public partial class GameSystem
             case BossEventType.GuardStart:
                 Debug.Log($"[Boss] {boss}：「{attack}」（{e.Sec:0} 秒間、{boss}へのダメージが 0）");
                 ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」！ {e.Sec:0} 秒間 無敵");
+                break;
+            case BossEventType.Stunned:
+                Debug.Log($"[Boss] {boss}：体勢を崩して {e.Sec:0} 秒間気絶する");
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 体勢を崩した！ {e.Sec:0} 秒間 気絶");
                 break;
             case BossEventType.BreathStart:
                 Debug.Log($"[Boss] {boss}：「{attack}」（{e.Sec:0} 秒間。範囲 {e.Cells.Count} マス）");

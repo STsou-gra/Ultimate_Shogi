@@ -2,14 +2,13 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 最高難易度のボスがまとう稲妻のオーラ（BossDef.AuraColor のあるボス。飛竜の EX-HARD は黄緑）。BossView が root に付けて毎フレーム Tick を呼ぶ。
-//  ・ふだん：後ろで脈打つ光、体のまわりを走り続ける稲妻、ときどき体の表面を走る細い稲妻、数秒おきの放電
-//  ・予告・攻撃の間（power が大きいとき）は、稲妻が増えて明るくなる
+//  ・ふだん：後ろで脈打つ光と、体のまわりをときどき走る稲妻。まれに体の表面の細い稲妻と、小さな放電（多いとマヒしているように見えるので控えめにする）
+//  ・予告・攻撃の間は、明るくなり（power）、稲妻が少し増える（rate）
 //  ・Discharge：周りへ一気に放電する ／ Strike：上から落雷する（登場）
 // 見た目だけで、当たり判定はない（放電は体のすぐ外まで。攻撃の範囲と見間違えない長さにする）。
 // 乱数は UnityEngine.Random（対局の乱数は使わない）。時間は渡された dt で進む（0 なら、その形のまま止まる）
 public class BossAura : MonoBehaviour
 {
-    private const int EdgeBolts = 4;             // 体のまわりを走る稲妻の数（ふだん）
     private const float RedrawSec = 0.05f;       // 稲妻の形を変える間隔
     private const int MaxPoints = 14;
 
@@ -29,7 +28,7 @@ public class BossAura : MonoBehaviour
     private int layer;
     private float half = 1.5f;
     private Color color = Color.white;
-    private float time, edgeIn, bodyIn, dischargeIn = 1.2f, flare;
+    private float time, edgeIn, bodyIn = 2.5f, dischargeIn = 4f, flare;
 
     public void Init(int sortingLayer)
     {
@@ -39,8 +38,8 @@ public class BossAura : MonoBehaviour
         gameObject.SetActive(false);
     }
 
-    // body：ボスの絵の位置（root のローカル座標）、size：ボスの辺の半分、bossOrder：ボスの絵の描画順、power：強さ（1 = ふだん）、alpha：ボスの濃さ
-    public void Tick(Vector3 body, float size, float scale, int bossOrder, Color auraColor, float power, float alpha, float dt)
+    // body：ボスの絵の位置（root のローカル座標）、size：ボスの辺の半分、bossOrder：ボスの絵の描画順、power：光の強さ（1 = ふだん）、rate：稲妻の出る頻度（1 = ふだん）、alpha：ボスの濃さ
+    public void Tick(Vector3 body, float size, float scale, int bossOrder, Color auraColor, float power, float rate, float alpha, float dt)
     {
         if (!gameObject.activeSelf) gameObject.SetActive(true);
         half = size;
@@ -54,7 +53,7 @@ public class BossAura : MonoBehaviour
         PlaceHalo(haloSr, half * (3.5f + 0.25f * pulse + 0.7f * flare), (0.34f + 0.12f * pulse) * power + 0.35f * flare, alpha, bossOrder - 2);
         PlaceHalo(coreSr, half * (2.7f + 0.15f * pulse), (0.3f + 0.15f * pulse) * power + 0.3f * flare, alpha, bossOrder - 2);
 
-        if (dt > 0f) Spawn(power, dt);
+        if (dt > 0f) Spawn(rate, dt);
         foreach (Bolt b in bolts)
         {
             if (!b.Active) continue;
@@ -105,32 +104,32 @@ public class BossAura : MonoBehaviour
 
     // ------------------------------------------------------------
 
-    void Spawn(float power, float dt)
+    void Spawn(float rate, float dt)
     {
-        // 体のまわり：いつも EdgeBolts 本くらいが、ふちに沿って走っている
-        edgeIn -= dt * power;
+        // 体のまわり：ときどき 1 本が、ふちに沿って短く走る（何も走っていない間もある）
+        edgeIn -= dt * rate;
         if (edgeIn <= 0f)
         {
             float life = Random.Range(0.22f, 0.4f);
-            edgeIn = 0.31f / EdgeBolts;
-            float a = Random.value * 360f, sweep = Random.Range(45f, 95f) * (Random.value < 0.5f ? -1f : 1f), r = Random.Range(1.0f, 1.18f);
+            edgeIn = Random.Range(0.4f, 0.9f);
+            float a = Random.value * 360f, sweep = Random.Range(35f, 70f) * (Random.value < 0.5f ? -1f : 1f), r = Random.Range(1.0f, 1.18f);
             List<Vector2> path = new List<Vector2>();
             for (int i = 0; i < 9; i++) path.Add(Edge(a + sweep * i / 8f, r));
             Add(path, life, 0.055f, 0.13f, Random.value < 0.6f);
         }
-        // 体の表面を走る細い稲妻
-        bodyIn -= dt * power;
+        // 体の表面を走る細い稲妻（まれに）
+        bodyIn -= dt * rate;
         if (bodyIn <= 0f)
         {
-            bodyIn = Random.Range(0.35f, 0.8f);
+            bodyIn = Random.Range(3f, 5f);
             float a = Random.value * 360f;
             Add(Line(Edge(a, 0.85f), Edge(a + Random.Range(120f, 240f), 0.7f), 9), Random.Range(0.12f, 0.2f), 0.035f, 0.2f, true);
         }
-        dischargeIn -= dt * power;
+        dischargeIn -= dt * rate;
         if (dischargeIn <= 0f)
         {
-            dischargeIn = Random.Range(1.4f, 2.4f);
-            Discharge(Random.Range(3, 6), 0.8f);
+            dischargeIn = Random.Range(4f, 7f);
+            Discharge(Random.Range(2, 4), 0.8f);
         }
     }
 

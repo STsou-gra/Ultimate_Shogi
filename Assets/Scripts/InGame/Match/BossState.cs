@@ -45,6 +45,7 @@ public class BossAiState
     public const string Telegraph = "telegraph";  // 予告（範囲が赤く光る）
     public const string Acting = "acting";        // 続く行動（暴れ回り）
     public const string Resting = "resting";      // 続く行動のあとの休憩
+    public const string Stunned = "stunned";      // 気絶（空を落ちてきた隕石が当たって体勢を崩した。何もしない）
 
     public string phase = Cooldown;
     public int until;                              // このフェーズが終わる対局の時間（tick）
@@ -277,10 +278,12 @@ public struct BossHit
     public PieceType piece;    // Piece：動かした駒 ／ Special：必殺技を使った駒
     public bool promoted;      // Piece：成った駒か
     public string magic;       // Magic：魔法の Id（SkillDefinition.Id。RaidRules.MagicBossDamage の表を引く）
+    public bool skyfall;       // 隕石：激突せずに空へ落ちていく途中で当たった（ダメージが SkyfallDamageRate 倍になり、気絶する）
 
     public static BossHit OfPiece(PieceType type, bool promoted) => new BossHit { kind = BossHitKind.Piece, piece = type, promoted = promoted };
     public static BossHit OfSpecial(PieceType type) => new BossHit { kind = BossHitKind.Special, piece = type };
     public static BossHit OfMagic(string skillId) => new BossHit { kind = BossHitKind.Magic, magic = skillId };
+    public static BossHit OfMeteor(bool skyfall) => new BossHit { kind = BossHitKind.Magic, magic = RaidRules.MeteorId, skyfall = skyfall };
     public static readonly BossHit Explosion = new BossHit { kind = BossHitKind.Explosion };
     public static readonly BossHit Snipe = new BossHit { kind = BossHitKind.Snipe };
     public static readonly BossHit Phalanx = new BossHit { kind = BossHitKind.Phalanx };
@@ -318,6 +321,7 @@ public enum BossEventType
     FloorOpen,      // 要塞：出口が開いた（Hits：階層。Cells：出口のマス。Text：案内）
     BreathStart,    // 炎の息を吐き始めた（Attack・Cells・Sec：吐き続ける秒数）
     BreathEnd,      // 炎の息を吐き終わって、範囲が炎上した（Attack・Cells：炎上したマス・Sec：炎上する秒数）
+    Stunned,        // 体勢を崩して気絶した（At：ボスの中央のマス・Sec・Until。今の予告・行動は取り消し）
     Dragged,        // ボスがブラックホールに引き寄せられて動いた（From・To はボスの位置。攻撃ではないので、踏まれた駒は傷つかない）
 }
 

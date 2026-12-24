@@ -216,6 +216,10 @@ public class BoardSnapshot
     public bool oldCaptureEnergy;
     // 壁が攻撃では壊れない決まりか（MatchPolicy.UnbreakableWalls。版 7 までの棋譜）
     public bool unbreakableWalls;
+    // 飛竜の突進が、行き先の 3×3 だけに当たる決まりか（MatchPolicy.DashHitsLandingOnly。版 8 までの棋譜）
+    public bool dashHitsLandingOnly;
+    // 空も地上のマスと同じく炎上し、隕石が激突する決まりか（MatchPolicy.SkyActsAsGround。版 9 までの棋譜）
+    public bool skyActsAsGround;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);
@@ -386,6 +390,22 @@ public class BoardSnapshot
     {
         int i = GameHelper.CalcPanelNum(x, y);
         return i < 0 ? null : cells[i];
+    }
+
+    // 炎上しないマスか（空。BoardCells.NeverBurns と同じ）
+    public bool NeverBurns(int x, int y) => !skyActsAsGround && boss.IsSky(x, y);
+
+    // 範囲 area に落ちた隕石が、激突せずに空へ落ちていくか（地上のマスが 1 つもない。BoardCells.FallsIntoSky と同じ）
+    public bool FallsIntoSky(List<MatchSquare> area)
+    {
+        if (skyActsAsGround) return false;
+        bool sky = false;
+        foreach (MatchSquare c in area)
+        {
+            if (boss.IsSky(c.x, c.y)) sky = true;
+            else if (BoardCells.InBounds(c.x, c.y) && !IsBroken(c.x, c.y)) return false;
+        }
+        return sky;
     }
 
     public bool IsBroken(int x, int y)

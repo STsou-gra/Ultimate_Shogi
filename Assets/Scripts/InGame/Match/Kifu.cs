@@ -116,7 +116,10 @@ public class KifuFile
     //       版 5 までの棋譜は、半分・手下はなしのまま再生する
     // 版 7：討伐任務で、駒の移動・必殺技ごとの +2 エナジーがなくなった（形式は同じ）。版 6 までの棋譜は、+2 ありで再生する
     // 版 8：魔法「壁」が、敵味方問わず 5 回の攻撃で壊れるようになった（形式は同じ）。版 7 までの棋譜は、攻撃では壊れない壁のまま再生する
-    public const int Version = 8;
+    // 版 9：飛竜の突進が、行き先だけでなく通り道のマスすべてに当たるようになった（形式は同じ）。版 8 までの棋譜は、行き先の 3×3 だけのまま再生する
+    // 版 10：飛竜の空のマスが炎上しなくなり、範囲がすべて空の隕石は激突せずに落ちていく（ボスに 2 倍のダメージと気絶）ようになった（形式は同じ）。
+    //        版 9 までの棋譜は、空も地上と同じ決まりのまま再生する
+    public const int Version = 10;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -164,6 +167,10 @@ public class KifuFile
 
     // 魔法「壁」が攻撃では壊れない決まりの棋譜か（版 7 まで。MatchPolicy.UnbreakableWalls）
     public bool UnbreakableWalls => version < 8;
+    // 飛竜の突進が行き先の 3×3 だけに当たる決まりの棋譜か（版 8 まで。MatchPolicy.DashHitsLandingOnly）
+    public bool DashHitsLandingOnly => version < 9;
+    // 飛竜の空のマスも炎上し、隕石が激突する決まりの棋譜か（版 9 まで。MatchPolicy.SkyActsAsGround）
+    public bool SkyActsAsGround => version < 10;
 
     public string ToJson()
     {

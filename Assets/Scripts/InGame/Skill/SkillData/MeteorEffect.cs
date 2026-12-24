@@ -6,6 +6,9 @@ using UnityEngine;
 // 合戦将棋型は、着弾するまで（発動から MeteorImpactSec 秒）何も起こらず、着弾した時点で範囲にいる駒・ボスに当たる（Land）。
 // 範囲の駒は敵味方問わずすべて消失する（取りではないので盾では防げない。火薬は誘爆せず、そのまま消える）。
 // 着弾したあと、範囲の破壊されていないマスが 10 ターン炎上する（合戦将棋型は発動から MeteorIgniteSec 秒後。着弾してから炎上するまでに範囲へ入った駒は消えない。壁のマスは炎上しない。着弾した時点で範囲にある壁は、耐久が 1 減る。中心に壁のマスを選んでもよい）。どちらかの王将が範囲にいる位置は選べない
+//
+// 飛竜の空（BoardCells.IsSky）：範囲に地上のマスが 1 つでもあれば、今までどおり激突する（炎上するのは地上のマスだけ）。
+// 範囲がすべて空なら激突せずに落ちていき、飛んでいるボスにだけ当たる（ダメージ 2 倍と 5 秒間の気絶。駒は消えず、炎上もしない。BoardCells.FallsIntoSky）
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Meteor")]
 public class MeteorEffect : SkillEffect
 {
@@ -68,6 +71,7 @@ public class MeteorEffect : SkillEffect
     }
     if (tl == null)
     {
+      if (HitThroughSky(system, context.GameBoard, center, area)) return;
       foreach (GamePiece q in MagicKit.PiecesIn(context.GameBoard, area)) system.VanishPiece(q, Reason); // 巨人は何マス重なっても 1 回
       system.HitWallCells(area, Reason);
       foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns, system.Policy.MeteorIgniteTicks);
@@ -91,6 +95,7 @@ public class MeteorEffect : SkillEffect
   public static void Land(GameSystem system, GameBoard board, Vector2Int center, SpecialContext tl)
   {
     List<Vector2Int> area = MagicKit.SquareArea(center.x, center.y, 1);
+    if (HitThroughSky(system, board, center, area)) return;
 
     // 範囲の駒はすべて消失（火薬も誘爆せず、そのまま消える）。駒は中心から外へ吹き飛ぶ。
     // 巨人は何マス重なっても 1 回の攻撃（生き残った巨人は数えない）
@@ -101,8 +106,17 @@ public class MeteorEffect : SkillEffect
       Vector2Int dir = new Vector2Int(System.Math.Sign(q.X - center.x), System.Math.Sign(q.Y - center.y));
       if (tl.Vanish(q, Reason, dir)) n++;
     }
-    system.HitBossCells(area, BossHit.OfMagic(RaidRules.MeteorId)); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
+    system.HitBossCells(area, BossHit.OfMeteor(false)); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
     tl.HitWalls(area, Reason); // 範囲の壁は 1 回ずつ攻撃を受ける
     Debug.Log($"({center.x}, {center.y}) に隕石が落下！ {(n > 0 ? $"駒 {n} 個が消失し、" : "")}周囲が {BurnTurns} ターン炎上する！");
+  }
+
+  // 範囲がすべて空なら、激突せずに落ちていく：飛んでいるボスに重なれば 2 倍のダメージを与えて気絶させるだけ。空へ落ちたら true
+  static bool HitThroughSky(GameSystem system, GameBoard board, Vector2Int center, List<Vector2Int> area)
+  {
+    if (!board.Cells.FallsIntoSky(area)) return false;
+    int dealt = system.HitBossCells(area, BossHit.OfMeteor(true));
+    Debug.Log($"({center.x}, {center.y}) の隕石は空へ落ちていった{(dealt > 0 ? $"（ボスに {dealt} ダメージ）" : "")}");
+    return true;
   }
 }

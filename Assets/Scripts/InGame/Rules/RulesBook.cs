@@ -266,7 +266,9 @@ public static class RulesBook
             if (def.HasSky)
             {
                 p.Text("空：中立陣地と敵陣は空。翼状態でない駒は、味方の陣地（手前 3 段）の外へ移動できず、打つこともワープで飛ぶこともできない（押し出されて空に出ることもない）。" +
-                       "鳥と、魔法「翼」を受けた王将は空を移動でき、鳥は空にも打てる。魔法・狙撃は空のボスにも届く。", 2);
+                       "鳥と、魔法「翼」を受けた王将は空を移動でき、鳥は空にも打てる。魔法・狙撃は空のボスにも届く。", 2)
+                 .Text($"空は炎上しない（炎の息・隕石で炎上するのは地上のマスだけ）。隕石は、範囲に地上のマスが 1 つでもあればふつうに激突する。" +
+                       $"範囲がすべて空なら激突せずに落ちていき、駒は消えず、飛んでいるボスに当たると {RaidRules.BossDamage(def, BossHit.OfMeteor(true))} ダメージ（{RaidRules.SkyfallDamageRate} 倍）を与えて {RaidRules.SkyfallStunSec:0} 秒間気絶させる（予告・攻撃の途中なら取り消し）。", 2);
             }
             foreach (BossAttackEntry entry in def.Attacks)
             {

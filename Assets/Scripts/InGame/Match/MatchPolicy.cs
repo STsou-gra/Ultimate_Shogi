@@ -65,6 +65,10 @@ public class MatchPolicy
     public bool OldCaptureEnergy { get; set; }
     // 版 7 までの棋譜の再生：魔法「壁」は攻撃では壊れない（KifuFile.UnbreakableWalls。判定は BoardCells.CanHitWall）
     public bool UnbreakableWalls { get; set; }
+    // 版 8 までの棋譜の再生：飛竜の突進は、通り道には当たらず行き先の 3×3 だけに当たる（KifuFile.DashHitsLandingOnly）
+    public bool DashHitsLandingOnly { get; set; }
+    // 版 9 までの棋譜の再生：飛竜の空のマスも、地上と同じく炎上し、隕石が激突する（KifuFile.SkyActsAsGround。判定は BoardCells）
+    public bool SkyActsAsGround { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない

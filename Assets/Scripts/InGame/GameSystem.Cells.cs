@@ -39,7 +39,7 @@ public partial class GameSystem
 
     // マスを turns ターンのあいだ炎上させる（今のターンを 1 ターン目として数え、最後のターンの終わりに鎮火）。
     // 合戦将棋型は 1 ターン = 2 秒（MatchPolicy.BurnUntilFor）。
-    // すでにいる駒には影響せず、あとから入った駒が消失する。破壊マス・壁のマスは炎上しない。炎上させたら true。
+    // すでにいる駒には影響せず、あとから入った駒が消失する。破壊マス・壁のマス・空（飛竜）は炎上しない。炎上させたら true。
     // igniteTicks（合戦将棋型。隕石の MatchPolicy.MeteorIgniteTicks）なら、その tick だけたってから炎上し始める：それまでは通常のマスで、
     // 炎上の長さは着火してから数える（着火は RealtimeTick の BoardCells.IgniteDue。対局の時間なので、停止世界の間は進まない）
     public bool SetBurning(int x, int y, int turns, int igniteTicks = 0)
@@ -50,7 +50,7 @@ public partial class GameSystem
         {
             // 時間停止中は予定にする（時間が動き出したターンから数える）
             BoardCell c = cells.At(x, y);
-            if (c == null || c.IsBlocked || turns <= 0) return false;
+            if (c == null || c.IsBlocked || cells.NeverBurns(x, y) || turns <= 0) return false;
             DeferCell(TimeStopCellEffect.Burn, x, y, timeStop.Owner, turns);
             return true;
         }

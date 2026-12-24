@@ -162,6 +162,19 @@ public static partial class MagicSprites
         return new Color(1f, 1f, 1f, Mathf.Max(Mathf.Max(ring, inner), Mathf.Max(cross, dot)));
     }, FilterMode.Bilinear));
 
+    // 気絶の星（ボスの頭の上を回る五角の星。白。色は SpriteRenderer で付ける）
+    private static Sprite stunStar;
+    public static Sprite StunStar => stunStar != null ? stunStar : (stunStar = Make(64, 0.5f, (ux, uy) =>
+    {
+        Vector2[] star = new Vector2[10];
+        for (int i = 0; i < star.Length; i++)
+        {
+            float a = (90f + 36f * i) * Mathf.Deg2Rad;
+            star[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (i % 2 == 0 ? 0.92f : 0.42f);
+        }
+        return new Color(1f, 1f, 1f, Mathf.Clamp01(-PolygonDistance(new Vector2(ux, uy), star) * 24f));
+    }, FilterMode.Bilinear));
+
     // 守りの輪（3×3 マスぶん。白い二重の輪。色は SpriteRenderer で付ける。大将軍の「守備」のバリア）
     public static Sprite GuardRing => guardRing != null ? guardRing : (guardRing = Make(192, 1.7f, (ux, uy) =>
     {
