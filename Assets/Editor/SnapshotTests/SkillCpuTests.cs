@@ -163,9 +163,54 @@ static partial class SnapshotSuite
             Put(s, PieceType.Pawn, P2, 5, 3); Put(s, PieceType.Pawn, P2, 5, 4); Put(s, PieceType.Gunpowder, P2, 5, 5);
             Put(s, PieceType.GoldGeneral, P1, 1, 1);
             List<MatchAction> legal = BoardSimulator.LegalActions(s, P1).Where(a => a.type == MatchActionType.Magic).ToList();
-            Check(legal.Count == 1 && Has(legal, Mg("Sword", (4, 4))), "剣: 前方に相手の駒がいる駒だけ");
+            Check(legal.All(a => a.Target == new MatchSquare(4, 4)) && Has(legal, Mg("Sword", (4, 4))), "剣: まわりに相手の駒がいる駒だけ");
+            Check(string.Join(",", legal.Select(a => a.orient)) == "0,1,2,6,7", "剣: 相手の駒に届く向きだけ（前・右前・右・左・左前）");
             BoardSimulator.Apply(s, Mg("Sword", (4, 4)));
             Check(Hand(s, P1, PieceType.Pawn) == 2 && s.At(5, 5) == null && !s.Contains(c), "剣: 取り 2 枚・火薬の爆発で術者も消える");
+        }
+        // 剣の向き：8 方向。上下左右は 1×3、斜めは角を囲む 3 マス。持ち主から見た向きなので、後手は逆になる
+        {
+            // 向きごとの、駒から見た範囲（段：前が +、筋：右が +）
+            (int x, int y)[][] ranges =
+            {
+                new[] { (1, -1), (1, 0), (1, 1) },    // 前
+                new[] { (1, 0), (1, 1), (0, 1) },     // 右前
+                new[] { (1, 1), (0, 1), (-1, 1) },    // 右
+                new[] { (0, 1), (-1, 1), (-1, 0) },   // 右後ろ
+                new[] { (-1, 1), (-1, 0), (-1, -1) }, // 後ろ
+                new[] { (-1, 0), (-1, -1), (0, -1) }, // 左後ろ
+                new[] { (-1, -1), (0, -1), (1, -1) }, // 左
+                new[] { (0, -1), (1, -1), (1, 0) },   // 左前
+            };
+            foreach (PlayerType me in new[] { P1, P2 })
+            {
+                int sign = me == P1 ? 1 : -1;
+                for (int orient = 0; orient < ranges.Length; orient++)
+                {
+                    BoardSnapshot s = Known(Basic(me), new[] { "Sword" }, new[] { "Sword" });
+                    s.players[(int)me].energy = 10;
+                    Put(s, PieceType.GoldGeneral, me, 4, 4);
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            if (dx != 0 || dy != 0) Put(s, PieceType.Pawn, me == P1 ? P2 : P1, 4 + dx, 4 + dy);
+                    MatchAction a = Mg("Sword", (4, 4));
+                    a.orient = orient;
+                    bool applied = BoardSimulator.Apply(s, a);
+                    bool same = true;
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            if (dx != 0 || dy != 0) same &= (s.At(4 + dx * sign, 4 + dy * sign) == null) == ranges[orient].Contains((dx, dy));
+                    Check(applied && same, $"剣の向き: {me} の {PieceRules.SwordOrientName(orient)}");
+                }
+            }
+            BoardSnapshot back = Known(Basic(), new[] { "Sword" });
+            back.players[0].energy = 10;
+            Put(back, PieceType.GoldGeneral, P1, 4, 4);
+            Put(back, PieceType.Pawn, P2, 3, 4);
+            MatchAction front = Mg("Sword", (4, 4)), rear = Mg("Sword", (4, 4)), wrong = Mg("Sword", (4, 4));
+            rear.orient = 4;
+            wrong.orient = 8;
+            Check(!BoardSimulator.CanApply(back, front) && BoardSimulator.CanApply(back, rear) && !BoardSimulator.CanApply(back, wrong), "剣の向き: 斬れるものがある向きだけ・8 以上はない");
         }
         // 落とし穴：空きの通常マスだけ
         {

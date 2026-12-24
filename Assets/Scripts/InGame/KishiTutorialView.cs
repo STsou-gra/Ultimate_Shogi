@@ -148,14 +148,14 @@ public class KishiTutorialView : MonoBehaviour
         pages.Add(("魔法の使い方", Pad
             ? $"1. 自分の手番に <color={Accent}>X で魔法メニュー</color>を開き、<color={Accent}>LB・RB</color> で魔法を選んで <color={Accent}>A</color> で決定。\n" +
               "    もう一度 X か B で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
+              $"2. 盾・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。剣は、斬る向きを<color={Accent}>{(Pad ? "十字キー" : "W A S D・矢印")}</color>で選びます（斜めも）。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
               $"    光っているマスにカーソルを合わせて <color={Accent}>A</color> で決定。B で魔法の選び直し（エナジーは減りません）。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
               $"カーソル：{PadInput.DirName}・左スティック　王将を動かす：王将で A → 光っているマスで A" + (forge ? "\n" + forgeKey : "")
             : $"1. 自分の手番に <color={Accent}>E で魔法メニュー</color>を開き、<color={Accent}>A・D（← →）</color>で魔法を選んで <color={Accent}>F</color> で決定。\n" +
               "    もう一度 E か Space で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
+              $"2. 盾・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。剣は、斬る向きを<color={Accent}>{(Pad ? "十字キー" : "W A S D・矢印")}</color>で選びます（斜めも）。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
               $"    光っているマスにカーソルを合わせて <color={Accent}>F</color> で決定。Space で魔法の選び直し（エナジーは減りません）。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
@@ -403,7 +403,12 @@ public class KishiTutorialView : MonoBehaviour
         if (!hintTarget && gameSystem.IsSelectingSkillTarget && !gameSystem.IsSelectingSpecialTarget)
         {
             hintTarget = true;
-            Hint(Pad ? "光っているマスにカーソルを合わせて A で決定。B で魔法の選び直し（エナジーは減らない）。LB・RB で向きを変える。"
+            if (gameSystem.IsAimingDirection)
+            {
+                Hint(Pad ? "十字キー・左スティックで斬る向きを選び（斜めも）、A で発動。B で魔法の選び直し（エナジーは減らない）。"
+                         : "W A S D・矢印で斬る向きを選び（同時押しで斜め）、F で発動。Space で魔法の選び直し（エナジーは減らない）。", true);
+            }
+            else Hint(Pad ? "光っているマスにカーソルを合わせて A で決定。B で魔法の選び直し（エナジーは減らない）。LB・RB で向きを変える。"
                      : "光っているマスにカーソルを合わせて F で決定。Space で魔法の選び直し（エナジーは減らない）。R で向きを変える。", true);
         }
     }

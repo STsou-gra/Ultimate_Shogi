@@ -108,8 +108,8 @@ public class SnapshotSkill
         }
     }
 
-    // 範囲の向きの数（SkillEffect.OrientCount。今の魔法はすべて 1）
-    public int OrientCount => 1;
+    // 範囲の向きの数（SkillEffect.OrientCount と同じ。剣だけ 8 方向）
+    public int OrientCount => kind == MagicKind.Sword ? PieceRules.SwordOrientCount : 1;
 
     // 対象を選んだあとに行き先を選ぶか（SkillEffect.UsesDestination。行き先は MatchAction.to）
     public bool UsesDestination => kind == MagicKind.Bomb || kind == MagicKind.Bow;

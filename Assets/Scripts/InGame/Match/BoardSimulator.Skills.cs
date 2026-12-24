@@ -426,26 +426,29 @@ public static partial class BoardSimulator
         }
         if (skill.TargetCount <= 0) return true;
         List<MatchSquare> none = new List<MatchSquare>();
-        for (int x = 0; x < BoardCells.Size; x++)
+        for (int orient = 0; orient < System.Math.Max(1, skill.OrientCount); orient++)
         {
-            for (int y = 0; y < BoardCells.Size; y++)
+            for (int x = 0; x < BoardCells.Size; x++)
             {
-                if (IsValidTarget(s, owner, skill, none, x, y)) return true;
+                for (int y = 0; y < BoardCells.Size; y++)
+                {
+                    if (IsValidTarget(s, owner, skill, none, x, y, orient)) return true;
+                }
             }
         }
         return false;
     }
 
     // 対象選択で、次の対象として (x, y) を選べるか（GameSystem.IsSkillTargetSelectable：範囲が赤くなく、IsValidTarget）
-    static bool IsTargetSelectable(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, List<MatchSquare> chosen, int x, int y)
+    static bool IsTargetSelectable(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, List<MatchSquare> chosen, int x, int y, int orient)
     {
         if (!BoardCells.InBounds(x, y)) return false;
-        if (IsAreaBlocked(s, owner, skill, x, y)) return false;
-        return IsValidTarget(s, owner, skill, chosen, x, y);
+        if (IsAreaBlocked(s, owner, skill, x, y, orient)) return false;
+        return IsValidTarget(s, owner, skill, chosen, x, y, orient);
     }
 
-    // SkillEffect.IsValidTarget
-    static bool IsValidTarget(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, List<MatchSquare> chosen, int x, int y)
+    // SkillEffect.IsValidTarget（orient は範囲の向き。剣だけが使う）
+    static bool IsValidTarget(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, List<MatchSquare> chosen, int x, int y, int orient)
     {
         SnapshotPiece p = s.At(x, y);
         // 討伐任務：自分の駒にかける魔法は王将だけ（MagicKit.IsOwnPiece と同じ）
@@ -455,7 +458,7 @@ public static partial class BoardSimulator
             case MagicKind.Shield: return IsOwnPiece(owner, p) && !p.shield && !(p.type == PieceType.King && s.KingShieldWait(owner) > 0);
             case MagicKind.Counter: return IsOwnPiece(owner, p) && !p.counter;
             case MagicKind.Spark: return IsOwnPiece(owner, p);
-            case MagicKind.Sword: return IsOwnPiece(owner, p) && (FrontEnemies(s, p).Count > 0 || FrontHasBoss(s, p) || FrontHasWall(s, p));
+            case MagicKind.Sword: return IsOwnPiece(owner, p) && SwordHasTarget(s, p, orient);
             case MagicKind.Pitfall: return IsEmptyNormal(s, x, y);
             case MagicKind.Swap: return !chosen.Contains(new MatchSquare(x, y)) && IsOwnPiece(owner, p);
             case MagicKind.Explosion: return true;
@@ -467,8 +470,8 @@ public static partial class BoardSimulator
             case MagicKind.BlackHole:
             {
                 // 範囲を選ぶ魔法（SkillEffect.IsAreaSelectable）：範囲が空でなく、選べない原因のマスがない
-                List<MatchSquare> area = AreaCells(s, owner, skill, x, y);
-                return area != null && area.Count > 0 && AreaBlockers(s, owner, skill, x, y, area).Count == 0;
+                List<MatchSquare> area = AreaCells(s, owner, skill, x, y, orient);
+                return area != null && area.Count > 0 && AreaBlockers(s, owner, skill, x, y, orient, area).Count == 0;
             }
             default: return true;
         }
@@ -495,22 +498,22 @@ public static partial class BoardSimulator
     }
 
     // カーソル (x, y) の範囲が選べない（赤い）か（GameSystem.IsSkillAreaBlocked）
-    static bool IsAreaBlocked(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, int x, int y)
+    static bool IsAreaBlocked(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, int x, int y, int orient)
     {
-        List<MatchSquare> area = AreaCells(s, owner, skill, x, y);
+        List<MatchSquare> area = AreaCells(s, owner, skill, x, y, orient);
         if (area == null || area.Count == 0) return false;
-        return AreaBlockers(s, owner, skill, x, y, area).Count > 0;
+        return AreaBlockers(s, owner, skill, x, y, orient, area).Count > 0;
     }
 
     // SkillEffect.GetAreaCells（範囲を塗らない魔法は null）
-    static List<MatchSquare> AreaCells(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, int x, int y)
+    static List<MatchSquare> AreaCells(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, int x, int y, int orient)
     {
         switch (skill.kind)
         {
             case MagicKind.Sword:
             {
                 SnapshotPiece p = s.At(x, y);
-                return IsOwnPiece(owner, p) ? FrontSquares(s, p) : null;
+                return IsOwnPiece(owner, p) ? SwordSquares(s, p, orient) : null;
             }
             case MagicKind.Explosion: return SquareArea(x, y, MatchConfig.ExplosionRadius);
             case MagicKind.Meteor: return SquareArea(x, y, 1);
@@ -521,7 +524,7 @@ public static partial class BoardSimulator
     }
 
     // SkillEffect.GetAreaBlockers
-    static List<MatchSquare> AreaBlockers(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, int x, int y, List<MatchSquare> area)
+    static List<MatchSquare> AreaBlockers(BoardSnapshot s, PlayerType owner, SnapshotSkill skill, int x, int y, int orient, List<MatchSquare> area)
     {
         List<MatchSquare> blockers = new List<MatchSquare>();
         switch (skill.kind)
@@ -529,7 +532,7 @@ public static partial class BoardSimulator
             case MagicKind.Sword:
             {
                 SnapshotPiece p = s.At(x, y);
-                if (!(p != null && (FrontEnemies(s, p).Count > 0 || FrontHasBoss(s, p) || FrontHasWall(s, p)))) blockers.AddRange(area);
+                if (!SwordHasTarget(s, p, orient)) blockers.AddRange(area);
                 break;
             }
             case MagicKind.Meteor:
@@ -574,7 +577,7 @@ public static partial class BoardSimulator
         {
             for (int y = 0; y < BoardCells.Size; y++)
             {
-                if (!IsTargetSelectable(s, player, skill, chosen, x, y)) continue;
+                if (!IsTargetSelectable(s, player, skill, chosen, x, y, orient)) continue;
                 chosen.Add(new MatchSquare(x, y));
                 if (chosen.Count < skill.TargetCount)
                 {
@@ -615,7 +618,7 @@ public static partial class BoardSimulator
         List<MatchSquare> chosen = new List<MatchSquare>();
         foreach (MatchSquare t in a.targets)
         {
-            if (!IsTargetSelectable(s, me, skill, chosen, t.x, t.y)) return "そのマスは選べません";
+            if (!IsTargetSelectable(s, me, skill, chosen, t.x, t.y, a.orient)) return "そのマスは選べません";
             chosen.Add(t);
         }
         if (skill.UsesDestination)
@@ -666,8 +669,9 @@ public static partial class BoardSimulator
             {
                 SnapshotPiece caster = s.At(t0.x, t0.y);
                 if (caster == null) break;
-                List<SnapshotPiece> inRange = PiecesIn(s, FrontSquares(s, caster)); // 巨人は 1 回だけ
-                EffectHitBoss(s, FrontSquares(s, caster)); // 討伐任務：前方 1×3 がボスに重なれば斬る
+                List<MatchSquare> cells = SwordSquares(s, caster, a.orient); // 選んだ向きの 3 マス
+                List<SnapshotPiece> inRange = PiecesIn(s, cells); // 巨人は 1 回だけ
+                EffectHitBoss(s, cells); // 討伐任務：範囲がボスに重なれば斬る
                 foreach (SnapshotPiece q in inRange)
                 {
                     if (!s.Contains(q) || q.Owner == owner || PieceRules.IsExplosive(q.type)) continue;
@@ -677,7 +681,7 @@ public static partial class BoardSimulator
                 {
                     if (s.Contains(q) && PieceRules.IsExplosive(q.type)) Explode(s, q.x, q.y, null);
                 }
-                HitWallCells(s, FrontSquares(s, caster)); // 前方 1×3 の壁も 1 回ずつ斬る
+                HitWallCells(s, SwordSquares(s, caster, a.orient)); // 範囲の壁も 1 回ずつ斬る
                 break;
             }
             case MagicKind.Pitfall:
@@ -974,6 +978,28 @@ public static partial class BoardSimulator
     static bool FrontHasWall(BoardSnapshot s, SnapshotPiece p)
     {
         return FrontSquares(s, p).Exists(c => s.CanHitWall(c.x, c.y));
+    }
+
+    // MagicKit.SwordSquares：剣の範囲（向き orient の 3 マス。盤外・破壊マスは除く）
+    static List<MatchSquare> SwordSquares(BoardSnapshot s, SnapshotPiece p, int orient)
+    {
+        if (p == null) return new List<MatchSquare>();
+        List<MatchSquare> result = PieceRules.SwordSquares(p.Owner, p.x, p.y, orient);
+        result.RemoveAll(c => !BoardCells.InBounds(c.x, c.y) || s.IsBroken(c.x, c.y));
+        return result;
+    }
+
+    // MagicKit.SwordHasTarget：剣の範囲に斬れるもの（相手の駒・壁・討伐任務のボス）があるか
+    static bool SwordHasTarget(BoardSnapshot s, SnapshotPiece p, int orient)
+    {
+        if (p == null) return false;
+        foreach (MatchSquare c in SwordSquares(s, p, orient))
+        {
+            SnapshotPiece q = s.At(c.x, c.y);
+            if (q != null && q.owner != p.owner) return true;
+            if ((s.HasBoss && s.BossAt(c.x, c.y)) || s.CanHitWall(c.x, c.y)) return true;
+        }
+        return false;
     }
 
     // MagicKit.BombLandingSquares：2 マス先の前方 1×3（盤外は除く。破壊マスにも落ちる）

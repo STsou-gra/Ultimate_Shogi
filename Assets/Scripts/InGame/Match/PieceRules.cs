@@ -49,6 +49,51 @@ public static class PieceRules
         return path;
     }
 
+    // 魔法「剣」の向きの数（MatchAction.orient）。owner から見て 0 = 前、そこから右回りに
+    // 1 = 右前、2 = 右、3 = 右後ろ、4 = 後ろ、5 = 左後ろ、6 = 左、7 = 左前
+    public const int SwordOrientCount = 8;
+
+    static readonly string[] SwordOrientNames = { "前", "右前", "右", "右後ろ", "後ろ", "左後ろ", "左", "左前" };
+    static readonly int[] SwordDirX = { 1, 1, 0, -1, -1, -1, 0, 1 }; // 段（前が +。後手は逆）
+    static readonly int[] SwordDirY = { 0, 1, 1, 1, 0, -1, -1, -1 }; // 筋（右が +。後手は逆）
+
+    public static string SwordOrientName(int orient) => SwordOrientNames[SwordOrientIndex(orient)];
+
+    static int SwordOrientIndex(int orient) => ((orient % SwordOrientCount) + SwordOrientCount) % SwordOrientCount;
+
+    // 向き orient の、盤の上での向き（段 x・筋 y の増える量。-1・0・+1）
+    public static void SwordDirection(PlayerType owner, int orient, out int dx, out int dy)
+    {
+        int sign = owner == PlayerType.Player1 ? 1 : -1;
+        dx = SwordDirX[SwordOrientIndex(orient)] * sign;
+        dy = SwordDirY[SwordOrientIndex(orient)] * sign;
+    }
+
+    // 盤の上での向き (dx, dy) に当たる orient（(0, 0) なら -1）
+    public static int SwordOrientOf(PlayerType owner, int dx, int dy)
+    {
+        for (int i = 0; i < SwordOrientCount; i++)
+        {
+            SwordDirection(owner, i, out int x, out int y);
+            if (x == dx && y == dy) return i;
+        }
+        return -1;
+    }
+
+    // (x, y) にいる owner の駒が、向き orient へ剣を振るう 3 マス：まわりの 8 マスのうち、その向きのマスと両隣。
+    // 上下左右は 1×3、斜めは角を囲む鍵括弧の形（右前なら 前・右前・右）。盤の外も含む。並びは筋 y の小さい順（同じ筋は段 x の小さい順）
+    public static List<MatchSquare> SwordSquares(PlayerType owner, int x, int y, int orient)
+    {
+        List<MatchSquare> cells = new List<MatchSquare>(3);
+        for (int i = -1; i <= 1; i++)
+        {
+            SwordDirection(owner, orient + i, out int dx, out int dy);
+            cells.Add(new MatchSquare(x + dx, y + dy));
+        }
+        cells.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
+        return cells;
+    }
+
     // 巨人（3×3 マスを占める駒。GiantRules）
     public static bool IsGiant(PieceType type)
     {

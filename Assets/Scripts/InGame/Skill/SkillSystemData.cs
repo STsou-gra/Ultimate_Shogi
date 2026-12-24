@@ -152,6 +152,44 @@ public abstract class SkillEffect : ScriptableObject
   }
 
   // ------------------------------------------------------------
+  //  発動する向きを選ぶ（剣）
+  //  TargetCount 個の対象を選び終わったあとに、最後の対象の駒から見た向き（context.Orient。0 が最初の向き）を
+  //  十字キー・左スティックで選んで決定する（GameSystem.HandleAim）。範囲は GetAreaCells・GetAreaBlockers で塗る。
+  //  IsValidTarget は「今の向き context.Orient で発動できるか」を返すこと
+  // ------------------------------------------------------------
+
+  // true なら、対象を選んだあとに発動する向きを選ぶ
+  public virtual bool AimsDirection => false;
+
+  // 盤の上での向き boardDir（段 x・筋 y）に当たる向きの番号（なければ -1）
+  public virtual int OrientOfDirection(SkillContext context, Vector2Int boardDir) => -1;
+
+  // 向きを選んでいる段階か（対象を選び終わった）
+  public bool IsAiming(SkillContext context)
+  {
+    return AimsDirection && context.Targets.Count >= TargetCount;
+  }
+
+  // pos を対象にして、どれかの向きで発動できるか
+  public bool CanAimFrom(SkillContext context, Vector2Int pos)
+  {
+    int saved = context.Orient;
+    try
+    {
+      for (int o = 0; o < OrientCount; o++)
+      {
+        context.Orient = o;
+        if (IsValidTarget(context, pos)) return true;
+      }
+      return false;
+    }
+    finally
+    {
+      context.Orient = saved;
+    }
+  }
+
+  // ------------------------------------------------------------
   //  2 段階で選ぶ（Prototype の skill.getDestinations。ワープの「駒 → 行き先」・ボムの「駒 → 狙うマス」）
   //  TargetCount 個の対象を選び終わったあとに、行き先のマスを 1 つ選ぶ。行き先の候補は選んだ対象（context.Targets）で変わる。
   //  選んだ行き先は MatchAction.to に入り、Execute では context.Destination で受け取る。
@@ -225,7 +263,21 @@ public abstract class SkillEffect : ScriptableObject
       }
       return dest;
     }
-    SkillPreview preview = SkillPreview.FromPanels(GetPreviewCells(context, cursor));
+    if (AimsDirection && !IsAiming(context))
+    {
+      // 向きを選ぶ魔法の対象選び：どれかの向きで発動できる駒を光らせる（範囲は、駒を選んだあと向きと一緒に塗る）
+      SkillPreview pick = new SkillPreview();
+      for (int x = 0; x < BoardCells.Size; x++)
+      {
+        for (int y = 0; y < BoardCells.Size; y++)
+        {
+          Vector2Int pos = new Vector2Int(x, y);
+          if (CanAimFrom(context, pos)) pick.Panels.Add(pos);
+        }
+      }
+      return pick;
+    }
+    SkillPreview preview = SkillPreview.FromPanels(IsAiming(context) ? context.Targets : GetPreviewCells(context, cursor));
     if (!BoardCells.InBounds(cursor.x, cursor.y)) return preview;
     List<Vector2Int> area = GetAreaCells(context, cursor);
     if (area == null || area.Count == 0) return preview;
@@ -243,16 +295,17 @@ public abstract class SkillEffect : ScriptableObject
     return blockers == null || blockers.Count == 0;
   }
 
-  // 選べるマスが1つでもあるか（範囲を選ぶスキルは、どれかの向きで）
+  // 選べるマスが1つでもあるか（範囲を選ぶスキル・向きを選ぶスキルは、どれかの向きで）
   protected bool HasAnyTarget(SkillContext context)
   {
     int saved = context.Orient;
     try
     {
-      int orients = UsesArea ? Mathf.Max(1, OrientCount) : 1;
+      bool turns = UsesArea || AimsDirection;
+      int orients = turns ? Mathf.Max(1, OrientCount) : 1;
       for (int o = 0; o < orients; o++)
       {
-        if (UsesArea) context.Orient = o;
+        if (turns) context.Orient = o;
         for (int x = 0; x < 9; x++)
         {
           for (int y = 0; y < 9; y++)

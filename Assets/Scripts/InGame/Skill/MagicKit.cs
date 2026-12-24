@@ -98,10 +98,37 @@ public static class MagicKit
         return p != null && board.BossOverlap(FrontSquares(board, p)).HasValue;
     }
 
-    // 駒 p の前方 1×3 マスに、攻撃できる壁があるか（剣・ファランクスの槍）
+    // 駒 p の前方 1×3 マスに、攻撃できる壁があるか（ファランクスの槍）
     public static bool FrontHasWall(GameBoard board, GamePiece p)
     {
         return p != null && FrontSquares(board, p).Exists(c => board.Cells.CanHitWall(c.x, c.y));
+    }
+
+    // 剣の範囲：駒 p のまわりのうち、向き orient の 3 マス（上下左右は 1×3、斜めは鍵括弧の形。PieceRules.SwordSquares）。
+    // 盤外・破壊マス（駒のいない）は除く。orient 0（前）は FrontSquares と同じ
+    public static List<Vector2Int> SwordSquares(GameBoard board, GamePiece p, int orient)
+    {
+        List<Vector2Int> result = new List<Vector2Int>();
+        if (p == null) return result;
+        foreach (MatchSquare c in PieceRules.SwordSquares(p.player, p.X, p.Y, orient))
+        {
+            if (!BoardCells.InBounds(c.x, c.y) || (board.Cells.IsBroken(c.x, c.y) && !board.HasPieceAt(c.x, c.y))) continue;
+            result.Add(new Vector2Int(c.x, c.y));
+        }
+        return result;
+    }
+
+    // 剣の範囲に斬れるもの（相手の駒・壁・討伐任務のボス）があるか
+    public static bool SwordHasTarget(GameBoard board, GamePiece p, int orient)
+    {
+        if (p == null) return false;
+        List<Vector2Int> cells = SwordSquares(board, p, orient);
+        foreach (Vector2Int c in cells)
+        {
+            GamePiece q = board.GetPieceAt(c.x, c.y);
+            if ((q != null && q.player != p.player) || board.Cells.CanHitWall(c.x, c.y)) return true;
+        }
+        return board.BossOverlap(cells).HasValue;
     }
 
     // 帯状の範囲（Prototype の band。範囲を選ぶ魔法用）：

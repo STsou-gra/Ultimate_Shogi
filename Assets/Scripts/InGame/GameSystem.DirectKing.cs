@@ -14,7 +14,7 @@ using UnityEngine.InputSystem;
 //  ・Y（キーボード H）：錬成メニュー。LB・RB（← →）で錬成する駒を選び、A（F）で決定 → カーソルで盤全体からマスを選び、A で置く
 //    （「錬成」と「打つ」の 2 つの行動を続けて入れる。置けるマスは光る。B で駒の選び直し）。もう一度 Y で閉じる
 //  ・X（キーボード E）：魔法メニュー。LB・RB で魔法を選び、A で決定 → 対象を選ぶ魔法は、カーソルで盤全体からマスを選んで A
-//    （使える範囲のマスだけ選べる。範囲の向きは LB・RB）。対象を選ばない魔法は、決定するとすぐ発動。B で魔法の選び直し。もう一度 X で閉じる
+//    （使える範囲のマスだけ選べる。範囲の向きは LB・RB）。剣は、十字キー・左スティックで発動する向き（斜めも）を選んで A。対象を選ばない魔法は、決定するとすぐ発動。B で魔法の選び直し。もう一度 X で閉じる
 //  ・メニューの駒・魔法はコストの安い順に並べる（LB で左＝安いほう、RB で右＝高いほう。端では止まる）。開くたびにいちばん安いものから選ぶ。
 //    選んでいるものは王将の上の選ぶ帯（DirectMenuPickerView）の真ん中に出し、説明は画面の左下（魔法）・右下（錬成）の欄に出す（RaidLoadoutView）
 //  ・メニューを開いている間（マスを選んでいる間も）は、王将は動かない。カーソルはマスを選ぶときだけ出す
@@ -258,7 +258,7 @@ public partial class GameSystem
         if (targetSelection != null)
         {
             SetDirectCursorVisible(s, true);
-            DriveDirectCursor(s);
+            if (!IsAimingSkill(s)) DriveDirectCursor(s); // 剣：十字キーは発動する向きに使う（HandleAim）
             HandleDirectTargetSelection(s);
             return;
         }

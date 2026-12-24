@@ -63,7 +63,8 @@ static partial class SnapshotSuite
             List<MatchAction> of = legal.FindAll(a => a.skill == id);
             Check(of.Count > 0 && of.TrueForAll(a => a.Target == king), $"王将だけの魔法: {id} の対象は王将だけ（{of.Count} 手）");
         }
-        Check(legal.Count(a => a.skill == "Shield") == 1 && legal.Count(a => a.skill == "Sword") == 1, "王将だけの魔法: 盾・剣は 1 通りだけ（対象を選ばない）");
+        Check(legal.Count(a => a.skill == "Shield") == 1, "王将だけの魔法: 盾は 1 通りだけ（対象を選ばない）");
+        Check(string.Join(",", legal.Where(a => a.skill == "Sword").Select(a => a.orient)) == "0,1,7", "王将だけの魔法: 剣は、手下に届く向き（前・右前・左前）だけ");
         Check(!legal.Any(a => a.skill == "Phalanx"), "王将だけの魔法: ファランクスは盾の味方がいても使えない");
         Check(!BoardSimulator.CanApply(raid, PMagic("Shield", 6, 4)) && !BoardSimulator.CanApply(raid, PMagic("Sword", 6, 4)), "王将だけの魔法: 味方の銀にはかけられない");
         Check(BoardSimulator.Apply(raid, PMagic("Shield", 4, 4)) && PAt(raid, 4, 4).shield && !PAt(raid, 6, 4).shield, "王将だけの魔法: 盾は王将にかかる");

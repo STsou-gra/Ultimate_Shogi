@@ -43,6 +43,9 @@ public class GameCursor : MonoBehaviour
         // 棋士戦：錬成・魔法のメニューで選んでいる間（← → で選ぶ）は動かさない（GameSystem.DirectKing.cs）
         if (gameSystem.IsPickingInRaidMenu(Seat)) return;
 
+        // 魔法の発動する向きを選んでいる間（剣）は、十字キーを向きに使うので動かさない（GameSystem.HandleAim）
+        if (gameSystem.IsAimingSkill(Seat)) return;
+
         // 持ち駒の選択中、または成り選択中は盤面のカーソル移動を行わない
         if (Seat.IsSelectingHand || Seat.IsWaitingForPromoteChoice) return;
 

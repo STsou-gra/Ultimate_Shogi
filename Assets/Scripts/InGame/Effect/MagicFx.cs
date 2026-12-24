@@ -9,7 +9,7 @@ using DG.Tweening;
 //  盾       … 魔法陣・光の粒。水色のバリアは GameTickEffects が駒に重ねて出す
 //  盾が割れる … 破片・衝撃波・閃光・画面シェイク。取ろうとして動いた駒はバリアにぶつかって跳ね返る
 //  カウンター … 赤橙の光の粒・衝撃波（MagicFx.Counter.cs）。赤橙の輪は GameTickEffects
-//  剣       … 駒が構えて弾む → 前方へ三日月形の斬撃の弧（刃先から火花）→ 閃光・シェイク・範囲の駒に火花
+//  剣       … 駒が構えて弾む → 選んだ向きへ三日月形の斬撃の弧（刃先から火花）→ 閃光・シェイク・範囲の駒に火花
 //  落とし穴 … 魔法陣に闇の粒が吸い込まれる → 穴が開く（衝撃波・土くれ。穴の見た目は BoardCellView）
 //  壁       … 魔法陣から土煙が立ち上る → 壁がせり上がる（衝撃波・石くれ・シェイク。石積みの壁の見た目は BoardCellView）
 //  ファランクス … 魔法陣・衝撃波。槍のマーカーは GameTickEffects。自動行動では槍が弾む → 前進 → 槍の突き
@@ -225,9 +225,9 @@ public partial class MagicFx : MonoBehaviour
     //  剣
     // ------------------------------------------------------------
 
-    // 構え → 前方へ斬撃の弧 → 閃光・シェイク・範囲の駒に火花（time は発動からの秒数）。
-    // forward は前方（Unity の X の向き。+1 / -1）
-    public void SwordSlash(GamePiece caster, int forward, List<GamePiece> hits, float time)
+    // 構え → 選んだ向きへ斬撃の弧 → 閃光・シェイク・範囲の駒に火花（time は発動からの秒数）。
+    // dir は斬る向き（盤の段 x・筋 y。斜めもある）
+    public void SwordSlash(GamePiece caster, Vector2Int dir, List<GamePiece> hits, float time)
     {
         if (caster == null) return;
         Vector2 casterLocal = GameHelper.CalcPanelLocation(caster.X, caster.Y);
@@ -254,8 +254,8 @@ public partial class MagicFx : MonoBehaviour
             fx.Burst(BoardWorld(casterLocal), burst);
         });
 
-        // 盤の向き：Unity の X（段）は盤のローカル座標の y（GameHelper.CalcPanelLocation）
-        float angle = forward > 0 ? Mathf.PI / 2f : -Mathf.PI / 2f;
+        // 盤の向き：Unity の X（段）は盤のローカル座標の y、Y（筋）は x（GameHelper.CalcPanelLocation）
+        float angle = Mathf.Atan2(dir.x, dir.y);
         At(time + SwordEffect.WindUp, () => Slash(casterLocal, angle, SwordColor, SwordEffect.SweepTime));
         At(time + SwordEffect.WindUp + SwordEffect.SweepTime, () =>
         {
