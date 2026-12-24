@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 // CPU と対戦の設定の画面（Prototype の src/scenes/ModeScene.js の CPU の設定）。CpuSetup シーンに置く。
@@ -123,7 +122,7 @@ public class CpuSetupView : MonoBehaviour
         CpuOpponentDef opponent = Opponent;
         if (opponent != null) MatchSetup.SetVsCpuOpponent(opponent);
         else MatchSetup.SetVsCpu(side, level);
-        SceneManager.LoadScene(SceneNames.Organization);
+        SceneTransition.Load(SceneNames.Organization);
     }
 
     // 対戦モードの画面へ戻る
@@ -131,7 +130,7 @@ public class CpuSetupView : MonoBehaviour
     {
         if (leaving) return;
         leaving = true;
-        SceneManager.LoadScene(SceneNames.ModeSelect);
+        SceneTransition.Load(SceneNames.ModeSelect);
     }
 
     void Refresh()

@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 // 結果画面（GameOver シーン）の棋譜の部品（Prototype の GameOverScene の「棋譜を保存」）。
@@ -58,7 +57,9 @@ public class KifuGameOverPanel : MonoBehaviour
         });
         replayButton.onClick.AddListener(() =>
         {
+            if (leaving) return;
             SetMessage(ReplayFromFile());
+            leaving = SceneTransition.IsLeaving; // 始められたら、暗転の間にほかのボタンを受け付けない
             RuntimeUi.ClearUiSelection();
         });
         if (messageText != null) messageText.text = KifuSession.LastReplayResult ?? "";
@@ -136,14 +137,14 @@ public class KifuGameOverPanel : MonoBehaviour
         GameResult.Winner = null;
         GameResult.IsDraw = false;
         GameResult.Raid = null;
-        SceneManager.LoadScene(SceneNames.Match);
+        SceneTransition.Load(SceneNames.Match);
     }
 
     void GoTitle()
     {
         if (leaving) return;
         leaving = true;
-        SceneManager.LoadScene(SceneNames.Title);
+        SceneTransition.Load(SceneNames.Title);
     }
 
     // キーボード：← →（A D）で「もう一度」「タイトルへ」を選び、Enter・Space で押す（パッドは PadButtonNavigator）
@@ -222,7 +223,7 @@ public class KifuGameOverPanel : MonoBehaviour
     {
         if (leaving) return;
         leaving = true;
-        SceneManager.LoadScene(scene);
+        SceneTransition.Load(scene);
     }
 
     void SetMessage(string message)
@@ -249,7 +250,7 @@ public class KifuGameOverPanel : MonoBehaviour
             new[] { DeckTransferManager.Player1SelectedDeck, DeckTransferManager.Player2SelectedDeck }, out error);
         if (decks == null) return $"棋譜を再生できません：{error}";
         KifuSession.RequestReplay(kifu, decks, 1f);
-        SceneManager.LoadScene(SceneNames.Match);
+        SceneTransition.Load(SceneNames.Match);
         return null;
     }
 }

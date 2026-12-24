@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 // 魔法スキルの編成画面（Prototype の src/scenes/LoadoutScene.js）。対局の前に、1 人ずつ魔法を選ぶ。
@@ -368,7 +367,7 @@ public class DeckSelectController : MonoBehaviour
         {
             // 棋士戦は駒の編成がない：ボス選択へ戻る
             leaving = true;
-            SceneManager.LoadScene(MatchSetup.IsShogiBoss ? SceneNames.BossSelect : SceneNames.Formation);
+            SceneTransition.Load(MatchSetup.IsShogiBoss ? SceneNames.BossSelect : SceneNames.Formation);
         }
     }
 
@@ -414,7 +413,7 @@ public class DeckSelectController : MonoBehaviour
                 // 駒の編成の画面で選び直す。「決定」でまた最終確認へ（MatchSetup.RaidReturnToReview）
                 MatchSetup.RaidEdit = choice == RaidReviewView.Choice.EditPlacement ? RaidEditTarget.Placement : RaidEditTarget.Forge;
                 leaving = true;
-                SceneManager.LoadScene(SceneNames.Formation);
+                SceneTransition.Load(SceneNames.Formation);
                 break;
         }
     }
@@ -453,7 +452,7 @@ public class DeckSelectController : MonoBehaviour
         if (!SaveDecks()) return;
         leaving = true;
         if (sceneManager != null) sceneManager.StartMatch();
-        else SceneManager.LoadScene(SceneNames.Match);
+        else SceneTransition.Load(SceneNames.Match);
     }
 
     // ------------------------------------------------------------

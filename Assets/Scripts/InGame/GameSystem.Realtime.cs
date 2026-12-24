@@ -61,7 +61,7 @@ public partial class GameSystem
     // （本将棋型：CPU の手番（棋士戦の棋士の手番も）は人が操作できないので、カーソルも動かさない）
     public bool CanSeatOperate(InputSeat s)
     {
-        if (s == null || !IsInTurn) return false;
+        if (s == null || !IsInTurn || isShowingOpening) return false;
         if (!IsRealtime) return !IsCpuTurn;
         if (IsRealtimePaused || !s.Owner.HasValue) return false;
         if (seatControllers[(int)s.Owner.Value] != null) return false;
@@ -199,7 +199,7 @@ public partial class GameSystem
     void StartRealtime()
     {
         match.Turn.BeginRealtime();
-        if (basicMoveFx != null) basicMoveFx.GameStart();
+        PlayOpening();
         ShowTurnInfo(Policy.ProgressLabel);
         foreach (InputSeat s in realtimeSeats)
         {
@@ -412,7 +412,7 @@ public partial class GameSystem
     // 実時間 ms ミリ秒ぶん時間を進める（止めている間は進めない。溜まった時間を 1 tick ずつ StepRealtime に分ける）
     void AdvanceRealtime(float ms, float speed = 1f)
     {
-        if (IsRealtimePaused) return;
+        if (IsRealtimePaused || isShowingOpening) return;
         if (KifuMenuView.IsBlockingInput) return; // 棋譜メニューを開いている間も止める（再生も止まる）
         realtimeAccMs += Mathf.Min(ms, MatchConfig.MaxFrameMs) * Mathf.Max(1f, speed);
         int n = 0;

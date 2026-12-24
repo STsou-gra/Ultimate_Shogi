@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using TMPro;
 using DG.Tweening;
 
@@ -94,7 +93,7 @@ public class ExhibitionResetHotkey : MonoBehaviour
         TitleView.LastMode = "versus";
         RuntimeUi.ClearUiSelection();
 
-        SceneManager.LoadScene(SceneNames.Title);
+        SceneTransition.LoadImmediate(SceneNames.Title);
     }
 
     // 長押しの進み具合（0 なら隠す）。画面の下の真ん中に帯を出す

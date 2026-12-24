@@ -110,9 +110,9 @@ public partial class GameSystem : MonoBehaviour
     private float pendingActionFxTime = 0f; // この行動の演出があと何秒かかるか（爆発・狙撃で増える）
     public bool IsResolvingAction => IsBusy;
 
-    // 演出の途中（行動の演出・超常魔法の解放の演出）で、操作を受け付けないか。
-    // 合戦将棋型は演出を待たない（MatchPolicy.AwaitsEffects）ので、演出中でも操作できる
-    bool IsBusy => (isResolvingAction || isShowingUnlock) && (match == null || match.Policy.AwaitsEffects);
+    // 演出の途中（対局開始の演出・行動の演出・超常魔法の解放の演出）で、操作を受け付けないか。
+    // 合戦将棋型は行動の演出を待たない（MatchPolicy.AwaitsEffects）ので、対局開始の演出のほかは、演出中でも操作できる
+    bool IsBusy => isShowingOpening || ((isResolvingAction || isShowingUnlock) && (match == null || match.Policy.AwaitsEffects));
 
     // スキルボタン（処理は GameSystem.Magic.cs）
     [Header("Shared UI References")]
@@ -1370,11 +1370,8 @@ public partial class GameSystem : MonoBehaviour
         // 先手の番ならターン数を進める → エナジー +PointsPerTurn
         match.Turn.BeginTurn();
         turnNotice = "";
-        if (basicMoveFx != null)
-        {
-            if (match.Turn.MoveNumber <= 1) basicMoveFx.GameStart();
-            else basicMoveFx.TurnStarted(side);
-        }
+        if (match.Turn.MoveNumber <= 1) PlayOpening();
+        else if (basicMoveFx != null) basicMoveFx.TurnStarted(side);
         if (side == match.Turn.FirstPlayer && match.Turn.IsDropUnlockTurn && match.Mode.HasDropLock)
         {
             turnNotice = $"第{match.Turn.TurnNumber}ターン：敵陣への持ち駒の打ち込みが解禁された！";

@@ -8,7 +8,7 @@ using DG.Tweening;
 //  王手     … 画面中央に大きな「王手！」と画面の揺れ
 //  王将を取った … 「王 討ち取り！」（王将が2枚以上あって対局が続くときも出る）
 //  決着     … 通常対局・棋士戦で最後の王将を取った：スローモーションの中で、叩いた光 → 王将が震える → 弾き飛ばされて取られる（KingFall）
-//  手番     … 対局の最初に「対局開始」、2手目からは手番の始まりに「☗ 先手の番」「☖ 後手の番」
+//  手番     … 2手目から、手番の始まりに「☗ 先手の番」「☖ 後手の番」（対局の最初の「対局開始！」は CutInEffect.PlayOpeningAsync）
 //  打ち込み解禁 … 「敵陣への打ち込み 解禁！」
 //  エナジー … 駒を倒して得たときは、倒したマスから光がゲージへ集まる（EnergyOrbFx）。増減の文字は出さない
 // 必殺技・魔法の中の取りは SpecialMoveFx、狙撃は NewPieceFx が演出するので、ここでは扱わない。
@@ -297,12 +297,6 @@ public class BasicMoveFx : MonoBehaviour
     {
         Vector2 l = GameHelper.CalcPanelLocation(x, y);
         return gameBoard != null ? gameBoard.transform.TransformPoint(new Vector3(l.x, l.y, 0f)) : (Vector3)l;
-    }
-
-    public void GameStart()
-    {
-        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
-        if (newPieceFx != null) newPieceFx.PopText("対局開始", ScreenCenter, 80f, Hex(0xffd54a), Hex(0xff6f00), Hex(0x2a0a00), 20f, 1.2f);
     }
 
     public void TurnStarted(PlayerType side)

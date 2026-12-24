@@ -286,7 +286,7 @@ public partial class BossView
         float power = dying ? 3f : ai.phase == BossAiState.Acting ? 1.7f : ai.phase == BossAiState.Telegraph ? 1.4f : 1f;
         float rate = dying ? 12f : power; // 稲妻の頻度。ふだんは控えめなので、倒れるときだけ大きく上げる
         aura.Tick(body, HalfOf(b), 1f + 0.7f * bossLift, bossSr.sortingOrder, color, power, rate, alpha, gameSystem.IsTimeStopped ? 0f : Time.deltaTime);
-        if (auraEntered || !alive) return;
+        if (auraEntered || !alive || gameSystem.IsShowingOpening) return; // 登場の落雷は、対局開始の演出が終わってから
         auraEntered = true;
         // 対局の始め（途中の局面の読み込みではない）：落雷とともに現れる
         if (gameSystem.Match.Clock != null && gameSystem.Match.Clock.Time > MatchPolicy.SecToTicks(2f)) return;

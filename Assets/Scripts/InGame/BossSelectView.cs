@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 // 討伐任務のボス選択の画面（Prototype の src/scenes/BossSelectScene.js）。BossSelect シーンに置く。
@@ -304,10 +303,10 @@ public class BossSelectView : MonoBehaviour
             MatchSetup.RaidReturnToReview = false;
             MatchSetup.RaidEdit = RaidEditTarget.None;
             KishiTutorialView.ShowIntroNext = true; // 対局の始めに魔法スキルの説明を出す
-            SceneManager.LoadScene(SceneNames.Organization);
+            SceneTransition.Load(SceneNames.Organization);
             return;
         }
-        SceneManager.LoadScene(SceneNames.Formation);
+        SceneTransition.Load(SceneNames.Formation);
     }
 
     void Shake(int index, string message)
@@ -330,7 +329,7 @@ public class BossSelectView : MonoBehaviour
     {
         if (leaving) return;
         leaving = true;
-        SceneManager.LoadScene(SceneNames.Title);
+        SceneTransition.Load(SceneNames.Title);
     }
 
     void Refresh()

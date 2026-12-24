@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 // 展示（試遊）用の対局の始め方。データは ExhibitionConfig（おすすめ編成・CPU の対戦相手）から読み、ここには書かない。
 //  ・StartQuickMatch：おすすめ編成（defaultPreset）で、既定の相手（defaultOpponent）とすぐ対局する（タイトル画面の「▶ すぐに遊ぶ」）
@@ -55,7 +54,7 @@ public static class ExhibitionSetup
         GameResult.Winner = null;
         GameResult.IsDraw = false;
         GameResult.Raid = null;
-        SceneManager.LoadScene(SceneNames.Match);
+        SceneTransition.Load(SceneNames.Match);
         return null;
     }
 
@@ -92,7 +91,7 @@ public static class ExhibitionSetup
         GameResult.Winner = null;
         GameResult.IsDraw = false;
         GameResult.Raid = null;
-        SceneManager.LoadScene(SceneNames.Match);
+        SceneTransition.Load(SceneNames.Match);
     }
 
     // 駒の編成：おまかせ配置 ＋ 設定の錬成駒（初期配置にある種類・選べない種類・数の上限を超えた分は外す）

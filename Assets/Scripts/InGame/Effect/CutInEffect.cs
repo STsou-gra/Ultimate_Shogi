@@ -250,6 +250,90 @@ public class CutInEffect : MonoBehaviour
         linked.Token.ThrowIfCancellationRequested();
     }
 
+    // 対局開始の演出の時間（秒）
+    private const float OpeningTextIn = 0.25f;    // 文字が右の画面外から入り始める
+    private const float OpeningSlow = 0.75f;      // 中央で減速しきる
+    private const float OpeningTextOut = 1.7f;    // 左へ加速し始める
+    private const float OpeningTextEnd = 2.1f;    // 左の画面外へ抜ける
+    private const float OpeningDrift = 110f;      // 減速している間に左へ流れる速さ（論理ピクセル/秒）
+
+    /// <summary>
+    /// 対局開始の演出：画面全体を少し暗くする → 中央に薄黒い帯が上下に開く → 文字が右から入り、中央で大きく減速して、左へ抜ける
+    /// → 帯が上下に閉じて、画面が元の明るさに戻る。演出が終わるまで待つ（約2.5秒）
+    /// </summary>
+    public async Awaitable PlayOpeningAsync(string text, CancellationToken cancellationToken = default)
+    {
+        const float BandHeight = 210f;
+        var root = CreateRect("Opening", canvasRect);
+        Stretch(root, 0f);
+        var materials = new List<Material>();
+
+        // 画面全体の暗転（盤面が見える程度）
+        var dim = CreateImage("Dim", root, new Color(0f, 0f, 0f, 0f));
+        Stretch(dim.rectTransform, 300f);
+
+        // 中央の帯（横は画面いっぱい。高さを 0 から広げて上下に開く）と、上下のふちの細い線
+        var band = CreateImage("Band", root, new Color(0f, 0f, 0f, 0.6f)).rectTransform;
+        band.anchorMin = new Vector2(0f, 0.5f);
+        band.anchorMax = new Vector2(1f, 0.5f);
+        band.sizeDelta = Vector2.zero;
+        band.gameObject.SetActive(false); // 開く前と閉じたあとは、ふちの線も出さない
+        Color gold = new Color32(0xff, 0xd5, 0x4a, 0xff);
+        foreach (float y in new[] { 0f, 1f })
+        {
+            var edge = CreateImage("Edge", band, new Color(gold.r, gold.g, gold.b, 0.8f)).rectTransform;
+            edge.anchorMin = new Vector2(0f, y);
+            edge.anchorMax = new Vector2(1f, y);
+            edge.sizeDelta = new Vector2(0f, 3f);
+        }
+
+        var label = CreateText("Text", root, text, 128f, 16f);
+        label.color = Color.white;
+        label.enableVertexGradient = true;
+        label.colorGradient = new VertexGradient(Color.white, Color.white, gold, gold);
+        materials.Add(SetupTextMaterial(label, new Color32(0x2a, 0x0a, 0x00, 0xff), 0.2f, new Color32(0xff, 0x6f, 0x00, 0xff)));
+
+        // 文字の横の位置：ゆっくり左へ流れる動きに、入り（減速）と抜け（加速）を足す（つなぎ目で速さが変わらない）。
+        // Canvas を作った直後は画面の幅がまだ決まっていないので、画面外までの距離は動かすたびに求め、入り始めるまで文字は出さない
+        label.enabled = false;
+        float halfText = label.preferredWidth / 2f + 80f;
+        float middle = (OpeningSlow + OpeningTextOut) / 2f;
+        void Place(float t)
+        {
+            float offscreen = canvasRect.rect.width / 2f + halfText;
+            float x = -OpeningDrift * (t - middle);
+            if (t < OpeningSlow) x += offscreen * Mathf.Pow((OpeningSlow - t) / (OpeningSlow - OpeningTextIn), 3f);
+            else if (t > OpeningTextOut) x -= offscreen * Mathf.Pow((t - OpeningTextOut) / (OpeningTextEnd - OpeningTextOut), 3f);
+            label.rectTransform.anchoredPosition = new Vector2(x, 0f);
+            label.enabled = true;
+        }
+
+        var seq = DOTween.Sequence();
+        seq.Insert(0f, dim.DOFade(0.42f, 0.25f));
+        seq.InsertCallback(0.1f, () => band.gameObject.SetActive(true));
+        seq.Insert(0.1f, band.DOSizeDelta(new Vector2(0f, BandHeight), 0.25f).SetEase(Ease.OutCubic));
+        seq.Insert(OpeningTextIn, DOVirtual.Float(OpeningTextIn, OpeningTextEnd, OpeningTextEnd - OpeningTextIn, Place).SetEase(Ease.Linear));
+        seq.Insert(OpeningTextEnd - 0.1f, band.DOSizeDelta(Vector2.zero, 0.22f).SetEase(Ease.InCubic));
+        seq.InsertCallback(OpeningTextEnd + 0.12f, () => band.gameObject.SetActive(false));
+        seq.Insert(OpeningTextEnd, dim.DOFade(0f, 0.4f));
+
+        var completion = new AwaitableCompletionSource();
+        seq.OnKill(() => completion.TrySetResult());
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, destroyCancellationToken);
+        using var registration = linked.Token.Register(() => seq.Kill());
+        try
+        {
+            await completion.Awaitable;
+        }
+        finally
+        {
+            if (root != null) Destroy(root.gameObject);
+            foreach (var m in materials) Destroy(m);
+        }
+        linked.Token.ThrowIfCancellationRequested();
+    }
+
     // ---- 演出パーツ ---------------------------------------------------------
 
     /// <summary>減衰付きのランダム揺れ。カットイン自体とカメラ（盤面）を同時に揺らす</summary>

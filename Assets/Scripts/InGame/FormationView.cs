@@ -4,7 +4,6 @@ using DG.Tweening;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 // 討伐任務の編成の画面（Prototype の src/scenes/FormationScene.js）：
@@ -109,7 +108,7 @@ public class FormationView : MonoBehaviour
         if (def == null)
         {
             Debug.LogError("遊べるボスがないので、ボス選択の画面へ戻ります");
-            SceneManager.LoadScene(SceneNames.BossSelect);
+            SceneTransition.Load(SceneNames.BossSelect);
             enabled = false;
             return;
         }
@@ -492,7 +491,7 @@ public class FormationView : MonoBehaviour
         MatchSetup.SetBossRaid(def.Id, setup);
         MatchSetup.RaidReturnToReview = editing != RaidEditTarget.None;
         leaving = true;
-        SceneManager.LoadScene(SceneNames.Organization);
+        SceneTransition.Load(SceneNames.Organization);
     }
 
     void Back()
@@ -504,7 +503,7 @@ public class FormationView : MonoBehaviour
             // 最終確認から直しに来た：変えずに最終確認へ戻る（前に決めた編成は MatchSetup に入ったまま）
             MatchSetup.RaidReturnToReview = true;
             leaving = true;
-            SceneManager.LoadScene(SceneNames.Organization);
+            SceneTransition.Load(SceneNames.Organization);
             return;
         }
         if (page == 2 && !def.NoPlacement)
@@ -518,7 +517,7 @@ public class FormationView : MonoBehaviour
         // 途中の編成も覚えておく（正しい編成のときだけ。ボス選択から戻ってきたときに続きから）
         if (RaidRules.IsValid(CurrentSetup, def)) MatchSetup.RememberFormation(def.Id, CurrentSetup);
         leaving = true;
-        SceneManager.LoadScene(SceneNames.BossSelect);
+        SceneTransition.Load(SceneNames.BossSelect);
     }
 
     // ページを切り替えたとき、パッドで操作していれば、新しいページの最初のボタンを選び直す

@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b77761e62b1ec3074b4d8b26073ace8, type: 3}
+  m_Name: LoadingScreenConfig
+  m_EditorClassIdentifier: Assembly-CSharp::LoadingScreenConfig
+  pieces:
+  - {fileID: 5823194710385529417, guid: b1d4e7a0c3f64a2d9e8b7c6a5f4d3e21, type: 3}
+  - {fileID: 1379780806020190625, guid: 2ee2db56954f34766985bd6e0425e321, type: 3}
+  - {fileID: 7316402958817361524, guid: fa6a178551024d6fb4bbd896fac477d1, type: 3}
+  - {fileID: 2266946027354061012, guid: f1e52ac715207487986d10802da168a6, type: 3}
+  - {fileID: -3940759136610249919, guid: 44038dacc8d247d0b19a00bcd62f575e, type: 3}
+  - {fileID: -4821530343430527414, guid: 820c7450eacc64294af9ab7c3b55e4f1, type: 3}
+  - {fileID: -5711848221618334454, guid: 2237a3752fcb94108a9276e2df4753d1, type: 3}
+  - {fileID: 7409423858555297861, guid: b8758a07ee1024e1ba5b5e14430712ff, type: 3}
+  - {fileID: -6313268454139018821, guid: 9be43800e2e57406ca32292ddaacad52, type: 3}
+  - {fileID: 5994246227343241068, guid: f1a6fd65ed9ba487f8d0fee88bcb0761, type: 3}
+  - {fileID: 9176775153708331178, guid: 403f91893739c4eb5a4de70ff5777768, type: 3}
+  - {fileID: 4474849436022961536, guid: f9163fd6ecb2d47f6a793a58e5904c6c, type: 3}
+  - {fileID: -3799465084265841249, guid: 7ab9187d6d1464ff9b6cb9184b1cbcdd, type: 3}
+  - {fileID: 3458145022205643221, guid: a5c635937c30848439d6c8e1207ff004, type: 3}
+  - {fileID: 3551930940497324921, guid: 71470bc13b54b4a529d49d58027286d1, type: 3}
+  - {fileID: 4000237954560472494, guid: c51585b153eb24b408bf38bccf4a224e, type: 3}
+  - {fileID: 6402892968040458680, guid: 560ada0e0983547beb3681cb53bcdeb7, type: 3}
+  - {fileID: 3382830754457414585, guid: 0423237b4c71243848e55697debe579a, type: 3}
+  - {fileID: -3619594889555320616, guid: cd32486927464bdebb0f74e3b6084af6, type: 3}
+  fadeOutSec: 0.25
+  minLoadingSec: 1.2
+  fadeInSec: 0.35
+  spinSec: 0.9

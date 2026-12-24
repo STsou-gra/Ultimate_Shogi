@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 
 // 対戦モードを選ぶ画面（Prototype の src/scenes/ModeScene.js の「2人で対戦」「CPU と対戦」）。ModeSelect シーンに置く。
 // タイトル画面（TitleView）の「通常対局」で、このシーンへ移る。
@@ -67,17 +66,17 @@ public class ModeSelectView : MonoBehaviour
         if (index == 0)
         {
             MatchSetup.SetTwoPlayers();
-            SceneManager.LoadScene(SceneNames.Organization);
+            SceneTransition.Load(SceneNames.Organization);
             return;
         }
-        SceneManager.LoadScene(SceneNames.CpuSetup);
+        SceneTransition.Load(SceneNames.CpuSetup);
     }
 
     void Back()
     {
         if (leaving) return;
         leaving = true;
-        SceneManager.LoadScene(SceneNames.Title);
+        SceneTransition.Load(SceneNames.Title);
     }
 
     void Refresh()

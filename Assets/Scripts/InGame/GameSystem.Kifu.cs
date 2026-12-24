@@ -467,6 +467,6 @@ public partial class GameSystem
     void ReloadMatchScene()
     {
         Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        SceneTransition.Load(SceneManager.GetActiveScene().name);
     }
 }

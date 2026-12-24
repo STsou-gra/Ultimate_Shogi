@@ -511,7 +511,7 @@ public class NewPieceFx : MonoBehaviour
         obj.transform.position = new Vector3(pos.x, pos.y, pos.z - 0.5f);
         obj.transform.rotation = ScreenRotation;
         TextMeshPro tmp = obj.AddComponent<TextMeshPro>();
-        // Start より先に呼ばれたとき（対局開始の文字など）も日本語の字で出す
+        // Start より先に呼ばれたときも日本語の字で出す
         if (font == null) font = Resources.Load<TMP_FontAsset>("Fonts & Materials/NotoSansJP-Regular SDF");
         if (font != null) tmp.font = font;
         tmp.text = text;

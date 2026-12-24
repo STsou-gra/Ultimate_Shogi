@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 // タイトル画面（Prototype の src/scenes/TitleScene.js）。GameTitle シーンに置く。起動したとき・結果画面の「タイトルへ」で開き、遊ぶモードを選ぶ。
@@ -191,7 +190,7 @@ public class TitleView : MonoBehaviour
     // ------------------------------------------------------------
 
     // ルール説明・クレジットが開いている間・ほかの画面へ移る間は、キーを読まない
-    bool IsCovered => leaving || RulesOverlayView.IsBlockingInput || CreditsOverlayView.IsBlockingInput;
+    bool IsCovered => leaving || SceneTransition.IsLeaving || RulesOverlayView.IsBlockingInput || CreditsOverlayView.IsBlockingInput;
 
     void Update()
     {
@@ -411,7 +410,7 @@ public class TitleView : MonoBehaviour
         LastMode = mode;
         if (message != null) message.text = "";
         leaving = true;
-        SceneManager.LoadScene(mode == "raid" ? SceneNames.BossSelect : SceneNames.ModeSelect);
+        SceneTransition.Load(mode == "raid" ? SceneNames.BossSelect : SceneNames.ModeSelect);
     }
 
     void OpenRules()
