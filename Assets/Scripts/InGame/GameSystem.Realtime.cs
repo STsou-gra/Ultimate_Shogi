@@ -342,10 +342,18 @@ public partial class GameSystem
     public void QuitToModeSelect()
     {
         if (!userPaused || SceneTransition.IsLeaving) return;
+        LeaveMatch();
+    }
+
+    // 対局を途中で終了して、モードを選ぶ画面へ移る（一時停止のメニュー・討伐任務のチュートリアルのメニューから）
+    void LeaveMatch()
+    {
         Debug.Log("対局を終了して、モード選択に戻ります");
         foreach (CpuPlayer cpu in FindObjectsByType<CpuPlayer>(FindObjectsSortMode.None)) cpu.CancelThinking();
         MatchSetup.Seed = null; // 次の対局の乱数は新しくする
-        SceneTransition.Load(IsRaid || IsShogiBoss || ExhibitionConfig.RaidOnly ? SceneNames.Title : SceneNames.ModeSelect);
+        // 討伐任務のチュートリアルは、始めた画面（ボス選択）へ戻る：そのままボスを選んで本番に進めるように
+        SceneTransition.Load(IsTutorial && PracticeSetup.EntryIsRaid ? SceneNames.BossSelect
+            : !IsTutorial && (IsRaid || IsShogiBoss) || ExhibitionConfig.RaidOnly ? SceneNames.Title : SceneNames.ModeSelect);
     }
 
     // ------------------------------------------------------------
@@ -375,6 +383,11 @@ public partial class GameSystem
         if (replay != null)
         {
             BeginRealtimeReplay();
+            return;
+        }
+        if (IsTutorial)
+        {
+            AttachTutorialSeats(); // 課題の台本どおりに動く席（GameSystem.Tutorial.cs）
             return;
         }
         AttachRealtimeCpu();
@@ -443,9 +456,10 @@ public partial class GameSystem
     {
         if (IsRealtimePaused || isShowingOpening) return;
         if (KifuMenuView.IsBlockingInput) return; // 棋譜メニューを開いている間も止める（再生も止まる）
+        if (TutorialDirector.IsBlockingInput) return; // チュートリアルの説明を読んでいる間・局面を作り直す間も止める
         realtimeAccMs += Mathf.Min(ms, MatchConfig.MaxFrameMs) * Mathf.Max(1f, speed);
         int n = 0;
-        while (realtimeAccMs >= MatchConfig.TickMs && IsInTurn)
+        while (realtimeAccMs >= MatchConfig.TickMs && IsInTurn && !TutorialDefeated.HasValue)
         {
             realtimeAccMs -= MatchConfig.TickMs;
             StepRealtime();
@@ -912,7 +926,7 @@ public partial class GameSystem
 
         ResetSelectionState();
         targetPlayer.ConsumePoint(skill.cost);
-        if (skill.rank == SkillRank.Transcendent) match.MarkTranscendentUsed(player);
+        if (skill.rank == SkillRank.Transcendent && !TutorialAllUsable) match.MarkTranscendentUsed(player); // 自由練習は何度でも
         Debug.Log($"プレイヤー {(player == PlayerType.Player1 ? "1" : "2")} が{rankLabel}「{skill.skillName}」を発動！（エナジー -{skill.cost}）");
         ShowStatus($"【{rankLabel}】 {skill.skillName}！");
         if (magicFx != null) magicFx.PlayCast(skill, focus);

@@ -31,6 +31,7 @@ public partial class GameSystem
     void BeginKingFall(PieceDefeat defeat, GamePiece attacker)
     {
         if (kingFall != null || defeat.Type != PieceType.King) return;
+        if (IsTutorial) return; // チュートリアル：何度も王将を取るので、決着の演出は出さない
         if (match == null || match.Policy.IsRaid) return; // 盤上のボスと戦う討伐任務（棋士戦は IsRaid ではない）
         if (HasOtherKing(defeat.Piece)) return; // 王将が 2 枚以上ある：対局は続く
 

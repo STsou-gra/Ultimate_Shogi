@@ -130,6 +130,9 @@ public partial class GameSystem
         // 要塞：魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて（FortressRules.MagicBlockReason）
         string sealedMagic = FortressRules.MagicBlockReason(FortressFloor, skill.Id);
         if (sealedMagic != null) return sealedMagic;
+        // チュートリアル：課題で使う魔法だけ（GameSystem.Tutorial.cs）
+        string lesson = TutorialMagicBlock(player, skill);
+        if (lesson != null) return lesson;
         if (skill.rank == SkillRank.Transcendent && match != null)
         {
             // 超常魔法：1 対局に 1 回だけ・解放条件を満たすまで使えない
@@ -254,7 +257,7 @@ public partial class GameSystem
 
         // コスト消費（発動の時点で払う。対象選択を取り消したときは払わない）
         targetPlayer.ConsumePoint(skill.cost);
-        if (skill.rank == SkillRank.Transcendent) match.MarkTranscendentUsed(player); // 超常魔法は 1 対局に 1 回
+        if (skill.rank == SkillRank.Transcendent && !TutorialAllUsable) match.MarkTranscendentUsed(player); // 超常魔法は 1 対局に 1 回（自由練習は何度でも）
         UpdateActivePlayerSkillUI();
         Debug.Log($"プレイヤー {(player == PlayerType.Player1 ? "1" : "2")} が{rankLabel}「{skill.skillName}」を発動！（エナジー -{skill.cost}）");
         ShowStatus($"【{rankLabel}】 {skill.skillName}！");
@@ -759,7 +762,9 @@ public partial class GameSystem
             if (p != null && p.PointManager != null) p.PointManager.SetActivePlayer(p == activePlayer);
         }
 
-        SkillDeck activeDeck = activePlayer.SkillDeck;
+        // チュートリアル：練習相手は魔法を持たないので、相手の番でも自分の魔法を出したままにする（押せるのは自分の番だけ）
+        Player deckOwner = IsTutorial && player1 != null ? player1 : activePlayer;
+        SkillDeck activeDeck = deckOwner.SkillDeck;
 
         if (activeDeck == null || skillSlotUIs == null) return;
 
@@ -791,7 +796,7 @@ public partial class GameSystem
                     skillSlotUIs[i].costText.text = RaidLoadoutView.CostText(skill.cost);
                     // エナジーが足りていて、今の盤面で効果の対象がある（盾をかけられる駒がある など）ときだけ押せる
                     // CPU の手番は、CPU の魔法を見せるだけで押せない
-                    bool usable = !IsCpuSide(activePlayer.PlayerType) && CanUseSkill(activePlayer.PlayerType, skill);
+                    bool usable = deckOwner == activePlayer && !IsCpuSide(activePlayer.PlayerType) && CanUseSkill(activePlayer.PlayerType, skill);
                     skillSlotUIs[i].button.interactable = usable;
                     ShowSkillIcon(skillSlotUIs[i], skill, usable);
                 }

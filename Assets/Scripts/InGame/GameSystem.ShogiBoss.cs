@@ -42,7 +42,8 @@ public partial class GameSystem
         sceneCursor.Bind(this, sharedSeat);
         seat = sharedSeat;
 
-        if (!IsReplaying && FindAnyObjectByType<KishiTutorialView>() == null) gameObject.AddComponent<KishiTutorialView>().Bind(this, def);
+        // 棋士戦のチュートリアルでは、説明は TutorialDirector が出す（重ならないように、対局中の助言は付けない）
+        if (!IsReplaying && !IsTutorial && FindAnyObjectByType<KishiTutorialView>() == null) gameObject.AddComponent<KishiTutorialView>().Bind(this, def);
         Debug.Log($"討伐任務（棋士戦）：{def.Name}。プレイヤーは王将 1 枚と魔法だけ（錬成なし・取った駒は持ち駒にならない）。" +
                   $"手番の始めのエナジー +{Policy.TurnEnergy(PlayerType.Player1)}");
     }
@@ -74,6 +75,7 @@ public partial class GameSystem
     void GrantKishiReinforcement(PlayerType side)
     {
         reinforcePiece = null;
+        if (IsTutorial && !TutorialCpuEnabled) return; // 自由練習で棋士を止めている間は出さない（打つまで手番が続く決まりなので、進まなくなる）
         if (!IsShogiBoss || !BoardSimulator.IsReinforceTurn(Policy.Mode, side, match.Turn.TurnNumber)) return;
         PieceType? type = BoardSimulator.PickReinforcement(CaptureSnapshot(false), match.Rng);
         if (!type.HasValue)

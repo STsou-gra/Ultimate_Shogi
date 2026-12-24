@@ -43,6 +43,7 @@ public partial class GameSystem
 
     async void PlayOpening()
     {
+        if (IsTutorial) return; // チュートリアル：対局は始まらないので出さない（説明から始まる）
         isShowingOpening = true;
         try
         {

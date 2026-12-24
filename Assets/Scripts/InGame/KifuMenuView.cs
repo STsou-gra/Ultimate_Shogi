@@ -244,6 +244,7 @@ public class KifuMenuView : MonoBehaviour
 
     void OnStateImported()
     {
+        if (MatchSetup.IsTutorial) return; // チュートリアルは、課題ごとに局面を並べ直すだけなので知らせない
         ShowToast("局面を読み込んだ。この局面から続けて指せる（棋譜は記録しない）", RuntimeUi.Hex(0x1b5e20));
     }
 

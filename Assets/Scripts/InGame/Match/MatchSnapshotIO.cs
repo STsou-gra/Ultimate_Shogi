@@ -499,7 +499,8 @@ public static class MatchSnapshotIO
         {
             return $"{s.Mode.Name}の局面です（今の対局は{match.Mode.Name}。{s.Mode.Name}で始めた対局で読み込んでください）";
         }
-        if (s != null && match != null && s.HasBoss && match.HasBoss && s.boss.id != match.Boss.id)
+        // 自由練習だけは、対局の途中でボスを替える（TutorialBoard.WriteBossTo）
+        if (s != null && match != null && !match.Mode.Tutorial && s.HasBoss && match.HasBoss && s.boss.id != match.Boss.id)
         {
             BossDef other = s.boss.Def;
             return $"{(other != null ? other.NameWithLevel(other.Level) : s.boss.id)}の局面です（今の対局のボスは{(match.Boss.Def != null ? match.Boss.Def.NameWithLevel(match.Boss.Def.Level) : match.Boss.id)}）";

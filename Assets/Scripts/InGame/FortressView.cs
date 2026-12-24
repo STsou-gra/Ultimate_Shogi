@@ -126,7 +126,9 @@ public class FortressView : MonoBehaviour
 
     void Update()
     {
-        bool show = gameSystem != null && gameSystem.IsFortress && gameSystem.Cells != null;
+        // 自由練習は、要塞でない対局でも階層の形・床の色だけを借りる（GameSystem.Tutorial.cs。しかけはない）
+        bool borrowed = gameSystem != null && (gameSystem.TutorialFieldFloor > 0 || gameSystem.TutorialStage != null);
+        bool show = gameSystem != null && (gameSystem.IsFortress || borrowed) && gameSystem.Cells != null;
         if (!show)
         {
             if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
@@ -137,12 +139,13 @@ public class FortressView : MonoBehaviour
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
 
         RaidState r = gameSystem.Raid;
-        int floor = r != null ? r.floor : 0;
+        int floor = r != null && gameSystem.IsFortress ? r.floor : 0;
         bool sealedFloor = floor > 0 && floor < FortressRules.BossFloor;
         bool exitOpen = FortressRules.ExitOpen(r);
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f);
         BoardCells cells = gameSystem.Cells;
-        BossDef def = gameSystem.BossDefinition;
+        BossDef def = gameSystem.TutorialStage ?? (gameSystem.IsFortress ? gameSystem.BossDefinition : null);
+        int borrowedFloor = gameSystem.TutorialFieldFloor;
         bool stage = def != null && def.StageColor != 0;
         Color stageColor = stage ? RuntimeUi.Hex(def.StageColor) : Color.clear;
         Color stageVoid = stage ? RuntimeUi.Hex(def.StageVoidColor) : VoidColor;
@@ -153,7 +156,7 @@ public class FortressView : MonoBehaviour
             {
                 int i = GameHelper.CalcPanelNum(x, y);
                 bool broken = cells.IsBroken(x, y);
-                voidSr[i].gameObject.SetActive(sealedFloor && broken);
+                voidSr[i].gameObject.SetActive(broken && (sealedFloor || !FortressRules.IsOpen(borrowedFloor, x, y)));
                 floorSr[i].gameObject.SetActive(stage && !broken && (bossView == null || !bossView.IsCellLit(x, y))); // 攻撃の予告のマスは床を外す（明るい床に赤が埋もれないように）
                 if (stage)
                 {
@@ -162,6 +165,7 @@ public class FortressView : MonoBehaviour
                     float drift = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 0.7f + x * 1.9f + y * 2.7f);
                     voidSr[i].color = WithAlpha(Color.Lerp(stageVoid, stageColor, 0.22f * drift), VoidColor.a);
                 }
+                else voidSr[i].color = VoidColor; // 自由練習で、舞台の色のある盤から替えたとき
 
                 Color mark = Color.clear;
                 string text = null;
