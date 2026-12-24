@@ -220,6 +220,8 @@ public class BoardSnapshot
     public bool dashHitsLandingOnly;
     // 空も地上のマスと同じく炎上し、隕石が激突する決まりか（MatchPolicy.SkyActsAsGround。版 9 までの棋譜）
     public bool skyActsAsGround;
+    // ボスの攻撃の予告が、短くする前の長さか（MatchPolicy.OldBossTelegraph。Prototype・版 10 までの棋譜）
+    public bool oldBossTelegraph;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);

@@ -119,7 +119,8 @@ public class KifuFile
     // 版 9：飛竜の突進が、行き先だけでなく通り道のマスすべてに当たるようになった（形式は同じ）。版 8 までの棋譜は、行き先の 3×3 だけのまま再生する
     // 版 10：飛竜の空のマスが炎上しなくなり、範囲がすべて空の隕石は激突せずに落ちていく（ボスに 2 倍のダメージと気絶）ようになった（形式は同じ）。
     //        版 9 までの棋譜は、空も地上と同じ決まりのまま再生する
-    public const int Version = 10;
+    // 版 11：討伐任務のボスの攻撃の予告が短くなり、難易度の差が大きくなった（形式は同じ）。版 10 までの棋譜は、今までの長さのまま再生する
+    public const int Version = 11;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -171,6 +172,8 @@ public class KifuFile
     public bool DashHitsLandingOnly => version < 9;
     // 飛竜の空のマスも炎上し、隕石が激突する決まりの棋譜か（版 9 まで。MatchPolicy.SkyActsAsGround）
     public bool SkyActsAsGround => version < 10;
+    // ボスの攻撃の予告が、短くする前の長さの決まりの棋譜か（版 10 まで。MatchPolicy.OldBossTelegraph）
+    public bool OldBossTelegraph => version < 11;
 
     public string ToJson()
     {

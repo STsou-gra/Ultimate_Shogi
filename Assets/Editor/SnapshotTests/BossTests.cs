@@ -234,8 +234,8 @@ static partial class SnapshotSuite
         Check(AKAONI.KingMaxHits == 3 && AKAONI.CostLimit == 50 && AKAONI.ForgeSlots == 2, "赤鬼王: 王将 3 回目で負け・コスト上限 50・錬成駒 2 種");
         Check(BossDefs.Daishogun.Implemented && BossDefs.Validate(BossDefs.Daishogun).Count == 0, "大将軍: 選べる・定義が正しい");
         Check(BossDefs.Validate(new BossDef { Id = "x", W = 3, H = 3, StartX = 8, StartY = 3, Hp = 30 }).Count > 0, "ボス: 盤に収まらない開始位置は弾く");
-        Check(BossAttacks.Sweep.TelegraphSec == 5f && BossAttacks.Smash.TelegraphSec == 5f && BossAttacks.Spin.TelegraphSec == 5f && BossAttacks.Summon.TelegraphSec == 4f, "攻撃: 予告 5 秒（小赤鬼号令は 4 秒）");
-        Check(BossAttacks.Rampage.TelegraphSec == 5f && BossAttacks.Rampage.DurationSec == 10f && BossAttacks.Rampage.StepSec == 1f && BossAttacks.Rampage.RestSec == 5f, "暴れ回り: 予告 5 秒・10 秒間・1 秒ごと・休憩 5 秒");
+        Check(BossAttacks.Sweep.TelegraphSec == 3f && BossAttacks.Smash.TelegraphSec == 3f && BossAttacks.Spin.TelegraphSec == 3f && BossAttacks.Summon.TelegraphSec == 3f, "攻撃: 予告 3 秒");
+        Check(BossAttacks.Rampage.TelegraphSec == 3f && BossAttacks.Rampage.DurationSec == 10f && BossAttacks.Rampage.StepSec == 1f && BossAttacks.Rampage.RestSec == 5f, "暴れ回り: 予告 3 秒・10 秒間・1 秒ごと・休憩 5 秒");
         Check(!GameModes.BossRaid.IsPlayerSeat(P2) && GameModes.BossRaid.IsPlayerSeat(P1) && GameModes.Versus.IsPlayerSeat(P2), "モード: 討伐任務は後手の席はボス");
     }
 
@@ -554,7 +554,7 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     static void TestBossAi()
     {
-        // 待ち 5 秒 → 予告 5 秒（範囲は予告の開始時に確定）→ 攻撃 → 待ち 5 秒
+        // 待ち 5 秒 → 予告 3 秒（範囲は予告の開始時に確定）→ 攻撃 → 待ち 5 秒
         using (SweepSides(FrontOnly))
         using (Fixed("sweep"))
         {
@@ -562,16 +562,16 @@ static partial class SnapshotSuite
             AdvanceEv(s, 5 * Sec - 1);
             Check(s.boss.ai.phase == BossAiState.Cooldown, "AI: 5 秒たつまで待ち");
             List<BossEvent> ev = AdvanceEv(s, 1);
-            Check(s.boss.ai.phase == BossAiState.Telegraph && s.boss.ai.attack == "sweep" && s.boss.ai.until == 10 * Sec, "AI: 5 秒で予告（10 秒まで）");
+            Check(s.boss.ai.phase == BossAiState.Telegraph && s.boss.ai.attack == "sweep" && s.boss.ai.until == 8 * Sec, "AI: 5 秒で予告（8 秒まで）");
             BossEvent tel = ev.FirstOrDefault(e => e.Type == BossEventType.Telegraph);
-            Check(tel != null && tel.Attack == "sweep" && tel.Sec == 5f && PKey(tel.Cells) == PKey((2, 3), (3, 3), (4, 3), (5, 3), (6, 3)), "AI: 予告の通知（攻撃・秒数・範囲）");
+            Check(tel != null && tel.Attack == "sweep" && tel.Sec == 3f && PKey(tel.Cells) == PKey((2, 3), (3, 3), (4, 3), (5, 3), (6, 3)), "AI: 予告の通知（攻撃・秒数・範囲）");
             // 予告中に駒を範囲の外へ逃がす
             SnapshotPiece gi = PAt(s, 2, 3);
             BoardSimulator.Advance(s, 2 * Sec);
             Check(BoardSimulator.Apply(s, PMove(s, 2, 3, 1, 4)), "AI: 予告中に駒を逃がせる");
-            ev = AdvanceEv(s, 3 * Sec);
+            ev = AdvanceEv(s, 1 * Sec);
             Check(ev.Any(e => e.Type == BossEventType.Attack) && s.Contains(gi) && 8 - gi.x == 4, "AI: 範囲は予告の時点で決まるので、逃がせば避けられる");
-            Check(s.boss.ai.phase == BossAiState.Cooldown && s.boss.ai.until == 15 * Sec && s.boss.ai.last == "sweep" && s.boss.ai.attack == "", "AI: 攻撃のあと待ち 5 秒");
+            Check(s.boss.ai.phase == BossAiState.Cooldown && s.boss.ai.until == 13 * Sec && s.boss.ai.last == "sweep" && s.boss.ai.attack == "", "AI: 攻撃のあと待ち 5 秒");
         }
         // 攻撃を受けた駒：盾は割れて残る／なければ撃破（持ち主が駒の価値ぶんのエナジー・持ち駒にならない）
         using (Fixed("smash"))
@@ -614,13 +614,13 @@ static partial class SnapshotSuite
             }
             Check(!repeat, "抽選: 暴れ回り・小赤鬼号令は 2 回続けない");
         }
-        // 回転薙ぎ払い：予告 5 秒のあと、周りの駒すべてに当たる
+        // 回転薙ぎ払い：予告 3 秒のあと、周りの駒すべてに当たる
         using (Fixed("spin"))
         {
             BoardSnapshot s = RaidWith((PieceType.Pawn, 2, 0), (PieceType.Pawn, 6, 2), (PieceType.Pawn, 4, 3), (PieceType.Pawn, 2, 3), (PieceType.Pawn, 4, 4));
             BoardSimulator.Advance(s, 5 * Sec);
             Check(s.boss.ai.phase == BossAiState.Telegraph && s.boss.ai.attack == "spin" && s.boss.ai.cells.Count == 11, $"回転薙ぎ払い: 上の端なので 11 マス（{s.boss.ai.cells.Count}）");
-            List<BossEvent> ev = AdvanceEv(s, 5 * Sec);
+            List<BossEvent> ev = AdvanceEv(s, 3 * Sec);
             BossEvent atk = ev.FirstOrDefault(e => e.Type == BossEventType.Attack && e.Attack == "spin");
             Check(atk != null && atk.Hits == 4 && PAt(s, 4, 4) != null, "回転薙ぎ払い: 周りの 4 枚に当たり、範囲の外は残る");
             Check(PAt(s, 2, 0) == null && PAt(s, 6, 2) == null && PAt(s, 4, 3) == null && PAt(s, 2, 3) == null, "回転薙ぎ払い: 当たった駒は撃破");
@@ -632,23 +632,23 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     static void TestBossRampage()
     {
-        // 予告 5 秒 → 10 秒間 1 秒ごとに 1 マス（次の行き先は 1 秒前に表示）→ 休憩 5 秒 → 待ち 5 秒
+        // 予告 3 秒 → 10 秒間 1 秒ごとに 1 マス（次の行き先は 1 秒前に表示）→ 休憩 5 秒 → 待ち 5 秒
         using (Fixed("rampage"))
         {
             BoardSnapshot s = Raid();
             BoardSimulator.Advance(s, 5 * Sec);
             Check(s.boss.ai.phase == BossAiState.Telegraph && s.boss.ai.attack == "rampage" && !s.boss.ai.hasCells, "暴れ回り: 範囲を出さない予告");
-            List<BossEvent> ev = AdvanceEv(s, 5 * Sec);
-            Check(s.boss.ai.phase == BossAiState.Acting && s.boss.ai.until == 20 * Sec, "暴れ回り: 10 秒間");
+            List<BossEvent> ev = AdvanceEv(s, 3 * Sec);
+            Check(s.boss.ai.phase == BossAiState.Acting && s.boss.ai.until == 18 * Sec, "暴れ回り: 10 秒間");
             BossEvent warn = ev.FirstOrDefault(e => e.Type == BossEventType.StepWarn);
             Check(warn != null && warn.HasTo && warn.Cells.Count == 9, "暴れ回り: 次の行き先の表示（9 マス）");
             ev = AdvanceEv(s, 10 * Sec);
             List<BossEvent> steps = ev.Where(e => e.Type == BossEventType.Step).ToList();
             Check(steps.Count == 10 && steps[0].To == warn.To, $"暴れ回り: 10 歩・最初の 1 歩は表示した行き先（{steps.Count}）");
             Check(steps.All(st => Math.Max(Math.Abs(st.To.x - st.From.x), Math.Abs(st.To.y - st.From.y)) == 1), "暴れ回り: 1 歩は 8 方向へ 1 マス");
-            Check(s.boss.ai.phase == BossAiState.Resting && s.boss.ai.until == 25 * Sec && s.boss.ai.last == "rampage", "暴れ回り: 休憩 5 秒");
+            Check(s.boss.ai.phase == BossAiState.Resting && s.boss.ai.until == 23 * Sec && s.boss.ai.last == "rampage", "暴れ回り: 休憩 5 秒");
             BoardSimulator.Advance(s, 5 * Sec);
-            Check(s.boss.ai.phase == BossAiState.Cooldown && s.boss.ai.until == 30 * Sec && s.boss.ai.attack == "", "暴れ回り: 休憩のあと待ち 5 秒");
+            Check(s.boss.ai.phase == BossAiState.Cooldown && s.boss.ai.until == 28 * Sec && s.boss.ai.attack == "", "暴れ回り: 休憩のあと待ち 5 秒");
         }
         // 盤外・破壊マスには行かない
         {
@@ -903,15 +903,15 @@ static partial class SnapshotSuite
     static void TestMinions()
     {
         string SpawnKey = PKey((8, 0), (8, 1), (8, 2), (0, 0), (0, 1), (0, 2)); // 1一・1二・1三・9一・9二・9三
-        // 予告 4 秒のあと小赤鬼が現れる。いた駒は攻撃を受ける
+        // 予告 3 秒のあと小赤鬼が現れる。いた駒は攻撃を受ける
         using (Fixed("summon"))
         {
             BoardSnapshot s = RaidWith((PieceType.SilverGeneral, 8, 1), (PieceType.GoldGeneral, 0, 2));
             PAt(s, 0, 2).shield = true;
             List<BossEvent> ev = AdvanceEv(s, 5 * Sec);
             BossEvent tel = ev.FirstOrDefault(e => e.Type == BossEventType.Telegraph);
-            Check(tel != null && tel.Attack == "summon" && tel.Sec == 4f && PKey(tel.Cells) == SpawnKey, "小赤鬼号令: 予告 4 秒・呼び出す 6 マス");
-            ev = AdvanceEv(s, 4 * Sec);
+            Check(tel != null && tel.Attack == "summon" && tel.Sec == 3f && PKey(tel.Cells) == SpawnKey, "小赤鬼号令: 予告 3 秒・呼び出す 6 マス");
+            ev = AdvanceEv(s, 3 * Sec);
             Check(ev.First(e => e.Type == BossEventType.Attack && e.Attack == "summon").Hits == 2, "小赤鬼号令: いた駒 2 枚は攻撃を受ける");
             Check(ev.Count(e => e.Type == BossEventType.MinionSpawned) == 5 && PAt(s, 0, 2).type == PieceType.GoldGeneral, "小赤鬼号令: 盾で残った金のマスには出ない（5 体）");
             List<SnapshotPiece> ms = BossEngine<SnapshotPiece>.Minions(Host(s));
@@ -1235,6 +1235,7 @@ static partial class SnapshotSuite
             BoardSnapshot s = Kassen(seed);
             s.players[0].skills = deck;
             BoardSimulator.SetupRaid(s, kifuBoss, f);
+            s.oldBossTelegraph = true;              // Prototype は予告が長い（赤鬼王は 5 秒）
             s.moveEnergy = RaidRules.OldMoveEnergy; // Prototype は移動・必殺技ごとに +2 エナジー
 
             List<KifuJson> actions = k.GetProperty("actions").EnumerateArray().ToList();

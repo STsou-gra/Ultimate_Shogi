@@ -69,6 +69,8 @@ public class MatchPolicy
     public bool DashHitsLandingOnly { get; set; }
     // 版 9 までの棋譜の再生：飛竜の空のマスも、地上と同じく炎上し、隕石が激突する（KifuFile.SkyActsAsGround。判定は BoardCells）
     public bool SkyActsAsGround { get; set; }
+    // 版 10 までの棋譜の再生：ボスの攻撃の予告は、短くする前の長さ（KifuFile.OldBossTelegraph。秒数は BossDef.TelegraphOf）
+    public bool OldBossTelegraph { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない

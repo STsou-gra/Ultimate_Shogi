@@ -943,7 +943,7 @@ public partial class BossView : MonoBehaviour
                 sb.Append('\n');
                 if (currentAtk != null)
                 {
-                    float teleSec = def.TelegraphOf(currentAtk);
+                    float teleSec = gameSystem.BossTelegraphSec(def, currentAtk);
                     string tele = teleSec > 0f ? $"予告 {teleSec:0.#} 秒" : "予告なし";
                     sb.Append($"<color=#FF8A80>{def.TextOf(currentAtk.Summary)}（{tele}）</color>\n");
                 }

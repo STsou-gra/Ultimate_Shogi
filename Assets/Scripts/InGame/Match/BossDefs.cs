@@ -96,9 +96,13 @@ public class BossDef
     public uint StageColor;
     public uint StageVoidColor;
 
-    // 攻撃の予告の秒数の倍率（難易度で攻撃を速くする。1 = 攻撃の定義のまま・0.8 = 2 割短い）。照準が固まるのは、いつも着弾の LockSecBefore 秒前
+    // 攻撃の予告の秒数の倍率（難易度で攻撃を速くする。1 = 攻撃の定義のまま。BossDefs.TelegraphRates）。照準が固まる時刻（LockSecBefore）にも同じ倍率をかける
     public float TelegraphRate = 1f;
-    public float TelegraphOf(BossAttackDef atk) => atk.TelegraphSec * TelegraphRate;
+    public float OldTelegraphRate = 1f;  // 棋譜の版 10 までの倍率（照準が固まる時刻にはかけない）
+    // 攻撃 atk の予告の秒数・着弾の何秒前に照準が固まるか。old なら版 10 までの棋譜の決まり（MatchPolicy.OldBossTelegraph）
+    public float TelegraphOf(BossAttackDef atk, bool old = false) =>
+        old ? (atk.OldTelegraphSec > 0f ? atk.OldTelegraphSec : atk.TelegraphSec) * OldTelegraphRate : atk.TelegraphSec * TelegraphRate;
+    public float LockSecOf(BossAttackDef atk, bool old = false) => old ? atk.LockSecBefore : atk.LockSecBefore * TelegraphRate;
 
     // 小赤鬼の呼び名（黄鬼王は小黄鬼・黒鬼王は小黒鬼。空なら小赤鬼のまま）。駒の種類は同じで、表示だけ変える
     public string KooniName;
@@ -147,6 +151,7 @@ public class BossAttackDef
     public string Summary;        // ボスのパネルの攻撃の一覧に出す短い説明
     public string Description;
     public float TelegraphSec;    // 予告の秒数（範囲は予告を始めた時点で確定し、そのあと基本は動かない。0 なら予告なしですぐ始める：守備）
+    public float OldTelegraphSec; // 棋譜の版 10 までの予告の秒数（0 なら TelegraphSec と同じ）
     public string TelegraphText;  // 範囲を出さない予告の文言（暴れ回り。範囲を出す攻撃は null）
     public float DurationSec;     // 続く行動（暴れ回り・守備）の秒数（一発の攻撃は 0）
     public float StepSec;         // 続く行動：1 歩の間隔（次の行き先はこの秒数だけ前に表示する）
@@ -170,7 +175,7 @@ public static class BossAttacks
     {
         Id = "sweep", Name = "薙ぎ払い", Summary = "前方5×1（ときどき左右・裏側）",
         Description = "前方 5×1 マスを金棒で薙ぎ払う。ときどき右側・左側（1×5）や裏側（5×1）を薙ぎ払う。",
-        TelegraphSec = 5f, Color = 0xff5252,
+        TelegraphSec = 3f, OldTelegraphSec = 5f, Color = 0xff5252,
     };
     // 薙ぎ払いの側ごとの重み（正面・右・左・裏の順。Prototype の sweep.js の sides）。テストで書き換えられるように配列で持つ
     public static int[] SweepSideWeights = { 4, 1, 1, 1 };
@@ -180,7 +185,7 @@ public static class BossAttacks
     {
         Id = "smash", Name = "ぶっ叩き", Summary = "正面1×3に叩きつける",
         Description = "正面 1×3 マスに金棒を叩きつける。",
-        TelegraphSec = 5f, Color = 0xff6d00,
+        TelegraphSec = 3f, OldTelegraphSec = 5f, Color = 0xff6d00,
     };
     public const int SmashDepth = 3;
 
@@ -189,15 +194,15 @@ public static class BossAttacks
     {
         Id = "spin", Name = "回転薙ぎ払い", Summary = "周り（前後5×1・左右1×5）",
         Description = "金棒を振り回し、周り（正面・裏側 5×1、右側・左側 1×5）をまとめて薙ぎ払う。",
-        TelegraphSec = 5f, Color = 0xff1744,
+        TelegraphSec = 3f, OldTelegraphSec = 5f, Color = 0xff1744,
     };
 
-    // 小赤鬼号令：予告 4 秒のあと、1一・1二・1三・9一・9二・9三に小赤鬼を呼び出す（盤上は SummonMax 体まで）
+    // 小赤鬼号令：予告 3 秒のあと、1一・1二・1三・9一・9二・9三に小赤鬼を呼び出す（盤上は SummonMax 体まで）
     public static readonly BossAttackDef Summon = new BossAttackDef
     {
         Id = "summon", Name = "小赤鬼号令", Summary = "1一〜1三・9一〜9三に小赤鬼",
         Description = "1一〜1三・9一〜9三に小赤鬼を呼び出す。小赤鬼は 3 秒ごとに周りへ 1 マス動き、踏んだ駒を倒す。",
-        TelegraphSec = 4f, Color = 0xff7043,
+        TelegraphSec = 3f, OldTelegraphSec = 4f, Color = 0xff7043,
     };
     // 呼び出すマス（1一・1二・1三・9一・9二・9三の順。Prototype の (8,0)(8,1)(8,2)(0,0)(0,1)(0,2) を Unity の座標に直したもの）
     public static readonly MatchSquare[] SummonSquares =
@@ -208,22 +213,22 @@ public static class BossAttacks
     public const PieceType SummonPiece = PieceType.Kooni;
     public static int SummonMax = 12;
 
-    // 暴れ回り：予告 5 秒（範囲は出さず、ボスが赤く光る）→ 10 秒間、1 秒ごとに 8 方向のどれかへ 1 マス動く → 5 秒休む
+    // 暴れ回り：予告 3 秒（範囲は出さず、ボスが赤く光る）→ 10 秒間、1 秒ごとに 8 方向のどれかへ 1 マス動く → 5 秒休む
     public static readonly BossAttackDef Rampage = new BossAttackDef
     {
         Id = "rampage", Name = "暴れ回り", Summary = "盤上を暴れ回り、駒を踏む",
         Description = "盤上を暴れ回り、踏みつけた駒を蹴散らす。",
-        TelegraphSec = 5f, TelegraphText = "暴れ回り！", DurationSec = 10f, StepSec = 1f, RestSec = 5f, Color = 0xd50000,
+        TelegraphSec = 3f, OldTelegraphSec = 5f, TelegraphText = "暴れ回り！", DurationSec = 10f, StepSec = 1f, RestSec = 5f, Color = 0xd50000,
     };
 
     // ---- 大将軍の攻撃（Prototype の bow.js・greatsword.js・guard.js・deploy.js）
 
-    // 弓：プレイヤーの駒（王将も含む）を 1 枚ランダムに選び、予告の間その駒を照準で追う。着弾の 2 秒前に照準が固まり、
+    // 弓：プレイヤーの駒（王将も含む）を 1 枚ランダムに選び、予告の間その駒を照準で追う。着弾の 2 秒前（難易度で短くなる）に照準が固まり、
     // 予告が終わると照準のマス 1 つを射抜く。追っていた駒が途中で消えたら、残っている駒からまた選ぶ（対局の乱数）
     public static readonly BossAttackDef Bow = new BossAttackDef
     {
-        Id = "bow", Name = "弓", Summary = "駒を追う照準1マスを射る（着弾2秒前に固まる）",
-        Description = "プレイヤーの駒を1枚選んで照準で追い、5秒後に照準のマス1つを射抜く。照準は着弾の2秒前に固まる（そこから逃げれば当たらない）。",
+        Id = "bow", Name = "弓", Summary = "駒を追う照準1マスを射る（着弾の直前に固まる）",
+        Description = "プレイヤーの駒を1枚選んで照準で追い、予告が終わると照準のマス1つを射抜く。照準は着弾の少し前に赤く固まる（そこから逃げれば当たらない）。",
         TelegraphSec = 5f, Retarget = true, LockSecBefore = 2f, Color = 0xffca28,
     };
 
@@ -270,7 +275,7 @@ public static class BossAttacks
     public static readonly BossAttackDef MaouJump = new BossAttackDef
     {
         Id = "maouJump", Name = "跳躍", Summary = "王将のいた場所へ跳んで踏みつける（3×3）",
-        Description = "王将のいた場所を狙って跳び上がり、3 秒後に着地して 3×3 マスを踏みつける。着地点は予告の間ずっと表示される。踏まれた王将は被弾し、外へはじき飛ばされる。",
+        Description = "王将のいた場所を狙って跳び上がり、着地して 3×3 マスを踏みつける。着地点は予告の間ずっと表示される。踏まれた王将は被弾し、外へはじき飛ばされる。",
         TelegraphSec = 3f, Color = 0xd500f9,
     };
 
@@ -278,7 +283,7 @@ public static class BossAttacks
     public static readonly BossAttackDef MaouSlash = new BossAttackDef
     {
         Id = "maouSlash", Name = "斬り払い", Summary = "正面の 横3×縦1 か 縦3×横1 を斬る",
-        Description = "剣で正面を斬り払う。正面に接する横 3 マス × 縦 1 マスか、正面の中央の縦 3 マス × 横 1 マスのどちらか。範囲は 2 秒前から表示される。",
+        Description = "剣で正面を斬り払う。正面に接する横 3 マス × 縦 1 マスか、正面の中央の縦 3 マス × 横 1 マスのどちらか。範囲は予告の間ずっと表示される。",
         TelegraphSec = 2f, Color = 0xff1744,
     };
     public const int MaouSlashDepth = 3;
@@ -340,17 +345,22 @@ public static class BossAttacks
 
 public static class BossDefs
 {
+    // 難易度（NORMAL・HARD・EX-HARD）ごとの、攻撃の予告の秒数の倍率：3 秒の予告が 3 秒・2 秒・1 秒になる。盤上のボスはどれも同じ
+    static readonly float[] TelegraphRates = { 1f, 2f / 3f, 1f / 3f };
+    // 棋譜の版 10 までの倍率（飛竜だけは、どの難易度も 1 だった）
+    static readonly float[] OldTelegraphRates = { 1f, 0.8f, 0.6f };
+
     // 赤鬼王（Prototype の src/defs/bosses/akaoni.js）：3×3・HP 100（Prototype は 30）・行動ペース 5 秒・攻撃 5 種。
     // Prototype は人がすべての駒を動かす前提の HP 30。Unity 版は味方の CPU が 1.5 秒ごとに攻撃し続けるので、HP と味方の駒のダメージを調整している
     // 開始位置は盤の奥の中央（Prototype の (3,0)〜(5,2) ＝ Unity の段 6〜8・筋 3〜5）
     // 難易度で名前と色が変わる：NORMAL は赤鬼王・HARD は黄鬼王・EX-HARD は黒鬼王（白い稲妻のオーラ）。
     // 今の難易度の違いは、見た目と攻撃の速さ（行動ペース・予告の長さ）だけ。数値は仮（難易度ごとの攻撃は、これから AkaoniOf の Attacks に足す）
     static readonly string[] AkaoniIds = { "akaoni", "akaoniHard", "akaoniExHard" };
-    public static readonly BossDef Akaoni = AkaoniOf(KishiLevels.Normal, "赤鬼", "紅蓮の大鬼", 5f, 1f, 0xd32f2f);
-    public static readonly BossDef AkaoniHard = AkaoniOf(KishiLevels.Hard, "黄鬼", "黄金の大鬼", 3f, 0.8f, 0xf9a825);
-    public static readonly BossDef AkaoniExHard = AkaoniOf(KishiLevels.ExHard, "黒鬼", "漆黒の大鬼", 1f, 0.6f, 0x212121, 0xffffff);
+    public static readonly BossDef Akaoni = AkaoniOf(KishiLevels.Normal, "赤鬼", "紅蓮の大鬼", 5f, 0xd32f2f);
+    public static readonly BossDef AkaoniHard = AkaoniOf(KishiLevels.Hard, "黄鬼", "黄金の大鬼", 3f, 0xf9a825);
+    public static readonly BossDef AkaoniExHard = AkaoniOf(KishiLevels.ExHard, "黒鬼", "漆黒の大鬼", 1f, 0x212121, 0xffffff);
 
-    static BossDef AkaoniOf(int level, string oni, string title, float cooldownSec, float telegraphRate, uint color, uint auraColor = 0)
+    static BossDef AkaoniOf(int level, string oni, string title, float cooldownSec, uint color, uint auraColor = 0)
     {
         return new BossDef
         {
@@ -358,7 +368,7 @@ public static class BossDefs
             Name = oni + "王", Title = title, KooniName = "小" + oni,
             Description = $"金棒を振り回す巨大な{oni}の王。周りを薙ぎ払い、叩きつけ、小{oni}を呼び出し、ときに盤上を暴れ回る。",
             W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100, AllyPieceDamageCap = 1,
-            CooldownSec = cooldownSec, TelegraphRate = telegraphRate,
+            CooldownSec = cooldownSec, TelegraphRate = TelegraphRates[level], OldTelegraphRate = OldTelegraphRates[level],
             Attacks = new[]
             {
                 new BossAttackEntry { Id = "sweep", Weight = 4 },
@@ -380,11 +390,11 @@ public static class BossDefs
     // 難易度で色が変わる：NORMAL は青・HARD は紫・EX-HARD は黒（紫の稲妻のオーラ）。兵と防壁の色も合わせる。
     // 今の難易度の違いは、見た目と攻撃の速さ（行動ペース・予告の長さ）だけ。数値は仮
     static readonly string[] DaishogunIds = { "daishogun", "daishogunHard", "daishogunExHard" };
-    public static readonly BossDef Daishogun = DaishogunOf(KishiLevels.Normal, 10f, 1f, 0x3949ab);
-    public static readonly BossDef DaishogunHard = DaishogunOf(KishiLevels.Hard, 7f, 0.8f, 0x8e24aa);
-    public static readonly BossDef DaishogunExHard = DaishogunOf(KishiLevels.ExHard, 4f, 0.6f, 0x212121, 0xb44cff);
+    public static readonly BossDef Daishogun = DaishogunOf(KishiLevels.Normal, 10f, 0x3949ab);
+    public static readonly BossDef DaishogunHard = DaishogunOf(KishiLevels.Hard, 7f, 0x8e24aa);
+    public static readonly BossDef DaishogunExHard = DaishogunOf(KishiLevels.ExHard, 4f, 0x212121, 0xb44cff);
 
-    static BossDef DaishogunOf(int level, float cooldownSec, float telegraphRate, uint color, uint auraColor = 0)
+    static BossDef DaishogunOf(int level, float cooldownSec, uint color, uint auraColor = 0)
     {
         return new BossDef
         {
@@ -392,7 +402,7 @@ public static class BossDefs
             Name = "大将軍", Title = "鉄壁の陣の主",
             Description = "陣の奥に構える甲冑の武将。弓と大剣で攻め、守りを固め、軍歩兵を出陣させる。銃兵・防壁・歩兵の陣を崩し、兵を全滅させて大将軍を討て。",
             W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100,
-            CooldownSec = cooldownSec, TelegraphRate = telegraphRate,
+            CooldownSec = cooldownSec, TelegraphRate = TelegraphRates[level], OldTelegraphRate = OldTelegraphRates[level],
             HasFixedFacing = true, FixedFacingX = -1, FixedFacingY = 0,
             Attacks = new[]
             {
@@ -443,11 +453,11 @@ public static class BossDefs
     // 難易度で名前・最上階のボス・色が変わる：NORMAL は要塞（大魔王・紫）・HARD は天空要塞（天空王・白）・EX-HARD は月面要塞（月王・ターコイズブルー）。
     // 今の難易度の違いは、見た目と最上階のボスの予告の長さだけ（行動ペースはもともと 0.5 秒なので変えない）。数値は仮
     static readonly string[] YousaiIds = { "yousai", "yousaiHard", "yousaiExHard" };
-    public static readonly BossDef Yousai = YousaiOf(KishiLevels.Normal, "要塞", "大魔王", 1f, 0x6a1b9a);
-    public static readonly BossDef YousaiHard = YousaiOf(KishiLevels.Hard, "天空要塞", "天空王", 0.8f, 0x3f97cc, 0xffffff, 0xa6d8f5); // 表示の色は、白い文字を重ねて読めるように空の青（絵と床は白）
-    public static readonly BossDef YousaiExHard = YousaiOf(KishiLevels.ExHard, "月面要塞", "月王", 0.6f, 0x1fc7bd, 0x22b3aa, 0x05303a);
+    public static readonly BossDef Yousai = YousaiOf(KishiLevels.Normal, "要塞", "大魔王", 0x6a1b9a);
+    public static readonly BossDef YousaiHard = YousaiOf(KishiLevels.Hard, "天空要塞", "天空王", 0x3f97cc, 0xffffff, 0xa6d8f5); // 表示の色は、白い文字を重ねて読めるように空の青（絵と床は白）
+    public static readonly BossDef YousaiExHard = YousaiOf(KishiLevels.ExHard, "月面要塞", "月王", 0x1fc7bd, 0x22b3aa, 0x05303a);
 
-    static BossDef YousaiOf(int level, string name, string bossName, float telegraphRate, uint color, uint stageColor = 0, uint stageVoidColor = 0)
+    static BossDef YousaiOf(int level, string name, string bossName, uint color, uint stageColor = 0, uint stageVoidColor = 0)
     {
         const int MaouHp = 100;
         return new BossDef
@@ -457,7 +467,7 @@ public static class BossDefs
             Description = $"{bossName}が待つ 5 階層の{name}。王将 1 枚で乗り込み、番兵を倒し、スイッチを押し、錬成と魔法の封印を解きながら回廊を進め。最上階で{bossName}（HP {MaouHp}）を倒せば討伐成功。",
             IsFortress = true,
             W = 3, H = 3, StartX = 6, StartY = 3, Hp = MaouHp,
-            CooldownSec = 0.5f, TelegraphRate = telegraphRate,
+            CooldownSec = 0.5f, TelegraphRate = TelegraphRates[level], OldTelegraphRate = OldTelegraphRates[level],
             Attacks = new[]
             {
                 new BossAttackEntry { Id = "maouStep", Weight = 3 },
@@ -472,7 +482,7 @@ public static class BossDefs
     }
 
     // 飛竜：3×3・攻撃 3 種（突進・炎の息・しっぽ）。中立陣地と敵陣は「空」で、翼状態でない駒は味方の陣地（手前 3 段）でしか動けない（SkyFromX）。
-    // 難易度で HP・行動ペース・炎の息の秒数が変わる：
+    // 難易度で HP・行動ペース・予告の長さ（TelegraphRates）・炎の息の秒数が変わる：
     //   NORMAL：HP 100・5 秒・3 秒 ／ HARD：HP 200・3 秒・5 秒 ／ EX-HARD：HP 300・1 秒・7 秒
     // 体の色も変わる：NORMAL は赤・HARD は青・EX-HARD は黒（文字は黄緑で、黄緑の稲妻のオーラをまとう）。駒の絵は PieceArtSet.RaidPieces
     static readonly string[] HiryuIds = { "hiryu", "hiryuHard", "hiryuExHard" };
@@ -488,7 +498,7 @@ public static class BossDefs
             Name = "飛竜", Title = "天空の覇者",
             Description = "空を舞う巨大な竜。中立陣地と敵陣は空になり、ふつうの駒は味方の陣地でしか動けない。鳥や魔法「翼」の駒は空を飛べる。突進で降りてきたところを迎え撃ち、炎の息から逃げろ。",
             W = 3, H = 3, StartX = 6, StartY = 3, Hp = hp,
-            CooldownSec = cooldownSec, BreathSec = breathSec,
+            CooldownSec = cooldownSec, TelegraphRate = TelegraphRates[level], BreathSec = breathSec,
             SkyFromX = 3, KingOnlyStart = true,
             Attacks = new[]
             {
@@ -548,8 +558,7 @@ public static class BossDefs
         if (def == null) return new string[0];
         if (def.IsShogiBoss) return KishiLevels.Lines(level);
         BossDef d = OfLevel(def, level);
-        List<string> lines = new List<string> { $"HP {d.Hp}", $"攻撃の間隔 {d.CooldownSec:0.#} 秒" };
-        if (d.TelegraphRate != 1f) lines.Add($"攻撃の予告の長さ {d.TelegraphRate * 100f:0}%（そのぶん速く攻撃が来る）");
+        List<string> lines = new List<string> { $"HP {d.Hp}", $"攻撃の間隔 {d.CooldownSec:0.#} 秒" + (d.TelegraphRate != 1f ? $"・予告の長さ {d.TelegraphRate * 100f:0}%" : "") };
         if (d.BreathSec > 0f) lines.Add($"炎の息 {d.BreathSec:0.#} 秒（吐き終わると {d.BreathSec:0.#} 秒間、炎上マス）");
         return lines.ToArray();
     }

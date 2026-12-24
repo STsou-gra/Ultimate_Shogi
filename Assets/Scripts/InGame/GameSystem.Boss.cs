@@ -30,6 +30,8 @@ public partial class GameSystem
     // ボスの状態（討伐任務でなければ null）
     public BossState Boss => match != null && match.HasBoss ? match.Boss : null;
     public RaidState Raid => IsRaid ? match.Raid : null;
+    // ボスの攻撃 atk の予告の秒数（古い版の棋譜の再生中は、その版の長さ）
+    public float BossTelegraphSec(BossDef def, BossAttackDef atk) => def.TelegraphOf(atk, match != null && match.Policy.OldBossTelegraph);
     public BossDef BossDefinition => Boss != null ? Boss.Def : null;
     // 要塞（アドベンチャー形式のボス）の対局か（Match/FortressEngine.cs）。階層は Raid.floor（1〜FortressRules.BossFloor）
     public bool IsFortress => IsRaid && BossDefinition != null && BossDefinition.IsFortress && match.Raid != null && match.Raid.floor > 0;
@@ -199,6 +201,7 @@ public partial class GameSystem
         public bool IsOver => !sys.IsInTurn;
         public double NextRandom() => sys.match.Rng.Next();
         public bool DashHitsLandingOnly => sys.match.Policy.DashHitsLandingOnly;
+        public bool OldBossTelegraph => sys.match.Policy.OldBossTelegraph;
 
         public bool IsBlocked(int x, int y) => sys.Cells != null && sys.Cells.IsBlocked(x, y);
         public bool CanHitWall(int x, int y) => sys.Cells != null && sys.Cells.CanHitWall(x, y);

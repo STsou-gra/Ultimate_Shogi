@@ -19,6 +19,9 @@ static partial class SnapshotSuite
         TestBossLevelDefs();
         TestBossLevelNames();
         TestBossLevelTelegraph();
+        TestBossLevelSeconds();
+        TestBossLevelBow();
+        TestOldTelegraph();
         TestBossLevelState();
         TestBossLevelRandom();
     }
@@ -130,6 +133,75 @@ static partial class SnapshotSuite
             }
         }
         Check(false, $"{def.Id} {atk.Id}: 予告が来ない・終わらない");
+    }
+
+    // 予告の秒数：3 秒の予告が NORMAL 3 秒・HARD 2 秒・EX-HARD 1 秒（飛竜も同じ。ほかの秒数も同じ割合）
+    static void TestBossLevelSeconds()
+    {
+        foreach (BossDef[] levels in LevelBosses.Concat(new[] { HiryuLevels }))
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                foreach (BossAttackEntry e in levels[i].Attacks)
+                {
+                    BossAttackDef atk = BossAttacks.ById(e.Id);
+                    int want = MatchPolicy.SecToTicks(atk.TelegraphSec * (3 - i) / 3f), got = MatchPolicy.SecToTicks(levels[i].TelegraphOf(atk));
+                    Check(got == want, $"{levels[i].Id} {atk.Id}: 予告は NORMAL の {3 - i}/3（{got}・正しくは {want}）");
+                }
+            }
+        }
+        Check(LevelBosses[0].Select(d => MatchPolicy.SecToTicks(d.TelegraphOf(BossAttacks.Sweep))).SequenceEqual(new[] { 3 * Sec, 2 * Sec, 1 * Sec }), "薙ぎ払い: 赤鬼王 3 秒・黄鬼王 2 秒・黒鬼王 1 秒");
+    }
+
+    // 弓の照準：短い予告でも、始めは駒を追い、着弾の前に固まる（固まる時刻も同じ割合で短くなる）
+    static void TestBossLevelBow()
+    {
+        foreach (BossDef def in LevelBosses[1])
+        {
+            using (FixedOn(def, "bow"))
+            {
+                BoardSnapshot s = RaidL(def);
+                int limit = MatchPolicy.SecToTicks(20f), free = 0, locked = 0;
+                for (int i = 0; i < limit && !s.gameOver; i++)
+                {
+                    BoardSimulator.Tick(s);
+                    if (s.boss.ai.phase == BossAiState.Telegraph) { if (s.boss.ai.aim.locked) locked++; else free++; }
+                    else if (free > 0) break;
+                }
+                int want = MatchPolicy.SecToTicks(BossAttacks.Bow.LockSecBefore * def.TelegraphRate);
+                Check(free > locked && Math.Abs(locked - want) <= 1, $"{def.Id} 弓: 駒を追ってから固まる（追う {free}・固まる {locked}・正しくは {want}）");
+            }
+        }
+    }
+
+    // 版 10 までの棋譜の決まり（oldBossTelegraph）：予告は短くする前の秒数のまま
+    static void TestOldTelegraph()
+    {
+        (BossDef[] levels, string attack, float[] sec)[] olds =
+        {
+            (LevelBosses[0], "sweep", new[] { 5f, 4f, 3f }), (LevelBosses[0], "summon", new[] { 4f, 3.2f, 2.4f }),
+            (LevelBosses[1], "bow", new[] { 5f, 4f, 3f }), (HiryuLevels, "hiryuDash", new[] { 3f, 3f, 3f }),
+        };
+        foreach ((BossDef[] levels, string attack, float[] sec) in olds)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                using (FixedOn(levels[i], attack))
+                {
+                    BoardSnapshot s = levels == HiryuLevels ? RaidH(levels[i]) : RaidL(levels[i]);
+                    s.oldBossTelegraph = true;
+                    int limit = MatchPolicy.SecToTicks(20f), took = 0, locked = 0;
+                    for (int t = 0; t < limit && !s.gameOver; t++)
+                    {
+                        BoardSimulator.Tick(s);
+                        if (s.boss.ai.phase == BossAiState.Telegraph) { took++; if (s.boss.ai.aim.locked) locked++; }
+                        else if (took > 0) break;
+                    }
+                    Check(took == MatchPolicy.SecToTicks(sec[i]), $"{levels[i].Id} {attack}（版 10 まで）: 予告 {sec[i]} 秒のまま（{took}）");
+                    if (attack == "bow") Check(Math.Abs(locked - 2 * Sec) <= 1, $"{levels[i].Id} 弓（版 10 まで）: 着弾の 2 秒前に固まるまま（{locked}）");
+                }
+            }
+        }
     }
 
     static void TestBossLevelState()

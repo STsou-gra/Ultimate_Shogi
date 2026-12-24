@@ -290,7 +290,7 @@ static partial class SnapshotSuite
             using (FixedOn(def, "hiryuBreath"))
             {
                 BoardSnapshot s = RaidH(def);
-                int start = MatchPolicy.SecToTicks(def.CooldownSec) + 3 * Sec;
+                int start = MatchPolicy.SecToTicks(def.CooldownSec) + (3 - level) * Sec; // 予告 3・2・1 秒
                 BoardSimulator.Advance(s, start - 1);
                 Check(s.boss.ai.phase == BossAiState.Telegraph, $"炎の息 {level}: 吐くまで予告");
                 s.boss.ai.cells = Enumerable.Range(1, 6).SelectMany(k => Enumerable.Range(0, 3).Select(i => new MatchSquare(6 - k, 3 + i))).ToList();
@@ -510,14 +510,14 @@ static partial class SnapshotSuite
         for (int level = 0; level < 3; level++)
         {
             BossDef def = HiryuLevels[level];
-            int wait = new[] { 5, 3, 1 }[level] * Sec;
+            int wait = new[] { 5, 3, 1 }[level] * Sec, tele = (3 - level) * Sec; // 予告 3・2・1 秒
             using (FixedOn(def, "hiryuDash"))
             {
                 BoardSnapshot s = RaidH(def);
                 BoardSimulator.Advance(s, wait - 1);
                 Check(s.boss.ai.phase == BossAiState.Cooldown, $"間隔 {level}: 始めの待ち");
-                BoardSimulator.Advance(s, 1 + 3 * Sec);
-                Check(s.boss.ai.phase == BossAiState.Cooldown && s.boss.ai.until == wait * 2 + 3 * Sec, $"間隔 {level}: 突進のあと {wait / Sec} 秒待つ（{s.boss.ai.until}）");
+                BoardSimulator.Advance(s, 1 + tele);
+                Check(s.boss.ai.phase == BossAiState.Cooldown && s.boss.ai.until == wait * 2 + tele, $"間隔 {level}: 突進のあと {wait / Sec} 秒待つ（{s.boss.ai.until}）");
             }
         }
     }

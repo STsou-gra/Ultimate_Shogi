@@ -62,6 +62,7 @@ public static partial class BoardSimulator
         public int Now => s.clockTime;
         public bool IsOver => s.gameOver;
         public bool DashHitsLandingOnly => s.dashHitsLandingOnly;
+        public bool OldBossTelegraph => s.oldBossTelegraph;
 
         public double NextRandom()
         {

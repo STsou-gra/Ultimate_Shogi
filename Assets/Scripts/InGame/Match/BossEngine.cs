@@ -29,6 +29,7 @@ public interface IBossHost<TPiece> where TPiece : class
     bool IsOver { get; }                       // 勝敗がついている
     double NextRandom();                       // 対局の乱数（0 以上 1 未満）
     bool DashHitsLandingOnly { get; }          // 飛竜の突進が、行き先の 3×3 だけに当たる決まりか（版 8 までの棋譜の再生。MatchPolicy.DashHitsLandingOnly）
+    bool OldBossTelegraph { get; }             // 攻撃の予告が、短くする前の長さか（版 10 までの棋譜の再生。MatchPolicy.OldBossTelegraph）
 
     // ---- 盤を読む
     bool IsBlocked(int x, int y);              // 入れないマス（破壊・壁）
@@ -279,7 +280,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 ai.attack = id;
                 ai.hasCells = cells != null;
                 ai.cells = cells ?? new List<MatchSquare>();
-                float telegraphSec = def.TelegraphOf(atk); // 難易度で短くなる
+                float telegraphSec = def.TelegraphOf(atk, h.OldBossTelegraph); // 難易度で短くなる
                 if (!(telegraphSec > 0f))
                 {
                     Fire(h); // 予告なし：すぐ始める
@@ -411,7 +412,7 @@ public static class BossEngine<TPiece> where TPiece : class
         BossAiState ai = h.Boss.ai;
         BossAttackDef atk = BossAttacks.ById(ai.attack);
         if (atk == null || !atk.Retarget || ai.aim.locked) return;
-        if (h.Now >= ai.until - Ticks(atk.LockSecBefore))
+        if (h.Now >= ai.until - Ticks(h.Boss.Def.LockSecOf(atk, h.OldBossTelegraph)))
         {
             ai.aim.locked = true;
             h.Emit(new BossEvent { Type = BossEventType.TelegraphUpdate, Attack = ai.attack, Cells = new List<MatchSquare>(ai.cells), Locked = true });

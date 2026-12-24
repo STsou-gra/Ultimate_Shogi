@@ -188,7 +188,7 @@ public static class RulesBook
         {
             BossAttackDef a = BossAttacks.ById(entry.Id);
             if (a == null) continue;
-            p.Text($"{a.Name}（重み {entry.Weight}）：{Clean(a.Description)}（予告 {a.TelegraphSec:0.#} 秒）", 3);
+            p.Text($"{a.Name}（重み {entry.Weight}）：{Clean(a.Description)}（NORMAL の予告 {a.TelegraphSec:0.#} 秒）", 3);
         }
     }
 
@@ -259,7 +259,7 @@ public static class RulesBook
                 continue;
             }
             p.Text($"{Clean(def.Description)}", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null)
-             .Text((def.HasLevels ? $"{def.W}×{def.H} マス。見た目と、行動が終わってから次の攻撃を予告するまでの間隔などは難易度で変わる（下の予告の秒数は NORMAL のもの）。" : $"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。") +
+             .Text((def.HasLevels ? $"{def.W}×{def.H} マス。見た目と、行動が終わってから次の攻撃を予告するまでの間隔・予告の長さなどは難易度で変わる（下の予告の秒数は NORMAL のもの）。" : $"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。") +
                    (def.KingOnlyStart ? "初期配置はなく、王将 1 枚（5九）で始まり、対局中に錬成した駒を自分で置く。" : $"チームコストの上限 {def.CostLimit}・") +
                    $"錬成駒 {def.ForgeSlots} 種まで。王将の HP は {def.KingMaxHits}。");
             LevelSection(p, def);
