@@ -14,7 +14,9 @@ public enum CellState
     Broken,  // 破壊：移動先にも通過にもできない・持ち駒も打てない。対局終了まで戻らない
     Burning, // 炎上：入った駒は消失する。BurnUntil のターンの終わりに通常に戻る
     Wall,    // 壁（通常魔法「壁」。Prototype の state 'wall'）：敵味方問わず移動先にも通過にもできない・持ち駒も打てない。
-             // 対局終了まで残る（取り・爆発・隕石・炎上では壊れない）。マスが破壊されると壁ごと崩れる。天変地異ではマスと一緒に動く
+             // 敵味方問わず 5 回（MatchConfig.WallHp）攻撃されると崩れて、通常のマスに戻る（HitWall。巨人の移動なら一撃。炎上では減らない）。
+             // マスが破壊されると壁ごと崩れる。天変地異ではマスと一緒に動く。
+             // ブラックホールには飲み込まれて、通常のマスに戻る
 }
 
 // マスの状態が変わったときの種類（見た目の更新・演出に使う）
@@ -27,6 +29,11 @@ public enum CellChange
     TrapSprung,    // 駒が落とし穴に落ちて、穴が消えた
     WallSet,       // 壁が建った
     Cleared,       // デバッグ用に通常へ戻した
+    WallRemoved,   // 壁だけがなくなって通常に戻った（ブラックホール）
+    FireSwallowed, // 炎上がブラックホールに吸い込まれて通常に戻った
+    TrapSwallowed, // 落とし穴がブラックホールに吸い込まれて通常に戻った
+    WallHit,       // 壁が攻撃されて、耐久が減った（まだ残っている）
+    WallBroken,    // 壁が攻撃されて、崩れて通常に戻った
 }
 
 // 1マスの状態
@@ -49,6 +56,9 @@ public class BoardCell
 
     // 壁を建てたプレイヤー（Prototype の cell.wall.owner）。壁のマス（State == Wall）だけ値がある
     public PlayerType? WallOwner { get; internal set; }
+
+    // 壁の残りの耐久（建てたときは MatchConfig.WallHp。壁でなければ 0）
+    public int WallHp { get; internal set; }
 
     public bool IsBroken => State == CellState.Broken;
     public bool IsBurning => State == CellState.Burning;
@@ -73,7 +83,13 @@ public class BoardCell
         BurnUntil = null;
         ClearIgnite();
         Trap = null;
+        ClearWall();
+    }
+
+    internal void ClearWall()
+    {
         WallOwner = null;
+        WallHp = 0;
     }
 }
 
@@ -93,6 +109,15 @@ public class BoardCells
     public int SkyFrom { get; set; } = Size;
 
     public bool IsSky(int x, int y) => x >= SkyFrom && InBounds(x, y);
+
+    // 壁が攻撃では壊れない決まりか（版 7 までの棋譜の再生。MatchPolicy.UnbreakableWalls）。盤の決まりで、マスの状態とは別に持つ
+    public bool WallsUnbreakable { get; set; }
+
+    // 開いているブラックホール（MatchState.BlackHoles と同じリスト。詰みの判定で、入った駒が残らないマスを知るのに使う）
+    public List<BlackHoleField> BlackHoles { get; set; }
+
+    // (x, y) に入った駒が、開いているブラックホールに飲み込まれるか（王将は飲み込まれない）
+    public bool InBlackHole(int x, int y) => BlackHoles != null && BlackHoles.Exists(f => f.Covers(x, y));
 
     // マスの状態が変わった（x = 段, y = 筋, 変化の種類）
     public event System.Action<int, int, CellChange> Changed;
@@ -162,7 +187,7 @@ public class BoardCells
         cell.BurnUntil = null;
         cell.ClearIgnite();
         cell.Trap = null;
-        cell.WallOwner = null;
+        cell.ClearWall();
         Changed?.Invoke(x, y, CellChange.Broken);
         return true;
     }
@@ -238,7 +263,43 @@ public class BoardCells
         cell.State = CellState.Wall;
         cell.BurnUntil = null;
         cell.WallOwner = owner;
+        cell.WallHp = MatchConfig.WallHp;
         Changed?.Invoke(x, y, CellChange.WallSet);
+        return true;
+    }
+
+    // 超常魔法「ブラックホール」が、マスの炎上（着火の予定も）・落とし穴・壁を飲み込んで、通常のマスに戻す。
+    // 破壊マスは、飲み込むものがないので変わらない。飲み込んだら true
+    public bool Swallow(int x, int y)
+    {
+        BoardCell cell = At(x, y);
+        if (cell == null || cell.IsBroken || (cell.State == CellState.Normal && !cell.HasTrap && !cell.WillIgnite)) return false;
+        CellChange change = cell.IsWall ? CellChange.WallRemoved : cell.IsBurning ? CellChange.FireSwallowed : cell.HasTrap ? CellChange.TrapSwallowed : CellChange.Cleared;
+        cell.Reset();
+        Changed?.Invoke(x, y, change);
+        return true;
+    }
+
+    // 攻撃できる壁か（壁のマスで、壁が壊れる決まりの対局）。駒は壁のマスへ「動く」ことで攻撃できる（入れずに跳ね返る）
+    public bool CanHitWall(int x, int y)
+    {
+        return !WallsUnbreakable && IsWall(x, y);
+    }
+
+    // 壁を 1 回攻撃する（敵味方問わず耐久 -damage。0 になると崩れて通常のマスに戻る）。崩れたら true
+    public bool HitWall(int x, int y, int damage = 1)
+    {
+        if (!CanHitWall(x, y)) return false;
+        BoardCell cell = At(x, y);
+        cell.WallHp -= damage;
+        if (cell.WallHp > 0)
+        {
+            Changed?.Invoke(x, y, CellChange.WallHit);
+            return false;
+        }
+        cell.State = CellState.Normal;
+        cell.ClearWall();
+        Changed?.Invoke(x, y, CellChange.WallBroken);
         return true;
     }
 
@@ -323,6 +384,7 @@ public class BoardCells
                 wall = cell.WallOwner.HasValue ? (int)cell.WallOwner.Value : -1,
                 igniteAt = cell.IgniteAt,
                 igniteUntil = cell.IgniteUntil,
+                wallHp = cell.WallHp,
             });
         }
         return list;
@@ -345,6 +407,7 @@ public class BoardCells
                 cell.Trap = hasTrap ? (PlayerType)c.trap : (PlayerType?)null;
                 bool hasWall = c.state == CellState.Wall && (c.wall == (int)PlayerType.Player1 || c.wall == (int)PlayerType.Player2);
                 cell.WallOwner = hasWall ? (PlayerType)c.wall : (PlayerType?)null;
+                cell.WallHp = c.state == CellState.Wall ? c.WallHpLeft : 0;
                 if (c.state != CellState.Broken && c.igniteAt > 0)
                 {
                     cell.IgniteAt = c.igniteAt;
@@ -355,7 +418,7 @@ public class BoardCells
         Reloaded?.Invoke();
     }
 
-    // 千日手の「同じ局面」の判定用に、マスの状態を文字列にする（Prototype の hash.js と同じく、状態・終わるターン・穴の持ち主・壁の持ち主）
+    // 千日手の「同じ局面」の判定用に、マスの状態を文字列にする（Prototype の hash.js と同じく、状態・終わるターン・穴の持ち主・壁の持ち主。傷ついた壁は残りの耐久も）
     public void AppendKey(System.Text.StringBuilder sb)
     {
         sb.Append('#');
@@ -365,7 +428,10 @@ public class BoardCells
             {
                 case CellState.Broken: sb.Append('x'); break;
                 case CellState.Burning: sb.Append('f').Append(cell.BurnUntil ?? 0); break;
-                case CellState.Wall: sb.Append(cell.WallOwner == PlayerType.Player2 ? 'W' : 'w'); break;
+                case CellState.Wall:
+                    sb.Append(cell.WallOwner == PlayerType.Player2 ? 'W' : 'w');
+                    if (cell.WallHp < MatchConfig.WallHp) sb.Append(cell.WallHp);
+                    break;
                 default: sb.Append('.'); break;
             }
             if (cell.HasTrap) sb.Append(cell.Trap.Value == PlayerType.Player1 ? 'p' : 'q');

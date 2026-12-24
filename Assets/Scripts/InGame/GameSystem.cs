@@ -274,16 +274,11 @@ public partial class GameSystem : MonoBehaviour
         match = new MatchState(MatchConfig.FirstPlayer, seed, ruleset, mode, energyMax);
         match.Policy.MoveEnergy = IsReplaying ? replay.Kifu.MoveEnergy : 0; // 版 6 までの討伐任務の棋譜は、移動ごとの +2 ありで再生する
         match.Policy.OldCaptureEnergy = IsReplaying && replay.Kifu.OldCaptureEnergy; // 版 5 まで
+        match.Policy.UnbreakableWalls = IsReplaying && replay.Kifu.UnbreakableWalls; // 版 7 まで：壁は攻撃では壊れない
+        if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
+        if (Cells != null) Cells.BlackHoles = match.BlackHoles;
         match.Policy.MeteorHitsImmediately = IsReplaying && replay.Kifu.MeteorHitsImmediately; // 版 3 まで
         match.Policy.IgnitesImmediately = IsReplaying && replay.Kifu.IgnitesImmediately; // 版 2 までの棋譜は、今までの決まりで再生する
-        // エナジーの増減の「+N エナジー」（BasicMoveFx は Start で作られる。対局の準備の前に作られていなければ探す）
-        match.Energy.Changed += (player, value, delta) =>
-        {
-            if (basicMoveFx == null) basicMoveFx = FindAnyObjectByType<BasicMoveFx>();
-            if (match.Energy.IsQuietChange) return;                 // 合戦将棋型の毎秒の +1 は出さない
-            if (delta > 0 && !match.Policy.ShowsEnergyGain) return; // 討伐任務・棋士戦は、増えた分を出さない
-            if (basicMoveFx != null) basicMoveFx.Energy(player, delta);
-        };
         Debug.Log($"対局の乱数のシード: {seed}　戦闘型: {ruleset.Name}");
         match.Turn.RoundEnded += OnRoundEnd;
         if (player1 != null) player1.BindEnergy(match.Energy);
@@ -865,6 +860,16 @@ public partial class GameSystem : MonoBehaviour
             CountMove(piece);
             return ResolveKingLoss();
         }
+        if (Cells.CanHitWall(targetX, targetY))
+        {
+            // 魔法「壁」のマスへの移動は攻撃。壁の耐久を 1 減らして、元のマスへ跳ね返る（討伐任務の防壁と同じく、移動として数え、攻撃したマスが敵陣なら成る）
+            float cellWallReach = MoveArrivalDelay(piece) * 0.55f;
+            if (magicFx != null) magicFx.Bounce(piece, targetX, targetY, cellWallReach);
+            HitWallCell(targetX, targetY, HandUIManager.GetJapaneseName(piece.type), cellWallReach);
+            if (promote) PromotePiece(piece);
+            CountMove(piece);
+            return ResolveKingLoss();
+        }
         GamePiece targetPiece = gameBoard.GetPieceAt(targetX, targetY);
         if (targetPiece != null && targetPiece != piece && targetPiece.player != piece.player && PieceRules.IsWallPiece(targetPiece.type))
         {
@@ -1038,21 +1043,20 @@ public partial class GameSystem : MonoBehaviour
         }
     }
 
-    // エナジー（旧ポイント）の加算。手番の始まり・駒が取られたとき・スキル（GainCostEffect）から呼ばれる
-    public void AddPoint(PlayerType player, int amount) => AddPoint(player, amount, false);
-
-    // quiet なら「+N エナジー」のポップアップを出さない（合戦将棋型の毎秒のエナジー）
-    public void AddPoint(PlayerType player, int amount, bool quiet)
+    // エナジー（旧ポイント）の加算。手番の始まり・駒が取られたとき・スキル（GainCostEffect）から呼ばれる。
+    // 実際に増えた量を返す（上限で捨てた分・時間停止中は入らない）
+    public int AddPoint(PlayerType player, int amount)
     {
-        if (match == null || amount <= 0) return;
+        if (match == null || amount <= 0) return 0;
         if (timeStop != null)
         {
             // 時間停止中はエナジーが増えない（取りのエナジーは、時間が動き出して取りを処理するときに入る）
             Debug.Log($"（時間停止中）{player} のエナジー +{amount} は入らない");
-            return;
+            return 0;
         }
-        match.Energy.Gain(player, amount, quiet); // 表示は Player.BindEnergy で PointManager に反映される
+        int gained = match.Energy.Gain(player, amount); // 表示は Player.BindEnergy で PointManager に反映される
         UpdateActivePlayerSkillUI();
+        return gained;
     }
 
     // 指し手・スキル以外で盤面が変わったあと（デバッグでマスを変えたときなど）に、勝敗・王手の表示を更新する
@@ -1249,6 +1253,13 @@ public partial class GameSystem : MonoBehaviour
     {
         // 時間停止中：1 回の行動では手番を終えない（回数を数え、使い切ったら予定をまとめて処理してから手番の流れに戻る）
         if (TimeStopAfterAction(true)) return;
+
+        // 開いているブラックホールが、範囲に入った駒などを飲み込む：吸い込まれる演出を見せてから続ける
+        if (SwallowOpenHoles())
+        {
+            StartCoroutine(EndTurnAfter(MagicFx.BlackHolePullTime));
+            return;
+        }
 
         if (hasExtraTurn)
         {

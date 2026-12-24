@@ -433,7 +433,7 @@ static partial class SnapshotSuite
             BoardSnapshot u = Raid(null, 1, null, new[] { "Shield", "TimeStop" });
             u.players[0].energy = 50;
             Check(BoardSimulator.LegalActions(u, P1).Any(a => a.skill == "TimeStop"), "魔法: 停止世界は使える");
-            foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise" })
+            foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", "BlackHole" })
                 Check(RaidRules.IsMagicUsable(id), $"魔法: {id} は討伐任務で使える");
             foreach (string id in new[] { "Phalanx", "Pitfall", "Counter", "Cataclysm", "WorldEnd", "DoubleTurn", "SwapPiece", "Explosion", "ReplicateKing" })
                 Check(!RaidRules.IsMagicUsable(id), $"魔法: {id} は討伐任務で使えない");

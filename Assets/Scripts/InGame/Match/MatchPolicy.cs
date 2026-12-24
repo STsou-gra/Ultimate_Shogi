@@ -63,11 +63,10 @@ public class MatchPolicy
     public int MinionEnergy(PieceType type) => OldCaptureEnergy ? 0 : Mode.MinionEnergy(type);
     // 版 5 までの棋譜の再生：棋士戦でも取った側のエナジーは半分・ボスの手下はエナジーなしのまま、今までの決まりで進める（KifuFile.OldCaptureEnergy）
     public bool OldCaptureEnergy { get; set; }
+    // 版 7 までの棋譜の再生：魔法「壁」は攻撃では壊れない（KifuFile.UnbreakableWalls。判定は BoardCells.CanHitWall）
+    public bool UnbreakableWalls { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
-    // エナジーが増えたとき、盤の縁に「+N エナジー」を出すか（表示だけ）。討伐任務・棋士戦は、駒を倒すたび・手番のたびに
-    // 出続けて気になるので出さない（今の値は席のパネルで分かる。使ったときの「-N エナジー」は出す）
-    public bool ShowsEnergyGain => !IsRaid && !IsShogiBoss;
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない
     public bool UsesEnergy(PlayerType owner) => !((IsRaid || IsShogiBoss) && owner == PlayerType.Player2);
     // owner が錬成できない席か（棋士戦のプレイヤー）

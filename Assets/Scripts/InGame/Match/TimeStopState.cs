@@ -140,7 +140,7 @@ public class TimeStopMove
 // Wall：討伐任務の防壁への攻撃（Target が防壁、Reason が攻撃の名前。時間が動き出してから GameSystem.HitWall で HP を減らす。
 // Prototype の effects.js の hitWall の予定 { kind: 'wall' }）
 public enum TimeStopKind { Capture, Explode, Vanish, Promote, Cell, Giant, Boss, Wall }
-public enum TimeStopCellEffect { Trap, Break, Burn, Wall }
+public enum TimeStopCellEffect { Trap, Break, Burn, Wall, WallHit } // WallHit：壁への攻撃（耐久を Turns だけ減らす。巨人なら一撃で崩れる）
 
 // 時間停止の予定 1 つ（Prototype の pending の 1 件）
 public class TimeStopPending
@@ -159,6 +159,6 @@ public class TimeStopPending
 
     public TimeStopCellEffect CellEffect; // マスの変化の種類
     public PlayerType CellOwner;          // 落とし穴を仕掛けた・壁を建てたプレイヤー
-    public int Turns;                     // 炎上のターン数
+    public int Turns;                     // 炎上のターン数（WallHit では減らす耐久）
     public BossHit BossHit;               // ボスへのダメージの予定：攻撃の種類
 }

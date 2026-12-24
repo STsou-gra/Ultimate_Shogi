@@ -25,6 +25,8 @@ using UnityEngine;
 //                     合戦将棋型では、駒の連打の間隔（PieceSnapshot.cooldownUntil。tick）・炎上の期限（CellSnapshot.burnUntil。対局の時間の tick）・
 //                     世界の終わりの発動時刻（PlayerSnapshot.worldEndSince。対局の時間）・停止世界の経過（TimeStopSnapshot.elapsed。tick）も時間で入る
 //  meteors          … 合戦将棋型の、落下中の隕石（着弾する対局の時間・中心のマス・発動したプレイヤー。発動した順。版 1 のまま足した項目：ない JSON はなし）
+//  blackHoles       … 討伐任務の、開いているブラックホール（発動した時間・消える時間・中心のマス・発動したプレイヤー・ボスを捕らえたか。
+//                     版 1 のまま足した項目：ない JSON はなし）
 //  mode             … モード（GameModeDef.Id。"versus" = 基本対戦 ／ "bossRaid" = 討伐任務。版 1 のまま足した項目：ない JSON は基本対戦）
 //  boss / raid      … 討伐任務だけ（BossState・RaidState。それ以外は active = false）：ボスの位置・HP・向き・AI のフェーズと期限・予告の範囲・
 //                     暴れ回りの次の 1 歩・弓の照準、王将の被弾の数・手下の番号・駒の番号。手下の動き（小赤鬼・軍歩兵：次に動く時刻・行き先 ／
@@ -62,6 +64,7 @@ public class MatchSnapshot
     public string ruleset = BattleRulesets.Honshogi.Id;
     public ClockSnapshot clock = new ClockSnapshot();
     public List<MeteorStrike> meteors = new List<MeteorStrike>();
+    public List<BlackHoleField> blackHoles = new List<BlackHoleField>();
     public string mode = "versus";
     public BossState boss = new BossState();
     public RaidState raid = new RaidState();
@@ -130,6 +133,7 @@ public class MatchSnapshot
         if (string.IsNullOrEmpty(ruleset)) ruleset = BattleRulesets.Honshogi.Id;
         if (clock == null) clock = new ClockSnapshot();
         if (meteors == null) meteors = new List<MeteorStrike>();
+        if (blackHoles == null) blackHoles = new List<BlackHoleField>();
         if (string.IsNullOrEmpty(mode)) mode = GameModes.Versus.Id;
         if (boss == null) boss = new BossState();
         if (boss.ai == null) boss.ai = new BossAiState();
@@ -263,6 +267,9 @@ public struct CellSnapshot
     public int wall;      // 壁を建てた側（(int)PlayerType。state が Wall のときだけ使う）
     public int igniteAt;    // 合戦将棋型の隕石：炎上し始める対局の時間（tick。予定がなければ 0 ＝ この項目のない JSON と同じ）
     public int igniteUntil; // 〃：そのときの炎上の期限（burnUntil になる）
+    public int wallHp;      // 壁の残りの耐久（0 ＝ この項目のない JSON は、傷のない壁として読む）
+
+    public int WallHpLeft => wallHp > 0 ? System.Math.Min(wallHp, MatchConfig.WallHp) : MatchConfig.WallHp;
 }
 
 // 時間停止の状態（TimeStopState）。駒は PieceSnapshot.id、移動は moves の添字で指す（なければ -1）

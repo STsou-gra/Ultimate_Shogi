@@ -332,7 +332,7 @@ public class RaidLoadoutView : MonoBehaviour
     void AddShogiGauge()
     {
         if (shogiSeat.cost != null) shogiSeat.cost.gameObject.SetActive(false);
-        shogiGauge = EnergyGaugeView.Create("EnergyGauge", shogiSeat.root.transform, "エナジー", 19f, shogiSeat.title != null ? shogiSeat.title.font : null);
+        shogiGauge = EnergyGaugeView.Create("EnergyGauge", shogiSeat.root.transform, PlayerType.Player1, "エナジー", 19f, shogiSeat.title != null ? shogiSeat.title.font : null);
         RectTransform rt = shogiGauge.Rect;
         rt.anchorMin = new Vector2(0f, 1f);
         rt.anchorMax = new Vector2(1f, 1f);
@@ -561,7 +561,7 @@ public class RaidLoadoutView : MonoBehaviour
             magicInfo.cost.text = CostText(skill.cost);
             bool picks = skill.effect != null && skill.effect.TargetCount > 0;
             string how = gameSystem.AutoTargetsKing(skill)
-                ? (skill.effect.UsesDestination ? "対象は王将・決定のあと、行き先を選ぶ" : "対象は王将・決定するとすぐ発動")
+                ? (skill.effect.UsesDestination ? $"対象は王将・決定のあと、{skill.effect.DestinationName}を選ぶ" : "対象は王将・決定するとすぐ発動")
                 : picks ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
             magicInfo.body.text = $"{RulesBook.MagicDescription(skill)}\n<color=#B0B0BC><size=90%>{how}</size></color>";
         }

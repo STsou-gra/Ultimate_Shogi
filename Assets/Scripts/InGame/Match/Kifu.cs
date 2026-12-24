@@ -115,7 +115,8 @@ public class KifuFile
     // 版 6：棋士戦のプレイヤーが駒を取ったときのエナジーが、駒の価値の全額になり、討伐任務の手下を倒すとエナジーを得るようになった（形式は同じ）。
     //       版 5 までの棋譜は、半分・手下はなしのまま再生する
     // 版 7：討伐任務で、駒の移動・必殺技ごとの +2 エナジーがなくなった（形式は同じ）。版 6 までの棋譜は、+2 ありで再生する
-    public const int Version = 7;
+    // 版 8：魔法「壁」が、敵味方問わず 5 回の攻撃で壊れるようになった（形式は同じ）。版 7 までの棋譜は、攻撃では壊れない壁のまま再生する
+    public const int Version = 8;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -160,6 +161,9 @@ public class KifuFile
     public bool OldCaptureEnergy => version < 6;
     // 盤上の駒の移動・必殺技ごとに得るエナジー（版 6 までの討伐任務の棋譜だけ +2。MatchPolicy.MoveEnergy）
     public int MoveEnergy => version < 7 && config != null && config.mode == GameModes.BossRaid.Id ? RaidRules.OldMoveEnergy : 0;
+
+    // 魔法「壁」が攻撃では壊れない決まりの棋譜か（版 7 まで。MatchPolicy.UnbreakableWalls）
+    public bool UnbreakableWalls => version < 8;
 
     public string ToJson()
     {

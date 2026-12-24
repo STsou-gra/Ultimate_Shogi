@@ -14,6 +14,51 @@ public static partial class MatchSnapshotChecks
         return f;
     }
 
+    // 開いているブラックホール：書き出し → JSON → 読み込みで戻り、ハッシュにはあるときだけ入る。時間で消える穴は討伐任務だけ・残り続ける穴はそれ以外だけ
+    public static void CheckBlackHoleRoundTrip()
+    {
+        using (Fixture f = new Fixture(BattleRulesets.Kassen, GameModes.BossRaid))
+        {
+            f.match.Turn.BeginRealtime();
+            f.match.SetupRaid(BossDefs.Akaoni, SampleFormation());
+            f.match.Clock.Tick = f.match.Clock.Time = 240;
+            GamePiece king = f.NewPiece(PieceType.King, PlayerType.Player1, 0, 4);
+            king.serial = 1;
+            f.match.Raid.nextPieceId = 2;
+            True(!MatchHash.BuildText(f.Export()).Contains("blackHole"), "ブラックホールがない局面のハッシュに、ブラックホールの項目が入った");
+            BlackHoleField hole = BlackHoleField.Open(230, 5, 4, PlayerType.Player1, true);
+            hole.caught = true;
+            f.match.BlackHoles.Add(hole);
+            MatchSnapshot s = f.Export();
+            True(MatchHash.BuildText(s).Contains("[\"blackHole\",[5,4,230,330,0,1]]"), "開いているブラックホールがハッシュに入る");
+            using (Fixture g = new Fixture(BattleRulesets.Kassen, GameModes.BossRaid))
+            {
+                MatchSnapshot back = g.Load(MatchSnapshot.FromJson(s.ToJson()));
+                Equal(s.ToJson(), back.ToJson(), "書き出し → 読み込み → 書き出しで JSON が変わった（ブラックホール）");
+                Equal(MatchHash.Compute(s), MatchHash.Compute(back), "読み込んだあとのハッシュ（ブラックホール）");
+                True(g.match.BlackHoles.Count == 1 && g.match.BlackHoles[0].until == 330 && g.match.BlackHoles[0].caught, "読み込んだあとのブラックホール");
+            }
+            s.blackHoles[0].x = 9;
+            True(MatchSnapshotIO.Validate(s) != null, "盤外のブラックホールの局面を読み込めてしまう");
+        }
+        // 基本対戦：対局が終わるまで残る穴。時間で消える穴は入れられない（討伐任務だけ）
+        using (Fixture f = new Fixture(BattleRulesets.Honshogi, GameModes.Versus))
+        {
+            f.NewPiece(PieceType.King, PlayerType.Player1, 0, 4);
+            f.NewPiece(PieceType.King, PlayerType.Player2, 8, 4);
+            f.match.BlackHoles.Add(BlackHoleField.Open(3, 4, 4, PlayerType.Player2, false));
+            MatchSnapshot s = f.Export();
+            using (Fixture g = new Fixture(BattleRulesets.Honshogi, GameModes.Versus))
+            {
+                MatchSnapshot back = g.Load(MatchSnapshot.FromJson(s.ToJson()));
+                Equal(MatchHash.Compute(s), MatchHash.Compute(back), "読み込んだあとのハッシュ（残り続けるブラックホール）");
+                True(g.match.BlackHoles.Count == 1 && g.match.BlackHoles[0].IsForever, "残り続けるブラックホールが戻る");
+            }
+            s.blackHoles[0].until = 100;
+            True(MatchSnapshotIO.Validate(s) != null, "基本対戦に、時間で消えるブラックホールの局面を読み込めてしまう");
+        }
+    }
+
     // 討伐任務の局面：ボス（位置・HP・向き・AI の予告の範囲）・王将の被弾・手下の状態・編成が、書き出し → JSON → 読み込み → 書き出しで戻り、
     // ハッシュも同じ。ハッシュにモード・ボス・王将の被弾・手下が入る。基本対戦の対局・別のモードには読み込めない
     public static void CheckRaidStateRoundTrip()
@@ -254,6 +299,7 @@ public static partial class MatchSnapshotChecks
     // 版 5 から：エナジーに上限がある。版 4 までの棋譜は、上限なしのまま再生する（EnergyUncapped）。
     // 版 6 から：棋士戦のプレイヤーは、取った駒の価値の全額のエナジーを得る・討伐任務の手下もエナジーになる。版 5 までの棋譜は、半分・手下はなしのまま再生する（OldCaptureEnergy）。
     // 版 7 から：討伐任務の移動・必殺技ごとの +2 エナジーがない。版 6 までの棋譜は、+2 ありのまま再生する（MoveEnergy）。
+    // 版 8 から：魔法「壁」が 5 回の攻撃で壊れる。版 7 までの棋譜は、攻撃では壊れないまま再生する（UnbreakableWalls）。
     // 知らないボス・正しくない編成の棋譜は読まない
     public static void CheckRaidKifuVersion2()
     {
@@ -261,7 +307,7 @@ public static partial class MatchSnapshotChecks
         KifuFile k = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, BossDefs.Akaoni.Id, formation);
         k.actions.Add(new KifuEntry { type = MatchActionType.Move, owner = 0, t = 12, from = new MatchSquare(2, 4), to = new MatchSquare(3, 4), hash = "0123abcd" });
         k.endTick = 40;
-        Equal(7, k.version, "新しい棋譜の版");
+        Equal(8, k.version, "新しい棋譜の版");
         True(!k.EnergyUncapped, "新しい棋譜のエナジーに上限がない");
         True(!k.MeteorHitsImmediately, "新しい棋譜の隕石が、発動した時点で当たる決まりになっている");
         True(!k.IgnitesImmediately, "新しい棋譜の隕石がすぐ炎上する決まりになっている");
@@ -276,29 +322,32 @@ public static partial class MatchSnapshotChecks
 
         // 版 1（討伐任務を足す前の棋譜。config.boss・setup がない）も読める
         KifuFile v1 = KifuFile.Create(5u, null, null, BattleRulesets.Honshogi);
-        string old = v1.ToJson().Replace("\"version\": 7", "\"version\": 1");
+        string old = v1.ToJson().Replace("\"version\": 8", "\"version\": 1");
         True(old.Contains("\"version\": 1"), "版 1 の棋譜の JSON を作れない");
         KifuFile readOld = KifuFile.Parse(old);
         True(readOld.config.mode == "versus" && readOld.config.boss == "" && readOld.setup.pieces.Count == 0, "版 1 の棋譜を基本対戦として読めない");
 
-        KifuFile v2 = KifuFile.Parse(json.Replace("\"version\": 7", "\"version\": 2"));
+        KifuFile v2 = KifuFile.Parse(json.Replace("\"version\": 8", "\"version\": 2"));
         True(v2.version == 2 && v2.IgnitesImmediately && readOld.IgnitesImmediately, "版 2 までの棋譜は、隕石がすぐ炎上する決まりで再生する");
 
-        KifuFile v3 = KifuFile.Parse(json.Replace("\"version\": 7", "\"version\": 3"));
+        KifuFile v3 = KifuFile.Parse(json.Replace("\"version\": 8", "\"version\": 3"));
         True(v3.MeteorHitsImmediately && !v3.IgnitesImmediately && v2.MeteorHitsImmediately, "版 3 の棋譜は、隕石が発動した時点で当たり、着弾してから炎上する決まりで再生する");
 
-        KifuFile v4 = KifuFile.Parse(json.Replace("\"version\": 7", "\"version\": 4"));
+        KifuFile v4 = KifuFile.Parse(json.Replace("\"version\": 8", "\"version\": 4"));
         True(v4.EnergyUncapped && !v4.MeteorHitsImmediately && v3.EnergyUncapped, "版 4 までの棋譜は、エナジーの上限なしで再生する");
 
-        KifuFile v5 = KifuFile.Parse(json.Replace("\"version\": 7", "\"version\": 5"));
+        KifuFile v5 = KifuFile.Parse(json.Replace("\"version\": 8", "\"version\": 5"));
         True(v5.MoveEnergy == 2 && !v5.EnergyUncapped && v4.MoveEnergy == 2, "版 5 までの討伐任務の棋譜は、移動ごとの +2 エナジーありで再生する");
         True(back.MoveEnergy == 0 && readOld.MoveEnergy == 0, "新しい棋譜・基本対戦の棋譜は、移動でエナジーが増えない");
         True(v5.OldCaptureEnergy && !v5.EnergyUncapped && v4.OldCaptureEnergy && !k.OldCaptureEnergy, "版 5 までの棋譜は、棋士戦の取った側のエナジーが半分のまま再生する");
 
-        KifuFile v6 = KifuFile.Parse(json.Replace("\"version\": 7", "\"version\": 6"));
+        KifuFile v6 = KifuFile.Parse(json.Replace("\"version\": 8", "\"version\": 6"));
         True(v6.MoveEnergy == 2 && !v6.OldCaptureEnergy, "版 6 の討伐任務の棋譜は、移動ごとの +2 エナジーあり・手下のエナジーありで再生する");
 
-        ExpectKifuError(json.Replace("\"version\": 7", "\"version\": 8"), "知らない版の棋譜を読めてしまう");
+        KifuFile v7 = KifuFile.Parse(json.Replace("\"version\": 8", "\"version\": 7"));
+        True(v7.UnbreakableWalls && v7.MoveEnergy == 0 && v6.UnbreakableWalls && !k.UnbreakableWalls && !back.UnbreakableWalls, "版 7 までの棋譜は、壁が攻撃では壊れないまま再生する");
+
+        ExpectKifuError(json.Replace("\"version\": 8", "\"version\": 9"), "知らない版の棋譜を読めてしまう");
         ExpectKifuError(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"nobody\""), "知らないボスの棋譜を読めてしまう");
         KifuFile dai = KifuFile.Parse(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"daishogun\""));
         Equal("daishogun", dai.config.boss, "大将軍の棋譜のボス");
@@ -349,7 +398,7 @@ public static partial class MatchSnapshotChecks
         }
         True(text.Contains($"HP {BossDefs.Akaoni.Hp}") && text.Contains($"上限 {BossDefs.Akaoni.CostLimit}"), "ルール説明に赤鬼王の HP・コストの上限がない");
         True(text.Contains("［この対局］"), "この対局のボスに印が付かない");
-        True(text.Contains("破壊砲 8") && text.Contains("隕石 5"), "ルール説明に魔法のダメージがない");
+        True(text.Contains("破壊砲 8") && text.Contains("隕石 5") && text.Contains("ブラックホール 1（5 秒間、0.1 秒ごと）"), "ルール説明に魔法のダメージがない");
         // 大将軍：攻撃 4 種・陣の駒・勝ちの条件が定義から出る
         foreach (BossAttackEntry a in BossDefs.Daishogun.Attacks)
         {
@@ -382,7 +431,7 @@ public static partial class MatchSnapshotChecks
             if (s.Selectable && RaidRules.IsMagicUsable(s.Id) && s.effect.PicksOwnPiece) king.Add(s.Id);
         }
         king.Sort(System.StringComparer.Ordinal);
-        Equal("Bomb,Shield,Sword,Warp,Wing", string.Join(",", king), "討伐任務で王将にかかる魔法");
+        Equal("Bomb,Bow,Shield,Sword,Warp,Wing", string.Join(",", king), "討伐任務で王将にかかる魔法");
         string rules = RulesBook.Build(new RulesSources { Boss = BossDefs.Akaoni }).Find(p => p.Title == "討伐任務").ToPlainText();
         True(rules.Contains("王将だけにかかる"), "ルール説明に、魔法が王将だけにかかることがない");
     }
@@ -390,7 +439,7 @@ public static partial class MatchSnapshotChecks
     // 討伐任務で使える魔法（RaidRules.IsMagicUsable。ファランクスは Unity 版では外した）と、編成・ダメージの表が Prototype の値のまま
     public static void CheckRaidTables()
     {
-        foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise" })
+        foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", "BlackHole" })
         {
             True(RaidRules.IsMagicUsable(id), $"{id} が討伐任務で使えない");
         }

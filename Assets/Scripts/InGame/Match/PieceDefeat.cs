@@ -15,8 +15,10 @@ public class PieceDefeat
     public bool WasInitial { get; }
     public bool WasUndead { get; }   // アンデッドだった（倒されると「成仏」の演出）
 
-    // 手下を消失で倒した・防壁を崩したときに、プレイヤーが得たエナジー（表示用。取りの分は入れない）
-    public int MinionEnergy { get; set; }
+    // この駒が倒されて player が実際に得たエナジー（上限で捨てた分は入らない。表示用：この数だけ光がゲージへ飛ぶ。BasicMoveFx）
+    private readonly int[] energyGained = new int[2];
+    public int EnergyGained(PlayerType player) => energyGained[(int)player];
+    public void AddEnergyGained(PlayerType player, int amount) => energyGained[(int)player] += amount;
 
     public PieceDefeat(GamePiece piece, DefeatKind kind, PlayerType? by, string reason)
     {

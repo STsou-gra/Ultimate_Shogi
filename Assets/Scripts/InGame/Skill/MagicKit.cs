@@ -98,6 +98,12 @@ public static class MagicKit
         return p != null && board.BossOverlap(FrontSquares(board, p)).HasValue;
     }
 
+    // 駒 p の前方 1×3 マスに、攻撃できる壁があるか（剣・ファランクスの槍）
+    public static bool FrontHasWall(GameBoard board, GamePiece p)
+    {
+        return p != null && FrontSquares(board, p).Exists(c => board.Cells.CanHitWall(c.x, c.y));
+    }
+
     // 帯状の範囲（Prototype の band。範囲を選ぶ魔法用）：
     // horizontal なら 9 筋 × 3 段（x を中央の段とする連続 3 段）、そうでなければ 3 筋 × 9 段（y を中央の筋とする連続 3 筋）。
     // 盤の端では、盤からはみ出さないように内側へずらす。
@@ -175,6 +181,46 @@ public static class MagicKit
         foreach (Vector2Int c in BombLandingSquares(p))
         {
             if (KingSquares(board, SquareArea(c.x, c.y, 1)).Count == 0) result.Add(c);
+        }
+        return result;
+    }
+
+    // 駒 p が弓矢で (x, y) を狙えるか：p から見えるマス（PieceRules.IsInView）にいる、王将以外の相手の駒。
+    // 魔法「壁」も狙える（耐久 -1）。討伐任務では、ボスのマスも狙える。防壁に守られた駒は狙えない（防壁は狙える。狙撃と同じ）。
+    // 途中に駒・壁があっても狙えるが、矢はそれに当たる（BowHitAt）。途中で王将・守られた駒に当たるときは狙えない
+    public static bool CanBowHit(GameBoard board, GamePiece p, int x, int y)
+    {
+        if (p == null || !BoardCells.InBounds(x, y) || !PieceRules.IsInView(p.player, p.X, x)) return false;
+        GamePiece q = board.GetPieceAt(x, y);
+        if (!board.BossAt(x, y) && !board.Cells.CanHitWall(x, y) && (q == null || q.player == p.player)) return false;
+        Vector2Int at = BowHitAt(board, p, x, y);
+        if (board.BossAt(at.x, at.y)) return true;
+        if (board.Cells.IsWall(at.x, at.y)) return board.Cells.CanHitWall(at.x, at.y);
+        GamePiece hit = board.GetPieceAt(at.x, at.y);
+        return hit != null && hit.type != PieceType.King && !(hit.player != p.player && board.IsShieldedByWall(at.x, at.y));
+    }
+
+    // 駒 p が (x, y) を狙って射た矢が当たるマス：軌道（PieceRules.ArrowPath）の上でいちばん手前の、敵味方の駒・壁・ボスのマス。
+    // 途中に何もなければ (x, y)
+    public static Vector2Int BowHitAt(GameBoard board, GamePiece p, int x, int y)
+    {
+        foreach (MatchSquare c in PieceRules.ArrowPath(p.X, p.Y, x, y))
+        {
+            if (board.BossAt(c.x, c.y) || board.Cells.IsWall(c.x, c.y) || board.GetPieceAt(c.x, c.y) != null) return c;
+        }
+        return new Vector2Int(x, y);
+    }
+
+    // 駒 p が弓矢で狙えるマス（盤の x → y の順）。空なら、その駒では弓矢を使えない
+    public static List<Vector2Int> BowTargets(GameBoard board, GamePiece p)
+    {
+        List<Vector2Int> result = new List<Vector2Int>();
+        for (int x = 0; x < BoardCells.Size; x++)
+        {
+            for (int y = 0; y < BoardCells.Size; y++)
+            {
+                if (CanBowHit(board, p, x, y)) result.Add(new Vector2Int(x, y));
+            }
         }
         return result;
     }

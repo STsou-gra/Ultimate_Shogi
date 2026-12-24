@@ -120,6 +120,7 @@ public class SnapshotCell
     public int burnUntil = -1;     // 炎上が終わるターン（合戦将棋型は対局の時間 clockTime の tick。炎上中でなければ -1）
     public int trap = -1;          // 落とし穴の持ち主（(int)PlayerType。なければ -1）
     public int wall = -1;          // 壁を建てた側（(int)PlayerType。壁でなければ -1）
+    public int wallHp;             // 壁の残りの耐久（壁でなければ 0。0 の壁は傷がないものとして扱う：WallHpLeft）
     public int igniteAt;           // 着火の予定（合戦将棋型の隕石。BoardCell.IgniteAt）：炎上し始める clockTime（なければ 0）
     public int igniteUntil;        // 〃：そのときの炎上の期限
 
@@ -129,6 +130,14 @@ public class SnapshotCell
     public bool IsBurning => state == CellState.Burning;
     public bool HasTrap => trap >= 0;
     public bool IsHazard => IsBurning || HasTrap;
+    public int WallHpLeft => !IsWall ? 0 : wallHp > 0 ? System.Math.Min(wallHp, MatchConfig.WallHp) : MatchConfig.WallHp;
+
+    // 壁をなくす（ClearWall のあとの state は呼び出し側で決める）
+    public void ClearWall()
+    {
+        wall = -1;
+        wallHp = 0;
+    }
 
     public SnapshotCell Clone()
     {
@@ -137,7 +146,7 @@ public class SnapshotCell
 
     public string Describe()
     {
-        if (IsWall) return $"壁（{(wall == 0 ? "先手" : "後手")}）";
+        if (IsWall) return $"壁（{(wall == 0 ? "先手" : "後手")}・耐久{WallHpLeft}）";
         string s = state == CellState.Broken ? "破壊" : state == CellState.Burning ? $"炎上（第{burnUntil}ターンまで）" : "通常";
         if (igniteAt > 0) s += $"・着火の予定（{igniteAt} → {igniteUntil}）";
         return HasTrap ? $"{s}・落とし穴（{(trap == 0 ? "先手" : "後手")}）" : s;
@@ -195,6 +204,8 @@ public class BoardSnapshot
     public int meteorImpactTicks;
     // 落下中の隕石（MatchState.Meteors）
     public List<MeteorStrike> meteors = new List<MeteorStrike>();
+    // 開いているブラックホール（MatchState.BlackHoles）
+    public List<BlackHoleField> blackHoles = new List<BlackHoleField>();
     // 合戦将棋型：隕石を発動してから炎上し始めるまでの tick（MatchPolicy.MeteorIgniteTicks。0 = すぐ炎上する：本将棋型・Prototype・版 2 までの棋譜）
     public int meteorIgniteTicks;
     // エナジーの上限（EnergyState.Max。0 = 上限なし：Prototype・版 4 までの棋譜）
@@ -203,6 +214,8 @@ public class BoardSnapshot
     public int moveEnergy;
     // 棋士戦でも取った側のエナジーが駒の価値の半分で、ボスの手下はエナジーなしの決まりか（MatchPolicy.OldCaptureEnergy。版 5 までの棋譜）
     public bool oldCaptureEnergy;
+    // 壁が攻撃では壊れない決まりか（MatchPolicy.UnbreakableWalls。版 7 までの棋譜）
+    public bool unbreakableWalls;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);
@@ -381,6 +394,9 @@ public class BoardSnapshot
         return c != null && c.IsBroken;
     }
 
+    // (x, y) に入った駒が、開いているブラックホールに飲み込まれるか（BoardCells.InBlackHole。王将は飲み込まれない）
+    public bool InBlackHole(int x, int y) => blackHoles != null && blackHoles.Count > 0 && blackHoles.Exists(f => f.Covers(x, y));
+
     public bool IsHazard(int x, int y)
     {
         SnapshotCell c = Cell(x, y);
@@ -391,6 +407,24 @@ public class BoardSnapshot
     {
         SnapshotCell c = Cell(x, y);
         return c != null && c.IsWall;
+    }
+
+    // 攻撃できる壁か（BoardCells.CanHitWall）
+    public bool CanHitWall(int x, int y)
+    {
+        return !unbreakableWalls && IsWall(x, y);
+    }
+
+    // 壁を 1 回攻撃する（BoardCells.HitWall。敵味方問わず耐久 -damage、0 で通常のマスに戻る）。崩れたら true
+    public bool HitWall(int x, int y, int damage = 1)
+    {
+        if (!CanHitWall(x, y)) return false;
+        SnapshotCell c = Cell(x, y);
+        c.wallHp = c.WallHpLeft - damage;
+        if (c.wallHp > 0) return false;
+        c.state = CellState.Normal;
+        c.ClearWall();
+        return true;
     }
 
     // 防壁の後ろの守り（討伐任務。WallRules.IsShielded）：(x, y) のボスの席の駒が、同じ筋で手前にある防壁に守られているか。
@@ -416,6 +450,20 @@ public class BoardSnapshot
     public bool IsBlockedFor(SnapshotPiece p, int x, int y)
     {
         return IsWall(x, y) || ((IsBroken(x, y) || boss.IsSky(x, y)) && !(p != null && p.HasWing));
+    }
+
+    // 駒 p が (x, y) の壁へ動いて攻撃できるか（PieceRules.CanAttackWall と同じ）
+    public bool CanAttackWall(SnapshotPiece p, int x, int y)
+    {
+        return CanHitWall(x, y) && !IsSkyFor(p, x, y);
+    }
+
+    // 駒 p の (x, y) への移動が、壁への攻撃になるか（巨人は先頭の 1 列に壁があるか。GameSystem.AttacksWall と同じ）
+    public bool MoveAttacksWall(SnapshotPiece p, int x, int y)
+    {
+        if (p == null || unbreakableWalls) return false;
+        if (!p.IsGiant) return CanHitWall(x, y);
+        return GiantRules.FrontRowAt(p.Owner, new MatchSquare(x, y)).Exists(c => CanHitWall(c.x, c.y));
     }
 
     // 駒 p が入れない空のマスか（空は翼状態の駒だけが入れる）
@@ -555,6 +603,7 @@ public class BoardSnapshot
         s.grid = null;
         s.counters = null; // 反撃の予定は 1 つの行動の中だけ（行動と行動のあいだには残らない）
         s.meteors = MeteorStrike.CloneAll(meteors);
+        s.blackHoles = BlackHoleField.CloneAll(blackHoles);
         s.boss = boss != null ? boss.Clone() : new BossState();
         s.raid = raid != null ? raid.Clone() : new RaidState();
         s.bossEffectActive = false;
@@ -578,6 +627,7 @@ public class BoardSnapshot
             if (s == null || s.version > CurrentVersion) return null;
             s.grid = null;
             if (s.meteors == null) s.meteors = new List<MeteorStrike>();
+            if (s.blackHoles == null) s.blackHoles = new List<BlackHoleField>();
             if (s.boss == null) s.boss = new BossState();
             if (s.boss.ai == null) s.boss.ai = new BossAiState();
             if (s.boss.ai.cells == null) s.boss.ai.cells = new List<MatchSquare>();
@@ -616,6 +666,7 @@ public class BoardSnapshot
         Same(d, "戦闘型", ruleset, other.ruleset);
         Same(d, "時間（tick / 対局の時間）", $"{clockTick}/{clockTime}", $"{other.clockTick}/{other.clockTime}");
         Same(d, "落下中の隕石", string.Join(" ", meteors), string.Join(" ", other.meteors));
+        Same(d, "ブラックホール", string.Join(" ", blackHoles), string.Join(" ", other.blackHoles));
         Same(d, "終局", gameOver, other.gameOver);
         Same(d, "勝者", winner, other.winner);
         Same(d, "モード", mode, other.mode);
@@ -629,7 +680,7 @@ public class BoardSnapshot
                 string a = PieceKey(At(x, y), all), b = PieceKey(other.At(x, y), all);
                 if (a != b) d.Add($"({x}, {y}) の駒: {Describe(At(x, y))} ／ {Describe(other.At(x, y))}");
                 SnapshotCell ca = Cell(x, y), cb = other.Cell(x, y);
-                if (ca.state != cb.state || ca.trap != cb.trap || (ca.IsWall && ca.wall != cb.wall) || (ca.IsBurning && ca.burnUntil != cb.burnUntil)
+                if (ca.state != cb.state || ca.trap != cb.trap || (ca.IsWall && (ca.wall != cb.wall || ca.WallHpLeft != cb.WallHpLeft)) || (ca.IsBurning && ca.burnUntil != cb.burnUntil)
                     || ca.igniteAt != cb.igniteAt || ca.igniteUntil != cb.igniteUntil)
                 {
                     d.Add($"({x}, {y}) のマス: {ca.Describe()} ／ {cb.Describe()}");

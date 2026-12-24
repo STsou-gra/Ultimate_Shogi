@@ -352,6 +352,7 @@ public class TimeStopView : MonoBehaviour
                     {
                         case TimeStopCellEffect.Trap: text = "穴"; color = Hex(0x7e57c2); break;
                         case TimeStopCellEffect.Wall: text = "壁"; color = Hex(0xa1887f); break;
+                        case TimeStopCellEffect.WallHit: text = "撃"; color = Hex(0xa1887f); break;
                         case TimeStopCellEffect.Break: text = "壊"; color = Hex(0x8d6e63); break;
                         default: text = "炎"; color = Hex(0xff6d00); break;
                     }

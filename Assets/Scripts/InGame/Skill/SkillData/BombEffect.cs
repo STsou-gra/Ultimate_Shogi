@@ -73,6 +73,7 @@ public class BombEffect : SkillEffect
     if (tl == null)
     {
       foreach (GamePiece q in victims) system.VanishPiece(q, Reason);
+      system.HitWallCells(area, Reason);
       return;
     }
 
@@ -95,6 +96,7 @@ public class BombEffect : SkillEffect
       if (tl.Vanish(q, Reason, new Vector2Int(System.Math.Sign(pos.x - at.x), System.Math.Sign(pos.y - at.y)))) lost[(int)owner]++;
     }
     tl.HitBoss(area); // 討伐任務：3×3 がボスに重なれば当たる
+    tl.HitWalls(area, Reason); // 範囲の壁は 1 回ずつ攻撃を受ける
     tl.Wait(0.5f);
     foreach (Vector2Int c in chain) system.Explode(c.x, c.y, tl.Time);
 

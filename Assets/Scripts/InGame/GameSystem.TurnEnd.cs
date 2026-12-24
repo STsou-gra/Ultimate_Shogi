@@ -84,6 +84,8 @@ public partial class GameSystem
                 FlushScheduledFx();
                 UpdateActivePlayerSkillUI();
                 if (ResolveKingLoss()) return; // 自動行動で王将を取った・巻き込んだ
+                // 開いているブラックホールに入った駒は、次の自動行動の前に飲み込まれる
+                if (SwallowOpenHoles()) await Awaitable.WaitForSecondsAsync(MagicFx.BlackHolePullTime, destroyCancellationToken);
             }
         }
         catch (System.OperationCanceledException)

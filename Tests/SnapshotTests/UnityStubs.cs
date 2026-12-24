@@ -72,6 +72,15 @@ public class GamePiece
     public bool CanMove(int toX, int toY)
     {
         if (PieceRules.IsBlockedFor(Cells, this, toX, toY)) return false; // 本体の GamePiece.CanMove と同じ（破壊マス・壁。翼の駒は破壊マスに入れる）
+        return CanMoveByPattern(toX, toY);
+    }
+    // 本体の GamePiece.CanAttackWall と同じ
+    public bool CanAttackWall(int toX, int toY)
+    {
+        return PieceRules.CanAttackWall(Cells, this, toX, toY) && CanMoveByPattern(toX, toY);
+    }
+    bool CanMoveByPattern(int toX, int toY)
+    {
         OracleBase o = Oracles.Make(type);
         o.X = X; o.Y = Y; o.player = player; o.isPromoted = isPromoted;
         return o.CanMoveByPattern(toX, toY);

@@ -200,6 +200,8 @@ public partial class GameSystem
         public double NextRandom() => sys.match.Rng.Next();
 
         public bool IsBlocked(int x, int y) => sys.Cells != null && sys.Cells.IsBlocked(x, y);
+        public bool CanHitWall(int x, int y) => sys.Cells != null && sys.Cells.CanHitWall(x, y);
+        public void HitWallCell(int x, int y, string by) => sys.HitWallCell(x, y, by);
         public bool IsHazard(int x, int y) => sys.Cells != null && sys.Cells.IsHazard(x, y);
 
         public bool IsPlainCell(int x, int y)
@@ -267,6 +269,7 @@ public partial class GameSystem
         public void SetFloorCells(bool[] open)
         {
             sys.match.Meteors.Clear(); // 前の階層に落ちてくる途中だった隕石は消える
+            sys.match.BlackHoles.Clear();
             if (sys.Cells == null) return;
             List<CellSnapshot> list = new List<CellSnapshot>();
             for (int x = 0; x < BoardCells.Size; x++)
@@ -364,6 +367,7 @@ public partial class GameSystem
                 Debug.Log($"[Boss] 王将がボスの攻撃を受けた（HP {Mathf.Max(0, e.Max - e.Hits)} / {e.Max}）");
                 break;
             case BossEventType.Damaged:
+                if (e.Source.magic == RaidRules.BlackHoleId && e.Hp % 10 != 0) break; // 0.1 秒ごとに当たるので、10 ごとに出す
                 Debug.Log($"[Boss] {boss}に {e.Amount} ダメージ（{RaidRules.HitLabel(e.Source)}。HP {e.Hp} / {e.MaxHp}）");
                 break;
             case BossEventType.Defeated:

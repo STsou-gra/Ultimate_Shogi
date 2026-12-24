@@ -6,19 +6,20 @@ using DG.Tweening;
 // view/skillFx.js の pitfall.cast・pitfall.set・wall.cast・wall.set・sword.slash、view/fx.js の magicCircle・implode・shards・slash）
 //
 //  発動     … 対象のマスに魔法陣（GameSystem がこのあとカットインを出す）
-//  盾       … 魔法陣・光の粒・「盾！」。水色のバリアは GameTickEffects が駒に重ねて出す
-//  盾が割れる … 破片・衝撃波・閃光・画面シェイク・「GUARD!」。取ろうとして動いた駒はバリアにぶつかって跳ね返る
-//  カウンター … 「カウンター！」・取りを無効にして「COUNTER!」・「反撃！」（MagicFx.Counter.cs）。赤橙の輪は GameTickEffects
+//  盾       … 魔法陣・光の粒。水色のバリアは GameTickEffects が駒に重ねて出す
+//  盾が割れる … 破片・衝撃波・閃光・画面シェイク。取ろうとして動いた駒はバリアにぶつかって跳ね返る
+//  カウンター … 赤橙の光の粒・衝撃波（MagicFx.Counter.cs）。赤橙の輪は GameTickEffects
 //  剣       … 駒が構えて弾む → 前方へ三日月形の斬撃の弧（刃先から火花）→ 閃光・シェイク・範囲の駒に火花
-//  落とし穴 … 魔法陣に闇の粒が吸い込まれる → 穴が開く（衝撃波・土くれ・「落とし穴 設置！」。穴の見た目は BoardCellView）
-//  壁       … 魔法陣から土煙が立ち上る → 壁がせり上がる（衝撃波・石くれ・シェイク・「壁 建造！」。石積みの壁の見た目は BoardCellView）
-//  ファランクス … 魔法陣・衝撃波・「ファランクス！」。槍のマーカーは GameTickEffects。自動行動では槍が弾む → 前進 → 槍の突き
-//  隕石     … 落下予告（範囲が赤く明滅）→ 斜め上から光の尾を引いて落下 → 着弾（爆発・閃光・衝撃波・土くれ・「隕石落下!!」）
-//  破壊砲   … 充填（範囲が明滅・発射口に光が集まる）→ 盤の端から端へ極太の破壊光線 →「破壊!!」
+//  落とし穴 … 魔法陣に闇の粒が吸い込まれる → 穴が開く（衝撃波・土くれ。穴の見た目は BoardCellView）
+//  壁       … 魔法陣から土煙が立ち上る → 壁がせり上がる（衝撃波・石くれ・シェイク。石積みの壁の見た目は BoardCellView）
+//  ファランクス … 魔法陣・衝撃波。槍のマーカーは GameTickEffects。自動行動では槍が弾む → 前進 → 槍の突き
+//  隕石     … 落下予告（範囲が赤く明滅）→ 斜め上から光の尾を引いて落下 → 着弾（爆発・閃光・衝撃波・土くれ）
+//  破壊砲   … 充填（範囲が明滅・発射口に光が集まる）→ 盤の端から端へ極太の破壊光線
 //  天変地異・世界の終わり（超常魔法）… MagicFx.Transcendent.cs
 //  アンデッド・パラダイス（超常魔法）… MagicFx.Undead.cs
-//  消失のポップアップ（「炎上！」「落とし穴！」など。理由ごとの色）… MagicFx.Vanish.cs
+//  消失した駒（ブラックホール・成仏・王将の消失）… MagicFx.Vanish.cs
 //  魔力の火花・ワープ・ボム … MagicFx.Normal.cs
+//  魔法の名前や結果の大きな文字（Prototype の「隕石落下!!」「GUARD!」など）は出さない（2026-12-23。名前は発動のカットインで分かる）
 //
 // 盤面のデータはすぐ変わるので、見た目は SkillContext.Timeline の時刻（発動からの秒数）に合わせて再生する。
 // シーンに置かなくても GameSystem が自動で追加する
@@ -135,7 +136,6 @@ public partial class MagicFx : MonoBehaviour
         burst.count = 24; burst.colors = new[] { ShieldColor, ShieldLightColor, Color.white };
         burst.speed = 180f * PX; burst.life = 0.6f; burst.size = 0.2f;
         fx.Burst(pos, burst);
-        PopText("盾！", pos + ScreenUp * (36f * PX), 36f, Color.white, ShieldColor, Hex(0x01303f), 40f, 0.9f);
     }
 
     // 盾が取りを防いで割れた（攻撃が届く info.Delay 秒後に割れる。バリアはそれまで残す）
@@ -156,7 +156,6 @@ public partial class MagicFx : MonoBehaviour
             fx.Shockwave(pos, ShieldColor, 2.2f, 0.4f);
             if (newPieceFx != null) newPieceFx.Flash(ShieldColor, 0.2f, 0.2f);
             fx.Shake(8f, 0.25f);
-            PopText("GUARD!", pos + ScreenUp * (34f * PX), 42f, Color.white, ShieldColor, Hex(0x01303f), 40f, 0.9f);
         });
     }
 
@@ -366,7 +365,7 @@ public partial class MagicFx : MonoBehaviour
         });
     }
 
-    // 穴が開く（衝撃波・土くれ・「落とし穴 設置！」）
+    // 穴が開く（衝撃波・土くれ）
     public void PitfallSet(Vector2Int cell, PlayerType owner, float time)
     {
         At(time, () =>
@@ -378,7 +377,6 @@ public partial class MagicFx : MonoBehaviour
             burst.speed = 150f * PX; burst.life = 0.6f; burst.size = 0.22f; burst.gravity = 380f * PX;
             fx.Burst(pos, burst);
             fx.Shake(4f, 0.2f);
-            PopText("落とし穴 設置！", pos + ScreenUp * (36f * PX), 30f, Color.white, Hex(0xb388ff), Hex(0x1a0033), 40f, 0.9f);
         });
     }
 
@@ -400,7 +398,7 @@ public partial class MagicFx : MonoBehaviour
         });
     }
 
-    // 壁が建つ（衝撃波・石くれ・画面シェイク・「壁 建造！」）
+    // 壁が建つ（衝撃波・石くれ・画面シェイク）
     public void WallSet(Vector2Int cell, PlayerType owner, float time)
     {
         At(time, () =>
@@ -412,7 +410,6 @@ public partial class MagicFx : MonoBehaviour
             burst.speed = 170f * PX; burst.life = 0.6f; burst.size = 0.24f; burst.gravity = 420f * PX;
             fx.Burst(pos - ScreenUp * (18f * PX), burst);
             fx.Shake(7f, 0.25f);
-            PopText("壁 建造！", pos + ScreenUp * (36f * PX), 30f, Color.white, Hex(0xd7ccc8), Hex(0x3e2723), 40f, 0.9f);
         });
     }
 
@@ -431,10 +428,9 @@ public partial class MagicFx : MonoBehaviour
         burst.count = 28; burst.colors = new[] { PhalanxColor, Hex(0xffe082), Color.white };
         burst.speed = 200f * PX; burst.life = 0.6f; burst.size = 0.2f;
         fx.Burst(pos, burst);
-        PopText("ファランクス！", pos + ScreenUp * (40f * PX), 32f, Color.white, PhalanxColor, Hex(0x2a1a00), 40f, 0.9f);
     }
 
-    // 駒が翼状態になった（Prototype の events.js の wingGiven）：魔法陣・光の粒・羽が舞い上がる・「翼！」。
+    // 駒が翼状態になった（Prototype の events.js の wingGiven）：魔法陣・光の粒・羽が舞い上がる。
     // 翼が小さく出て広がるのは GameTickEffects（翼が現れてからの時間で大きさを変える）
     void OnWingGiven(GamePiece piece)
     {
@@ -459,7 +455,6 @@ public partial class MagicFx : MonoBehaviour
             Vector3 at = pos + right * (Random.Range(-26f, 26f) * PX) - ScreenUp * (Random.Range(-6f, 20f) * PX);
             fx.Particle(at, o);
         }
-        PopText("翼！", pos + ScreenUp * (36f * PX), 36f, Color.white, WingColor, Hex(0x33691e), 40f, 0.9f);
     }
 
     // 自動行動の始まり：駒の足元に衝撃波、槍のマーカーが弾む
@@ -605,7 +600,6 @@ public partial class MagicFx : MonoBehaviour
             foreach (SpriteRenderer sr in hotCells) sr.color = WithAlpha(Hex(0xff6d00), 0.7f * a);
         }).SetLink(hot.gameObject).OnComplete(() => { if (hot != null) Destroy(hot.gameObject); });
 
-        PopText("隕石落下!!", pos + ScreenUp * (20f * PX), 76f, Hex(0xfff59d), Hex(0xd50000), Hex(0x2a0000), 40f, 1.1f);
     }
 
     // 隕石の落下（斜め上から光の尾を引き、拡大しながら target へ落ちる）。終わったら onEnd（着弾したら true ／ 予定が消えて落ちなかったら false）
@@ -773,17 +767,6 @@ public partial class MagicFx : MonoBehaviour
         At(time + 0.3f, () =>
         {
             if (newPieceFx != null) newPieceFx.Flash(CannonColor, 0.4f, 0.9f);
-        });
-    }
-
-    // 3. 撃ち終わり：「破壊!!」
-    public void CannonDone(List<Vector2Int> cells, PlayerType owner, float time)
-    {
-        CannonGeometry g = Cannon(cells, owner);
-        At(time, () =>
-        {
-            Vector3 center = BoardWorld(g.Pt((g.A0 + g.A1) * 0.5f, g.Mid));
-            PopText("破壊!!", center, 84f, Color.white, Hex(0x00b8d4), Hex(0x001a20), 40f, 1.1f);
         });
     }
 

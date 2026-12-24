@@ -270,11 +270,14 @@ public static partial class BoardSimulator
     {
         if (!BoardCells.InBounds(x, y)) return false;
         if (p.IsGiant) return GiantMoves(s, p).Contains(new MatchSquare(x, y)); // 巨人：前へまっすぐ 1〜5 マス（移動先は先頭の 1 列の中央）
-        // 駒の動き（GamePiece.CanMove：破壊マス・壁には行けない。翼状態の駒は破壊マスには行ける）
-        if (s.IsBlockedFor(p, x, y)) return false;
+        // 駒の動き（GamePiece.CanMove：破壊マス・壁には行けない。翼状態の駒は破壊マスには行ける）。
+        // 壁のマスは、攻撃として選べる（GamePiece.CanAttackWall。耐久が 1 減り、元のマスへ跳ね返る）
+        bool wall = s.CanAttackWall(p, x, y);
+        if (!wall && s.IsBlockedFor(p, x, y)) return false;
         if (!PieceMoves.CanMoveByPattern(p.type, p.Owner, p.promoted, x - p.x, y - p.y)) return false;
         // 通り道（桂馬以外）：途中の駒・破壊マス・壁・炎上・落とし穴（翼の駒は壁以外と火薬を通り抜ける）
         if (p.type != PieceType.Knight && IsPathBlocked(s.Grid, s, p, p.x, p.y, x, y)) return false;
+        if (wall) return true;
         // 討伐任務：ボスのマスには入れる（入ると攻撃して跳ね返る）
         if (s.BossAt(x, y)) return true;
         // 移動先：空き・相手の駒・火薬（自分の火薬にも入れる。鳥は味方の火薬には入れない。PieceRules.CanLandOn）
@@ -300,7 +303,8 @@ public static partial class BoardSimulator
                 return q.owner == p.owner ? GiantRules.Occupant.Own : GiantRules.Occupant.Enemy;
             },
             (x, y) => s.IsBlockedFor(p, x, y),
-            (x, y) => s.IsHazard(x, y));
+            (x, y) => s.IsHazard(x, y),
+            (x, y) => s.CanAttackWall(p, x, y));
     }
 
     // 走り駒の通り道（GameHelper.IsPathBlocked と同じ）：移動先の手前までに駒・破壊マス・炎上・落とし穴があれば通れない。
@@ -438,8 +442,9 @@ public static partial class BoardSimulator
             for (int y = 0; y < BoardCells.Size; y++)
             {
                 SnapshotPiece q = s.At(x, y);
+                if (s.CanHitWall(x, y)) targets.Add(new MatchSquare(x, y)); // 魔法「壁」も撃てる（耐久 -1）
                 // 討伐任務：防壁に守られた駒は撃てない（防壁は撃てる）
-                if (q != null && q.owner != p.owner && q.type != PieceType.King && !s.IsShieldedByWall(x, y)) targets.Add(new MatchSquare(x, y));
+                else if (q != null && q.owner != p.owner && q.type != PieceType.King && !s.IsShieldedByWall(x, y)) targets.Add(new MatchSquare(x, y));
             }
         }
         // 討伐任務：ボスのマスも撃てる
@@ -628,6 +633,14 @@ public static partial class BoardSimulator
             p.moveCount++;
             return;
         }
+        if (s.CanHitWall(x, y))
+        {
+            // 魔法「壁」のマスへの移動は攻撃。壁の耐久を 1 減らして、元のマスへ跳ね返る（防壁と同じく、移動として数え、攻撃したマスが敵陣なら成る）
+            s.HitWall(x, y);
+            if (promote) p.promoted = true;
+            p.moveCount++;
+            return;
+        }
         SnapshotPiece target = s.At(x, y);
         if (target != null && target != p && target.owner != p.owner && target.IsWallPiece)
         {
@@ -683,9 +696,11 @@ public static partial class BoardSimulator
         List<SnapshotPiece> occupants = PiecesIn(s, row);
         // 討伐任務：先頭の 1 列に防壁があれば、どれも攻撃して跳ね返る（移動として数える）
         List<SnapshotPiece> walls = occupants.FindAll(q => q.owner != p.owner && q.IsWallPiece);
-        if (walls.Count > 0)
+        bool cellWalls = row.Exists(c => s.CanHitWall(c.x, c.y)); // 魔法「壁」も同じ（一撃で崩す）
+        if (walls.Count > 0 || cellWalls)
         {
             foreach (SnapshotPiece w in walls) HitWall(s, w);
+            foreach (MatchSquare c in row) s.HitWall(c.x, c.y, GiantRules.WallDamage); // 巨人は壁を一撃で崩す
             p.moveCount++;
             return;
         }
@@ -789,6 +804,11 @@ public static partial class BoardSimulator
             DamageBoss(s, BossHit.Snipe, new MatchSquare(x, y)); // 討伐任務：ボスを撃つ
             return;
         }
+        if (s.CanHitWall(x, y))
+        {
+            s.HitWall(x, y);
+            return;
+        }
         SnapshotPiece target = s.At(x, y);
         if (target == null) return;
         if (PieceRules.IsExplosive(target.type)) Explode(s, x, y, null);
@@ -859,6 +879,12 @@ public static partial class BoardSimulator
             if (Step(s, c, x, hitY) == true && s.Contains(c) && CanPromote(c, fromX, c.x)) c.promoted = true;
         }
         s.counters = null;
+    }
+
+    // 範囲 cells の魔法「壁」を 1 回ずつ攻撃する（GameSystem.HitWallCells と同じ。敵味方問わず耐久 -1）
+    static void HitWallCells(BoardSnapshot s, List<MatchSquare> cells)
+    {
+        foreach (MatchSquare c in cells) s.HitWall(c.x, c.y);
     }
 
     // 防壁がプレイヤーの攻撃を受けた（討伐任務。GameSystem.HitWall と同じ。Prototype の effects.js の hitWall）：何で当てても 1 回につき
@@ -932,6 +958,7 @@ public static partial class BoardSimulator
         }
         // 討伐任務：範囲がボスに重なれば、1 回の爆発につき 1 回ダメージ
         if (s.HasBoss) HitBossCells(s, SquareArea(cx, cy, r), BossHit.Explosion);
+        HitWallCells(s, SquareArea(cx, cy, r)); // 範囲の壁は 1 回ずつ攻撃を受ける
         foreach (MatchSquare c in chain) Explode(s, c.x, c.y, null);
     }
 
@@ -984,6 +1011,7 @@ public static partial class BoardSimulator
             if (s.timeStopRemaining <= 0) EndTimeStop(s, endsTurn);
             return;
         }
+        SwallowOpenHoles(s); // 開いているブラックホールの範囲に入った駒・できた炎上などは、行動のあとに飲み込まれる
         if (!endsTurn)
         {
             if (s.skillsKnown) CheckTranscendentUnlock(s); // 手番を続ける行動のあとも解放を判定する
@@ -1007,6 +1035,7 @@ public static partial class BoardSimulator
             p.pendingPromote = false;
         }
         if (ResolveKingLoss(s)) return;
+        SwallowOpenHoles(s); // 止まっていた間に入った駒を飲み込む
         if (endsTurn) NextState(s);
         else if (s.skillsKnown) CheckTranscendentUnlock(s);
     }

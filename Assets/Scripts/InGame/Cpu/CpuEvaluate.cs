@@ -113,7 +113,7 @@ public static class CpuEvaluate
             {
                 for (int y = 0; y < BoardCells.Size; y++)
                 {
-                    if (!BoardSimulator.CanMoveTo(s, p, x, y)) continue;
+                    if (!BoardSimulator.CanMoveTo(s, p, x, y) || s.MoveAttacksWall(p, x, y)) continue; // 壁への攻撃（動けない）は、動ける手に数えない
                     n++;
                     if (!p.IsGiant)
                     {

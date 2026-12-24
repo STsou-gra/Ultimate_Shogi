@@ -5,7 +5,7 @@ using UnityEngine;
 // 持ち主の手番の行動のあと・手番交代の前に、ファランクス状態の駒を盤の奥（相手の陣地側）にいる駒から順に動かす。
 //  1. 1 マス前進する。盤外・破壊マス・壁・駒（味方・相手とも）で塞がっていたら前進しない。
 //     炎上・落とし穴のマスなら入って消失、火薬なら爆発（SpecialContext.Step）。敵陣に入る・出ると成る
-//  2. 生き残っていれば（前進したかどうかに関係なく）前方 1×3 マスの相手の駒を取る（盾は有効。相手の火薬は爆発）
+//  2. 生き残っていれば（前進したかどうかに関係なく）前方 1×3 マスの相手の駒を取る（盾は有効。相手の火薬は爆発）。壁があれば耐久を 1 減らす
 // 盾が割れてもファランクス状態は続く。取られて持ち駒になると解除される（駒の GameObject ごと消える）
 // 1 体の行動が終わるたびに、カウンターの反撃を処理する（槍の取りがカウンターに無効にされたら反撃される。Prototype の phalanxAct の resolveCounters）
 public class PhalanxAdvance : TurnEndAction
@@ -119,7 +119,7 @@ public class PhalanxAdvance : TurnEndAction
             context.GameSystem.HitBossCells(MagicKit.FrontSquares(context.Board, p), BossHit.Phalanx);
         }
         List<GamePiece> targets = MagicKit.FrontEnemies(context.Board, p);
-        if (targets.Count == 0) return;
+        if (targets.Count == 0 && !MagicKit.FrontHasWall(context.Board, p)) return;
 
         if (context.Fx != null) context.Fx.PhalanxThrust(p, targets, tl.Time);
         tl.Wait(ThrustTime);
@@ -139,6 +139,8 @@ public class PhalanxAdvance : TurnEndAction
         {
             if (tl.IsAlive(q) && SpecialContext.IsExplosive(q)) tl.Explode(q.X, q.Y);
         }
+        // 前方 1×3 の壁も突く（爆発に巻き込まれて自分が消えたら突かない）
+        if (tl.IsAlive(p)) tl.HitWalls(MagicKit.FrontSquares(context.Board, p), "ファランクスの槍");
         tl.Wait(0.2f);
     }
 }

@@ -374,15 +374,21 @@ public static class RaidRules
     // 隕石の魔法の Id（着弾は発動のあとなので、ダメージの種類をここから作る）
     public const string MeteorId = "Meteor";
 
-    // 魔法のダメージ（魔法の Id = SkillDefinition.Id。ボスに効かない魔法は 0）：剣 2・ボム 3・隕石 5・破壊砲 8
+    // ブラックホールの魔法の Id（ダメージは発動のあと毎 tick の処理で与えるので、種類をここから作る）
+    public const string BlackHoleId = "BlackHole";
+
+    // 魔法のダメージ（魔法の Id = SkillDefinition.Id。ボスに効かない魔法は 0）：剣 2・ボム 3・弓矢 2・隕石 5・破壊砲 8・
+    // ブラックホール 1（MatchConfig.BlackHoleHitSec ごと。ほかの魔法は 1 回だけ）
     public static int MagicBossDamage(string skillId)
     {
         switch (skillId)
         {
             case "Sword": return 2;
             case "Bomb": return 3;
+            case "Bow": return SnipeBossDamage; // 弓矢は狙撃と同じ
             case MeteorId: return 5;
             case "Cannon": return 8;
+            case BlackHoleId: return 1;
             default: return 0;
         }
     }
@@ -437,12 +443,12 @@ public static class RaidRules
 
     // Prototype の定義の modes：盾・壁・剣・ワープ・ボム・翼・ファランクス・隕石・破壊砲と、超常魔法の停止世界・アンデッド・パラダイス
     // （魔力の火花は動作確認用。編成では選べない）。落とし穴・カウンター・天変地異・世界の終わりは使えない。
-    // Unity にしかない魔法（2回行動・駒入替・爆発・王将複製）も使えない。
+    // Unity にしかない魔法のうち、2回行動・駒入替・爆発・王将複製も使えない（弓矢と超常魔法のブラックホールは使える）。
     // Prototype と違い、ファランクスは外す：討伐任務の魔法は王将だけにかかり（GameModeDef.MagicTargetsKingOnly）、
     // ファランクスは王将以外の盾の駒にしかかけられないので、使える場面がない
     static readonly HashSet<string> RaidMagicIds = new HashSet<string>
     {
-        "Shield", "Wall", "Sword", "Warp", "Bomb", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", "TestSpark",
+        "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", BlackHoleId, "TestSpark",
     };
 
     public static bool IsMagicUsable(string skillId)

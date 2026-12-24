@@ -2,17 +2,15 @@ using UnityEngine;
 
 // 通常魔法「カウンター」の演出（Prototype の view/events.js の counterGiven・counterGuard・counterStrike と pieceView.js の counter）。MagicFx の続き（partial）
 //
-//  カウンター状態になる … 魔法陣・赤橙の光の粒・「カウンター！」。駒を囲んで回る赤橙の輪は GameTickEffects が出す
-//  取りを無効にした   … 赤橙の衝撃波・光の粒・閃光・画面シェイク・「COUNTER!」。攻撃した駒は元のマスへ跳ね返る（移動は Bounce、必殺技は Bump）
-//  反撃               … 反撃する駒に衝撃波と「反撃！」→ 攻撃した駒のマスへ斬り込む（移動・取りの見た目は SpecialMoveFx）
+//  カウンター状態になる … 魔法陣・赤橙の光の粒。駒を囲んで回る赤橙の輪は GameTickEffects が出す
+//  取りを無効にした   … 赤橙の衝撃波・光の粒・閃光・画面シェイク。攻撃した駒は元のマスへ跳ね返る（移動は Bounce、必殺技は Bump）
+//  反撃               … 反撃する駒に衝撃波→ 攻撃した駒のマスへ斬り込む（移動・取りの見た目は SpecialMoveFx）
 public partial class MagicFx
 {
     // Prototype の counter.js の color 0xff6e40 と、events.js の光の粒の色
     public static readonly Color CounterColor = Hex(0xff6e40);
     public static readonly Color CounterLightColor = Hex(0xffab91);
     public static readonly Color CounterPaleColor = Hex(0xffccbc);
-    private static readonly Color CounterStrikeColor = Hex(0xff3d00);
-    private static readonly Color CounterOutlineColor = Hex(0x3e1000);
 
     void OnCounterGiven(GamePiece piece)
     {
@@ -23,7 +21,6 @@ public partial class MagicFx
         burst.count = 24; burst.colors = new[] { CounterColor, CounterLightColor, Color.white };
         burst.speed = 180f * PX; burst.life = 0.6f; burst.size = 0.2f;
         fx.Burst(pos, burst);
-        PopText("カウンター！", pos + ScreenUp * (36f * PX), 32f, Color.white, CounterColor, CounterOutlineColor, 40f, 0.9f);
     }
 
     // カウンターが取りを無効にした（攻撃が届く info.Delay 秒後。輪はそれまで残す）
@@ -43,22 +40,19 @@ public partial class MagicFx
             fx.Burst(pos, burst);
             if (newPieceFx != null) newPieceFx.Flash(CounterColor, 0.18f, 0.2f);
             fx.Shake(8f, 0.25f);
-            PopText("COUNTER!", pos + ScreenUp * (34f * PX), 42f, Color.white, CounterColor, CounterOutlineColor, 40f, 0.9f);
         });
     }
 
-    // 反撃：反撃する駒に衝撃波、駒と攻撃した駒のあいだに「反撃！」（続く斬り込みは SpecialContext.Step の演出）
+    // 反撃：反撃する駒に衝撃波（続く斬り込みは SpecialContext.Step の演出）
     void OnCounterStruck(CounterStrike info)
     {
         GamePiece piece = info.Piece;
         if (piece == null) return;
-        Vector3 target = CellWorld(info.At.x, info.At.y);
         At(info.Time, () =>
         {
             if (piece == null) return;
             Vector3 pos = piece.transform.position;
             fx.Shockwave(pos, CounterColor, 1.8f, 0.3f);
-            PopText("反撃！", (pos + target) * 0.5f + ScreenUp * (30f * PX), 36f, Color.white, CounterStrikeColor, CounterOutlineColor, 40f, 0.9f);
         });
     }
 }

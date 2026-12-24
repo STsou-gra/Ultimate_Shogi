@@ -5,7 +5,7 @@ using UnityEngine;
 // 自陣か中立の、破壊されていないマスを中心に 3×3 へ隕石を落とす（3×3 は盤外にはみ出してもよい。はみ出した分は何も起こらない）。
 // 合戦将棋型は、着弾するまで（発動から MeteorImpactSec 秒）何も起こらず、着弾した時点で範囲にいる駒・ボスに当たる（Land）。
 // 範囲の駒は敵味方問わずすべて消失する（取りではないので盾では防げない。火薬は誘爆せず、そのまま消える）。
-// 着弾したあと、範囲の破壊されていないマスが 10 ターン炎上する（合戦将棋型は発動から MeteorIgniteSec 秒後。着弾してから炎上するまでに範囲へ入った駒は消えない。壁のマスは炎上せず、壁も壊れない。中心に壁のマスを選んでもよい）。どちらかの王将が範囲にいる位置は選べない
+// 着弾したあと、範囲の破壊されていないマスが 10 ターン炎上する（合戦将棋型は発動から MeteorIgniteSec 秒後。着弾してから炎上するまでに範囲へ入った駒は消えない。壁のマスは炎上しない。着弾した時点で範囲にある壁は、耐久が 1 減る。中心に壁のマスを選んでもよい）。どちらかの王将が範囲にいる位置は選べない
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Meteor")]
 public class MeteorEffect : SkillEffect
 {
@@ -69,6 +69,7 @@ public class MeteorEffect : SkillEffect
     if (tl == null)
     {
       foreach (GamePiece q in MagicKit.PiecesIn(context.GameBoard, area)) system.VanishPiece(q, Reason); // 巨人は何マス重なっても 1 回
+      system.HitWallCells(area, Reason);
       foreach (Vector2Int s in area) system.SetBurning(s.x, s.y, BurnTurns, system.Policy.MeteorIgniteTicks);
       return;
     }
@@ -101,6 +102,7 @@ public class MeteorEffect : SkillEffect
       if (tl.Vanish(q, Reason, dir)) n++;
     }
     system.HitBossCells(area, BossHit.OfMagic(RaidRules.MeteorId)); // 討伐任務：3×3 がボスに重なれば当たる（炎上はボスに効かない）
+    tl.HitWalls(area, Reason); // 範囲の壁は 1 回ずつ攻撃を受ける
     Debug.Log($"({center.x}, {center.y}) に隕石が落下！ {(n > 0 ? $"駒 {n} 個が消失し、" : "")}周囲が {BurnTurns} ターン炎上する！");
   }
 }

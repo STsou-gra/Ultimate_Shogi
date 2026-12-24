@@ -84,6 +84,7 @@ public class SpecialContext
     // 翼状態の駒は破壊マスにも入れる。鳥は味方の火薬には入れない
     public bool CanLandOn(GamePiece p, int x, int y)
     {
+        if (InBounds(x, y) && CanAttackWall(p, x, y)) return true; // 壁のマス：入れないが、攻撃として選べる（元のマスに残る）
         if (!InBounds(x, y) || IsBlockedFor(p, x, y)) return false;
         if (BossAt(x, y)) return true; // 討伐任務：ボスのマスにも入れる（入ると攻撃して跳ね返る）
         if (Board.IsShieldedTarget(p, x, y)) return false; // 討伐任務：防壁に守られた相手の駒のマスには入れない
@@ -101,6 +102,16 @@ public class SpecialContext
     public bool HitBoss(IEnumerable<Vector2Int> cells)
     {
         return GameSystem != null && GameSystem.EffectHitBoss(cells);
+    }
+
+    // 攻撃できる壁か（魔法「壁」。版 7 までの棋譜では壊れないので false）・駒 p が (x, y) の壁へ動いて攻撃できるか
+    public bool CanHitWall(int x, int y) => Cells != null && Cells.CanHitWall(x, y);
+    public bool CanAttackWall(GamePiece p, int x, int y) => PieceRules.CanAttackWall(Cells, p, x, y);
+
+    // 範囲 cells の壁を、今の時刻 Time に 1 回ずつ攻撃する（敵味方問わず耐久 -1）。1 つでも当たったら true
+    public bool HitWalls(IEnumerable<Vector2Int> cells, string by)
+    {
+        return GameSystem != null && GameSystem.HitWallCells(cells, by, Mathf.Max(0f, Time));
     }
 
     // 周囲 8 マスの駒
@@ -175,6 +186,7 @@ public class SpecialContext
     //  ・移動先の相手の駒は取る（CapturePiece）
     //  ・移動先が火薬なら重なった瞬間に爆発する（王将以外の p も吹き飛ぶ。鳥は爆発させずに火薬を取る：PieceRules.Detonates）
     //  ・炎上・落とし穴のマスなら消失する（EnterCell。翼状態の駒は消失しない）
+    //  ・壁のマスなら、壁を攻撃して元のマスに残る（null）
     //  ・討伐任務：ボスのマスなら、攻撃して元のマスに残る（null）。必殺技・魔法の効果の途中（viaEffect）ならその技のダメージで 1 回だけ、
     //    それ以外（押し出された駒・アンデッドの移動など）は駒の種類のダメージ
     // 戻り値: 移動先に入れたら true / 消失したら false / 取りが防がれて元のマスに残ったら null
@@ -191,6 +203,16 @@ public class SpecialContext
             HitTime = arrive;
             HitDirection = dir;
             GameSystem.AttackBossByStep(p, tx, ty, viaEffect);
+            return null;
+        }
+        if (IsWall(tx, ty))
+        {
+            // 壁へ入ろうとした → 壁を攻撃して（耐久 -1）、元のマスに残る
+            if (Fx != null) Fx.Bump(p, dir, Time);
+            Time = arrive;
+            HitTime = arrive;
+            HitDirection = dir;
+            GameSystem.HitWallCell(tx, ty, HandUIManager.GetJapaneseName(p.type));
             return null;
         }
         if (target != null && target != p && target.player != p.player && IsWallPiece(target))

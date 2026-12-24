@@ -614,7 +614,7 @@ public partial class GameSystem
         int moveEnergy = Policy.MoveEnergy;
         if (moveEnergy > 0 && (plan.Action.type == MatchActionType.Move || plan.Action.type == MatchActionType.Special))
         {
-            match.Energy.Gain(plan.Owner, moveEnergy, false);
+            match.Energy.Gain(plan.Owner, moveEnergy);
             UpdateActivePlayerSkillUI();
             if (ResolveKingLoss()) return;
         }
@@ -622,11 +622,11 @@ public partial class GameSystem
         UpdateActivePlayerSkillUI();
     }
 
-    // piece を (x, y) へ動かすと、王将の攻撃になるか（ボス・相手の駒のいるマス。動かす前に調べる）
+    // piece を (x, y) へ動かすと、王将の攻撃になるか（ボス・壁・相手の駒のいるマス。動かす前に調べる）
     bool IsKingAttack(GamePiece piece, int x, int y)
     {
         if (piece == null || piece.type != PieceType.King) return false;
-        if (BossAt(x, y)) return true;
+        if (BossAt(x, y) || (Cells != null && Cells.CanHitWall(x, y))) return true;
         GamePiece target = gameBoard.GetPieceAt(x, y);
         return target != null && target.player != piece.player;
     }
@@ -643,7 +643,8 @@ public partial class GameSystem
     //  1. Tick++。停止世界の間は止まっている時間だけ数え、TimeStopSec 秒で解除して予定を処理する（対局の時間は進めない。2〜6 も行わない）
     //  2. Time++
     //  3. 毎秒：エナジー +EnergyPerSec（両者）・経過時間の表示
-    //  4. 敵陣への打ち込みの解禁（DropLockSec 秒）・隕石の着弾（MeteorImpactSec 秒後。駒・ボスに当たる）・着弾した隕石の着火（MeteorIgniteSec 秒後）・期限切れの炎上の鎮火
+    //  4. 敵陣への打ち込みの解禁（DropLockSec 秒）・隕石の着弾（MeteorImpactSec 秒後。駒・ボスに当たる）・着弾した隕石の着火（MeteorIgniteSec 秒後）・期限切れの炎上の鎮火・
+    //     開いているブラックホール（飲み込む・ボスへダメージ・引き寄せ）
     //  5. 世界の終わり（WorldEndIntervalSec 秒ごと）・ファランクスとアンデッドの自動行動（AutoActSec 秒ごと。先手 → 後手）
     //  6. 勝敗 → 超常魔法の解放の判定（UnlockCheckSec 秒ごと）
     void RealtimeTick()
@@ -670,8 +671,8 @@ public partial class GameSystem
         {
             // 時間でエナジーが増えるのはプレイヤーの席だけ（討伐任務の後手の席はボス）
             int e = Policy.EnergyPerSec;
-            if (Policy.GainsEnergy(PlayerType.Player1)) AddPoint(PlayerType.Player1, e, true);
-            if (Policy.GainsEnergy(PlayerType.Player2)) AddPoint(PlayerType.Player2, e, true);
+            if (Policy.GainsEnergy(PlayerType.Player1)) AddPoint(PlayerType.Player1, e);
+            if (Policy.GainsEnergy(PlayerType.Player2)) AddPoint(PlayerType.Player2, e);
             ShowTurnInfo(Policy.ProgressLabel);
         }
 
@@ -685,6 +686,7 @@ public partial class GameSystem
         }
 
         if (LandMeteors() && ResolveKingLoss()) return;
+        if (TickBlackHoles() && ResolveKingLoss()) return; // 超常魔法「ブラックホール」（GameSystem.BlackHole.cs）
         if (Cells != null && Cells.IgniteDue(Policy.Now).Count > 0) boardChangedThisStep = true;
         if (Cells != null && Cells.ExtinguishExpired(Policy.Now).Count > 0) boardChangedThisStep = true;
 

@@ -6,7 +6,7 @@ using TMPro;
 // 火薬の爆発・狙撃の演出（Prototype の view/events.js の exploded・destroyed・snipeShot、view/fx.js の explosion・
 // crosshair・snipeBeam・impact・flash・popText）
 //
-//  爆発 … 画面の閃光 → 火球 → 衝撃波 2 重 → 火の粉・破片・煙 → 画面シェイク。3×3 の範囲が赤く光り、「爆発!!」。
+//  爆発 … 画面の閃光 → 火球 → 衝撃波 2 重 → 火の粉・破片・煙 → 画面シェイク。3×3 の範囲が赤く光る。
 //         巻き込まれた駒は中心から外へ回転しながら吹き飛ぶ（火薬に入った駒は、まず火薬のマスまで進む）
 //  狙撃 … 照準（赤い十字が回転しながら収束 → 点滅してロックオン）→ 狙撃手の反動・銃口の閃光 → 細いビーム →
 //         着弾（火球・衝撃波・火花・煙）→「SNIPE!」。撃たれた駒は着弾と同時に弾き飛ばされる
@@ -23,7 +23,7 @@ public class NewPieceFx : MonoBehaviour
     [SerializeField] private GameSystem gameSystem;
     [SerializeField] private GameBoard gameBoard;
     [SerializeField] private PieceFx fx;
-    [SerializeField] private TMP_FontAsset font; // 「爆発!!」「SNIPE!」の文字（未指定なら NotoSansJP を Resources から読む）
+    [SerializeField] private TMP_FontAsset font; // 「SNIPE!」などの文字（未指定なら NotoSansJP を Resources から読む）
 
     [Header("Sorting")]
     [SerializeField] private int fxOrder = 210;    // 駒(10)・移動中の駒(110)・パーティクル(200)より手前
@@ -95,7 +95,6 @@ public class NewPieceFx : MonoBehaviour
         {
             PlayExplosion(center, size * 66f);
             AreaGlow(info.X, info.Y, r, Hex(0xff3d00), 0.6f, 0.8f);
-            PopText("爆発!!", center + ScreenUpVector * (-20f * PX), 76f, Hex(0xfff59d), Hex(0xd50000), Hex(0x2a0000), 40f, 1.1f);
         }, false).SetLink(gameObject);
     }
 
@@ -177,7 +176,7 @@ public class NewPieceFx : MonoBehaviour
         DOVirtual.DelayedCall(impact, () =>
         {
             Impact(to, SnipeColor);
-            if (shot.Guarded) return; // 盾に防がれた・カウンターに無効にされた（「GUARD!」「COUNTER!」は MagicFx が出す）
+            if (shot.Guarded) return; // 盾に防がれた・カウンターに無効にされた（盾・カウンターの演出は MagicFx が出す）
             PopText("SNIPE!", to + ScreenUpVector * (40f * PX), 44f, Color.white, SnipeColor, Hex(0x2a0000), shot.Explosive ? 70f : 40f, 0.9f);
         }, false).SetLink(gameObject);
     }

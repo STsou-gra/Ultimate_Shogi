@@ -38,6 +38,7 @@ public static class MatchSnapshotIO
                 s.clock.time = match.Clock.Time;
             }
             s.meteors = MeteorStrike.CloneAll(match.Meteors);
+            s.blackHoles = BlackHoleField.CloneAll(match.BlackHoles);
             // モード・ボス・討伐任務（写しを入れる）
             s.mode = match.Mode.Id;
             s.boss = match.Boss != null ? match.Boss.Clone() : new BossState();
@@ -240,6 +241,8 @@ public static class MatchSnapshotIO
         }
 
         match.RestoreMeteors(s.meteors);
+        match.RestoreBlackHoles(s.blackHoles);
+        if (cells != null) cells.BlackHoles = match.BlackHoles;
         match.RestoreRaid(s.boss, s.raid, s.formation);
         if (cells != null) cells.Restore(s.cells);
         pieces = new Dictionary<int, GamePiece>();
@@ -396,6 +399,13 @@ public static class MatchSnapshotIO
             foreach (MeteorStrike m in s.meteors)
             {
                 if (m == null || !ruleset.Realtime || !BoardCells.InBounds(m.x, m.y) || !IsPlayer(m.owner)) return "落下中の隕石の情報が正しくありません";
+            }
+        }
+        if (s.blackHoles != null)
+        {
+            foreach (BlackHoleField f in s.blackHoles)
+            {
+                if (f == null || f.IsForever == s.Mode.BossSeat || !BoardCells.InBounds(f.x, f.y) || !IsPlayer(f.owner) || f.since < 0 || f.until < f.since) return "ブラックホールの情報が正しくありません";
             }
         }
         if (s.turnNumber < 0 || s.moveNumber < 1) return "ターン数・手数が正しくありません";

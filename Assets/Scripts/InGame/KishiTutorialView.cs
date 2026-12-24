@@ -148,14 +148,14 @@ public class KishiTutorialView : MonoBehaviour
         pages.Add(("魔法の使い方", Pad
             ? $"1. 自分の手番に <color={Accent}>X で魔法メニュー</color>を開き、<color={Accent}>LB・RB</color> で魔法を選んで <color={Accent}>A</color> で決定。\n" +
               "    もう一度 X か B で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボムは行き先（狙うマス）、壁・隕石・破壊砲は使うマスを選びます。\n" +
+              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
               $"    光っているマスにカーソルを合わせて <color={Accent}>A</color> で決定。B で魔法の選び直し（エナジーは減りません）。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
               $"カーソル：{PadInput.DirName}・左スティック　王将を動かす：王将で A → 光っているマスで A" + (forge ? "\n" + forgeKey : "")
             : $"1. 自分の手番に <color={Accent}>E で魔法メニュー</color>を開き、<color={Accent}>A・D（← →）</color>で魔法を選んで <color={Accent}>F</color> で決定。\n" +
               "    もう一度 E か Space で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボムは行き先（狙うマス）、壁・隕石・破壊砲は使うマスを選びます。\n" +
+              $"2. 盾・剣・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
               $"    光っているマスにカーソルを合わせて <color={Accent}>F</color> で決定。Space で魔法の選び直し（エナジーは減りません）。\n\n" +
               $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
               $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
@@ -196,7 +196,7 @@ public class KishiTutorialView : MonoBehaviour
         if (n == 0) sb.Append("魔法が編成されていません。\n");
         sb.Append($"\n<color={Pink}>戦い方のヒント</color>\n");
         sb.Append("<size=85%>・王手をかけられたら、王将を逃がすか、ワープ・壁・盾などの魔法で守る。\n");
-        sb.Append("・剣・ボム・隕石・破壊砲で棋士の駒を減らし、守りの薄くなった王将を狙う。\n");
+        sb.Append("・剣・ボム・隕石・破壊砲・ブラックホールで棋士の駒を減らし、守りの薄くなった王将を狙う。\n");
         sb.Append("・エナジーは毎手番たまる。急がず、ここぞという場面で大きな魔法を使おう。\n");
         sb.Append($"・ルール説明（{RulesKey}）でいつでも魔法の詳しい説明を見られる。</size>");
         return sb.ToString();
@@ -419,7 +419,7 @@ public class KishiTutorialView : MonoBehaviour
             if (s == null) continue;
             string id = s.Id;
             if (s.effect is ShieldEffect && gameSystem.KingShieldWait(PlayerType.Player1) > 0) continue; // 王将の盾が割れて、まだ張り直せない
-            if (id == "Warp" || id == "Wall" || id == "Shield" || id == "Wing" || id == "TimeStop" || id == "Sword" || id == "Bomb" || id == "Cannon" || id == "Meteor")
+            if (id == "Warp" || id == "Wall" || id == "Shield" || id == "Wing" || id == "TimeStop" || id == "Sword" || id == "Bomb" || id == "Bow" || id == "Cannon" || id == "Meteor" || id == "BlackHole")
             {
                 names.Add(gameSystem.CanUseSkill(PlayerType.Player1, s) ? $"<color={Accent}>{s.skillName}</color>" : s.skillName);
             }

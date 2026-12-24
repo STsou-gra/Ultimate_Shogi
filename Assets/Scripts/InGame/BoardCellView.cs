@@ -13,7 +13,9 @@ using TMPro;
 //            データが演出より先に変わるので、炎は演出の時刻まで待って出す
 //  落とし穴 … 仕掛けたプレイヤーの色で縁取った暗い穴と、回る渦
 //  壁     … マスいっぱいに石を積んだ壁（3 段・継ぎ目をずらす）＋建てたプレイヤーの色の縁取り。建つときはせり上がり、
-//            マスが破壊されると石くれを散らして、抜け落ちるマスと一緒に落ちる
+//            マスが破壊されると石くれを散らして、抜け落ちるマスと一緒に落ちる。
+//            攻撃されると（敵味方問わず。BoardCells.HitWall）揺れてひびが増え、右下の数字（残りの耐久）が減る。0 で石くれになって崩れる。
+//            データは攻撃の演出より先に変わるので、攻撃が届く時刻（GameSystem.WallHitFxDelay）まで、前の見た目のまま待つ
 //  炎上・落とし穴・破壊で消えた駒は、そのマスで燃え尽きる／穴に吸い込まれる／マスと一緒に落ちる
 //  天変地異でマスの状態が入れ替わったら、マスごとの表示も新しいマスへ付け替える（飛ばす演出は MagicFx.Cataclysm）
 //
@@ -83,6 +85,11 @@ public class BoardCellView : MonoBehaviour
     private static readonly Color[] WallRubbleColors = { Hex(0x8d6e63), Hex(0x5d4037), Hex(0xbcaaa4), Hex(0x3e2723) };
     private static readonly Color[] WallDustColors = { Hex(0xd7ccc8), Hex(0xbcaaa4), Hex(0x8d6e63) };
 
+    private static readonly Color WallCrackColor = Hex(0x1b0f0a);
+    private static readonly Color WallHpHighColor = Color.white;
+    private static readonly Color WallHpMidColor = Hex(0xffd54a);
+    private static readonly Color WallHpLowColor = Hex(0xff5252);
+
     // 炎の形（中心からの横のずれ・幅・高さ px）。Prototype の drawBurning と同じ3本
     private static readonly Vector3[] FlameShapes = { new Vector3(-17f, 9f, 26f), new Vector3(0f, 12f, 38f), new Vector3(17f, 9f, 28f) };
 
@@ -115,6 +122,11 @@ public class BoardCellView : MonoBehaviour
         public GameObject wall;
         public Transform wallBody;      // 石積み（せり上がる演出で縦に伸ばす）
         public SpriteRenderer wallFrame; // 建てた側の色の縁取り
+        public SpriteRenderer wallCracks; // ひび（減った耐久の数だけ増える）
+        public TextMeshPro wallLabel;     // 残りの耐久
+        public int wallShownHp;           // 表示している耐久（攻撃が届くまでは、データより多い）
+        public readonly List<Tween> wallHits = new List<Tween>(); // 届くのを待っている攻撃
+        public bool wallFalling;          // 崩す攻撃が届くのを待っている（データから消えていても、壁を出しておく）
     }
 
     private readonly CellVisual[] visuals = new CellVisual[BoardCells.Size * BoardCells.Size];
@@ -133,6 +145,7 @@ public class BoardCellView : MonoBehaviour
     private static Sprite swirlSprite;
     private static Sprite wallSprite;
     private static Sprite wallFrameSprite;
+    private static readonly Sprite[] wallCrackSprites = new Sprite[MatchConfig.WallHp - 1]; // 減った耐久 1〜（WallHp - 1）
 
     void Start()
     {
@@ -256,10 +269,37 @@ public class BoardCellView : MonoBehaviour
         Vector3 center = CellWorldCenter(x, y);
         switch (change)
         {
+            case CellChange.WallHit:
+            {
+                CellVisual v = GetVisual(x, y);
+                int hp = cells.At(x, y).WallHp;
+                AfterWallHit(v, () =>
+                {
+                    v.wallShownHp = hp;
+                    Refresh(v.x, v.y);
+                    PlayWallHit(v);
+                });
+                break;
+            }
+
+            case CellChange.WallBroken:
+            {
+                CellVisual v = GetVisual(x, y);
+                v.wallFalling = true;
+                AfterWallHit(v, () =>
+                {
+                    v.wallFalling = false;
+                    Refresh(v.x, v.y);
+                    PlayWallBreak(v);
+                });
+                break;
+            }
+
             case CellChange.Broken:
             {
                 // 壁のマスなら、壁ごと崩れ落ちる（石くれを散らし、抜け落ちるマスに壁を載せる）
                 CellVisual before = visuals[Index(x, y)];
+                if (before != null) CancelWallHits(before);
                 bool hadWall = before != null && before.wall != null && before.wall.activeSelf;
                 Color wallOwner = hadWall ? before.wallFrame.color : Color.clear;
                 Refresh(x, y);
@@ -314,6 +354,7 @@ public class BoardCellView : MonoBehaviour
             case CellChange.WallSet:
             {
                 // 壁が下からせり上がる（少し行き過ぎて戻る）。足もとに土煙
+                CancelWallHits(GetVisual(x, y));
                 Refresh(x, y);
                 CellVisual v = visuals[Index(x, y)];
                 if (v != null && v.wallBody != null)
@@ -333,6 +374,30 @@ public class BoardCellView : MonoBehaviour
                     dust.size = 0.3f; dust.gravity = -40f * PX; dust.alpha = 0.6f;
                     fx.Burst(center - (Vector3)(ScreenUp * (24f * PX)), dust);
                 }
+                break;
+            }
+
+            case CellChange.WallRemoved:
+            {
+                // ブラックホールに飲み込まれた壁：石くれになって消える
+                CancelWallHits(GetVisual(x, y));
+                Refresh(x, y);
+                if (fx != null)
+                {
+                    PieceFx.BurstOptions rubble = PieceFx.BurstOptions.Default;
+                    rubble.count = 18; rubble.colors = WallRubbleColors; rubble.speed = 150f * PX; rubble.life = 0.6f; rubble.size = 0.26f;
+                    fx.Burst(center, rubble);
+                }
+                break;
+            }
+
+            case CellChange.FireSwallowed:
+            case CellChange.TrapSwallowed:
+            {
+                // ブラックホールに飲み込まれた炎・落とし穴：炎（渦）が筋になって、穴の中心へ吸い込まれる
+                CancelIgnite(GetVisual(x, y));
+                Refresh(x, y);
+                PlaySwallowed(center, change == CellChange.FireSwallowed ? FireParticleColors : ImplodeColors);
                 break;
             }
 
@@ -358,6 +423,101 @@ public class BoardCellView : MonoBehaviour
                 Refresh(x, y);
                 break;
         }
+    }
+
+    // マスの中心 from から、今飲み込んでいるブラックホールの中心へ、粒が渦を巻きながら吸い込まれる
+    void PlaySwallowed(Vector3 from, Color[] colors)
+    {
+        if (fx == null || gameSystem == null) return;
+        Vector3 to = CellWorldCenter(gameSystem.SwallowCenter.x, gameSystem.SwallowCenter.y);
+        for (int i = 0; i < 26; i++)
+        {
+            Vector3 start = from + (Vector3)(Random.insideUnitCircle * (30f * PX));
+            float life = Random.Range(0.4f, 0.85f);
+            Vector2 d = to - start;
+            Vector2 side = new Vector2(d.y, -d.x) * Random.Range(0.05f, 0.35f);
+            fx.Particle(start, new PieceFx.ParticleOptions
+            {
+                velocity = (d + side) / life,
+                color = Pick(colors),
+                life = life,
+                size = Random.Range(0.18f, 0.4f),
+                drag = 1f, alpha = 1f, shrink = true,
+            });
+        }
+    }
+
+    // ------------------------------------------------------------
+    //  壁への攻撃：届く時刻まで待って、ひび・数字・揺れ（崩れたら石くれ）を見せる
+    // ------------------------------------------------------------
+
+    // 今の攻撃が届いたら action を行う（待つ間に天変地異で動いても、v と一緒に動く。局面の読み込み・壁の建て直しで取り消す）
+    void AfterWallHit(CellVisual v, System.Action action)
+    {
+        float delay = gameSystem != null ? gameSystem.WallHitFxDelay : 0f;
+        if (delay <= 0f && v.wallHits.Count == 0)
+        {
+            action();
+            return;
+        }
+        Tween tween = null;
+        tween = DOVirtual.DelayedCall(delay, () =>
+        {
+            v.wallHits.Remove(tween);
+            action();
+        }, false).SetLink(gameObject);
+        v.wallHits.Add(tween);
+    }
+
+    // 待っている攻撃の演出をやめて、データどおりに見せる（描き直すのは呼び出し側）
+    static void CancelWallHits(CellVisual v)
+    {
+        foreach (Tween t in v.wallHits) t.Kill();
+        v.wallHits.Clear();
+        v.wallFalling = false;
+    }
+
+    // 攻撃を受けた壁：震えて、石のかけらが散る
+    void PlayWallHit(CellVisual v)
+    {
+        if (v.wall != null && v.wall.activeSelf)
+        {
+            Transform body = v.wall.transform;
+            DOTween.Kill(body, true); // せり上がる途中なら終わらせる
+            body.localScale = Vector3.one;
+            body.localPosition = Vector3.zero;
+            body.DOShakePosition(0.28f, new Vector3(5f * PX, 5f * PX, 0f), 24, 90f, false, true).SetLink(v.wall);
+        }
+        if (v.wallLabel != null)
+        {
+            Transform label = v.wallLabel.transform;
+            DOTween.Kill(label, true);
+            label.localScale = Vector3.one;
+            label.DOPunchScale(Vector3.one * 0.5f, 0.3f, 1, 0.5f).SetLink(v.wallLabel.gameObject);
+        }
+        if (fx == null) return;
+        PieceFx.BurstOptions chips = PieceFx.BurstOptions.Default;
+        chips.count = 9; chips.colors = WallRubbleColors; chips.speed = 150f * PX; chips.life = 0.5f;
+        chips.size = 0.18f; chips.gravity = 420f * PX;
+        fx.Burst(CellWorldCenter(v.x, v.y), chips);
+        fx.Shake(2.5f, 0.12f);
+    }
+
+    // 崩れた壁：石くれと土煙になる
+    void PlayWallBreak(CellVisual v)
+    {
+        if (fx == null) return;
+        Vector3 center = CellWorldCenter(v.x, v.y);
+        PieceFx.BurstOptions rubble = PieceFx.BurstOptions.Default;
+        rubble.count = 24; rubble.colors = WallRubbleColors; rubble.speed = 210f * PX; rubble.life = 0.75f;
+        rubble.size = 0.28f; rubble.gravity = 420f * PX;
+        fx.Burst(center, rubble);
+        PieceFx.BurstOptions dust = PieceFx.BurstOptions.Default;
+        dust.count = 14; dust.colors = WallDustColors; dust.speed = 90f * PX; dust.life = 0.7f;
+        dust.size = 0.34f; dust.gravity = -40f * PX; dust.alpha = 0.6f;
+        fx.Burst(center, dust);
+        fx.Shockwave(center, DebrisRingColor, 1.5f, 0.35f);
+        fx.Shake(5f, 0.2f);
     }
 
     // マスの炎上を見せるまでの秒数。魔法などの処理の途中でデータがすぐ変わったとき（本将棋型の時間停止の解除・版 2 までの棋譜の再生）は、
@@ -450,6 +610,7 @@ public class BoardCellView : MonoBehaviour
             if (v == null) continue;
             v.trapClosing = false;
             CancelIgnite(v);
+            CancelWallHits(v);
             v.shownRemaining = int.MinValue;
             if (v.trap != null)
             {
@@ -526,21 +687,24 @@ public class BoardCellView : MonoBehaviour
         }
 
         // 壁（縁取りの色＝建てたプレイヤー）
-        if (cell.IsWall && v.wall == null) CreateWall(v);
+        bool showWall = cell.IsWall || v.wallFalling;
+        if (showWall && v.wall == null) CreateWall(v);
         if (v.wall != null)
         {
+            if (cell.IsWall && v.wallHits.Count == 0) v.wallShownHp = cell.WallHp;
             if (cell.IsWall)
             {
                 Color owner = cell.WallOwner == PlayerType.Player2 ? player2Color : player1Color;
                 v.wallFrame.color = WithAlpha(owner, 0.95f);
             }
+            if (showWall) ShowWallHp(v);
             else
             {
                 DOTween.Kill(v.wall.transform, true);
                 v.wall.transform.localScale = Vector3.one;
                 v.wall.transform.localPosition = Vector3.zero;
             }
-            v.wall.SetActive(cell.IsWall);
+            v.wall.SetActive(showWall);
         }
     }
 
@@ -683,7 +847,38 @@ public class BoardCellView : MonoBehaviour
         obj.transform.SetParent(v.root, false);
         v.wall = obj;
         v.wallBody = AddSprite("Stones", obj.transform, GetWallSprite(), Color.white, Vector2.zero, Vector2.one, -0.001f, baseOrder).transform;
+        v.wallCracks = AddSprite("Cracks", obj.transform, null, Color.white, Vector2.zero, Vector2.one, -0.0015f, baseOrder);
         v.wallFrame = AddSprite("Frame", obj.transform, GetWallFrameSprite(), Color.white, Vector2.zero, Vector2.one, -0.002f, baseOrder);
+
+        // 残りの耐久（マスの右下）
+        GameObject labelObj = new GameObject("WallHp", typeof(RectTransform));
+        labelObj.transform.SetParent(obj.transform, false);
+        TextMeshPro tmp = labelObj.AddComponent<TextMeshPro>();
+        if (font != null) tmp.font = font;
+        tmp.fontSize = labelFontSize;
+        tmp.fontStyle = FontStyles.Bold;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        tmp.overflowMode = TextOverflowModes.Overflow;
+        tmp.outlineColor = Color.black;
+        tmp.outlineWidth = 0.3f;
+        tmp.sortingLayerID = sortingLayer;
+        tmp.sortingOrder = baseOrder + labelOrderOffset;
+        RectTransform rt = tmp.rectTransform;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(0.4f, 0.4f);
+        rt.localPosition = new Vector3(0.5f - 14f * PX, -0.5f + 14f * PX, -0.005f);
+        v.wallLabel = tmp;
+    }
+
+    // 壁のひびと残りの耐久を、v.wallShownHp に合わせる（攻撃では壊れない決まりの棋譜では、数字を出さない）
+    void ShowWallHp(CellVisual v)
+    {
+        int damage = Mathf.Clamp(MatchConfig.WallHp - v.wallShownHp, 0, MatchConfig.WallHp - 1);
+        v.wallCracks.sprite = damage > 0 ? GetWallCrackSprite(damage) : null;
+        v.wallLabel.gameObject.SetActive(!cells.WallsUnbreakable);
+        v.wallLabel.text = v.wallShownHp.ToString();
+        v.wallLabel.color = v.wallShownHp <= 1 ? WallHpLowColor : v.wallShownHp <= 3 ? WallHpMidColor : WallHpHighColor;
     }
 
     // ------------------------------------------------------------
@@ -1071,6 +1266,71 @@ public class BoardCellView : MonoBehaviour
         wallSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 66f);
         wallSprite.name = "Wall";
         return wallSprite;
+    }
+
+    // 壁のひび（中心原点・y は下向きの px の折れ線）。減った耐久 1 につき 1 組ずつ増える
+    private static readonly Vector2[][][] WallCrackLines =
+    {
+        new[]
+        {
+            new[] { new Vector2(-6f, -31f), new Vector2(-10f, -20f), new Vector2(-3f, -12f), new Vector2(-8f, -3f) },
+            new[] { new Vector2(-3f, -12f), new Vector2(5f, -9f) },
+        },
+        new[]
+        {
+            new[] { new Vector2(31f, -10f), new Vector2(20f, -7f), new Vector2(14f, 1f), new Vector2(5f, -9f) },
+            new[] { new Vector2(14f, 1f), new Vector2(17f, 9f) },
+        },
+        new[]
+        {
+            new[] { new Vector2(-8f, -3f), new Vector2(-17f, 5f), new Vector2(-14f, 15f), new Vector2(-23f, 24f), new Vector2(-22f, 31f) },
+            new[] { new Vector2(-17f, 5f), new Vector2(-31f, 3f) },
+        },
+        new[]
+        {
+            new[] { new Vector2(-8f, -3f), new Vector2(2f, 6f), new Vector2(0f, 17f), new Vector2(7f, 24f), new Vector2(4f, 31f) },
+            new[] { new Vector2(2f, 6f), new Vector2(17f, 9f), new Vector2(24f, 18f) },
+            new[] { new Vector2(20f, -7f), new Vector2(15f, -20f), new Vector2(20f, -31f) },
+        },
+    };
+
+    // damage 回攻撃された壁のひび
+    static Sprite GetWallCrackSprite(int damage)
+    {
+        int index = Mathf.Clamp(damage, 1, wallCrackSprites.Length) - 1;
+        if (wallCrackSprites[index] != null) return wallCrackSprites[index];
+        int size = WallTexSize;
+        Texture2D tex = NewTexture(size, size);
+        float half = size * 0.5f;
+        for (int ty = 0; ty < size; ty++)
+        {
+            for (int tx = 0; tx < size; tx++)
+            {
+                Vector2 p = new Vector2(tx + 0.5f - half, half - (ty + 0.5f));
+                float d = float.MaxValue;
+                for (int s = 0; s <= index && s < WallCrackLines.Length; s++)
+                {
+                    foreach (Vector2[] line in WallCrackLines[s])
+                    {
+                        for (int i = 0; i + 1 < line.Length; i++) d = Mathf.Min(d, SegmentDistance(p, line[i], line[i + 1]));
+                    }
+                }
+                tex.SetPixel(tx, ty, WithAlpha(WallCrackColor, 0.95f * Coverage(d - 1.2f)));
+            }
+        }
+        tex.Apply();
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 66f);
+        sprite.name = $"WallCracks{index + 1}";
+        wallCrackSprites[index] = sprite;
+        return sprite;
+    }
+
+    // 点 p と線分 a-b の距離
+    static float SegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-5f, ab.sqrMagnitude));
+        return Vector2.Distance(p, a + ab * t);
     }
 
     // 壁の縁取り（太さ 3px の四角い枠。白で描き、建てた側の色を掛ける）

@@ -67,7 +67,7 @@ public static partial class BoardSimulator
                 {
                     if (n.Piece.owner != p.owner) return true;
                 }
-                return AroundHasBoss(s, p); // 討伐任務：周囲にボスがいれば使える
+                return AroundHasBoss(s, p) || Around(p).Exists(c => s.CanHitWall(c.x, c.y)); // 討伐任務のボス・壁が周囲にあれば使える
             case SpecialKind.BishopBeam: return AnyBeamHits(s, p, Diagonal);
             case SpecialKind.RookBeam: return AnyBeamHits(s, p, Orthogonal);
             default: return false;
@@ -125,6 +125,7 @@ public static partial class BoardSimulator
                     if (n.Piece.owner == p.owner || !s.Contains(n.Piece)) continue;
                     Push(s, p, n.Piece, n.DX, n.DY);
                 }
+                HitWallCells(s, Around(p)); // 周囲の壁も 1 回ずつ攻撃する（駒を吹き飛ばしたあと）
                 break;
             case SpecialKind.BishopBeam: FireBeams(s, p, Diagonal); break;
             case SpecialKind.RookBeam: FireBeams(s, p, Orthogonal); break;
@@ -167,6 +168,7 @@ public static partial class BoardSimulator
     static bool CanLandOn(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
         if (!BoardCells.InBounds(x, y) || s.IsBroken(x, y) || s.IsSkyFor(p, x, y)) return false; // 飛竜：翼のない駒は空へ跳べない
+        if (s.IsWall(x, y)) return s.CanAttackWall(p, x, y); // 壁のマスには跳べない（攻撃して跳ね返る）
         if (s.BossAt(x, y)) return true; // 討伐任務：ボスのマスにも跳べる（攻撃して跳ね返る）
         SnapshotPiece t = s.At(x, y);
         if (t != null && t.owner != p.owner && !PieceRules.IsExplosive(t.type) && s.IsShieldedByWall(x, y)) return false; // 防壁に守られた駒のマスには入れない
@@ -182,6 +184,11 @@ public static partial class BoardSimulator
         for (int x = p.x + f; BoardCells.InBounds(x, y); x += f)
         {
             if (s.IsBroken(x, y) || s.IsSkyFor(p, x, y)) break;
+            if (s.IsWall(x, y))
+            {
+                if (s.CanHitWall(x, y)) path.Add(new MatchSquare(x, y)); // 壁に突っ込む → 攻撃して跳ね返る
+                break;
+            }
             if (s.BossAt(x, y))
             {
                 path.Add(new MatchSquare(x, y)); // ボスに突っ込む → 攻撃して跳ね返る（討伐任務）
@@ -225,7 +232,8 @@ public static partial class BoardSimulator
         public SnapshotPiece Hit;
         public MatchSquare Direction;
         public bool HitsBoss;       // 討伐任務：ボスに当たって止まった
-        public MatchSquare End;     // ボスに当たったマス
+        public bool HitsWall;       // 攻撃できる壁に当たって止まった
+        public MatchSquare End;     // ボス・壁に当たったマス
     }
 
     // SpecialKit.BeamPlan（当たる駒だけ）
@@ -239,6 +247,12 @@ public static partial class BoardSimulator
             while (BoardCells.InBounds(x, y))
             {
                 if (s.IsBroken(x, y)) break;
+                if (s.IsWall(x, y))
+                {
+                    beam.HitsWall = s.CanHitWall(x, y);
+                    beam.End = new MatchSquare(x, y);
+                    break;
+                }
                 if (s.BossAt(x, y))
                 {
                     beam.HitsBoss = true;
@@ -264,7 +278,7 @@ public static partial class BoardSimulator
     {
         foreach (Beam b in BeamPlan(s, p, dirs))
         {
-            if (b.Hit != null || b.HitsBoss) return true;
+            if (b.Hit != null || b.HitsBoss || b.HitsWall) return true;
         }
         return false;
     }
@@ -279,6 +293,11 @@ public static partial class BoardSimulator
             if (b.HitsBoss)
             {
                 EffectHitBoss(s, new List<MatchSquare> { b.End }); // 討伐任務：ボスに当たった光線（何本当たっても 1 回）
+                continue;
+            }
+            if (b.HitsWall)
+            {
+                s.HitWall(b.End.x, b.End.y);
                 continue;
             }
             if (b.Hit == null || !s.Contains(b.Hit) || hit.Contains(b.Hit)) continue;
@@ -298,6 +317,11 @@ public static partial class BoardSimulator
         {
             if (viaEffect && s.bossEffectActive) EffectHitBoss(s, new List<MatchSquare> { new MatchSquare(tx, ty) });
             else DamageBoss(s, BossHit.OfPiece(p.type, p.promoted), new MatchSquare(tx, ty));
+            return null;
+        }
+        if (s.IsWall(tx, ty))
+        {
+            s.HitWall(tx, ty); // 壁へ入ろうとした → 壁を攻撃して（耐久 -1）、元のマスに残る
             return null;
         }
         SnapshotPiece target = s.At(tx, ty);
@@ -344,7 +368,7 @@ public static partial class BoardSimulator
             return;
         }
         SnapshotPiece d = s.At(tx, ty);
-        if (!s.IsBroken(tx, ty) && !s.IsSkyFor(q, tx, ty) && (d == null || PieceRules.IsExplosive(d.type))) Step(s, q, tx, ty, false); // ボスのマスへ押されたら、押された駒の種類のダメージ
+        if (!s.IsBroken(tx, ty) && !s.IsWall(tx, ty) && !s.IsSkyFor(q, tx, ty) && (d == null || PieceRules.IsExplosive(d.type))) Step(s, q, tx, ty, false); // ボスのマスへ押されたら、押された駒の種類のダメージ
     }
 
     // ------------------------------------------------------------
@@ -431,14 +455,16 @@ public static partial class BoardSimulator
             case MagicKind.Shield: return IsOwnPiece(owner, p) && !p.shield && !(p.type == PieceType.King && s.KingShieldWait(owner) > 0);
             case MagicKind.Counter: return IsOwnPiece(owner, p) && !p.counter;
             case MagicKind.Spark: return IsOwnPiece(owner, p);
-            case MagicKind.Sword: return IsOwnPiece(owner, p) && (FrontEnemies(s, p).Count > 0 || FrontHasBoss(s, p));
+            case MagicKind.Sword: return IsOwnPiece(owner, p) && (FrontEnemies(s, p).Count > 0 || FrontHasBoss(s, p) || FrontHasWall(s, p));
             case MagicKind.Pitfall: return IsEmptyNormal(s, x, y);
             case MagicKind.Swap: return !chosen.Contains(new MatchSquare(x, y)) && IsOwnPiece(owner, p);
             case MagicKind.Explosion: return true;
             case MagicKind.Phalanx: return IsOwnPiece(owner, p) && p.shield && !p.phalanx && p.type != PieceType.King;
             case MagicKind.Bomb: return IsOwnPiece(owner, p) && BombAimSquares(s, p).Count > 0;
+            case MagicKind.Bow: return IsOwnPiece(owner, p) && BowTargets(s, p).Count > 0;
             case MagicKind.Meteor:
             case MagicKind.Cannon:
+            case MagicKind.BlackHole:
             {
                 // 範囲を選ぶ魔法（SkillEffect.IsAreaSelectable）：範囲が空でなく、選べない原因のマスがない
                 List<MatchSquare> area = AreaCells(s, owner, skill, x, y);
@@ -458,6 +484,11 @@ public static partial class BoardSimulator
             {
                 SnapshotPiece p = s.At(chosen[0].x, chosen[0].y);
                 return IsOwnPiece(owner, p) && BombAimSquares(s, p).Contains(new MatchSquare(x, y));
+            }
+            case MagicKind.Bow:
+            {
+                SnapshotPiece p = s.At(chosen[0].x, chosen[0].y);
+                return IsOwnPiece(owner, p) && CanBowHit(s, p, x, y);
             }
             default: return false;
         }
@@ -483,6 +514,7 @@ public static partial class BoardSimulator
             }
             case MagicKind.Explosion: return SquareArea(x, y, MatchConfig.ExplosionRadius);
             case MagicKind.Meteor: return SquareArea(x, y, 1);
+            case MagicKind.BlackHole: return SquareArea(x, y, MatchConfig.BlackHoleRadius);
             case MagicKind.Cannon: return Band(x, y, false);
             default: return null;
         }
@@ -497,7 +529,7 @@ public static partial class BoardSimulator
             case MagicKind.Sword:
             {
                 SnapshotPiece p = s.At(x, y);
-                if (!(p != null && (FrontEnemies(s, p).Count > 0 || FrontHasBoss(s, p)))) blockers.AddRange(area);
+                if (!(p != null && (FrontEnemies(s, p).Count > 0 || FrontHasBoss(s, p) || FrontHasWall(s, p)))) blockers.AddRange(area);
                 break;
             }
             case MagicKind.Meteor:
@@ -509,6 +541,7 @@ public static partial class BoardSimulator
                 break;
             }
             case MagicKind.Cannon:
+            case MagicKind.BlackHole:
                 blockers.AddRange(KingSquares(s, area));
                 break;
         }
@@ -644,6 +677,7 @@ public static partial class BoardSimulator
                 {
                     if (s.Contains(q) && PieceRules.IsExplosive(q.type)) Explode(s, q.x, q.y, null);
                 }
+                HitWallCells(s, FrontSquares(s, caster)); // 前方 1×3 の壁も 1 回ずつ斬る
                 break;
             }
             case MagicKind.Pitfall:
@@ -686,6 +720,14 @@ public static partial class BoardSimulator
                 foreach (MatchSquare sq in area) SetBurning(s, sq.x, sq.y, MeteorBurnTurns, s.IsRealtime ? s.meteorIgniteTicks : 0);
                 break;
             }
+            case MagicKind.BlackHole:
+            {
+                // 発動したときに飲み込み、そのまま開き続ける（合戦将棋型は Tick の TickBlackHoles、本将棋型は AfterAction などの SwallowOpenHoles）。
+                // 対局が終わるまで残る。討伐任務（盤上にボスがいる）だけは BlackHoleSec 秒で消える
+                SwallowByBlackHole(s, t0.x, t0.y);
+                if (!s.HasBoss || !s.timeStopped) s.blackHoles.Add(BlackHoleField.Open(Now(s), t0.x, t0.y, owner, s.HasBoss));
+                break;
+            }
             case MagicKind.Cannon:
             {
                 List<MatchSquare> cells = Band(t0.x, t0.y, false);
@@ -713,7 +755,24 @@ public static partial class BoardSimulator
                     if (Vanish(s, q) && MatchConfig.ChainExplosion && explosive) chain.Add(at);
                 }
                 EffectHitBoss(s, area); // 討伐任務：3×3 がボスに重なれば当たる
+                HitWallCells(s, area);  // 範囲の壁は 1 回ずつ攻撃を受ける
                 foreach (MatchSquare c in chain) Explode(s, c.x, c.y, null);
+                break;
+            }
+            case MagicKind.Bow:
+            {
+                // BowEffect：t0 の駒が a.to を狙って射る。途中に駒・壁・ボスがあれば、いちばん手前のものに当たる
+                // （ボスならダメージ・壁なら耐久 -1・火薬なら爆発・相手の駒は取り・味方の駒は消失）
+                SnapshotPiece archer = s.At(t0.x, t0.y);
+                if (archer == null) break;
+                MatchSquare at = BowHitAt(s, archer, a.to.x, a.to.y);
+                SnapshotPiece target = s.At(at.x, at.y);
+                if (s.BossAt(at.x, at.y)) EffectHitBoss(s, new List<MatchSquare> { at });
+                else if (s.CanHitWall(at.x, at.y)) s.HitWall(at.x, at.y);
+                else if (target == null) break;
+                else if (PieceRules.IsExplosive(target.type)) Explode(s, at.x, at.y, null);
+                else if (target.owner == archer.owner) Vanish(s, target);
+                else Capture(s, target, owner, archer);
                 break;
             }
             case MagicKind.Cataclysm:
@@ -761,6 +820,7 @@ public static partial class BoardSimulator
             if (q.type != PieceType.King) Vanish(s, q);
         }
         HitBossCells(s, area, BossHit.OfMagic(RaidRules.MeteorId)); // 炎上はボスに効かない
+        HitWallCells(s, area); // 範囲の壁は 1 回ずつ攻撃を受ける
     }
 
     // 着弾の時刻が now 以下になった隕石を、発動した順に着弾させる（GameSystem.LandMeteors）。1 つでも着弾したら true
@@ -786,6 +846,53 @@ public static partial class BoardSimulator
     public static void LandAllMeteors(BoardSnapshot s)
     {
         if (!s.gameOver && LandMeteors(s, int.MaxValue)) ResolveKingLoss(s);
+    }
+
+    // ブラックホールが飲み込む（GameSystem.SwallowByBlackHole）：(x, y) を中心とした 5×5 の駒（敵味方問わず。王将は残る）と、炎上・落とし穴・壁がなくなる（破壊マスは変わらない）。
+    // 攻撃ではなく丸ごと飲み込むので、盾・巨人と防壁の HP・防壁の後ろの守りは効かず、火薬も爆発しない。手下はほかの倒し方と同じくエナジーになる
+    static void SwallowByBlackHole(BoardSnapshot s, int x, int y)
+    {
+        List<MatchSquare> area = SquareArea(x, y, MatchConfig.BlackHoleRadius);
+        foreach (SnapshotPiece q in PiecesIn(s, area))
+        {
+            if (q.type == PieceType.King || !Kill(s, q)) continue;
+            AddEnergy(s, PlayerType.Player1, s.MinionEnergy(q.type));
+        }
+        foreach (MatchSquare c in area)
+        {
+            SnapshotCell cell = s.Cell(c.x, c.y);
+            if (cell == null || cell.IsBroken) continue;
+            cell.state = CellState.Normal;
+            cell.burnUntil = -1;
+            cell.trap = -1;
+            cell.igniteAt = 0;
+            cell.igniteUntil = 0;
+            cell.ClearWall();
+        }
+    }
+
+    // 開いているブラックホールが、範囲に入った駒・マスの状態を飲み込む（GameSystem.SwallowOpenHoles）。停止世界の間は何もしない。
+    // 本将棋型は行動・自動行動のたびに行う。CPU の先読み（合戦将棋型）でも、次の tick に飲み込まれたあとの局面を評価するために使う
+    public static void SwallowOpenHoles(BoardSnapshot s)
+    {
+        if (s.timeStopped || s.gameOver) return;
+        foreach (BlackHoleField hole in s.blackHoles) SwallowByBlackHole(s, hole.x, hole.y);
+    }
+
+    // 開いているブラックホールを 1 tick 進める（GameSystem.TickBlackHoles）：駒・マスの状態を飲み込み、ボスへダメージ・引き寄せ → 討伐任務では時間が来たら消える。
+    // 1 つでも開いていたら true
+    static bool TickBlackHoles(BoardSnapshot s)
+    {
+        if (s.blackHoles.Count == 0) return false;
+        for (int i = 0; i < s.blackHoles.Count;)
+        {
+            BlackHoleField hole = s.blackHoles[i];
+            SwallowByBlackHole(s, hole.x, hole.y);
+            if (s.HasBoss) BossEngine<SnapshotPiece>.BlackHoleTick(new SnapshotBossHost(s), hole);
+            if (s.clockTime >= hole.until) s.blackHoles.RemoveAt(i);
+            else i++;
+        }
+        return true;
     }
 
     // MeteorEffect.BurnTurns
@@ -857,6 +964,12 @@ public static partial class BoardSimulator
         return result;
     }
 
+    // MagicKit.FrontHasWall
+    static bool FrontHasWall(BoardSnapshot s, SnapshotPiece p)
+    {
+        return FrontSquares(s, p).Exists(c => s.CanHitWall(c.x, c.y));
+    }
+
     // MagicKit.BombLandingSquares：2 マス先の前方 1×3（盤外は除く。破壊マスにも落ちる）
     static List<MatchSquare> BombLandingSquares(SnapshotPiece p)
     {
@@ -877,6 +990,43 @@ public static partial class BoardSimulator
         foreach (MatchSquare c in BombLandingSquares(p))
         {
             if (KingSquares(s, SquareArea(c.x, c.y, 1)).Count == 0) result.Add(c);
+        }
+        return result;
+    }
+
+    // MagicKit.CanBowHit：駒 p から見えるマスにいる、王将以外の相手の駒・壁・ボスのマス（途中で王将・守られた駒に当たるなら狙えない）
+    static bool CanBowHit(BoardSnapshot s, SnapshotPiece p, int x, int y)
+    {
+        if (p == null || !BoardCells.InBounds(x, y) || !PieceRules.IsInView(p.Owner, p.x, x)) return false;
+        SnapshotPiece q = s.At(x, y);
+        if (!s.BossAt(x, y) && !s.CanHitWall(x, y) && (q == null || q.owner == p.owner)) return false;
+        MatchSquare at = BowHitAt(s, p, x, y);
+        if (s.BossAt(at.x, at.y)) return true;
+        if (s.Cell(at.x, at.y).IsWall) return s.CanHitWall(at.x, at.y);
+        SnapshotPiece hit = s.At(at.x, at.y);
+        return hit != null && hit.type != PieceType.King && !(hit.owner != p.owner && s.IsShieldedByWall(at.x, at.y));
+    }
+
+    // MagicKit.BowHitAt：(x, y) を狙った矢が当たるマス（軌道の上でいちばん手前の駒・壁・ボス）
+    static MatchSquare BowHitAt(BoardSnapshot s, SnapshotPiece p, int x, int y)
+    {
+        foreach (MatchSquare c in PieceRules.ArrowPath(p.x, p.y, x, y))
+        {
+            if (s.BossAt(c.x, c.y) || s.Cell(c.x, c.y).IsWall || s.At(c.x, c.y) != null) return c;
+        }
+        return new MatchSquare(x, y);
+    }
+
+    // MagicKit.BowTargets：駒 p が弓矢で狙えるマス
+    static List<MatchSquare> BowTargets(BoardSnapshot s, SnapshotPiece p)
+    {
+        List<MatchSquare> result = new List<MatchSquare>();
+        for (int x = 0; x < BoardCells.Size; x++)
+        {
+            for (int y = 0; y < BoardCells.Size; y++)
+            {
+                if (CanBowHit(s, p, x, y)) result.Add(new MatchSquare(x, y));
+            }
         }
         return result;
     }
@@ -940,7 +1090,7 @@ public static partial class BoardSimulator
         c.igniteAt = 0;
         c.igniteUntil = 0;
         c.trap = -1;
-        c.wall = -1; // 壁は崩れる
+        c.ClearWall(); // 壁は崩れる
         if (q != null && !q.wing) Vanish(s, q); // 魔法「翼」の駒は残る（鳥は消失する）
     }
 
@@ -1083,8 +1233,10 @@ public static partial class BoardSimulator
         PlayerType side = s.Current;
         RunPhalanx(s, side);
         if (ResolveKingLoss(s)) return true;
+        SwallowOpenHoles(s); // 開いているブラックホールに入った駒は、自動行動ごとに飲み込まれる
         RunUndead(s, side);
         if (ResolveKingLoss(s)) return true;
+        SwallowOpenHoles(s);
         if (side == s.SecondPlayer && WorldEndCellsThisRound(s) > 0) WorldEndCollapse(s, WorldEndCellsThisRound(s));
         return ResolveKingLoss(s);
     }
@@ -1118,7 +1270,7 @@ public static partial class BoardSimulator
         int f = Forward(p.Owner);
         int fromX = p.x, tx = p.x + f, ty = p.y;
         SnapshotPiece q = BoardCells.InBounds(tx, ty) ? s.At(tx, ty) : null;
-        if (BoardCells.InBounds(tx, ty) && !s.IsBroken(tx, ty) && !s.IsSkyFor(p, tx, ty) && !s.BossAt(tx, ty) && (q == null || PieceRules.IsExplosive(q.type)))
+        if (BoardCells.InBounds(tx, ty) && !s.IsBroken(tx, ty) && !s.IsWall(tx, ty) && !s.IsSkyFor(p, tx, ty) && !s.BossAt(tx, ty) && (q == null || PieceRules.IsExplosive(q.type)))
         {
             if (Step(s, p, tx, ty, false) != true) return;
             if (CanPromote(p, fromX, p.x)) p.promoted = true;
@@ -1136,6 +1288,8 @@ public static partial class BoardSimulator
         {
             if (s.Contains(t) && PieceRules.IsExplosive(t.type)) Explode(s, t.x, t.y, null);
         }
+        // 前方 1×3 の壁も突く（爆発に巻き込まれて自分が消えたら突かない）
+        if (s.Contains(p)) HitWallCells(s, FrontSquares(s, p));
     }
 
     // UndeadMarch.Run
@@ -1191,7 +1345,7 @@ public static partial class BoardSimulator
         {
             for (int y = 0; y < BoardCells.Size; y++)
             {
-                if (s.IsHazard(x, y)) continue;
+                if (s.IsHazard(x, y) || s.MoveAttacksWall(p, x, y)) continue; // 壁は攻撃しない
                 if (CanMoveTo(s, p, x, y)) result.Add(new MatchSquare(x, y));
             }
         }

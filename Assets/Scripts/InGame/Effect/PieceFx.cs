@@ -78,6 +78,7 @@ public class PieceFx : MonoBehaviour
     private readonly List<LiveParticle> particles = new List<LiveParticle>();
     private readonly Stack<SpriteRenderer> particlePool = new Stack<SpriteRenderer>();
     private Sprite glowSprite;
+    public Sprite GlowSprite => glowSprite; // 円形のぼかし（白。EnergyOrbFx でも使う）
     private Sprite ringSprite;
 
     private Tween shakeTween;

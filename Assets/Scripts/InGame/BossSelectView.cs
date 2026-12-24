@@ -13,6 +13,8 @@ using TMPro;
 // 難易度のあるボス（今は全部）は、先に難易度を選ぶ（KishiLevelPicker）。
 // ボスを選ぶと駒の編成の画面（Formation シーン）へ進む。棋士（本将棋型のボス）は編成がないので、魔法スキルの編成の画面（OrganizationScene）へ進む。
 // シーンにカードのないボス（棋士・要塞・飛竜）は、ボスのカードを複製して足す（AddMissingCards）。
+// カードは一度に 4 枚（VisibleCards）まで見せる。それより多いときは、端のカードからさらに端の方へ選ぶと 1 枚ずつずれる。
+// まだ隠れているカードがある側には「◀」「▶」のボタンを出す（マウスではこれでずらす）
 // 操作：マウス、またはキーボード・パッド（← → で選ぶ・↓ で下のボタンへ・Enter / A で決定・Esc / B で戻る）。「◀ タイトルに戻る」（Esc）でタイトル画面へ戻る
 // 右下の「ランキング」（キーボード R・パッド Y）で、選んでいるボスの本日のランキングを出す（RaidRankingView。ボタンは実行時に作る）
 // 展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：設定のボス（raidBosses）のカードだけをその順に並べ、
@@ -20,6 +22,9 @@ using TMPro;
 public class BossSelectView : MonoBehaviour
 {
     static readonly Color Focus = RuntimeUi.ArcadeYellow;
+    const int VisibleCards = 4;     // 一度に見せるカードの数（4 枚で枠の幅にちょうど収まる）
+    const float CardGap = 36f;      // カードの間
+    const float SlideSpeed = 14f;   // ずれる動きの速さ
 
     [Header("References（シーンに置いた部品）")]
     [SerializeField] private BossCardView[] cards;   // 左から順に
@@ -28,6 +33,9 @@ public class BossSelectView : MonoBehaviour
 
     int focus;                                         // 選んでいるカード
     readonly List<Button> footer = new List<Button>(); // カードの下のボタン（左から順に）。十字キーの ↓ で移り、A で押す
+    int firstVisible;                                  // 見えている一番左のカード
+    float slide;                                       // 今の並びの位置（firstVisible へなめらかに近づく）
+    Button prevButton, nextButton;                     // 「◀」「▶」（カードが全部見えているときは作らない）
     int footerFocus = -1;                              // 選んでいる下のボタン（-1 = カードを選んでいる）
     int openedFrame;
     float shakeTime;
@@ -41,6 +49,7 @@ public class BossSelectView : MonoBehaviour
         RuntimeUi.EnsureEventSystem();
         AddMissingCards();
         if (ExhibitionConfig.RaidOnly) KeepExhibitionCards();
+        BuildCardWindow();
         for (int i = 0; i < cards.Length; i++)
         {
             int index = i;
@@ -58,6 +67,8 @@ public class BossSelectView : MonoBehaviour
         focus = System.Array.FindIndex(cards, c => c.Selectable && last != null && c.BossId == last.GroupId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
         Refresh();
+        slide = firstVisible; // 開いたときは動かさずに出す
+        LayOut();
     }
 
     // 「ランキング」のボタンを、「◀ タイトルに戻る」の反対側（右下）に足す
@@ -92,7 +103,7 @@ public class BossSelectView : MonoBehaviour
         });
     }
 
-    // シーンにカードのないボス（BossDefs.All にあるもの）は、ボスのカードを複製して「coming soon！」の前に足し、並びを詰め直す
+    // シーンにカードのないボス（BossDefs.All にあるもの）は、ボスのカードを複製して「coming soon！」の前に足す
     void AddMissingCards()
     {
         BossCardView template = System.Array.Find(cards, c => c != null && !c.ComingSoon);
@@ -108,19 +119,16 @@ public class BossSelectView : MonoBehaviour
             card.SetBoss(def.Id);
             list.Insert(insertAt++, card);
         }
-        if (list.Count == cards.Length) return;
         cards = list.ToArray();
-        LayOut(template.Rect.sizeDelta.x);
     }
 
-    // 展示の「討伐任務だけ」：設定のボスのカードだけを設定の順に残し（「coming soon！」も隠す）、並べ直す
+    // 展示の「討伐任務だけ」：設定のボスのカードだけを設定の順に残し（「coming soon！」も隠す）
     void KeepExhibitionCards()
     {
         if (cards.Length == 0) return;
         // 編成の画面を通らないので「STEP 1 / 3」は出さない（シーンの Box/Step）
         Transform step = transform.root.Find("Box/Step");
         if (step != null) step.gameObject.SetActive(false);
-        float w = cards[0].Rect.sizeDelta.x;
         List<BossCardView> keep = new List<BossCardView>();
         foreach (ExhibitionRaidBoss b in ExhibitionConfig.Current.RaidBosses)
         {
@@ -137,21 +145,59 @@ public class BossSelectView : MonoBehaviour
             if (c != null && !keep.Contains(c)) c.gameObject.SetActive(false);
         }
         cards = keep.ToArray();
-        LayOut(w);
     }
 
-    // 横に等間隔で並べ直す（画面の幅に収まらなければ縮める）。w：カード 1 枚の幅
-    void LayOut(float w)
+    // カードが VisibleCards 枚より多いとき：カードを、はみ出した分を隠す枠（CardWindow）に入れ、両側に「◀」「▶」を足す
+    void BuildCardWindow()
     {
-        const float Gap = 36f, MaxWidth = 1840f;
-        int n = cards.Length;
-        float total = n * w + (n - 1) * Gap;
-        float scale = total > MaxWidth ? MaxWidth / total : 1f;
-        for (int i = 0; i < n; i++)
+        if (cards.Length <= VisibleCards) return;
+        RectTransform first = cards[0].Rect;
+        Transform box = first.parent;
+        GameObject obj = new GameObject("CardWindow", typeof(RectTransform), typeof(RectMask2D));
+        RectTransform window = (RectTransform)obj.transform;
+        window.SetParent(box, false);
+        window.SetSiblingIndex(first.GetSiblingIndex());
+        // 選んでいるカードの枠線・揺れが切れないように、少し大きくする（隣のカードは見えない幅）
+        float width = VisibleCards * first.sizeDelta.x + (VisibleCards - 1) * CardGap;
+        float y = first.anchoredPosition.y;
+        window.sizeDelta = new Vector2(width + CardGap - 4f, first.sizeDelta.y + 40f);
+        window.anchoredPosition = new Vector2(0f, y);
+        foreach (BossCardView c in cards)
+        {
+            c.transform.SetParent(window, false);
+            c.Rect.anchoredPosition = Vector2.zero;
+        }
+        prevButton = ScrollButton(box, "Prev", "◀", -1, y);
+        nextButton = ScrollButton(box, "Next", "▶", 1, y);
+    }
+
+    Button ScrollButton(Transform parent, string name, string label, int d, float y)
+    {
+        Button b = RuntimeUi.CreateButton(name, parent, RuntimeUi.ArcadeOff, label, 40f, RuntimeUi.LoadFont(), out _);
+        RectTransform rt = (RectTransform)b.transform;
+        rt.sizeDelta = new Vector2(60f, 150f);
+        rt.anchoredPosition = new Vector2(d * 916f, y);
+        b.onClick.AddListener(() => Scroll(d));
+        return b;
+    }
+
+    // 「◀」「▶」：1 枚ずらす。選んでいるカードが隠れるときは、見えている端のカードを選ぶ
+    void Scroll(int d)
+    {
+        if (leaving) return;
+        firstVisible = Mathf.Clamp(firstVisible + d, 0, Mathf.Max(0, cards.Length - VisibleCards));
+        focus = Mathf.Clamp(focus, firstVisible, firstVisible + VisibleCards - 1);
+        Refresh();
+    }
+
+    // 横に等間隔で並べる（4 枚までなら中央に、多ければ slide の位置から）。縦は揺れ（Shake）が動かすので変えない
+    void LayOut()
+    {
+        int shown = Mathf.Min(cards.Length, VisibleCards);
+        for (int i = 0; i < cards.Length; i++)
         {
             RectTransform rt = cards[i].Rect;
-            rt.anchoredPosition = new Vector2(((i - (n - 1) / 2f) * (w + Gap)) * scale, rt.anchoredPosition.y);
-            rt.localScale = new Vector3(scale, scale, 1f);
+            rt.anchoredPosition = new Vector2((i - slide - (shown - 1) / 2f) * (rt.sizeDelta.x + CardGap), rt.anchoredPosition.y);
         }
     }
 
@@ -164,6 +210,13 @@ public class BossSelectView : MonoBehaviour
             Vector2 p = rt.anchoredPosition;
             p.y = shakeBaseY + Mathf.Sin(shakeTime * 60f) * 8f * (shakeTime / 0.3f);
             rt.anchoredPosition = p;
+        }
+
+        if (!Mathf.Approximately(slide, firstVisible))
+        {
+            slide = Mathf.Lerp(slide, firstVisible, 1f - Mathf.Exp(-SlideSpeed * Time.unscaledDeltaTime));
+            if (Mathf.Abs(slide - firstVisible) < 0.002f) slide = firstVisible;
+            LayOut();
         }
 
         Keyboard k = Keyboard.current;
@@ -188,7 +241,7 @@ public class BossSelectView : MonoBehaviour
         else if ((k != null && k.escapeKey.wasPressedThisFrame) || PadInput.MenuBack) Back();
     }
 
-    // 左右：カードは端から反対の端へ回る。下のボタンは並びの中だけで動く
+    // 左右：見えている端のカードからさらに端の方へは、1 枚ずれる（Refresh）。一番端のカードからは反対の端へ回る。下のボタンは並びの中だけで動く
     void MoveSide(int d)
     {
         if (footerFocus >= 0) footerFocus = Mathf.Clamp(footerFocus + d, 0, footer.Count - 1);
@@ -282,6 +335,10 @@ public class BossSelectView : MonoBehaviour
 
     void Refresh()
     {
+        // 選んでいるカードが見えるところまでずらす
+        firstVisible = Mathf.Clamp(firstVisible, Mathf.Max(0, focus - VisibleCards + 1), focus);
+        if (prevButton != null) prevButton.gameObject.SetActive(firstVisible > 0);
+        if (nextButton != null) nextButton.gameObject.SetActive(firstVisible + VisibleCards < cards.Length);
         for (int i = 0; i < cards.Length; i++)
         {
             bool on = footerFocus < 0 && i == focus;

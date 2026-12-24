@@ -18,10 +18,10 @@ public class GoldShockSpecial : SpecialMove
         {
             if (n.Piece.player != context.Owner) return true;
         }
-        // 討伐任務：周囲にボスがいれば使える
+        // 討伐任務のボス・壁が周囲にあれば使える
         foreach (Vector2Int c in Around(context.Caster))
         {
-            if (context.BossAt(c.x, c.y)) return true;
+            if (context.BossAt(c.x, c.y) || context.CanHitWall(c.x, c.y)) return true;
         }
         return false;
     }
@@ -57,6 +57,8 @@ public class GoldShockSpecial : SpecialMove
             context.Push(n.Piece, n.DX, n.DY);
             end = Mathf.Max(end, context.Time);
         }
+        context.Time = start;
+        context.HitWalls(Around(p), moveName); // 周囲の壁も 1 回ずつ攻撃する（駒を吹き飛ばしたあと）
         context.Time = end;
     }
 }

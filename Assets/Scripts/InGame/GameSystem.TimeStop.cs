@@ -322,6 +322,7 @@ public partial class GameSystem
     {
         string label = effect == TimeStopCellEffect.Trap ? "落とし穴の設置"
             : effect == TimeStopCellEffect.Wall ? "壁の設置"
+            : effect == TimeStopCellEffect.WallHit ? "壁への攻撃"
             : effect == TimeStopCellEffect.Break ? "マスの破壊" : "炎上";
         AddPending(new TimeStopPending
         {
@@ -373,6 +374,8 @@ public partial class GameSystem
             NextState(); // 2回行動の続き・ファランクス・アンデッドの自動行動 → 手番交代
             return;
         }
+
+        SwallowOpenHoles(); // 止まっていた間に、開いているブラックホールの範囲に入った駒を飲み込む
 
         // 手番を使わない魔法で回数を使い切った：手番は続く（Prototype の afterAction の endsTurn === false）
         isActivePlayerInCheck = Policy.AnnouncesCheck && CheckRules.IsInCheck(gameBoard, ts.Owner);
@@ -492,6 +495,12 @@ public partial class GameSystem
                 {
                     // そのマスに駒がいれば建たない（Prototype と同じ）
                     if (SetWall(e.At.x, e.At.y, e.CellOwner)) Debug.Log($"({e.At.x}, {e.At.y}) に壁がそびえ立った");
+                }
+                else if (e.CellEffect == TimeStopCellEffect.WallHit)
+                {
+                    // 壁への攻撃（先に崩れていれば何もしない）
+                    if (HitWallCell(e.At.x, e.At.y, null, null, e.Turns)) tl.Wait(0.08f);
+                    return;
                 }
                 else if (e.CellEffect == TimeStopCellEffect.Burn)
                 {

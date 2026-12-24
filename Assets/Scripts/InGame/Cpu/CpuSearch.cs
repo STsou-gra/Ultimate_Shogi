@@ -244,7 +244,11 @@ public sealed class CpuSearch : ICpuThinker
         {
             BoardSimulator.ApplyForSearch(c, Owned(MatchAction.ReleaseTimeStop(), c, actor));
         }
-        if (rt && !c.timeStopped) BoardSimulator.LandAllMeteors(c); // 落下中の隕石（今撃ったものも）は、当たったあとの局面で評価する
+        if (rt && !c.timeStopped)
+        {
+            BoardSimulator.LandAllMeteors(c);  // 落下中の隕石（今撃ったものも）は、当たったあとの局面で評価する
+            BoardSimulator.SwallowOpenHoles(c); // 開いているブラックホールに入った駒は、次の tick に飲み込まれる
+        }
         if (rt && !c.gameOver) c.current = (int)BoardZones.Opponent(actor); // 合戦将棋型：次は相手が動けるとして評価する
         return c;
     }
