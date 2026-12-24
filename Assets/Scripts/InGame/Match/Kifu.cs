@@ -120,7 +120,9 @@ public class KifuFile
     // 版 10：飛竜の空のマスが炎上しなくなり、範囲がすべて空の隕石は激突せずに落ちていく（ボスに 2 倍のダメージと気絶）ようになった（形式は同じ）。
     //        版 9 までの棋譜は、空も地上と同じ決まりのまま再生する
     // 版 11：討伐任務のボスの攻撃の予告が短くなり、難易度の差が大きくなった（形式は同じ）。版 10 までの棋譜は、今までの長さのまま再生する
-    public const int Version = 11;
+    // 版 12：討伐任務のボスの突進・進撃・暴れ回り・炎の息・薙ぎ払いが、プレイヤーの駒のいるところを狙いやすくなった（形式は同じ）。
+    //        版 11 までの棋譜は、駒を見ずに選ぶまま再生する
+    public const int Version = 12;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -174,6 +176,8 @@ public class KifuFile
     public bool SkyActsAsGround => version < 10;
     // ボスの攻撃の予告が、短くする前の長さの決まりの棋譜か（版 10 まで。MatchPolicy.OldBossTelegraph）
     public bool OldBossTelegraph => version < 11;
+    // ボスの攻撃の行き先・範囲を、駒を見ずに選ぶ決まりの棋譜か（版 11 まで。MatchPolicy.OldBossAim）
+    public bool OldBossAim => version < 12;
 
     public string ToJson()
     {

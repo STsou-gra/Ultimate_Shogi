@@ -169,8 +169,13 @@ public class BossAttackDef
 
 public static class BossAttacks
 {
+    // ランダムに選ぶ行き先・範囲（突進・進撃・暴れ回り・炎の息・薙ぎ払いの側）の狙いやすさ：候補の重みは 1 ＋ 範囲にいるプレイヤーの駒 1 枚ごとの値
+    // （BossEngine.AimWeight）。大きくすると駒・王将を狙いやすくなる。両方 0 なら駒を見ない。変えると保存した棋譜の再生がずれる（棋譜の版を上げる）
+    public const int AimPieceWeight = 3;
+    public const int AimKingWeight = 6;
+
     // 薙ぎ払い：ボスに接する 1 列に 5 マス（ボスの幅 3 ＋左右 1 マスずつ。盤の外は切る）。
-    // 薙ぎ払う側は予告の始めに重み付きの抽選で決める（正面 4・右 1・左 1・裏 1。範囲が 1 マスもない側は抽選から外す）
+    // 薙ぎ払う側は予告の始めに重み付きの抽選で決める（正面 4・右 1・左 1・裏 1。範囲が 1 マスもない側は抽選から外す。プレイヤーの駒がいる側は重みが増える）
     public static readonly BossAttackDef Sweep = new BossAttackDef
     {
         Id = "sweep", Name = "薙ぎ払い", Summary = "前方5×1（ときどき左右・裏側）",
@@ -213,7 +218,7 @@ public static class BossAttacks
     public const PieceType SummonPiece = PieceType.Kooni;
     public static int SummonMax = 12;
 
-    // 暴れ回り：予告 3 秒（範囲は出さず、ボスが赤く光る）→ 10 秒間、1 秒ごとに 8 方向のどれかへ 1 マス動く → 5 秒休む
+    // 暴れ回り：予告 3 秒（範囲は出さず、ボスが赤く光る）→ 10 秒間、1 秒ごとに 8 方向のどれか（駒を踏む方向ほど選ばれやすい）へ 1 マス動く → 5 秒休む
     public static readonly BossAttackDef Rampage = new BossAttackDef
     {
         Id = "rampage", Name = "暴れ回り", Summary = "盤上を暴れ回り、駒を踏む",
@@ -261,7 +266,7 @@ public static class BossAttacks
 
     // ---- 大魔王（要塞の第 5 階層のボス）の攻撃
 
-    // 進撃：周り 8 方向のうち立てる方向をランダムに 1 つ選び、予告のあとその方向へ 1 マス進む（踏まれた駒は攻撃を受け、生き残った駒は押し出される）。
+    // 進撃：周り 8 方向のうち立てる方向を 1 つ選び（駒を踏む方向ほど選ばれやすい）、予告のあとその方向へ 1 マス進む（踏まれた駒は攻撃を受け、生き残った駒は押し出される）。
     // 予告の範囲は、進んだあとに新しく踏むマス
     public static readonly BossAttackDef MaouStep = new BossAttackDef
     {
@@ -290,13 +295,13 @@ public static class BossAttacks
 
     // ---- 飛竜の攻撃
 
-    // 突進：盤の中の立てる位置（今いるところは除く）から行き先を 1 つランダムに選び、予告のあとそこへまっすぐ突っ込んで移動する。
+    // 突進：盤の中の立てる位置（今いるところは除く）から行き先を 1 つ選び（駒に当たる行き先ほど選ばれやすい）、予告のあとそこへまっすぐ突っ込んで移動する。
     // 当たるのは、行き先の 3×3 と、そこまでに体（3×3）が通るマスすべて（BossEngine.DashCells）。行き先で生き残った駒は外へはじき飛ばし
     // （跳躍と同じ）、通り道で生き残った駒は進む向きの横へはじき飛ばす（BossEngine.KnockAside）。棋譜の版 8 までは行き先の 3×3 だけ（MatchPolicy.DashHitsLandingOnly）
     public static readonly BossAttackDef HiryuDash = new BossAttackDef
     {
-        Id = "hiryuDash", Name = "突進", Summary = "ランダムな場所へ突っ込み、通り道も攻撃",
-        Description = "盤のどこか（3×3）へランダムに狙いを定め、まっすぐ突っ込んで移動する。行き先だけでなく、通り道のマスすべてに当たる。範囲は予告の間ずっと表示される。ぶつかった王将は被弾し、外へはじき飛ばされる。",
+        Id = "hiryuDash", Name = "突進", Summary = "駒を狙って突っ込み、通り道も攻撃",
+        Description = "盤のどこか（3×3）へ、駒や王将のいるところを優先して狙いを定め、まっすぐ突っ込んで移動する。行き先だけでなく、通り道のマスすべてに当たる。範囲は予告の間ずっと表示される。ぶつかった王将は被弾し、外へはじき飛ばされる。",
         TelegraphSec = 3f, Color = 0xff9100,
     };
 

@@ -272,13 +272,19 @@ static partial class SnapshotSuite
         Func<int, string> plan = slant => UKey(Enumerable.Range(1, 6).SelectMany(k => Enumerable.Range(0, 3).Select(i => new MatchSquare(6 - k, 3 + slant * k + i))).Where(c => c.y >= 0 && c.y < 9));
         Dictionary<string, int> n = new Dictionary<string, int> { [plan(0)] = 0, [plan(-1)] = 0, [plan(1)] = 0 };
         BoardSnapshot r = RaidH();
-        for (int i = 0; i < 300; i++)
+        foreach (bool old in new[] { true, false })
         {
-            string key = UKey(Cells(r, BossAttacks.HiryuBreath));
-            if (n.ContainsKey(key)) n[key]++;
-            else Check(false, $"炎の息: 想定外の範囲 {key}");
+            r.oldBossAim = old;
+            foreach (string key in n.Keys.ToList()) n[key] = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                string key = UKey(Cells(r, BossAttacks.HiryuBreath));
+                if (n.ContainsKey(key)) n[key]++;
+                else Check(false, $"炎の息: 想定外の範囲 {key}");
+            }
+            if (old) Check(n.Values.All(v => v > 50), $"炎の息（版 11）: 縦・斜め左・斜め右を同じくらい選ぶ（{string.Join("・", n.Values)}）");
+            else Check(n[plan(0)] > 180 && n.Values.All(v => v > 10), $"炎の息: 正面の王将を狙いやすく、斜めもときどき選ぶ（{string.Join("・", n.Values)}）");
         }
-        Check(n.Values.All(v => v > 50), $"炎の息: 縦・斜め左・斜め右を選ぶ（{string.Join("・", n.Values)}）");
         PutBoss(r, 0, 3);
         s_MoveKing(r, 5, 4);
         Check(Cells(r, BossAttacks.HiryuBreath).All(c => c.x >= 3), "炎の息: 王将が奥にいれば奥へ吐く");

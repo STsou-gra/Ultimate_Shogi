@@ -47,6 +47,7 @@ public partial class GameSystem
         s.dashHitsLandingOnly = match.Policy.DashHitsLandingOnly;
         s.skyActsAsGround = match.Policy.SkyActsAsGround;
         s.oldBossTelegraph = match.Policy.OldBossTelegraph;
+        s.oldBossAim = match.Policy.OldBossAim;
         s.meteors = MeteorStrike.CloneAll(match.Meteors);
         s.blackHoles = BlackHoleField.CloneAll(match.BlackHoles);
         // モードと、討伐任務のボス・王将の被弾（BoardSimulator.Boss.cs。手下の状態は駒ごと）

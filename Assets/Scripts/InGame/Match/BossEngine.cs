@@ -30,6 +30,7 @@ public interface IBossHost<TPiece> where TPiece : class
     double NextRandom();                       // 対局の乱数（0 以上 1 未満）
     bool DashHitsLandingOnly { get; }          // 飛竜の突進が、行き先の 3×3 だけに当たる決まりか（版 8 までの棋譜の再生。MatchPolicy.DashHitsLandingOnly）
     bool OldBossTelegraph { get; }             // 攻撃の予告が、短くする前の長さか（版 10 までの棋譜の再生。MatchPolicy.OldBossTelegraph）
+    bool OldBossAim { get; }                   // 行き先・範囲を、駒を見ずに選ぶ決まりか（版 11 までの棋譜の再生。MatchPolicy.OldBossAim）
 
     // ---- 盤を読む
     bool IsBlocked(int x, int y);              // 入れないマス（破壊・壁）
@@ -172,6 +173,41 @@ public static class BossEngine<TPiece> where TPiece : class
     {
         int i = (int)(h.NextRandom() * count);
         return i < count ? i : count - 1;
+    }
+
+    // 攻撃の範囲の候補の重み：1 ＋ 範囲にいるプレイヤーの駒ごとの重み（王将は大きい。巨人は何マス重なっても 1 枚）。
+    // 誰もいない候補も 1 なので、ときどき選ばれる（狙いを読み切れないように）
+    static int AimWeight(IBossHost<TPiece> h, List<MatchSquare> cells)
+    {
+        int weight = 1;
+        foreach (TPiece q in PiecesIn(h, cells))
+        {
+            if (h.OwnerOf(q) != PlayerType.Player1) continue;
+            weight += h.TypeOf(q) == PieceType.King ? BossAttacks.AimKingWeight : BossAttacks.AimPieceWeight;
+        }
+        return weight;
+    }
+
+    // 候補から 1 つ選ぶ（添字）：範囲（cellsOf）にプレイヤーの駒がいる候補ほど選ばれやすい。
+    // 乱数を引くのは 1 回で、どの候補にも駒がいなければ Pick と同じ（どれも同じ確率）
+    static int PickAimed<T>(IBossHost<TPiece> h, List<T> options, System.Func<T, List<MatchSquare>> cellsOf)
+    {
+        if (h.OldBossAim) return Pick(h, options.Count);
+        List<int> weights = new List<int>(options.Count);
+        int total = 0;
+        foreach (T o in options)
+        {
+            int w = AimWeight(h, cellsOf(o));
+            weights.Add(w);
+            total += w;
+        }
+        int r = Pick(h, total);
+        for (int i = 0; i < weights.Count; i++)
+        {
+            r -= weights[i];
+            if (r < 0) return i;
+        }
+        return weights.Count - 1;
     }
 
     // ------------------------------------------------------------
@@ -586,7 +622,7 @@ public static class BossEngine<TPiece> where TPiece : class
         {
             case "sweep":
             {
-                // 側ごとの重み付きの抽選（正面・右・左・裏の順。範囲が 1 マスもない側は外す）
+                // 側ごとの重み付きの抽選（正面・右・左・裏の順。範囲が 1 マスもない側は外す）。プレイヤーの駒がいる側ほど選ばれやすい（AimWeight を掛ける）
                 int[][] dirs = RelativeDirs(b);
                 int[] order = { 0, 2, 3, 1 }; // 正面 → 右 → 左 → 裏（Prototype の sides の並び）
                 List<List<MatchSquare>> cells = new List<List<MatchSquare>>();
@@ -597,7 +633,7 @@ public static class BossEngine<TPiece> where TPiece : class
                     List<MatchSquare> band = BandCells(b, dirs[order[i]]);
                     if (band.Count == 0 || w <= 0) continue;
                     cells.Add(band);
-                    weights.Add(w);
+                    weights.Add(h.OldBossAim ? w : w * AimWeight(h, band));
                 }
                 if (cells.Count == 0) return new List<MatchSquare>();
                 int total = 0;
@@ -712,7 +748,7 @@ public static class BossEngine<TPiece> where TPiece : class
             }
             case "maouStep":
             {
-                // 進撃：立てる方向をランダムに 1 つ選ぶ（行き先は ai.next）。範囲は進んだあとに新しく踏むマス
+                // 進撃：立てる方向を 1 つ選ぶ（プレイヤーの駒を踏む方向ほど選ばれやすい。行き先は ai.next）。範囲は進んだあとに新しく踏むマス
                 List<int[]> ok = new List<int[]>();
                 foreach (int[] d in Dirs)
                 {
@@ -720,7 +756,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 }
                 List<MatchSquare> res = new List<MatchSquare>();
                 if (ok.Count == 0) return res;
-                int[] dir = ok[Pick(h, ok.Count)];
+                int[] dir = ok[PickAimed(h, ok, d => BossCells(b, b.x + d[0], b.y + d[1]))];
                 b.ai.hasData = true;
                 b.ai.hasNext = true;
                 b.ai.next = new MatchSquare(b.x + dir[0], b.y + dir[1]);
@@ -785,7 +821,7 @@ public static class BossEngine<TPiece> where TPiece : class
             }
             case "hiryuDash":
             {
-                // 突進：盤の中の立てる位置（今いるところは除く）からランダムに 1 つ（行き先は ai.next）。範囲は行き先までに体が通るマスすべて
+                // 突進：盤の中の立てる位置（今いるところは除く）から 1 つ（通り道と行き先にプレイヤーの駒がいるほど選ばれやすい。行き先は ai.next）。範囲は行き先までに体が通るマスすべて
                 List<MatchSquare> ok = new List<MatchSquare>();
                 foreach (MatchSquare c in BoardOrder())
                 {
@@ -794,7 +830,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 if (ok.Count == 0) return new List<MatchSquare>();
                 b.ai.hasData = true;
                 b.ai.hasNext = true;
-                b.ai.next = ok[Pick(h, ok.Count)];
+                b.ai.next = ok[PickAimed(h, ok, c => DashCells(b, c.x, c.y))];
                 return h.DashHitsLandingOnly ? BossCells(b, b.ai.next.x, b.ai.next.y) : DashCells(b, b.ai.next.x, b.ai.next.y);
             }
             case "hiryuBreath":
@@ -832,7 +868,7 @@ public static class BossEngine<TPiece> where TPiece : class
 
     // 炎の息の範囲：飛竜に接する段から、段の方向へ BreathDepth 段・幅 BreathWidth（盤の外は切る）。手前の段から並べる。
     // 段の方向は王将のいる側（王将が飛竜と同じ段にいれば、盤の広い側）。その側にマスがなければ反対側。
-    // まっすぐ・斜め左・斜め右のうち、範囲が 1 マス以上あるものからランダムに選ぶ（対局の乱数）
+    // まっすぐ・斜め左・斜め右のうち、範囲が 1 マス以上あるものから選ぶ（プレイヤーの駒がいる範囲ほど選ばれやすい。対局の乱数）
     static List<MatchSquare> BreathCells(IBossHost<TPiece> h)
     {
         BossState b = h.Boss;
@@ -842,7 +878,7 @@ public static class BossEngine<TPiece> where TPiece : class
         int dir = kx < b.x ? -1 : kx >= b.x + b.h ? 1 : below >= above ? -1 : 1;
         List<List<MatchSquare>> plans = BreathPlans(b, dir);
         if (plans.Count == 0) plans = BreathPlans(b, -dir);
-        return plans.Count > 0 ? plans[Pick(h, plans.Count)] : new List<MatchSquare>();
+        return plans.Count > 0 ? plans[PickAimed(h, plans, p => p)] : new List<MatchSquare>();
     }
 
     // 段の方向 dir へ吐くときの範囲の候補（まっすぐ・筋の小さい方へ斜め・大きい方へ斜め）
@@ -1063,7 +1099,7 @@ public static class BossEngine<TPiece> where TPiece : class
         return true;
     }
 
-    // 次の 1 歩を決めて表示する（行ける方向がなければ、その場にとどまる）
+    // 次の 1 歩を決めて表示する（プレイヤーの駒を踏む方向ほど選ばれやすい。行ける方向がなければ、その場にとどまる）
     static void PlanRampageStep(IBossHost<TPiece> h, BossAttackDef atk)
     {
         BossState b = h.Boss;
@@ -1073,7 +1109,7 @@ public static class BossEngine<TPiece> where TPiece : class
         {
             if (CanBossStand(h, b.x + d[0], b.y + d[1])) ok.Add(d);
         }
-        int[] dir = ok.Count > 0 ? ok[Pick(h, ok.Count)] : null;
+        int[] dir = ok.Count > 0 ? ok[PickAimed(h, ok, d => BossCells(b, b.x + d[0], b.y + d[1]))] : null;
         ai.hasData = true;
         ai.nextAt = h.Now + Ticks(atk.StepSec);
         ai.hasNext = dir != null;

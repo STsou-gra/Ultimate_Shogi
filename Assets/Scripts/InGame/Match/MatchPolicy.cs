@@ -71,6 +71,8 @@ public class MatchPolicy
     public bool SkyActsAsGround { get; set; }
     // 版 10 までの棋譜の再生：ボスの攻撃の予告は、短くする前の長さ（KifuFile.OldBossTelegraph。秒数は BossDef.TelegraphOf）
     public bool OldBossTelegraph { get; set; }
+    // 版 11 までの棋譜の再生：ボスの攻撃の行き先・範囲は、駒を見ずに選ぶ（KifuFile.OldBossAim。選び方は BossEngine.PickAimed）
+    public bool OldBossAim { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない

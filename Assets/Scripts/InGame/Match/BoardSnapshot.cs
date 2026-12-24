@@ -222,6 +222,8 @@ public class BoardSnapshot
     public bool skyActsAsGround;
     // ボスの攻撃の予告が、短くする前の長さか（MatchPolicy.OldBossTelegraph。Prototype・版 10 までの棋譜）
     public bool oldBossTelegraph;
+    // ボスの攻撃の行き先・範囲を、駒を見ずに選ぶ決まりか（MatchPolicy.OldBossAim。Prototype・版 11 までの棋譜）
+    public bool oldBossAim;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);

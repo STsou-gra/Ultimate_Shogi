@@ -202,6 +202,7 @@ public partial class GameSystem
         public double NextRandom() => sys.match.Rng.Next();
         public bool DashHitsLandingOnly => sys.match.Policy.DashHitsLandingOnly;
         public bool OldBossTelegraph => sys.match.Policy.OldBossTelegraph;
+        public bool OldBossAim => sys.match.Policy.OldBossAim;
 
         public bool IsBlocked(int x, int y) => sys.Cells != null && sys.Cells.IsBlocked(x, y);
         public bool CanHitWall(int x, int y) => sys.Cells != null && sys.Cells.CanHitWall(x, y);

@@ -278,6 +278,7 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.DashHitsLandingOnly = IsReplaying && replay.Kifu.DashHitsLandingOnly; // 版 8 まで：飛竜の突進は行き先だけに当たる
         match.Policy.SkyActsAsGround = IsReplaying && replay.Kifu.SkyActsAsGround; // 版 9 まで：空のマスも炎上し、隕石が激突する
         match.Policy.OldBossTelegraph = IsReplaying && replay.Kifu.OldBossTelegraph; // 版 10 まで：ボスの攻撃の予告が長い
+        match.Policy.OldBossAim = IsReplaying && replay.Kifu.OldBossAim; // 版 11 まで：ボスの攻撃は駒を見ずに行き先・範囲を選ぶ
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
         if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;

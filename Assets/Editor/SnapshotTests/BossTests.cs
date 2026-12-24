@@ -1360,6 +1360,7 @@ static partial class SnapshotSuite
             s.players[0].skills = deck;
             BoardSimulator.SetupRaid(s, kifuBoss, f);
             s.oldBossTelegraph = true;              // Prototype は予告が長い（赤鬼王は 5 秒）
+            s.oldBossAim = true;                    // Prototype は駒を見ずに行き先・範囲を選ぶ
             s.moveEnergy = RaidRules.OldMoveEnergy; // Prototype は移動・必殺技ごとに +2 エナジー
 
             List<KifuJson> actions = k.GetProperty("actions").EnumerateArray().ToList();
@@ -1404,5 +1405,102 @@ static partial class SnapshotSuite
             int endTick = k.GetProperty("endTick").GetInt32();
             Log($"prototype kifu {name}: {matched} / {n} 手のハッシュが一致（seed {seed}・最後の tick {s.clockTick} / {endTick}・ボス HP {s.boss.hp}・王将の被弾 {s.raid.kingHits}・{(s.gameOver ? (s.winner == 0 ? "討伐成功" : "討伐失敗") : "続行中")}）");
         }
+    }
+
+    // ------------------------------------------------------------
+    //  攻撃の狙い（Unity 版だけの規則。BossEngine.PickAimed・AimWeight）：駒のいる行き先・範囲ほど選ばれやすい。版 11 までの棋譜（oldBossAim）は駒を見ない
+    // ------------------------------------------------------------
+    static void TestBossAim()
+    {
+        const int N = 2000;
+        // 今の決まり・前の決まりで atk を N 回選んで、範囲が hit に当てはまった割合
+        (double now, double old) Rate(Func<BoardSnapshot> make, BossAttackDef atk, Func<List<MatchSquare>, bool> hit)
+        {
+            double One(bool old)
+            {
+                BoardSnapshot s = make();
+                s.oldBossAim = old;
+                int n = 0;
+                for (int i = 0; i < N; i++) if (hit(Cells(s, atk))) n++;
+                return n / (double)N;
+            }
+            return (One(false), One(true));
+        }
+        void Near(double got, double want, string what) => Check(Math.Abs(got - want) < 0.05, $"狙い: {what}（{got:0.000}。期待 {want:0.000}）");
+        Func<List<MatchSquare>, bool> Has(int x, int y) => cells => cells.Contains(new MatchSquare(x, y));
+
+        // 薙ぎ払い：盤の中央のボスの右の列（左右のどちらかの側）にだけ駒がいる。重みは 4・1・1・1 → 4・4・1・1
+        BoardSnapshot Center(PieceType type, PlayerType owner)
+        {
+            BoardSnapshot s = Raid();
+            PutBoss(s, 3, 3);
+            s.boss.facingX = -1;
+            s.boss.facingY = 0;
+            Put(s, type, owner, 4, 6);
+            return s;
+        }
+        (double now, double old) r = Rate(() => Center(PieceType.GoldGeneral, P1), BossAttacks.Sweep, Has(4, 6));
+        Near(r.now, 4 / 10.0, "薙ぎ払いは駒のいる側を選びやすい");
+        Near(r.old, 1 / 7.0, "薙ぎ払い（版 11）は駒を見ない");
+        r = Rate(() => Center(PieceType.Kooni, P2), BossAttacks.Sweep, Has(4, 6));
+        Near(r.now, 1 / 7.0, "薙ぎ払いはボスの手下を狙わない");
+
+        // 進撃：奥の中央のボスは 5 方向へ動ける。(5, 2) を踏むのは斜めの 1 方向だけ。王将なら駒より狙われる
+        BoardSnapshot Step(bool king)
+        {
+            BoardSnapshot s = RaidYAt(FortressRules.BossFloor);
+            if (king) s.MovePiece(KingOf(s), 5, 2);
+            else Put(s, PieceType.GoldGeneral, P1, 5, 2);
+            return s;
+        }
+        r = Rate(() => Step(false), BossAttacks.MaouStep, Has(5, 2));
+        Near(r.now, 4 / 8.0, "進撃は駒を踏む方向を選びやすい");
+        Near(r.old, 1 / 5.0, "進撃（版 11）は駒を見ない");
+        r = Rate(() => Step(true), BossAttacks.MaouStep, Has(5, 2));
+        Near(r.now, 7 / 11.0, "進撃は王将をさらに狙いやすい");
+
+        // 炎の息：(0, 0) に届くのは斜めの 1 通りだけ
+        r = Rate(() => { BoardSnapshot s = RaidH(); s_MoveKing(s, 3, 0); return s; }, BossAttacks.HiryuBreath, Has(3, 0));
+        Near(r.now, 7 / 9.0, "炎の息は王将のいる範囲を選びやすい");
+        Near(r.old, 1 / 3.0, "炎の息（版 11）は駒を見ない");
+
+        // 突進：王将 1 枚（5九）だけでも当たる行き先が増える。当たらない行き先も残る
+        r = Rate(() => RaidH(), BossAttacks.HiryuDash, Has(0, 4));
+        Check(r.now > r.old + 0.2 && r.now < 0.95, $"狙い: 突進は王将に当たる行き先を選びやすい（{r.old:0.000} → {r.now:0.000}）");
+        Log($"boss aim: 突進が王将に当たる予告 {r.old:P0} → {r.now:P0}");
+
+        // 暴れ回り：最初の 1 歩
+        using (Fixed("rampage"))
+        {
+            int[] n = new int[2];
+            const int Seeds = 400;
+            for (int old = 0; old < 2; old++)
+            {
+                for (uint seed = 1; seed <= Seeds; seed++)
+                {
+                    BoardSnapshot s = Raid(null, seed);
+                    s.oldBossAim = old == 1;
+                    Put(s, PieceType.GoldGeneral, P1, 5, 2);
+                    BoardSimulator.Advance(s, 8 * Sec);
+                    BossAiState ai = s.boss.ai;
+                    if (ai.phase != BossAiState.Acting || !ai.hasNext) Check(false, $"狙い: 暴れ回りの 1 歩目が決まっていない（{seed}）");
+                    if (ai.next.x == 5 && ai.next.y == 2) n[old]++;
+                }
+            }
+            Check(n[0] > Seeds * 0.4 && n[0] < Seeds * 0.6 && n[1] < Seeds * 0.3, $"狙い: 暴れ回りは駒を踏む方向を選びやすい（{n[1]} → {n[0]} / {Seeds}）");
+        }
+
+        // 届く駒がなければ、前の決まりと同じ選び方・同じ乱数
+        for (uint seed = 1; seed <= 20; seed++)
+        {
+            BoardSnapshot a = Raid(null, seed), b = Raid(null, seed);
+            b.oldBossAim = true;
+            string ka = UKey(Cells(a, BossAttacks.Sweep)) + "/" + UKey(Cells(a, BossAttacks.MaouStep)), kb = UKey(Cells(b, BossAttacks.Sweep)) + "/" + UKey(Cells(b, BossAttacks.MaouStep));
+            Check(ka == kb && a.rngState == b.rngState, $"狙い {seed}: 駒に届かなければ今までと同じ");
+        }
+        // 局面の JSON に決まりが残る
+        BoardSnapshot j = Raid();
+        j.oldBossAim = true;
+        Check(BoardSnapshot.FromJson(j.ToJson()).oldBossAim && !BoardSnapshot.FromJson(Raid().ToJson()).oldBossAim, "狙い: 局面の JSON に決まりが残る");
     }
 }
