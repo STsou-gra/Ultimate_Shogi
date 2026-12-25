@@ -283,6 +283,7 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.NoOpeningMoves = IsReplaying && replay.Kifu.NoOpeningMoves; // 版 12 まで：対局開始の演出の間は王将も動かせない
         match.Policy.KingBurnsAway = IsReplaying && replay.Kifu.KingBurnsAway; // 版 15 まで：討伐任務の王将も炎上マスで消失する
         match.Policy.OldMoonSpin = IsReplaying && replay.Kifu.OldMoonSpin; // 版 15 まで：旋回突撃が踏んだ駒に 2 回当たる
+        match.Policy.OldGiantDamage = IsReplaying && replay.Kifu.OldGiantDamage; // 版 16 まで：敵の巨人型の駒は魔法でも HP -1
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
         if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;

@@ -809,7 +809,18 @@ public partial class GameSystem
             }
             match.Meteors.RemoveAt(i);
             m.landed = true; // 落下の演出も、このフレームで着弾する（MagicFx.MeteorFall）
-            RunRealtimeAuto((PlayerType)m.owner, ctx => MeteorEffect.Land(this, gameBoard, new Vector2Int(m.x, m.y), ctx.Timeline));
+            RunRealtimeAuto((PlayerType)m.owner, ctx =>
+            {
+                BeginBossEffect(BossHit.OfMeteor(false)); // 討伐任務：敵の巨人型の駒に、隕石の攻撃力で当てる（GiantDamageOf）
+                try
+                {
+                    MeteorEffect.Land(this, gameBoard, new Vector2Int(m.x, m.y), ctx.Timeline);
+                }
+                finally
+                {
+                    EndBossEffect();
+                }
+            });
             any = true;
         }
         return any;

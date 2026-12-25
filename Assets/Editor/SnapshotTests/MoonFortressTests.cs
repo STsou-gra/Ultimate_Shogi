@@ -23,6 +23,7 @@ static partial class SnapshotSuite
         TestMoonSentinel();
         TestMoonSpinOnce();
         TestRaidKingFire();
+        TestRaidGiantMagic();
         TestMoonKing();
         TestMoonOldKifu();
         TestMoonRandom();
@@ -159,6 +160,107 @@ static partial class SnapshotSuite
         Step(old, 2, 4);
         Check(old.gameOver && BoardSimulator.RaidOutcomeOf(old) == RaidOutcome.KingLost, "炎と王将: 古い棋譜は消失する");
         Check(BoardSnapshot.FromJson(old.ToJson()).kingBurnsAway && !BoardSnapshot.FromJson(a.ToJson()).kingBurnsAway, "炎と王将: 局面の JSON に決まりが残る");
+    }
+
+    // 討伐任務の敵の巨人型の駒：攻撃力が決まっている魔法は、攻撃力の半分（切り捨て）の HP が減る。ほかの攻撃・味方の駒は今までどおり 1
+    static void TestRaidGiantMagic()
+    {
+        Dictionary<string, int> keep = RaidRules.MagicBossDamages;
+        RaidRules.MagicBossDamages = new Dictionary<string, int> { { "Bow", 4 }, { "Bomb", 4 }, { "Sword", 5 }, { "Meteor", 12 }, { "Cannon", 24 }, { "BlackHole", 1 } }; // 本番の値
+        try
+        {
+            Check(RaidRules.GiantDamage(BossHit.OfMagic("Sword")) == 2 && RaidRules.GiantDamage(BossHit.OfMagic("Bow")) == 2 && RaidRules.GiantDamage(BossHit.OfMagic("Bomb")) == 2
+                  && RaidRules.GiantDamage(BossHit.OfMeteor(false)) == 6 && RaidRules.GiantDamage(BossHit.OfMagic("Cannon")) == 12, "巨人と魔法: 攻撃力の半分（切り捨て）");
+            Check(RaidRules.GiantDamage(BossHit.OfMagic("BlackHole")) == 1 && RaidRules.GiantDamage(BossHit.OfMagic("Shield")) == 1 && RaidRules.GiantDamage(BossHit.Explosion) == 1
+                  && RaidRules.GiantDamage(BossHit.Snipe) == 1 && RaidRules.GiantDamage(BossHit.OfPiece(PieceType.Rook, false)) == 1 && RaidRules.GiantDamage(BossHit.OfSpecial(PieceType.Rook)) == 1,
+                "巨人と魔法: 魔法のほかの攻撃は 1");
+
+            // 王将 (2, 4) の前に巨人型の駒（中央 (4, 4)）。ボスは右奥で止める
+            BoardSnapshot Ready(string magic, PieceType type, PlayerType owner, bool delays, out SnapshotPiece g)
+            {
+                BoardSnapshot s = SentinelAt(3);
+                StopMoon(s);
+                s.boss.x = 8;
+                s.boss.y = 0;
+                s.players[0].skills = Kassen(1, new[] { magic }, new string[0]).players[0].skills;
+                s.players[0].energy = 100;
+                s.delaysStrikes = delays;
+                s.MovePiece(KingOf(s), 2, 4);
+                g = Put(s, type, owner, 4, 4);
+                g.hp = GiantRules.MaxHpOf(type);
+                return s;
+            }
+            MatchAction Cast(string magic)
+            {
+                switch (magic)
+                {
+                    case "Bomb": return Own(MgTo("Bomb", 2, 4, 4, 4), P1);
+                    case "Bow": return Own(MgTo("Bow", 2, 4, 3, 4), P1);
+                    case "Sword": return Own(Mg("Sword", (2, 4)), P1);
+                    default: return Own(Mg(magic, (5, 5)), P1);
+                }
+            }
+            foreach (bool delays in new[] { false, true })
+            {
+                foreach (string magic in new[] { "Sword", "Bow", "Bomb", "Meteor" })
+                {
+                    string label = $"巨人と魔法（{magic}・{(delays ? "着弾を待つ" : "すぐ当たる")}）";
+                    int hit = RaidRules.GiantDamage(BossHit.OfMagic(magic));
+                    BoardSnapshot s = Ready(magic, PieceType.MoonAkaoni, P2, delays, out SnapshotPiece g);
+                    int full = g.hp;
+                    Check(BoardSimulator.Apply(s, Cast(magic), out string why), $"{label}: 使える {why}");
+                    BoardSimulator.LandAllMeteors(s);
+                    Check(hit >= full ? !s.Contains(g) : s.Contains(g) && g.hp == full - hit, $"{label}: HP {full} から {hit} 減る（{g.hp}）");
+
+                    BoardSnapshot old = Ready(magic, PieceType.MoonAkaoni, P2, delays, out SnapshotPiece o);
+                    old.oldGiantDamage = true;
+                    BoardSimulator.Apply(old, Cast(magic));
+                    BoardSimulator.LandAllMeteors(old);
+                    Check(old.Contains(o) && o.hp == full - 1, $"{label}: 版 16 までの棋譜は 1 だけ減る（{o.hp}）");
+                    Check(BoardSnapshot.FromJson(old.ToJson()).oldGiantDamage && !BoardSnapshot.FromJson(s.ToJson()).oldGiantDamage, $"{label}: 局面の JSON に決まりが残る");
+                }
+            }
+
+            // HP 3 の守護プログラムは、剣 2 回で倒れる
+            {
+                BoardSnapshot s = Ready("Sword", PieceType.MoonGiant, P2, false, out SnapshotPiece g);
+                BoardSimulator.Apply(s, Cast("Sword"));
+                Check(s.Contains(g) && g.hp == 1, $"巨人と魔法: 守護プログラムは剣 1 回で残り 1（{g.hp}）");
+                BoardSimulator.Advance(s, 60);
+                if (s.Contains(g)) s.MovePiece(g, 4, 4);
+                Check(BoardSimulator.Apply(s, Cast("Sword"), out string why) && !s.Contains(g), $"巨人と魔法: 剣 2 回で倒れる {why}");
+            }
+
+            // 味方の巨人は、自分のボムに巻き込んでも 1
+            {
+                BoardSnapshot s = Ready("Bomb", PieceType.Giant, P1, false, out SnapshotPiece g);
+                Check(BoardSimulator.Apply(s, Cast("Bomb"), out string why) && g.hp == GiantRules.MaxHp - 1, $"巨人と魔法: 味方の巨人は 1（{g.hp}）{why}");
+            }
+
+            // 剣で火薬を爆発させた：剣は届かず、爆発だけが当たった巨人は 1
+            {
+                BoardSnapshot s = Ready("Sword", PieceType.MoonAkaoni, P2, false, out SnapshotPiece g);
+                s.MovePiece(g, 5, 4);
+                Put(s, PieceType.Gunpowder, P2, 3, 4);
+                Check(BoardSimulator.Apply(s, Cast("Sword"), out string why) && g.hp == GiantRules.BossPieceHp - 1, $"巨人と魔法: 剣で起こした爆発は 1（{g.hp}）{why}");
+            }
+
+            // 基本対戦では、相手の巨人も剣で 1
+            {
+                BoardSnapshot s = Kassen(1, new[] { "Sword" }, new string[0]);
+                ClearToKings(s);
+                s.delaysStrikes = false;
+                s.MovePiece(KingOf(s), 2, 4);
+                s.players[0].energy = 40;
+                SnapshotPiece g = Put(s, PieceType.Giant, P2, 4, 4);
+                g.hp = GiantRules.MaxHp;
+                Check(BoardSimulator.Apply(s, Cast("Sword"), out string why) && g.hp == GiantRules.MaxHp - 1, $"巨人と魔法: 基本対戦は 1（{g.hp}）{why}");
+            }
+        }
+        finally
+        {
+            RaidRules.MagicBossDamages = keep;
+        }
     }
 
     static void TestMoonDefs()

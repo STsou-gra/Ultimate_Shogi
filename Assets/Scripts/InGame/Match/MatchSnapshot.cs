@@ -333,7 +333,7 @@ public class TimeStopPendingSnapshot
     public TimeStopCellEffect cellEffect;
     public int cellOwner;
     public int turns;
-    public BossHit bossHit;  // ボスへのダメージの予定（kind が Boss のとき）：攻撃の種類
+    public BossHit bossHit;  // ボスへのダメージ・巨人への攻撃の予定（kind が Boss・Giant のとき）：攻撃の種類
 }
 
 // 千日手の判定用に記録した局面 1 つ（RepetitionTracker.History）

@@ -79,6 +79,8 @@ public class MatchPolicy
     public bool KingBurnsAway { get; set; }
     // 版 15 までの棋譜の再生：番人の旋回突撃は、踏んだ駒に同じ 1 歩で 2 回当たる（KifuFile.OldMoonSpin。MoonEngine.LastingTick）
     public bool OldMoonSpin { get; set; }
+    // 版 16 までの棋譜の再生：討伐任務の敵の巨人型の駒は、魔法でも HP が 1 しか減らない（KifuFile.OldGiantDamage。今は攻撃力の半分：RaidRules.GiantDamage）
+    public bool OldGiantDamage { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない

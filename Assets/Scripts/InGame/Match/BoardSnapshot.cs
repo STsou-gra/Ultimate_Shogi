@@ -247,6 +247,8 @@ public class BoardSnapshot
     public bool kingBurnsAway;
     // 番人の旋回突撃が、踏んだ駒に同じ 1 歩で 2 回当たる決まりか（MatchPolicy.OldMoonSpin。版 15 までの棋譜）
     public bool oldMoonSpin;
+    // 討伐任務の敵の巨人型の駒が、魔法でも HP 1 しか減らない決まりか（MatchPolicy.OldGiantDamage。版 16 までの棋譜）
+    public bool oldGiantDamage;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);

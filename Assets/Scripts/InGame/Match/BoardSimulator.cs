@@ -949,7 +949,7 @@ public static partial class BoardSimulator
             return false;
         }
         // 巨人：1 回の攻撃で HP -1。HP が残れば取れない（攻撃した駒は跳ね返る）。0 になったら取り（盾・カウンターは付かない）
-        if (target.IsGiant && !HitGiant(target)) return false;
+        if (target.IsGiant && !HitGiant(s, target)) return false;
         // カウンター：取りを 1 回だけ無効にし（盾より先。盾は残る）、攻撃した駒への反撃を予定する（行動の終わりの ResolveCounters）。
         // 時間停止中（CPU の先読みの近似）は、本当の対局では解除のときに取りになり、カウンターは効かないので無効にしない
         if (target.counter && target.Owner != by && !s.timeStopped)
@@ -1034,7 +1034,7 @@ public static partial class BoardSimulator
             return false;
         }
         if (s.IsUntouchable(p) || p.IsInvincible) return false; // 無敵の駒は消失しない
-        if (p.IsGiant && !HitGiant(p)) return false;
+        if (p.IsGiant && !HitGiant(s, p)) return false;
         if (!Kill(s, p)) return false;
         AddEnergy(s, PlayerType.Player1, s.MinionEnergy(p.type)); // 討伐任務：手下は消失で倒してもエナジーになる（手下でなければ 0）
         return true;
@@ -1049,12 +1049,19 @@ public static partial class BoardSimulator
         return true;
     }
 
-    // 巨人への 1 回の攻撃（GameSystem.HitGiant）：HP を 1 減らす。0 になったら true（倒れる）
-    static bool HitGiant(SnapshotPiece g)
+    // 巨人への 1 回の攻撃（GameSystem.HitGiant）：HP を GiantDamageOf だけ減らす。0 になったら true（倒れる）
+    static bool HitGiant(BoardSnapshot s, SnapshotPiece g)
     {
         if (g.hp <= 0) g.hp = GiantRules.MaxHpOf(g.type);
-        g.hp--;
+        g.hp = System.Math.Max(0, g.hp - GiantDamageOf(s, g));
         return g.hp <= 0;
+    }
+
+    // 巨人 g が今の攻撃で減る HP（GameSystem.GiantDamageOf と同じ）：ふつうは 1。討伐任務の敵の駒が魔法の効果の途中で当たったら、魔法の攻撃力の半分
+    static int GiantDamageOf(BoardSnapshot s, SnapshotPiece g)
+    {
+        bool byEffect = s.IsRaid && s.bossEffectActive && g.Owner == PlayerType.Player2 && !s.oldGiantDamage;
+        return byEffect ? RaidRules.GiantDamage(s.bossEffectHit) : 1;
     }
 
     // 爆発（GameSystem.Explode と同じ）：中心の 3×3 の駒と、入った駒（entering）を消失させる。王将は残る。
@@ -1073,6 +1080,8 @@ public static partial class BoardSimulator
         if (entering != null && !victims.Contains(entering)) victims.Add(entering);
 
         List<MatchSquare> chain = new List<MatchSquare>();
+        bool effect = s.bossEffectActive;
+        s.bossEffectActive = false; // 剣・弓矢などで爆発させても、爆発の分は魔法のダメージにしない（巨人は HP -1）
         foreach (SnapshotPiece q in victims)
         {
             if (!s.Contains(q) || !PieceRules.IsDestroyedByExplosion(q.type)) continue;
@@ -1080,6 +1089,7 @@ public static partial class BoardSimulator
             MatchSquare at = new MatchSquare(q.x, q.y);
             if (Vanish(s, q) && MatchConfig.ChainExplosion && isOtherBomb) chain.Add(at);
         }
+        s.bossEffectActive = effect;
         // 討伐任務：範囲がボスに重なれば、1 回の爆発につき 1 回ダメージ
         if (s.HasBoss)
         {

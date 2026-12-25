@@ -962,7 +962,9 @@ public static partial class BoardSimulator
                 continue;
             }
             s.meteors.RemoveAt(i);
+            BeginBossEffect(s, BossHit.OfMeteor(false));
             LandMeteor(s, m);
+            EndBossEffect(s);
             any = true;
         }
         return any;

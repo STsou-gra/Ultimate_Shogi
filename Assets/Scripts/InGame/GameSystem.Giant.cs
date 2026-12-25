@@ -145,10 +145,18 @@ public partial class GameSystem
         return PiecesIn(list);
     }
 
-    // 巨人 q への 1 回の攻撃：HP を 1 減らす（by は攻撃の名前。演出・ログ用）。0 になったら true（呼び出し側が倒す）
+    // 巨人 q が今の攻撃で減る HP：ふつうは 1。討伐任務の敵の駒が魔法の効果の途中（BeginBossEffect 〜 EndBossEffect）で当たったら、
+    // 魔法の攻撃力の半分（RaidRules.GiantDamage）。BoardSimulator.GiantDamageOf と同じ
+    int GiantDamageOf(GamePiece q)
+    {
+        bool byEffect = IsRaid && bossEffectActive && q.player == PlayerType.Player2 && !Policy.OldGiantDamage;
+        return byEffect ? RaidRules.GiantDamage(bossEffectHit) : 1;
+    }
+
+    // 巨人 q への 1 回の攻撃：HP を GiantDamageOf だけ減らす（by は攻撃の名前。演出・ログ用）。0 になったら true（呼び出し側が倒す）
     bool HitGiant(GamePiece q, string by)
     {
-        q.hp = Mathf.Max(0, (q.hp > 0 ? q.hp : GiantRules.MaxHpOf(q.type)) - 1);
+        q.hp = Mathf.Max(0, (q.hp > 0 ? q.hp : GiantRules.MaxHpOf(q.type)) - GiantDamageOf(q));
         float delay = ActiveSpecial != null ? Mathf.Max(0f, ActiveSpecial.HitTime) : Mathf.Max(captureFxDelay, enterCellFxDelay);
         pendingActionFxTime = Mathf.Max(pendingActionFxTime, delay + 0.5f);
         string by2 = string.IsNullOrEmpty(by) ? "" : $"{by}の";

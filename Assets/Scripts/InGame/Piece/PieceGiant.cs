@@ -3,7 +3,7 @@ using UnityEngine;
 // 巨人（Prototype の src/defs/pieces.js の KYOJIN。錬成駒）
 // 3×3 マスを占める巨大な駒（X・Y は中央のマス。GameBoard は占めるマス全部に同じ駒を入れる）。持ち駒から打つときは中央のマスを選ぶ。
 // 前へまっすぐ 1〜5 マスだけ動く（移動先は先頭の 1 列の中央のマス。判定は GiantRules・CheckRules.GiantMoves、動かすのは GameSystem.MoveGiant）。
-// 先頭の 1 列の相手の駒をまとめて取る。成らない。HP 3：攻撃を受けるたびに 1 減り、3 回目で倒れる（GameSystem.HitGiant。2 回目までは攻撃した駒が跳ね返る）。
+// 先頭の 1 列の相手の駒をまとめて取る。成らない。HP 3：攻撃を受けるたびに 1 減り、3 回目で倒れる（GameSystem.HitGiant。2 回目までは攻撃した駒が跳ね返る。討伐任務の敵の駒は、魔法では攻撃力の半分減る）。
 // 盾・ファランクス・カウンターは付けられず、自分の魔法の起点にもできない（MagicKit.IsOwnPiece）。
 // 見た目：本体はプレハブ（3×3 マスの大きさ）。HP を駒の下側に ♥ で出し、減るほど本体を暗くする（Prototype の pieceView.js の giantHp と Game.updatePieceView）
 // ボスの駒（赤鬼王・大将軍・大魔王・飛竜。PieceRules.IsBossPiece）も同じ部品を使う：GameBoard.SpawnPiece が巨人のプレハブから作り、BecomeBossPiece で種類と絵を替える
