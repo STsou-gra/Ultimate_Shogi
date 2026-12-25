@@ -130,7 +130,9 @@ public class KifuFile
     //        版 14 までの棋譜は、ほかの要塞と同じ 5 階層のまま再生する（BossDefs.ForKifu）
     // 版 16：討伐任務の王将が炎上マスに入っても消失せず、HP が 1 減るようになった。月面要塞の番人の旋回突撃が、踏んだ駒に 1 歩で 2 回当たらなくなった
     //        （形式は同じ）。版 15 までの棋譜は、王将も消失し、旋回突撃が 2 回当たるまま再生する
-    public const int Version = 16;
+    // 版 17：討伐任務の敵の巨人型の駒（守護プログラム・幻影のボスの駒）が、攻撃力が決まっている魔法で攻撃力の半分の HP を減らすようになった（形式は同じ）。
+    //        版 16 までの棋譜は、何で攻撃しても HP が 1 減るまま再生する
+    public const int Version = 17;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -194,6 +196,8 @@ public class KifuFile
     public bool KingBurnsAway => version < 16;
     // 番人の旋回突撃が、踏んだ駒に同じ 1 歩で 2 回当たる決まりの棋譜か（版 15 まで。MatchPolicy.OldMoonSpin）
     public bool OldMoonSpin => version < 16;
+    // 討伐任務の敵の巨人型の駒が、魔法でも HP 1 しか減らない決まりの棋譜か（版 16 まで。MatchPolicy.OldGiantDamage）
+    public bool OldGiantDamage => version < 17;
     // この棋譜のボスの定義（討伐任務・棋士戦でなければ null）
     public BossDef BossDefinition => config != null ? BossDefs.ForKifu(config.boss, version) : null;
 

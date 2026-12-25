@@ -160,5 +160,5 @@ public class TimeStopPending
     public TimeStopCellEffect CellEffect; // マスの変化の種類
     public PlayerType CellOwner;          // 落とし穴を仕掛けた・壁を建てたプレイヤー
     public int Turns;                     // 炎上のターン数（WallHit では減らす耐久）
-    public BossHit BossHit;               // ボスへのダメージの予定：攻撃の種類
+    public BossHit BossHit;               // ボスへのダメージ・巨人への攻撃の予定：攻撃の種類
 }

@@ -106,6 +106,8 @@ public partial class GameSystem
         }
 
         List<Vector2Int> chain = new List<Vector2Int>();
+        bool effect = bossEffectActive;
+        bossEffectActive = false; // 剣・弓矢などで爆発させても、爆発の分は魔法のダメージにしない（巨人は HP -1）
         foreach (GamePiece piece in victims)
         {
             if (!IsOnBoard(piece)) continue;
@@ -122,6 +124,7 @@ public partial class GameSystem
                 chain.Add(new Vector2Int(px, py));
             }
         }
+        bossEffectActive = effect;
 
         // 討伐任務：範囲がボスに重なれば、1 回の爆発につき 1 回ダメージ
         if (Boss != null)

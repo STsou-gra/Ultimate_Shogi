@@ -302,6 +302,7 @@ public partial class GameSystem
             Reason = reason ?? "",
             At = at,
             HitDirection = dir,
+            BossHit = bossEffectActive ? bossEffectHit : default(BossHit), // 魔法なら、その攻撃力で当てる（GiantDamageOf）
         }, reason == null ? $"{HandUIManager.GetJapaneseName(giant.type)}に攻撃" : $"{HandUIManager.GetJapaneseName(giant.type)}に{reason}");
     }
 
@@ -548,6 +549,7 @@ public partial class GameSystem
                 GamePiece g = e.Target;
                 if (!IsOnBoard(g)) return;
                 tl.MarkHit(e.HitDirection);
+                BeginBossEffect(e.BossHit); // 停止中に使った攻撃の種類で当てる
                 if (string.IsNullOrEmpty(e.Reason))
                 {
                     if (CapturePiece(g, e.ByOwner, e.Piece)) Debug.Log($"({e.At.x}, {e.At.y})：{TurnEndAction.SideName(g.player)}の{PieceNames.Full(g.type)}を倒して取った！");
@@ -556,6 +558,7 @@ public partial class GameSystem
                 {
                     VanishPiece(g, e.Reason);
                 }
+                EndBossEffect();
                 tl.Wait(0.12f);
                 return;
             }

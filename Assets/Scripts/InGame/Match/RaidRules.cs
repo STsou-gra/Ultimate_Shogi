@@ -438,6 +438,15 @@ public static class RaidRules
         return System.Math.Max(1, (int)System.Math.Floor(baseDamage * k));
     }
 
+    // 討伐任務：敵の巨人型の駒（3×3・HP 制。PieceRules.IsGiant）が受ける魔法のダメージは、ボスへのダメージ（魔法の攻撃力）の 1 / GiantMagicDivisor
+    public const int GiantMagicDivisor = 2;
+
+    // 敵の巨人型の駒が 1 回の攻撃で減る HP。攻撃力が決まっている魔法（MagicBossDamages）は攻撃力の半分（切り捨て・1 以上）、それ以外の攻撃は 1
+    public static int GiantDamage(BossHit hit)
+    {
+        return hit.kind == BossHitKind.Magic ? System.Math.Max(1, BaseBossDamage(hit) / GiantMagicDivisor) : 1;
+    }
+
     // 攻撃の名前（ログ・ルール説明用）
     public static string HitLabel(BossHit hit)
     {

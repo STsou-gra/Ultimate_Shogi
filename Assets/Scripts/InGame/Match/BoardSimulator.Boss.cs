@@ -109,7 +109,7 @@ public static partial class BoardSimulator
         public void Explode(SnapshotPiece bomb) => BoardSimulator.Explode(s, bomb.x, bomb.y, null);
         public void BreakShield(SnapshotPiece p) => p.shield = false;
         public void VanishUndead(SnapshotPiece p) => Vanish(s, p);
-        public bool DamageGiant(SnapshotPiece p, string by) => HitGiant(p);
+        public bool DamageGiant(SnapshotPiece p, string by) => HitGiant(s, p);
 
         public void Smash(SnapshotPiece p)
         {
