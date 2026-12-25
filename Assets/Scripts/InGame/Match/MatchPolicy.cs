@@ -224,6 +224,36 @@ public class MatchPolicy
     // 版 3 までの棋譜の再生：隕石を発動した時点で駒・ボスに当たる、今までの決まりで進める（KifuFile.MeteorHitsImmediately）
     public bool MeteorHitsImmediately { get; set; }
 
+    // 合戦将棋型：ボム・剣・弓矢・破壊砲・狙撃などを、演出の爆発・着弾と同時に当てる決まりか（MatchState.Strikes に予定を入れて待つ）。
+    // 本将棋型（手番の交代が演出を待つ）・版 13 までの棋譜の再生は、発動した時点で当たる
+    public bool DelaysStrikes => IsRealtime && !StrikesHitImmediately;
+
+    // 版 13 までの棋譜の再生：魔法・狙撃を発動した時点で当てる、今までの決まりで進める（KifuFile.StrikesHitImmediately）
+    public bool StrikesHitImmediately { get; set; }
+
+    // 合戦将棋型：kind の攻撃を発動してから当たるまでの tick（すぐ当たる決まりなら 0）
+    public int StrikeTicks(StrikeKind kind) => DelaysStrikes ? StrikeTicksOf(Dur, kind) : 0;
+
+    // 合戦将棋型：ブラックホールを発動してから飲み込み始めるまでの tick（すぐ飲み込む決まりなら 0）
+    public int BlackHoleOpenTicks => DelaysStrikes ? System.Math.Max(0, SecToTicks(Dur.BlackHoleOpenSec)) : 0;
+
+    // 上の tick の数え方（BoardSimulator と同じものを使う）
+    public static int StrikeTicksOf(RulesetDurations d, StrikeKind kind) => System.Math.Max(0, SecToTicks(StrikeSec(d, kind)));
+
+    static float StrikeSec(RulesetDurations d, StrikeKind kind)
+    {
+        switch (kind)
+        {
+            case StrikeKind.Bomb: return d.BombImpactSec;
+            case StrikeKind.Sword: return d.SwordImpactSec;
+            case StrikeKind.Bow: return d.BowImpactSec;
+            case StrikeKind.Cannon: return d.CannonImpactSec;
+            case StrikeKind.Snipe: return d.SnipeImpactSec;
+            case StrikeKind.PieceStrike: return d.PieceStrikeImpactSec;
+            default: return d.ExplosionImpactSec;
+        }
+    }
+
     // 合戦将棋型：隕石を発動してから範囲のマスが炎上し始めるまでの tick（着弾するまでは炎上マスにならない）。
     // 本将棋型は 0（演出の時刻に SetBurning が呼ばれ、手番の交代はそれを待つ）
     public int MeteorIgniteTicks => IgniteTicksAfter(Dur.MeteorIgniteSec);

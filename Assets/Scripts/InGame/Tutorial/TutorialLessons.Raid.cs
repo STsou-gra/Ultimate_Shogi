@@ -282,6 +282,10 @@ public partial class TutorialLessons
             case PieceType.Gunpowder: return "駒が重なると、まわり 3×3 が大爆発" + damage(RaidRules.ExplosionBossDamage);
             case PieceType.Bird: return "前の 3 マスへ動ける。炎上や落とし穴の上も平気";
             case PieceType.Giant: return $"3×3 マスの大きな駒。前へ突進する。{GiantRules.MaxHp} 回攻撃されるまで倒れない";
+            case PieceType.BossAkaoni:
+            case PieceType.BossDaishogun:
+            case PieceType.BossMaou:
+            case PieceType.BossHiryu: return $"ボスの力を持つ切り札。{GiantRules.MaxHpOf(r.pieceType)} 回攻撃されるまで倒れない" + damage(RaidRules.PieceBossDamage(r.pieceType, false));
             default: return Lead(r.description, 40);
         }
     }

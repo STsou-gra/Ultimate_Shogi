@@ -17,4 +17,13 @@ public class FormationPieceButton : MonoBehaviour
     public Image Image => image;
     public Outline Outline => outline;
     public TextMeshProUGUI Label => label;
+
+    // このカードを複製して、別の駒のカードを作る（ボスの駒の錬成駒のカード。FormationView.AddMissingForgeCards）
+    public FormationPieceButton CloneFor(PieceType newType)
+    {
+        FormationPieceButton b = Instantiate(this, transform.parent);
+        b.type = newType;
+        b.name = "Forge_" + newType;
+        return b;
+    }
 }

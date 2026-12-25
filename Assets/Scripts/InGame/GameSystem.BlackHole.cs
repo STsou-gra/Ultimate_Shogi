@@ -3,7 +3,8 @@ using UnityEngine;
 
 // 超常魔法「ブラックホール」の盤面の処理。GameSystem の続き（partial）。BoardSimulator.Skills.cs の SwallowByBlackHole・SwallowOpenHoles・TickBlackHoles と同じ
 //
-//  ・発動したときに、5×5（MatchConfig.BlackHoleRadius）の駒と、炎上・落とし穴・壁を飲み込む（BlackHoleEffect から）
+//  ・穴が開ききったときに、5×5（MatchConfig.BlackHoleRadius）の駒と、炎上・落とし穴・壁を飲み込む
+//    （合戦将棋型は発動から BlackHoleOpenSec 秒後の TickBlackHoles。本将棋型・時間停止中・版 13 までの棋譜は、発動したときに BlackHoleEffect から）
 //  ・そのまま対局が終わるまで開き続け、あとから範囲に入った駒・できた炎上なども飲み込む：
 //    本将棋型は行動・自動行動のたび（SwallowOpenHoles）、合戦将棋型は RealtimeTick から毎 tick（TickBlackHoles）。停止世界の間は止まる
 //  ・討伐任務（盤上にボスがいる対局）だけは BlackHoleSec 秒（対局の時間）で消える。その間、ボスへ BlackHoleHitSec ごとにダメージを与えて
@@ -14,11 +15,14 @@ public partial class GameSystem
     // 今飲み込んでいるブラックホールの中心（PieceDefeated・Cells.Changed の中で、吸い込まれる演出が読む）
     public Vector2Int SwallowCenter { get; private set; }
 
-    // ブラックホールを開いたままにする。討伐任務の停止世界の間は、1 回飲み込んで消える（null）
-    public BlackHoleField OpenBlackHole(int x, int y, PlayerType owner)
+    // ブラックホールを開いたままにする。討伐任務の停止世界の間は、1 回飲み込んで消える（null）。
+    // 合戦将棋型は、穴が開ききってから飲み込み始める（opening = true。呼び出し側は飲み込まない）
+    public BlackHoleField OpenBlackHole(int x, int y, PlayerType owner, out bool opening)
     {
+        int ticks = timeStop != null ? 0 : Policy.BlackHoleOpenTicks;
+        opening = ticks > 0;
         if (IsRaid && timeStop != null) return null;
-        BlackHoleField hole = BlackHoleField.Open(Policy.Now, x, y, owner, IsRaid);
+        BlackHoleField hole = BlackHoleField.Open(Policy.Now + ticks, x, y, owner, IsRaid);
         match.BlackHoles.Add(hole);
         return hole;
     }
@@ -31,9 +35,14 @@ public partial class GameSystem
         for (int i = 0; i < match.BlackHoles.Count;)
         {
             BlackHoleField hole = match.BlackHoles[i];
+            if (Policy.Now < hole.since) // まだ開ききっていない
+            {
+                i++;
+                continue;
+            }
             SwallowPieces(hole.x, hole.y);
             SwallowCells(hole.x, hole.y);
-            if (bossHost != null) BossEngine<GamePiece>.BlackHoleTick(bossHost, hole);
+            if (bossHost != null && Policy.Now > hole.since) BossEngine<GamePiece>.BlackHoleTick(bossHost, hole);
             if (Policy.Now >= hole.until) match.BlackHoles.RemoveAt(i);
             else i++;
         }

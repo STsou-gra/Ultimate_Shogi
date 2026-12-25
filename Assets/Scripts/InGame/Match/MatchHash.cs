@@ -20,7 +20,8 @@ using System.Text;
 //   基本対戦のハッシュは変えない）・
 //   巨人の HP（盤上に巨人がいるときだけ、[[x, y, HP], …]（段 → 筋の順）。Prototype の hash.js の giantPart）・
 //   着火の予定（合戦将棋型の隕石が着弾するまでの間だけ、["ignite", [x, y, 着火の時刻, 炎上の期限], …]（段 → 筋の順）。Unity 版だけ）・
-//   落下中の隕石（合戦将棋型。あるときだけ、いちばん最後に ["meteor", [x, y, 着弾の時刻, 発動したプレイヤー], …]（発動した順）。Unity 版だけ）
+//   落下中の隕石（合戦将棋型。あるときだけ、["meteor", [x, y, 着弾の時刻, 発動したプレイヤー], …]（発動した順）。Unity 版だけ）・
+//   これから当たる攻撃（合戦将棋型。あるときだけ、いちばん最後に ["strike", [種類, x, y, 起点の x, 起点の y, 向き, 当たる時刻, 攻撃したプレイヤー], …]（発動した順）。Unity 版だけ）
 // 巨人は盤の駒の 9 マス全部に同じ駒の値が入る（Prototype の board と同じ）。持ち駒の巨人は、持っているプレイヤーの分だけ入れる
 // （Prototype の handPart。巨人がいない局面のハッシュは、巨人を足す前と同じ）
 // 盤は Prototype と同じく「段ごとに筋を並べた」9×9 の配列にする。本編の座標は x = 段・y = 筋で、Prototype（x = 筋・y = 段）とは
@@ -104,7 +105,7 @@ public static class MatchHash
             {
                 PieceType type = PieceRules.HandOrder[k];
                 int count = players[i].HandCountOf(type);
-                if (type == PieceType.Giant && count <= 0) continue; // あとから足した巨人は、持っているときだけ入れる
+                if (PieceRules.IsGiant(type) && count <= 0) continue; // あとから足した巨人・ボスの駒は、持っているときだけ入れる
                 if (!first) sb.Append(',');
                 first = false;
                 sb.Append('"').Append(type).Append("\":").Append(count);
@@ -373,7 +374,7 @@ public static class MatchHash
             {
                 if (i > 0) sb.Append(',');
                 PieceSnapshot g = giants[i];
-                sb.Append('[').Append(g.x).Append(',').Append(g.y).Append(',').Append(g.hp > 0 ? g.hp : GiantRules.MaxHp).Append(']');
+                sb.Append('[').Append(g.x).Append(',').Append(g.y).Append(',').Append(g.hp > 0 ? g.hp : GiantRules.MaxHpOf(g.type)).Append(']');
             }
             sb.Append(']');
         }
@@ -412,6 +413,18 @@ public static class MatchHash
             {
                 sb.Append(",[").Append(f.x).Append(',').Append(f.y).Append(',').Append(f.since).Append(',').Append(f.until).Append(',')
                   .Append(f.owner).Append(',').Append(f.caught ? '1' : '0').Append(']');
+            }
+            sb.Append(']');
+        }
+
+        // これから当たる攻撃（あるときだけ）
+        if (s.strikes != null && s.strikes.Count > 0)
+        {
+            sb.Append(",[\"strike\"");
+            foreach (MagicStrike m in s.strikes)
+            {
+                sb.Append(",[").Append((int)m.kind).Append(',').Append(m.x).Append(',').Append(m.y).Append(',').Append(m.fromX).Append(',').Append(m.fromY).Append(',')
+                  .Append(m.orient).Append(',').Append(m.at).Append(',').Append(m.owner).Append(']');
             }
             sb.Append(']');
         }

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 //
 //  ・狙撃手を選んで「狙撃」→ 王将以外の相手の駒（火薬を含む）か、魔法「壁」を選ぶ。射程は無制限で、間の駒も無視する。
 //  ・撃った駒は「取り」（エナジー配分・持ち駒化あり）、火薬ならその場で爆発。手番を消費する
+//  ・合戦将棋型は、照準のあと弾が届いた時（SnipeImpactSec 秒後）に、そのマスにいるものに当たる（GameSystem.Strike.cs → LandSnipe）
 public partial class GameSystem
 {
     // 狙撃した（撃たれた駒が取られる・爆発する前に呼ばれる。演出用）
@@ -141,68 +142,97 @@ public partial class GameSystem
     // 狙撃の実行（Dispatch の ExecutePlan から）
     void ExecuteSnipe(GamePiece sniper, int tx, int ty)
     {
-        GamePiece target = gameBoard.GetPieceAt(tx, ty);
-        if (sniper != null && IsOnBoard(sniper) && BossAt(tx, ty))
+        if (sniper == null || !IsOnBoard(sniper)) return;
+        Vector2Int from = new Vector2Int(sniper.X, sniper.Y), at = new Vector2Int(tx, ty);
+        if (LaunchStrike(StrikeKind.Snipe, at, from, 0, sniper.player) != null)
+        {
+            // 合戦将棋型：照準とビームだけ出して、弾が届いたら当てる（LandSnipe）
+            Debug.Log($"狙撃！ ({from.x}, {from.y}) → ({tx}, {ty})（{Policy.Ruleset.Durations.SnipeImpactSec:0.00} 秒後に着弾）");
+            Sniped?.Invoke(new SnipeShot(sniper.player, sniper, from, at, PieceType.Kooni, false, SnipeImpactDelay) { Phase = SnipePhase.Aim });
+            EndActionTurn();
+            return;
+        }
+        string status = HitBySnipe(sniper.player, sniper, from, at, SnipeImpactDelay, SnipePhase.Whole);
+        if (status == null) return;
+        ResolveCountersAfterAction(); // カウンターに無効にされたら、狙撃手が前方 1×3 にいれば反撃される
+        ShowStatus(status);
+        if (ResolveKingLoss()) return;
+        EndActionTurn();
+    }
+
+    // 弾が at に届いた（LandStrikes から）：その時点でそのマスにいるものに当たる（BoardSimulator.LandSnipe と同じ）
+    void LandSnipe(PlayerType owner, Vector2Int from, Vector2Int at)
+    {
+        GamePiece sniper = gameBoard.GetPieceAt(from.x, from.y); // 撃った駒（いなくなっていれば null）
+        if (sniper != null && sniper.player != owner) sniper = null;
+        pendingActionFxTime = 0f;
+        string status = HitBySnipe(owner, sniper, from, at, 0f, SnipePhase.Land);
+        RunCounters(new SpecialContext(this, gameBoard, owner, specialFx));
+        pendingActionFxTime = 0f;
+        ShowSeatNotice(owner, status ?? "【狙撃】 外れた！（相手が動いていた）");
+        UpdateActivePlayerSkillUI();
+    }
+
+    // 狙撃の弾を at にあるもの（ボス・壁・駒）に当て、案内文を返す（当たるものがなければ null）。delay は着弾の演出までの秒数
+    string HitBySnipe(PlayerType owner, GamePiece sniper, Vector2Int from, Vector2Int at, float delay, SnipePhase phase)
+    {
+        void Shoot(PieceType type, bool explosive, bool guarded, bool missed = false)
+        {
+            pendingActionFxTime = Mathf.Max(pendingActionFxTime, delay + SnipeAfterDelay);
+            Sniped?.Invoke(new SnipeShot(owner, sniper, from, at, type, explosive, delay, guarded) { Phase = phase, Missed = missed });
+        }
+
+        if (BossAt(at.x, at.y))
         {
             // 討伐任務：ボスを撃つ
             string bossName = BossDefinition != null ? BossDefinition.Name : "ボス";
-            Debug.Log($"狙撃！ ({sniper.X}, {sniper.Y}) → ({tx}, {ty}) の{bossName}");
-            pendingActionFxTime = Mathf.Max(pendingActionFxTime, SnipeImpactDelay + SnipeAfterDelay);
-            Sniped?.Invoke(new SnipeShot(sniper.player, sniper, new Vector2Int(sniper.X, sniper.Y), new Vector2Int(tx, ty), PieceType.Kooni, false, SnipeImpactDelay));
-            int dealt = DamageBoss(BossHit.Snipe, new Vector2Int(tx, ty));
-            ShowStatus(timeStop != null ? $"【狙撃】 {bossName}を撃ち抜いた！" : $"【狙撃】 {bossName}に命中！（{dealt} ダメージ）");
-            if (ResolveKingLoss()) return;
-            EndActionTurn();
-            return;
+            Debug.Log($"狙撃！ ({from.x}, {from.y}) → ({at.x}, {at.y}) の{bossName}");
+            Shoot(PieceType.Kooni, false, false);
+            int dealt = DamageBoss(BossHit.Snipe, at);
+            return timeStop != null ? $"【狙撃】 {bossName}を撃ち抜いた！" : $"【狙撃】 {bossName}に命中！（{dealt} ダメージ）";
         }
-        if (sniper != null && IsOnBoard(sniper) && Cells.CanHitWall(tx, ty))
+        if (Cells.CanHitWall(at.x, at.y))
         {
             // 魔法「壁」を撃つ（耐久 -1）
-            Debug.Log($"狙撃！ ({sniper.X}, {sniper.Y}) → ({tx}, {ty}) の壁");
-            pendingActionFxTime = Mathf.Max(pendingActionFxTime, SnipeImpactDelay + SnipeAfterDelay);
-            Sniped?.Invoke(new SnipeShot(sniper.player, sniper, new Vector2Int(sniper.X, sniper.Y), new Vector2Int(tx, ty), PieceType.Kooni, false, SnipeImpactDelay));
-            HitWallCell(tx, ty, "狙撃", SnipeImpactDelay);
-            BoardCell hitCell = Cells.At(tx, ty);
-            ShowStatus(timeStop != null ? "【狙撃】 壁を撃ち抜いた！" : hitCell.IsWall ? $"【狙撃】 壁に命中！（残り耐久 {hitCell.WallHp}）" : "【狙撃】 壁を崩した！");
-            if (ResolveKingLoss()) return;
-            EndActionTurn();
-            return;
+            Debug.Log($"狙撃！ ({from.x}, {from.y}) → ({at.x}, {at.y}) の壁");
+            Shoot(PieceType.Kooni, false, false);
+            HitWallCell(at.x, at.y, "狙撃", delay);
+            BoardCell hitCell = Cells.At(at.x, at.y);
+            return timeStop != null ? "【狙撃】 壁を撃ち抜いた！" : hitCell.IsWall ? $"【狙撃】 壁に命中！（残り耐久 {hitCell.WallHp}）" : "【狙撃】 壁を崩した！";
         }
-        if (sniper == null || target == null || !IsOnBoard(sniper)) return;
 
-        bool explosive = PieceRules.IsExplosive(target.type);
-        Debug.Log($"狙撃！ ({sniper.X}, {sniper.Y}) → ({tx}, {ty}) の {HandUIManager.GetJapaneseName(target.type)}");
-        pendingActionFxTime = Mathf.Max(pendingActionFxTime, SnipeImpactDelay + SnipeAfterDelay);
-        // 盾・カウンターで防がれる（「SNIPE!」を出さない）。時間停止中は盾・カウンターの判定も時間が動き出してから
-        bool invincible = !explosive && PieceRules.IsInvincible(target); // 無敵なら、時間停止中でも弾が狙撃手に返る
-        bool guarded = invincible || (!explosive && (target.hasShield || target.hasCounter) && target.player != sniper.player && timeStop == null);
-        bool countered = guarded && target.hasCounter;
-        Sniped?.Invoke(new SnipeShot(sniper.player, sniper, new Vector2Int(sniper.X, sniper.Y), new Vector2Int(tx, ty), target.type, explosive, SnipeImpactDelay, guarded));
+        GamePiece target = gameBoard.GetPieceAt(at.x, at.y);
+        bool explosive = target != null && PieceRules.IsExplosive(target.type);
+        if (target == null || (!explosive && (target.type == PieceType.King || target.player == owner)))
+        {
+            // 弾が届く前にいなくなった（入れ替わりに入った王将・自分の駒には当たらない）
+            if (phase == SnipePhase.Land) Shoot(PieceType.Kooni, false, false, true);
+            return null;
+        }
 
         string targetName = HandUIManager.GetJapaneseName(target.type);
-        bool captured = true;
+        Debug.Log($"狙撃！ ({from.x}, {from.y}) → ({at.x}, {at.y}) の {targetName}");
+        // 盾・カウンターで防がれる（「SNIPE!」を出さない）。時間停止中は盾・カウンターの判定も時間が動き出してから
+        bool invincible = !explosive && PieceRules.IsInvincible(target); // 無敵なら、時間停止中でも弾が狙撃手に返る
+        bool guarded = invincible || (!explosive && (target.hasShield || target.hasCounter) && timeStop == null);
+        bool countered = guarded && target.hasCounter;
+        Shoot(target.type, explosive, guarded);
+
         if (explosive)
         {
-            Explode(tx, ty, SnipeImpactDelay);
+            Explode(at.x, at.y, delay);
+            return timeStop != null ? "【狙撃】 火薬を撃ち抜いた！" : "【狙撃】 火薬を撃ち抜いた！ 大爆発！";
         }
-        else
-        {
-            captureFxDelay = SnipeImpactDelay;
-            isSnipeCapture = true;
-            captured = CapturePiece(target, sniper.player, sniper); // 盾・カウンターなら防がれる
-            isSnipeCapture = false;
-            captureFxDelay = 0f;
-            ResolveCountersAfterAction(); // カウンターに無効にされたら、狙撃手が前方 1×3 にいれば反撃される
-        }
-        ShowStatus(invincible ? $"【狙撃】 無敵の{targetName}が弾をはね返した！"
-            : timeStop != null ? (explosive ? "【狙撃】 火薬を撃ち抜いた！" : $"【狙撃】 {targetName}を撃ち抜いた！")
-            : explosive ? "【狙撃】 火薬を撃ち抜いた！ 大爆発！"
-            : captured ? $"【狙撃】 {targetName}を撃ち抜いた！"
+        captureFxDelay = delay;
+        isSnipeCapture = true;
+        bool captured = CapturePiece(target, owner, sniper); // 盾・カウンターなら防がれる
+        isSnipeCapture = false;
+        captureFxDelay = 0f;
+        return invincible ? $"【狙撃】 無敵の{targetName}が弾をはね返した！"
+            : timeStop != null || captured ? $"【狙撃】 {targetName}を撃ち抜いた！"
             : PieceRules.IsWallPiece(target.type) ? (target.hp > 0 ? $"【狙撃】 {targetName}に命中！（残り HP {target.hp}）" : $"【狙撃】 {targetName}を崩した！")
             : PieceRules.IsGiant(target) ? $"【狙撃】 {targetName}に命中！（残り HP {target.hp}）"
             : countered ? $"【狙撃】 {targetName}のカウンターが弾を無効にした！"
-            : $"【狙撃】 {targetName}の盾が弾を防いだ！（盾は割れた）");
-        if (ResolveKingLoss()) return;
-        EndActionTurn();
+            : $"【狙撃】 {targetName}の盾が弾を防いだ！（盾は割れた）";
     }
 }

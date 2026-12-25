@@ -124,7 +124,9 @@ public class KifuFile
     //        版 11 までの棋譜は、駒を見ずに選ぶまま再生する
     // 版 13：討伐任務（合戦将棋型）で、対局開始の演出の間も王将を動かせるようになった（tick 0 の移動に連打の間隔が付かない。形式は同じ）。
     //        版 12 までの棋譜は、間隔が付くまま再生する
-    public const int Version = 13;
+    // 版 14：合戦将棋型のボム・剣・弓矢・破壊砲・狙撃・ブラックホールと、駒が火薬のマスに着いた爆発のボスへのダメージが、
+    //        演出の爆発・着弾と同時に当たるようになった（形式は同じ）。版 13 までの棋譜は、発動した時点で当たるまま再生する
+    public const int Version = 14;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -182,6 +184,8 @@ public class KifuFile
     public bool OldBossAim => version < 12;
     // 対局開始の演出の間は王将も動かせず、tick 0 の移動にも連打の間隔が付く決まりの棋譜か（版 12 まで。MatchPolicy.NoOpeningMoves）
     public bool NoOpeningMoves => version < 13;
+    // 合戦将棋型の魔法・狙撃が、発動した時点で当たる決まりの棋譜か（版 13 まで。MatchPolicy.StrikesHitImmediately）
+    public bool StrikesHitImmediately => version < 14;
 
     public string ToJson()
     {

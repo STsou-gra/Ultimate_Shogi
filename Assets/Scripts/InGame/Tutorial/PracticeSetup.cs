@@ -217,7 +217,8 @@ public class PracticeConfig
     {
         PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook,
     };
-    static readonly PieceType[] Originals = { PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant };
+    static readonly PieceType[] Originals = { PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant,
+        PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu };
     static readonly PieceType[] Minions = { PieceType.Bouheki, PieceType.GunFu, PieceType.GunJu, PieceType.Kooni, PieceType.Banpei };
 
     // 配置の画面で選べる駒。相手の側：討伐任務の盤はボスの手下と、動かない的になる将棋の駒。棋士・動かない的は、ふつうの将棋の駒だけ

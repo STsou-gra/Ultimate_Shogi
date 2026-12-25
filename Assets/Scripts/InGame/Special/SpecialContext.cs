@@ -241,7 +241,7 @@ public class SpecialContext
             {
                 // 火薬のマスに重なった → 即爆発（爆発の演出が p を火薬のマスまで運ぶ）
                 if (Fx != null) Fx.MovePiece(p, tx, ty, style, duration, Time);
-                GameSystem.Explode(tx, ty, arrive, p);
+                GameSystem.Explode(tx, ty, arrive, p, arriving: p);
                 Time = arrive;
                 if (!IsAlive(p)) return false;
                 if (Board.HasPieceAt(tx, ty)) return null;

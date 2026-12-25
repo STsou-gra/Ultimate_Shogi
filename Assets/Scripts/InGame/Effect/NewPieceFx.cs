@@ -140,11 +140,19 @@ public class NewPieceFx : MonoBehaviour
     // ------------------------------------------------------------
     void OnSniped(SnipeShot shot)
     {
-        lastSnipe = shot;
-        lastSnipeFrame = Time.frameCount;
-
         Vector3 from = CellWorld(shot.From.x, shot.From.y);
         Vector3 to = CellWorld(shot.To.x, shot.To.y);
+        if (shot.Phase != SnipePhase.Aim)
+        {
+            // 撃たれた駒の吹き飛び（OnPieceDefeated）が、この狙撃を見る
+            lastSnipe = shot;
+            lastSnipeFrame = Time.frameCount;
+        }
+        if (shot.Phase == SnipePhase.Land)
+        {
+            SnipeImpact(shot, to);
+            return;
+        }
         float impact = Mathf.Max(0.3f, shot.ImpactDelay);
         const float beamTime = 0.07f;
         float fire = impact - beamTime; // 撃つ瞬間（照準のロックオンの直後）
@@ -173,12 +181,16 @@ public class NewPieceFx : MonoBehaviour
             SnipeBeam(from + u * 0.3f, to, beamTime);
         }, false).SetLink(gameObject);
 
-        DOVirtual.DelayedCall(impact, () =>
-        {
-            Impact(to, SnipeColor);
-            if (shot.Guarded) return; // 盾に防がれた・カウンターに無効にされた（盾・カウンターの演出は MagicFx が出す）
-            PopText("SNIPE!", to + ScreenUpVector * (40f * PX), 44f, Color.white, SnipeColor, Hex(0x2a0000), shot.Explosive ? 70f : 40f, 0.9f);
-        }, false).SetLink(gameObject);
+        if (shot.Phase == SnipePhase.Aim) return; // 着弾は、弾が届いて盤面に当たった時に出す
+        DOVirtual.DelayedCall(impact, () => SnipeImpact(shot, to), false).SetLink(gameObject);
+    }
+
+    // 着弾（火花と「SNIPE!」）
+    void SnipeImpact(SnipeShot shot, Vector3 to)
+    {
+        Impact(to, SnipeColor);
+        if (shot.Guarded || shot.Missed) return; // 盾に防がれた・カウンターに無効にされた（盾・カウンターの演出は MagicFx が出す）・外れた
+        PopText("SNIPE!", to + ScreenUpVector * (40f * PX), 44f, Color.white, SnipeColor, Hex(0x2a0000), shot.Explosive ? 70f : 40f, 0.9f);
     }
 
     // 照準マーカー（赤い十字が回転しながら収束 → 点滅してロックオン → 少し残って消える）。lockTime に撃つ

@@ -276,7 +276,8 @@ public partial class GameSystem
         // 要塞：マスを階層の形にする（階層にないマスは破壊。見た目は BoardCellView が描き直し、FortressView が奈落で覆う）
         public void SetFloorCells(bool[] open)
         {
-            sys.match.Meteors.Clear(); // 前の階層に落ちてくる途中だった隕石は消える
+            sys.match.Meteors.Clear(); // 前の階層に落ちてくる途中だった隕石・飛んでいた攻撃は消える
+            sys.match.Strikes.Clear();
             sys.match.BlackHoles.Clear();
             if (sys.Cells == null) return;
             List<CellSnapshot> list = new List<CellSnapshot>();

@@ -20,9 +20,19 @@ public class ExplosionInfo
     }
 }
 
+// 狙撃の演出のどこを出すか
+public enum SnipePhase
+{
+    Whole, // 照準 → ビーム → 着弾（ImpactDelay 秒後）をまとめて（本将棋型・時間停止中など）
+    Aim,   // 照準とビームだけ（合戦将棋型の撃った時。当たるのは弾が届いてから）
+    Land,  // 着弾（合戦将棋型の弾が届いた時）
+}
+
 // 狙撃 1 回分
 public class SnipeShot
 {
+    public SnipePhase Phase { get; set; } = SnipePhase.Whole;
+    public bool Missed { get; set; } // 弾が届いたときには、狙ったマスに何もいなかった
     public PlayerType Owner { get; }
     public GamePiece Sniper { get; }
     public Vector2Int From { get; }
@@ -110,6 +120,23 @@ public class GiantHitInfo
         Piece = piece;
         Hp = hp;
         By = by;
+        Delay = delay;
+    }
+}
+
+// ボスの駒（赤鬼王・大将軍・大魔王）が、動いたあとに追撃した（GameSystem.StrikeAfterMove。範囲は GiantRules.StrikeCells）
+public class GiantStrikeInfo
+{
+    public GamePiece Piece { get; }
+    public string Name { get; }                                          // 追撃の名前（「回転薙ぎ払い」など）
+    public System.Collections.Generic.List<MatchSquare> Cells { get; }   // 当たるマス（盤内だけ）
+    public float Delay { get; }                                          // 当たるまでの秒数
+
+    public GiantStrikeInfo(GamePiece piece, string name, System.Collections.Generic.List<MatchSquare> cells, float delay)
+    {
+        Piece = piece;
+        Name = name;
+        Cells = cells;
         Delay = delay;
     }
 }

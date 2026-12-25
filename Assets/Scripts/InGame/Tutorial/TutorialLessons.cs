@@ -210,7 +210,7 @@ public partial class TutorialLessons
     }
 
     TutorialPage ForgeListPage() => Page("錬成できる 4 つの駒", () =>
-        string.Join("\n\n", game.ForgeRecipes.Where(r => r != null).Select(r => $"{A(r.label)}　<size=80%>コスト {r.cost}</size>\n<size=85%>{r.description}</size>")));
+        string.Join("\n\n", game.ForgeRecipes.Where(r => r != null && !PieceRules.IsBossPiece(r.pieceType)).Select(r => $"{A(r.label)}　<size=80%>コスト {r.cost}</size>\n<size=85%>{r.description}</size>")));
 
     TutorialPage TranscendentPage() => Page("超常魔法は、条件を満たすと解放", () =>
         $"超常魔法はコスト {A(CostOf("Invincible").ToString())} の切り札です。{P("1 対局に 1 回だけ")}、しかも次の{A("両方")}がそろうまで使えません。\n\n" +

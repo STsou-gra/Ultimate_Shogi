@@ -66,9 +66,11 @@ static partial class SnapshotSuite
         ("BossLevels", TestBossLevels),
         ("BossAim", TestBossAim),
         ("BlackHole", TestBlackHole),
+        ("BossPiece", TestBossPiece),
         ("Invincible", TestInvincible),
         ("Wing", TestWing),
         ("Bow", TestBow),
+        ("Strike", TestStrike),
         ("Wall", TestWall),
         ("EditorUi", TestEditorUi),
         ("RaidBalance", TestRaidBalance),
@@ -92,6 +94,12 @@ static partial class SnapshotSuite
 
     public static string[] SuiteNames() => Suites.Select(x => x.name).ToArray();
 
+    // 魔法のダメージの Prototype の値（弓矢・ブラックホールは Prototype にないので、調整する前の値）
+    static readonly Dictionary<string, int> PrototypeMagicDamages = new Dictionary<string, int>
+    {
+        { "Sword", 2 }, { "Bomb", 3 }, { "Bow", 2 }, { "Meteor", 5 }, { "Cannon", 8 }, { "BlackHole", 1 },
+    };
+
     // 1 組を動かす。成功したら途中経過の文（Log）と確認の件数を返し、失敗が 1 件でもあれば SuiteFailedException を投げる
     // （文は失敗した確認の一覧と途中経過）。テストの途中の例外はそのまま投げる（作った GameObject は片付ける）
     public static string Run(string name, out int checkCount, out int failCount)
@@ -101,12 +109,15 @@ static partial class SnapshotSuite
         checks = fails = 0;
         failures.Clear();
         log.Clear();
-        // 赤鬼王の HP・味方の駒のダメージの上限は Unity 版だけの調整。ほかの組は Prototype の値（HP 30・上限なし）で確かめる（棋譜・ハッシュの照合のため）
+        // 赤鬼王の HP・味方の駒のダメージの上限・魔法のダメージは Unity 版だけの調整。本番の値で確かめるのは RaidBalance の組だけで、
+        // ほかの組は Prototype の値（HP 30・上限なし・PrototypeMagicDamages）で確かめる（棋譜・ハッシュの照合のため）
         int keepHp = BossDefs.Akaoni.Hp, keepCap = BossDefs.Akaoni.AllyPieceDamageCap;
+        Dictionary<string, int> keepMagic = RaidRules.MagicBossDamages;
         if (name != "RaidBalance")
         {
             BossDefs.Akaoni.Hp = 30;
             BossDefs.Akaoni.AllyPieceDamageCap = 0;
+            RaidRules.MagicBossDamages = PrototypeMagicDamages;
         }
         try
         {
@@ -116,6 +127,7 @@ static partial class SnapshotSuite
         {
             BossDefs.Akaoni.Hp = keepHp;
             BossDefs.Akaoni.AllyPieceDamageCap = keepCap;
+            RaidRules.MagicBossDamages = keepMagic;
             TestBoards.ReleaseAll();
         }
         checkCount = LastCheckCount = checks;
@@ -315,7 +327,7 @@ static partial class SnapshotSuite
             if (a != b) Check(false, $"{label} check {o} rules={a} snap={b}");
         }
         // 巨人がいる局面：王手を防げる手か（詰みの判定）も同じか
-        if (s.pieces.Any(p => p.IsGiant) || s.players.Any(p => p.hand[BoardSnapshot.HandIndex(PieceType.Giant)] > 0))
+        if (s.pieces.Any(p => p.IsGiant) || s.players.Any(p => PieceRules.HandOrder.Any(t => PieceRules.IsGiant(t) && p.hand[BoardSnapshot.HandIndex(t)] > 0)))
         {
             giantPositions++;
             foreach (SnapshotPiece p in s.pieces.ToList())
@@ -337,7 +349,7 @@ static partial class SnapshotSuite
                 }
             }
             foreach (PlayerType o in new[] { P1, P2 })
-                foreach (PieceType t in new[] { PieceType.Giant, PieceType.GoldGeneral })
+                foreach (PieceType t in new[] { PieceType.Giant, PieceType.BossMaou, PieceType.GoldGeneral })
                     for (int x = 0; x < 9; x++) for (int y = 0; y < 9; y++)
                     {
                         if (!BoardSimulator.CanDropTo(s, o, t, x, y)) continue;
@@ -706,7 +718,7 @@ static partial class SnapshotSuite
                 cells++;
                 if (i < 0 || !seen.Add(i) || s.At(c.x, c.y) != p) { Check(false, $"{label}: 駒の位置が壊れた {p.Describe()} ({p.x},{p.y})"); return; }
             }
-            if (p.IsGiant && (p.hp < 1 || p.hp > GiantRules.MaxHp)) Check(false, $"{label}: 巨人の HP {p.hp}");
+            if (p.IsGiant && (p.hp < 1 || p.hp > GiantRules.MaxHpOf(p.type))) Check(false, $"{label}: 巨人の HP {p.hp}");
         }
         int inGrid = s.Grid.Count(q => q != null);
         if (inGrid != cells) Check(false, $"{label}: grid {inGrid} / pieces {s.pieces.Count}（{cells} マス）");

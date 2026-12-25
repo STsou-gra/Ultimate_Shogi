@@ -513,6 +513,12 @@ public class GameTickEffects : MonoBehaviour
         Vector3 ls = body.transform.localScale;
         Vector2 size = Vector2.Scale(body.sprite.bounds.size, new Vector2(Mathf.Abs(ls.x), Mathf.Abs(ls.y)));
         Vector2 center = (Vector2)body.transform.localPosition + Vector2.Scale(body.sprite.bounds.center, new Vector2(ls.x, ls.y));
+        if (PieceRules.IsBossPiece(piece.type))
+        {
+            // ボスの絵は角や翼の分だけ画像が大きいので、駒の本体の大きさに合わせる（隣のマスへはみ出さない）
+            size = PieceGiant.BossBodySize;
+            center = Vector2.zero;
+        }
 
         // ぼかしの幅はプロトタイプの 1マスの 0.12 倍（盤上の 1マス = ワールドの 1）を駒のローカルの長さに直す
         float worldPerLocal = Mathf.Max(0.0001f, Mathf.Abs(piece.transform.lossyScale.x));

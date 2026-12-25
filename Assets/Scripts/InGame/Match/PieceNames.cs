@@ -24,6 +24,10 @@ public static class PieceNames
             case PieceType.GunJu: return "銃";
             case PieceType.Bouheki: return "壁";
             case PieceType.Banpei: return "番";
+            case PieceType.BossAkaoni: return "赤鬼王";
+            case PieceType.BossDaishogun: return "大将軍";
+            case PieceType.BossMaou: return "大魔王";
+            case PieceType.BossHiryu: return "飛竜";
             default: return type.ToString();
         }
     }
@@ -50,6 +54,10 @@ public static class PieceNames
             case PieceType.GunJu: return "軍銃兵";
             case PieceType.Bouheki: return "防壁";
             case PieceType.Banpei: return "番兵";
+            case PieceType.BossAkaoni: return "赤鬼王";
+            case PieceType.BossDaishogun: return "大将軍";
+            case PieceType.BossMaou: return "大魔王";
+            case PieceType.BossHiryu: return "飛竜";
             default: return type.ToString();
         }
     }
@@ -60,5 +68,6 @@ public static class PieceNames
         PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral,
         PieceType.Bishop, PieceType.Rook, PieceType.King, PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant, PieceType.Kooni,
         PieceType.GunFu, PieceType.GunJu, PieceType.Bouheki, PieceType.Banpei,
+        PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu,
     };
 }

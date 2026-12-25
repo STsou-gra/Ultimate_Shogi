@@ -337,7 +337,7 @@ public static partial class BoardSimulator
         {
             if (BoardSnapshot.Detonates(p, target)) // 鳥は爆発させずに火薬を取る
             {
-                Explode(s, tx, ty, p);
+                Explode(s, tx, ty, p, p);
                 if (!s.Contains(p)) return false;
                 if (s.At(tx, ty) != null) return null;
                 s.MovePiece(p, tx, ty);
@@ -682,21 +682,8 @@ public static partial class BoardSimulator
             }
             case MagicKind.Sword:
             {
-                SnapshotPiece caster = s.At(t0.x, t0.y);
-                if (caster == null) break;
-                List<MatchSquare> cells = SwordSquares(s, caster, a.orient); // 選んだ向きの 3 マス
-                List<SnapshotPiece> inRange = PiecesIn(s, cells); // 巨人は 1 回だけ
-                EffectHitBoss(s, cells); // 討伐任務：範囲がボスに重なれば斬る
-                foreach (SnapshotPiece q in inRange)
-                {
-                    if (!s.Contains(q) || q.Owner == owner || PieceRules.IsExplosive(q.type)) continue;
-                    Capture(s, q, owner, caster);
-                }
-                foreach (SnapshotPiece q in inRange)
-                {
-                    if (s.Contains(q) && PieceRules.IsExplosive(q.type)) Explode(s, q.x, q.y, null);
-                }
-                HitWallCells(s, SwordSquares(s, caster, a.orient)); // 範囲の壁も 1 回ずつ斬る
+                if (s.At(t0.x, t0.y) == null) break;
+                if (!LaunchStrike(s, StrikeKind.Sword, t0, t0, a.orient, owner)) LandSword(s, owner, t0, a.orient);
                 break;
             }
             case MagicKind.Pitfall:
@@ -741,43 +728,24 @@ public static partial class BoardSimulator
             }
             case MagicKind.BlackHole:
             {
-                // 発動したときに飲み込み、そのまま開き続ける（合戦将棋型は Tick の TickBlackHoles、本将棋型は AfterAction などの SwallowOpenHoles）。
+                // 合戦将棋型は、穴が開ききってから飲み込み始める（Tick の TickBlackHoles）。時間停止中・本将棋型・版 13 までの棋譜は発動したときに飲み込む。
+                // そのまま開き続ける（合戦将棋型は Tick の TickBlackHoles、本将棋型は AfterAction などの SwallowOpenHoles）。
                 // 対局が終わるまで残る。討伐任務（盤上にボスがいる）だけは BlackHoleSec 秒で消える
                 // 範囲に無敵の駒がいれば、開いたとたんに消される（何も飲み込まない）
                 if (PiecesIn(s, SquareArea(t0.x, t0.y, MatchConfig.BlackHoleRadius)).Exists(q => q.IsInvincible)) break;
-                SwallowByBlackHole(s, t0.x, t0.y);
-                if (!s.HasBoss || !s.timeStopped) s.blackHoles.Add(BlackHoleField.Open(Now(s), t0.x, t0.y, owner, s.HasBoss));
+                int open = DelaysNow(s) ? Ticks(Durations(s).BlackHoleOpenSec) : 0;
+                if (open <= 0) SwallowByBlackHole(s, t0.x, t0.y);
+                if (!s.HasBoss || !s.timeStopped) s.blackHoles.Add(BlackHoleField.Open(Now(s) + open, t0.x, t0.y, owner, s.HasBoss));
                 break;
             }
             case MagicKind.Cannon:
             {
-                List<MatchSquare> cells = Band(t0.x, t0.y, false);
-                List<SnapshotPiece> victims = PiecesIn(s, cells); // 巨人は 1 回（生き残れば、そのマスは壊れない：BreakCell）
-                // 討伐任務：撃った時点で防壁に守られていた駒のマスは壊さない（防壁は HP が 1 減り、守られた駒は消えない：Vanish）
-                List<MatchSquare> shielded = cells.FindAll(c => s.IsShieldedByWall(c.x, c.y));
-                foreach (SnapshotPiece q in victims) Vanish(s, q);
-                EffectHitBoss(s, cells); // 討伐任務：帯がボスに重なれば当たる
-                foreach (MatchSquare sq in cells)
-                {
-                    if (!s.BossAt(sq.x, sq.y) && !shielded.Contains(sq)) BreakCell(s, sq.x, sq.y); // ボスのいるマスは壊さない
-                }
+                if (!LaunchStrike(s, StrikeKind.Cannon, t0, t0, 0, owner)) LandCannon(s, t0);
                 break;
             }
             case MagicKind.Bomb:
             {
-                // BombEffect：狙ったマス a.to を中心に 3×3 の駒がすべて消失（盾は無効。火薬は MatchConfig.ChainExplosion のときだけ誘爆）
-                List<MatchSquare> area = SquareArea(a.to.x, a.to.y, 1);
-                List<SnapshotPiece> victims = PiecesIn(s, area); // 巨人は 1 回
-                List<MatchSquare> chain = new List<MatchSquare>();
-                foreach (SnapshotPiece q in victims)
-                {
-                    MatchSquare at = new MatchSquare(q.x, q.y);
-                    bool explosive = PieceRules.IsExplosive(q.type);
-                    if (Vanish(s, q) && MatchConfig.ChainExplosion && explosive) chain.Add(at);
-                }
-                EffectHitBoss(s, area); // 討伐任務：3×3 がボスに重なれば当たる
-                HitWallCells(s, area);  // 範囲の壁は 1 回ずつ攻撃を受ける
-                foreach (MatchSquare c in chain) Explode(s, c.x, c.y, null);
+                if (!LaunchStrike(s, StrikeKind.Bomb, a.to, t0, 0, owner)) LandBomb(s, a.to);
                 break;
             }
             case MagicKind.Bow:
@@ -786,14 +754,9 @@ public static partial class BoardSimulator
                 // （ボスならダメージ・壁なら耐久 -1・火薬なら爆発・相手の駒は取り・味方の駒は消失）
                 SnapshotPiece archer = s.At(t0.x, t0.y);
                 if (archer == null) break;
-                MatchSquare at = BowHitAt(s, archer, a.to.x, a.to.y);
-                SnapshotPiece target = s.At(at.x, at.y);
-                if (s.BossAt(at.x, at.y)) EffectHitBoss(s, new List<MatchSquare> { at });
-                else if (s.CanHitWall(at.x, at.y)) s.HitWall(at.x, at.y);
-                else if (target == null) break;
-                else if (PieceRules.IsExplosive(target.type)) Explode(s, at.x, at.y, null);
-                else if (target.owner == archer.owner) Vanish(s, target);
-                else Capture(s, target, owner, archer);
+                MatchSquare at = BowHitAt(s, archer, a.to.x, a.to.y); // 当たるマスは射た時点で決まる
+                if (!s.BossAt(at.x, at.y) && !s.CanHitWall(at.x, at.y) && s.At(at.x, at.y) == null) break;
+                if (!LaunchStrike(s, StrikeKind.Bow, at, t0, 0, owner)) LandBow(s, owner, t0, at);
                 break;
             }
             case MagicKind.Cataclysm:
@@ -828,6 +791,142 @@ public static partial class BoardSimulator
                 break;
             case MagicKind.Spark:
                 break; // 魔力の火花（SparkEffect）：盤面への効果はない（動作確認用）
+        }
+    }
+
+    // ------------------------------------------------------------
+    //  少しあとで当たる攻撃（GameSystem.Strike.cs と同じ。合戦将棋型だけ）
+    // ------------------------------------------------------------
+
+    // 今、発動した攻撃を演出の爆発・着弾まで待たせるか（時間停止中は予定になる：近似ですぐ起こす）
+    static bool DelaysNow(BoardSnapshot s) => s.IsRealtime && s.delaysStrikes && !s.timeStopped;
+
+    // 攻撃の予定を入れる（GameSystem.LaunchStrike）。待たないときは false（呼び出し側がその場で当てる）
+    static bool LaunchStrike(BoardSnapshot s, StrikeKind kind, MatchSquare to, MatchSquare from, int orient, PlayerType owner)
+    {
+        int ticks = DelaysNow(s) ? MatchPolicy.StrikeTicksOf(Durations(s), kind) : 0;
+        if (ticks <= 0) return false;
+        s.strikes.Add(new MagicStrike { at = s.clockTime + ticks, kind = kind, x = to.x, y = to.y, fromX = from.x, fromY = from.y, orient = orient, owner = (int)owner });
+        return true;
+    }
+
+    // 時刻が now 以下になった攻撃を、発動した順に当てる（GameSystem.LandStrikes）。1 つでも当てたら true
+    static bool LandStrikes(BoardSnapshot s, int now)
+    {
+        bool any = false;
+        for (int i = 0; i < s.strikes.Count;)
+        {
+            MagicStrike m = s.strikes[i];
+            if (m.at > now)
+            {
+                i++;
+                continue;
+            }
+            s.strikes.RemoveAt(i);
+            LandStrike(s, m);
+            ResolveCounters(s);
+            any = true;
+        }
+        return any;
+    }
+
+    static void LandStrike(BoardSnapshot s, MagicStrike m)
+    {
+        MatchSquare at = new MatchSquare(m.x, m.y), from = new MatchSquare(m.fromX, m.fromY);
+        switch (m.kind)
+        {
+            case StrikeKind.Snipe:
+                LandSnipe(s, m.Owner, AttackerAt(s, m.Owner, from), at);
+                return;
+            case StrikeKind.Explosion:
+                HitBossCells(s, SquareArea(m.x, m.y, MatchConfig.ExplosionRadius), BossHit.Explosion);
+                return;
+            case StrikeKind.PieceStrike:
+                HitBossCells(s, GiantRules.StrikeCells((PieceType)m.orient, m.Owner, m.x, m.y), BossHit.OfPiece((PieceType)m.orient, false));
+                return;
+        }
+        // 魔法：1 回の発動で 1 回だけボスに当たる（StrikeKind の名前は魔法の Id と同じ）
+        BeginBossEffect(s, BossHit.OfMagic(m.kind.ToString()));
+        switch (m.kind)
+        {
+            case StrikeKind.Bomb: LandBomb(s, at); break;
+            case StrikeKind.Sword: LandSword(s, m.Owner, from, m.orient); break;
+            case StrikeKind.Bow: LandBow(s, m.Owner, from, at); break;
+            case StrikeKind.Cannon: LandCannon(s, at); break;
+        }
+        EndBossEffect(s);
+    }
+
+    // 攻撃した駒（まだ起点のマスにいる、自分の駒。いなければ null）
+    static SnapshotPiece AttackerAt(BoardSnapshot s, PlayerType owner, MatchSquare from)
+    {
+        SnapshotPiece p = s.At(from.x, from.y);
+        return p != null && p.Owner == owner ? p : null;
+    }
+
+    // ボム（BombEffect.Land）：at を中心に 3×3 の駒がすべて消失（盾は無効。火薬は MatchConfig.ChainExplosion のときだけ誘爆）。
+    // 狙うときに王将を巻き込めないのと同じで、飛んでいる間に入ってきた王将は残る
+    static void LandBomb(BoardSnapshot s, MatchSquare center)
+    {
+        List<MatchSquare> area = SquareArea(center.x, center.y, 1);
+        List<MatchSquare> chain = new List<MatchSquare>();
+        foreach (SnapshotPiece q in PiecesIn(s, area)) // 巨人は 1 回
+        {
+            if (q.type == PieceType.King) continue;
+            MatchSquare at = new MatchSquare(q.x, q.y);
+            bool explosive = PieceRules.IsExplosive(q.type);
+            if (Vanish(s, q) && MatchConfig.ChainExplosion && explosive) chain.Add(at);
+        }
+        EffectHitBoss(s, area); // 討伐任務：3×3 がボスに重なれば当たる
+        HitWallCells(s, area);  // 範囲の壁は 1 回ずつ攻撃を受ける
+        foreach (MatchSquare c in chain) Explode(s, c.x, c.y, null);
+    }
+
+    // 剣（SwordEffect.Land）：from から見て orient の向きの 3 マスを斬る（from は発動したときのマス。使った駒が動いても変わらない）
+    static void LandSword(BoardSnapshot s, PlayerType owner, MatchSquare from, int orient)
+    {
+        SnapshotPiece caster = AttackerAt(s, owner, from);
+        List<MatchSquare> cells = SwordSquares(s, owner, from.x, from.y, orient);
+        List<SnapshotPiece> inRange = PiecesIn(s, cells); // 巨人は 1 回だけ
+        EffectHitBoss(s, cells); // 討伐任務：範囲がボスに重なれば斬る
+        foreach (SnapshotPiece q in inRange)
+        {
+            if (!s.Contains(q) || q.Owner == owner || PieceRules.IsExplosive(q.type)) continue;
+            Capture(s, q, owner, caster);
+        }
+        foreach (SnapshotPiece q in inRange)
+        {
+            if (s.Contains(q) && PieceRules.IsExplosive(q.type)) Explode(s, q.x, q.y, null);
+        }
+        HitWallCells(s, SwordSquares(s, owner, from.x, from.y, orient)); // 範囲の壁も 1 回ずつ斬る
+    }
+
+    // 弓矢（BowEffect.Land）：矢が届いたマス at にあるものに当たる（何もなくなっていれば外れ。飛んでいる間に入ってきた王将は残る）
+    static void LandBow(BoardSnapshot s, PlayerType owner, MatchSquare from, MatchSquare at)
+    {
+        SnapshotPiece target = s.At(at.x, at.y);
+        if (s.BossAt(at.x, at.y)) EffectHitBoss(s, new List<MatchSquare> { at });
+        else if (s.CanHitWall(at.x, at.y)) s.HitWall(at.x, at.y);
+        else if (target == null || target.type == PieceType.King) return;
+        else if (PieceRules.IsExplosive(target.type)) Explode(s, at.x, at.y, null);
+        else if (target.Owner == owner) Vanish(s, target);
+        else Capture(s, target, owner, AttackerAt(s, owner, from));
+    }
+
+    // 破壊砲（CannonEffect.Land）：帯の駒がすべて消失し、マスが壊れる（撃つまでに入ってきた王将は残り、そのマスは壊れない）
+    static void LandCannon(BoardSnapshot s, MatchSquare center)
+    {
+        List<MatchSquare> cells = Band(center.x, center.y, false);
+        // 討伐任務：当たる時点で防壁に守られていた駒のマスは壊さない（防壁は HP が 1 減り、守られた駒は消えない：Vanish）
+        List<MatchSquare> kept = cells.FindAll(c => s.IsShieldedByWall(c.x, c.y) || (s.At(c.x, c.y) != null && s.At(c.x, c.y).type == PieceType.King));
+        foreach (SnapshotPiece q in PiecesIn(s, cells)) // 巨人は 1 回（生き残れば、そのマスは壊れない：BreakCell）
+        {
+            if (q.type != PieceType.King) Vanish(s, q);
+        }
+        EffectHitBoss(s, cells); // 討伐任務：帯がボスに重なれば当たる
+        foreach (MatchSquare sq in cells)
+        {
+            if (!s.BossAt(sq.x, sq.y) && !kept.Contains(sq)) BreakCell(s, sq.x, sq.y); // ボスのいるマスは壊さない
         }
     }
 
@@ -869,10 +968,13 @@ public static partial class BoardSimulator
         return any;
     }
 
-    // CPU の先読み用：落下中の隕石を今すぐ着弾させる（時間を進めずに、当たったあとの局面を評価する）
+    // CPU の先読み用：落下中の隕石と、これから当たる攻撃（ボム・弓矢・狙撃など）を今すぐ当てる（時間を進めずに、当たったあとの局面を評価する）
     public static void LandAllMeteors(BoardSnapshot s)
     {
-        if (!s.gameOver && LandMeteors(s, int.MaxValue)) ResolveKingLoss(s);
+        if (s.gameOver) return;
+        bool any = LandMeteors(s, int.MaxValue);
+        if (LandStrikes(s, int.MaxValue)) any = true;
+        if (any) ResolveKingLoss(s);
     }
 
     // ブラックホールが飲み込む（GameSystem.SwallowByBlackHole）：(x, y) を中心とした 5×5 の駒（敵味方問わず。王将は残る）と、炎上・落とし穴・壁がなくなる（破壊マスは変わらない）。
@@ -916,8 +1018,13 @@ public static partial class BoardSimulator
         for (int i = 0; i < s.blackHoles.Count;)
         {
             BlackHoleField hole = s.blackHoles[i];
+            if (s.clockTime < hole.since) // まだ開ききっていない
+            {
+                i++;
+                continue;
+            }
             SwallowByBlackHole(s, hole.x, hole.y);
-            if (s.HasBoss) BossEngine<SnapshotPiece>.BlackHoleTick(new SnapshotBossHost(s), hole);
+            if (s.HasBoss && s.clockTime > hole.since) BossEngine<SnapshotPiece>.BlackHoleTick(new SnapshotBossHost(s), hole);
             if (s.clockTime >= hole.until) s.blackHoles.RemoveAt(i);
             else i++;
         }
@@ -1011,8 +1118,13 @@ public static partial class BoardSimulator
     // MagicKit.SwordSquares：剣の範囲（向き orient の 3 マス。盤外・駒のいない破壊マスは除く）
     static List<MatchSquare> SwordSquares(BoardSnapshot s, SnapshotPiece p, int orient)
     {
-        if (p == null) return new List<MatchSquare>();
-        List<MatchSquare> result = PieceRules.SwordSquares(p.Owner, p.x, p.y, orient);
+        return p == null ? new List<MatchSquare>() : SwordSquares(s, p.Owner, p.x, p.y, orient);
+    }
+
+    // (x, y) から見た剣の範囲
+    static List<MatchSquare> SwordSquares(BoardSnapshot s, PlayerType owner, int x, int y, int orient)
+    {
+        List<MatchSquare> result = PieceRules.SwordSquares(owner, x, y, orient);
         result.RemoveAll(c => !BoardCells.InBounds(c.x, c.y) || (s.IsBroken(c.x, c.y) && s.At(c.x, c.y) == null));
         return result;
     }

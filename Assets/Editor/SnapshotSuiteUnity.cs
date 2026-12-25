@@ -59,7 +59,11 @@ public static class TestBoards
             case PieceType.Gunpowder: return obj.AddComponent<PieceGunpowder>();
             case PieceType.Sniper: return obj.AddComponent<PieceSniper>();
             case PieceType.Bird: return obj.AddComponent<PieceBird>();
-            case PieceType.Giant: return obj.AddComponent<PieceGiant>();
+            case PieceType.Giant:
+            case PieceType.BossAkaoni:
+            case PieceType.BossDaishogun:
+            case PieceType.BossMaou:
+            case PieceType.BossHiryu: return obj.AddComponent<PieceGiant>();
             case PieceType.Kooni: return obj.AddComponent<PieceKooni>();
             default: return obj.AddComponent<PieceSoldier>(); // 軍歩兵・軍銃兵・防壁
         }

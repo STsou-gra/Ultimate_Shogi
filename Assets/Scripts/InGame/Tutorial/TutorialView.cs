@@ -8,6 +8,7 @@ using TMPro;
 //  ・説明ページ … 画面中央。→・F・Enter（パッド A）で次へ、← で前へ。開いている間、対局は止まる
 //  ・選択メニュー … 章の選択・魔法の入れ替え。↑↓ で選んで F・Enter（A）で決定
 //  ・課題パネル … 右下（「基本操作方法」の上）。今やることと、[T] やり直す などのボタン
+//  ・「OK！」… 課題を達成したとき、画面中央に出す（TutorialOkFx）
 //  ・印 … 盤のマスの枠（MarkCells）と、押すボタンの枠（MarkUi）
 // シーンに部品を置かず、実行時に作る（KishiTutorialView と同じ）
 public class TutorialView : MonoBehaviour
@@ -100,7 +101,13 @@ public class TutorialView : MonoBehaviour
         BuildUiMark();
         BuildModal();
         BuildMenu();
+        okFx = gameObject.AddComponent<TutorialOkFx>();
     }
+
+    // 課題を達成したときの「OK！」
+    private TutorialOkFx okFx;
+    public bool IsOkPlaying => okFx.IsPlaying;
+    public void PlayOk() => okFx.Play();
 
     void OnDestroy()
     {

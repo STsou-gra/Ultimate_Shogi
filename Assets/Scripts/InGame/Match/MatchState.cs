@@ -44,6 +44,54 @@ public class MeteorStrike
     }
 }
 
+// 発動・発射してから、少しあとで当たる攻撃の種類（MagicStrike）
+public enum StrikeKind
+{
+    Bomb,       // 通常魔法「ボム」：放物線で飛んで、爆発で当たる
+    Sword,      // 通常魔法「剣」：振りかぶって、振り抜いた時に当たる
+    Bow,        // 通常魔法「弓矢」：引き絞って放ち、矢が届いた時に当たる
+    Cannon,     // 必殺魔法「破壊砲」：溜めたあと、発射した時に当たる
+    Snipe,      // 狙撃手の狙撃：照準のあと、弾が届いた時に当たる
+    Explosion,  // 駒が火薬のマスに着いて起きた爆発（ボスのダメージだけ。駒の消失は動いた時点）
+    PieceStrike,// ボスの駒の、動いたあとの追撃（ボスのダメージだけ。駒の取りは動いた時点）
+}
+
+// これから当たる攻撃（合戦将棋型。時間は止まらず、演出を待たない）：対局の時間（MatchClock.Time）が at になったら、
+// その時点で範囲にいる駒・ボス・壁に当たる（演出の爆発・着弾と同時。隕石の MeteorStrike と同じ考え方）。
+// MatchState.Strikes・BoardSnapshot.strikes・MatchSnapshot.strikes に、発動した順に入る
+[System.Serializable]
+public class MagicStrike
+{
+    public int at;          // 当たる対局の時間（tick）
+    public StrikeKind kind;
+    public int x;           // 狙ったマス（ボム・爆発は中心、弓矢・狙撃は当たるマス、破壊砲は選んだマス、剣・追撃は起点のマス）
+    public int y;
+    public int fromX;       // 起点（魔法を使った駒・狙撃手）のマス
+    public int fromY;
+    public int orient;      // 魔法の向き（剣。MatchAction.orient）・追撃した駒の種類（PieceStrike。(int)PieceType）
+    public int owner;       // 攻撃したプレイヤー（(int)PlayerType）
+
+    // 当たったか（飛んでいる演出が見る。JSON には入れない）
+    [System.NonSerialized] public bool landed;
+
+    public PlayerType Owner => (PlayerType)owner;
+
+    public MagicStrike Clone() => new MagicStrike { at = at, kind = kind, x = x, y = y, fromX = fromX, fromY = fromY, orient = orient, owner = owner };
+
+    public override string ToString() => $"{kind} ({fromX}, {fromY})→({x}, {y}) 向き{orient} t{at} {(owner == 0 ? "先手" : "後手")}";
+
+    public static List<MagicStrike> CloneAll(List<MagicStrike> list)
+    {
+        List<MagicStrike> res = new List<MagicStrike>();
+        if (list == null) return res;
+        foreach (MagicStrike m in list)
+        {
+            if (m != null) res.Add(m.Clone());
+        }
+        return res;
+    }
+}
+
 // 開いているブラックホール（超常魔法「ブラックホール」）：(x, y) を中心とした 5×5（MatchConfig.BlackHoleRadius）の駒・マスの状態（炎上など）を飲み込み続ける
 // （本将棋型は行動・自動行動のたび、合戦将棋型は毎 tick）。対局が終わるまで残る（until は Forever）。
 // 討伐任務だけは、対局の時間（MatchClock.Time）が until になったら消える。その間、BlackHoleHitSec ごとにボスへダメージを与えて中心へ引き寄せる。
@@ -53,14 +101,14 @@ public class BlackHoleField
 {
     public const int Forever = int.MaxValue;
 
-    public int since;    // 発動した対局の時間（MatchPolicy.Now。本将棋型はターン数、合戦将棋型は tick）
+    public int since;    // 飲み込み始める対局の時間（本将棋型は発動したターン数、合戦将棋型は穴が開ききる tick：発動 ＋ MatchPolicy.BlackHoleOpenTicks）
     public int until;    // 消える対局の時間（tick。討伐任務以外は Forever：対局が終わるまで消えない）
     public int x;        // 中心のマス
     public int y;
     public int owner;    // 発動したプレイヤー（(int)PlayerType）
     public bool caught;  // ボスを捕らえたか（一度 5×5 に触れたら、跳んで離れても消えるまで引き寄せ続ける）
 
-    // timed は、BlackHoleSec 秒で消える穴か（討伐任務）
+    // now は飲み込み始める時間、timed は、そこから BlackHoleSec 秒で消える穴か（討伐任務）
     public static BlackHoleField Open(int now, int x, int y, PlayerType owner, bool timed)
     {
         return new BlackHoleField { since = now, until = timed ? now + MatchPolicy.SecToTicks(MatchConfig.BlackHoleSec) : Forever, x = x, y = y, owner = (int)owner };
@@ -128,6 +176,15 @@ public class MatchState
     public void RestoreMeteors(List<MeteorStrike> meteors)
     {
         Meteors = MeteorStrike.CloneAll(meteors);
+    }
+
+    // これから当たる攻撃（合戦将棋型。発動した順。GameSystem.LaunchStrike が足し、LandStrikes が当てる）
+    public List<MagicStrike> Strikes { get; private set; } = new List<MagicStrike>();
+
+    // 局面の読み込み（MatchSnapshotIO.Restore）
+    public void RestoreStrikes(List<MagicStrike> strikes)
+    {
+        Strikes = MagicStrike.CloneAll(strikes);
     }
 
     // 開いているブラックホール（発動した順。GameSystem.OpenBlackHole が足す。討伐任務では TickBlackHoles が時間で消す）

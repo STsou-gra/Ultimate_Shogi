@@ -40,6 +40,15 @@ public class RulesetDurations
     public float BurnSecPerTurn;       // 炎上 1 ターン = この秒数（隕石の 10 ターン → 20 秒）
     public float MeteorImpactSec;      // 隕石：発動してから、着弾して範囲の駒・ボスに当たるまで（0 ならすぐ。落下の演出 MagicFx.MeteorFallTime に合わせる）
     public float MeteorIgniteSec;      // 隕石：発動してから、着弾して範囲のマスが炎上し始めるまで（0 ならすぐ。隕石の演出 MagicFx.MeteorFallTime ＋ 0.5 秒に合わせる）
+    // 発動してから当たるまで（0 ならすぐ。演出の時間に合わせる。当たる時の演出は当たった時点で出るので、変えてもずれない）
+    public float BombImpactSec;        // ボム：爆発するまで（MagicFx.BombFlightTime）
+    public float SwordImpactSec;       // 剣：振り抜くまで（MagicFx.SwordWindUp ＋ SwordSweepTime）
+    public float BowImpactSec;         // 弓矢：矢が届くまで（MagicFx.BowDrawTime ＋ BowFlightTime）
+    public float CannonImpactSec;      // 破壊砲：発射するまで（MagicFx.CannonChargeTime）
+    public float SnipeImpactSec;       // 狙撃：弾が届くまで（GameSystem.SnipeImpactDelay）
+    public float ExplosionImpactSec;   // 駒が火薬のマスに着いた爆発が、ボスに当たるまで（駒の移動の演出 GameSystem.MoveArrivalDelay）
+    public float PieceStrikeImpactSec; // ボスの駒の追撃が、ボスに当たるまで（着地 ＋ GameSystem.StrikeFxDelay）
+    public float BlackHoleOpenSec;     // ブラックホール：穴が開ききって、飲み込み始めるまで（MagicFx.BlackHoleOpenTime）
     public float WorldEndIntervalSec;  // 世界の終わりの崩壊の間隔（本将棋型は 1 ターンごと）
     public float AutoActSec;           // ファランクス・アンデッドの自動行動の間隔
     public float TimeStopSec;          // 停止世界：回数（MatchConfig.TimeStopMoves）か、この秒数の早いほうで解除
@@ -76,6 +85,15 @@ public static class BattleRulesets
             BurnSecPerTurn = 2f,
             MeteorImpactSec = 0.9f, // Prototype は発動した時点で当たる（Unity 版だけの決まり）
             MeteorIgniteSec = 1.4f, // Prototype はすぐ炎上する（Unity 版だけの決まり）
+            // Prototype はどれも発動した時点で当たる（Unity 版だけの決まり）
+            BombImpactSec = 0.6f,
+            SwordImpactSec = 0.33f,
+            BowImpactSec = 0.45f,
+            CannonImpactSec = 0.65f,
+            SnipeImpactSec = 0.85f,
+            ExplosionImpactSec = 0.3f,
+            PieceStrikeImpactSec = 0.4f,
+            BlackHoleOpenSec = 0.6f,
             WorldEndIntervalSec = 10f,
             AutoActSec = 3f,
             TimeStopSec = 10f,

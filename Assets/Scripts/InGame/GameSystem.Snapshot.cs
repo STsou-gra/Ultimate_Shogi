@@ -51,6 +51,8 @@ public partial class GameSystem
         s.noOpeningMoves = match.Policy.NoOpeningMoves;
         s.meteors = MeteorStrike.CloneAll(match.Meteors);
         s.blackHoles = BlackHoleField.CloneAll(match.BlackHoles);
+        s.delaysStrikes = match.Policy.DelaysStrikes;
+        s.strikes = MagicStrike.CloneAll(match.Strikes);
         // モードと、討伐任務のボス・王将の被弾（BoardSimulator.Boss.cs。手下の状態は駒ごと）
         s.mode = match.Mode.Id;
         if (match.HasBoss)

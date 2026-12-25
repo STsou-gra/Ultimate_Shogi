@@ -105,12 +105,12 @@ public partial class MagicFx
     //  ボム
     // ------------------------------------------------------------
 
-    // 駒が振りかぶり、導火線に火のついた爆弾を狙ったマス at へ放物線で投げる（爆発の範囲 cells の予告つき。BombFlightTime 秒で着弾）
-    public void BombThrow(GamePiece caster, Vector2Int at, List<Vector2Int> cells, float time)
+    // fromCell の駒 caster（いなければ null）が振りかぶり、導火線に火のついた爆弾を狙ったマス at へ放物線で投げる（爆発の範囲 cells の予告つき）。
+    // strike は合戦将棋型の爆発の予定（MatchState.Strikes）：対局の時間に合わせて飛び、盤面に当たったフレームで消える（爆発は BombEffect.Land が出す）。
+    // null（本将棋型など）なら BombFlightTime 秒で着弾する
+    public void BombThrow(GamePiece caster, Vector2Int fromCell, Vector2Int at, List<Vector2Int> cells, float time, MagicStrike strike = null)
     {
-        if (caster == null) return;
         List<Vector2Int> warnArea = new List<Vector2Int>(cells);
-        Vector2Int fromCell = new Vector2Int(caster.X, caster.Y);
         At(time, () =>
         {
             Vector3 from = CellWorld(fromCell.x, fromCell.y);
@@ -121,11 +121,6 @@ public partial class MagicFx
             {
                 foreach (SpriteRenderer sr in warnCells) sr.color = WithAlpha(Hex(0xff1744), 0.3f * a);
             }).SetLoops(-1, LoopType.Yoyo).SetLink(warn.gameObject);
-            DOVirtual.DelayedCall(BombFlightTime, () =>
-            {
-                blink.Kill();
-                if (warn != null) Destroy(warn.gameObject);
-            }, false).SetLink(warn.gameObject);
 
             // 振りかぶる
             if (caster != null)
@@ -142,13 +137,20 @@ public partial class MagicFx
             burst.speed = 140f * PX; burst.life = 0.35f; burst.size = 0.18f;
             fx.Burst(from, burst);
 
-            ThrowBomb(from, CellWorld(at.x, at.y), fromCell, at);
+            ThrowBomb(from, CellWorld(at.x, at.y), fromCell, at, strike, landed =>
+            {
+                blink.Kill();
+                if (warn != null) Destroy(warn.gameObject);
+                // 飛んでいる間に対局が終わった：盤面には当たらないので、爆発の見た目だけ出す
+                if (landed && strike != null && !strike.landed) BombBlast(at, warnArea, 0f);
+            });
         });
     }
 
     // 爆弾：from から to へ放物線を描いて飛び、回りながら導火線の先から火花を散らす。
-    // 回る向きは、画面で左へ投げるなら左回り（Prototype の spin = to.x < from.x ? -1 : 1。Prototype の x ＝ 筋）
-    void ThrowBomb(Vector3 from, Vector3 to, Vector2Int fromCell, Vector2Int toCell)
+    // 回る向きは、画面で左へ投げるなら左回り（Prototype の spin = to.x < from.x ? -1 : 1。Prototype の x ＝ 筋）。
+    // 終わったら onEnd（着弾したら true ／ 予定が消えて落ちなかったら false）
+    void ThrowBomb(Vector3 from, Vector3 to, Vector2Int fromCell, Vector2Int toCell, MagicStrike strike, System.Action<bool> onEnd)
     {
         Transform bomb = new GameObject("Bomb").transform;
         bomb.position = new Vector3(from.x, from.y, from.z - 0.3f);
@@ -163,7 +165,7 @@ public partial class MagicFx
         Color[] sparkColors = { Hex(0xffea00), Hex(0xff9100), Color.white };
         Vector3 fuseTip = new Vector3(12f * PX, 28f * PX, 0f);
 
-        DOVirtual.Float(0f, 1f, BombFlightTime, k =>
+        void Fly(float k)
         {
             if (bomb == null) return;
             float arc = Mathf.Sin(Mathf.PI * k);
@@ -176,8 +178,15 @@ public partial class MagicFx
             o.life = 0.25f;
             o.size = Random.Range(0.08f, 0.16f);
             fx.Particle(bomb.TransformPoint(fuseTip), o);
-        }).SetEase(Ease.Linear).SetLink(bomb.gameObject)
-          .OnComplete(() => { if (bomb != null) Destroy(bomb.gameObject); });
+        }
+        void End(bool landed)
+        {
+            if (bomb != null) Destroy(bomb.gameObject);
+            onEnd?.Invoke(landed);
+        }
+
+        if (strike != null && gameSystem != null) StartCoroutine(FollowStrike(strike, BombFlightTime, Fly, End));
+        else DOVirtual.Float(0f, 1f, BombFlightTime, Fly).SetEase(Ease.Linear).SetLink(bomb.gameObject).OnComplete(() => End(true));
     }
 
     // 狙ったマス at を中心に 3×3 の爆発（火球・閃光・揺れ。範囲 area が赤く光る）

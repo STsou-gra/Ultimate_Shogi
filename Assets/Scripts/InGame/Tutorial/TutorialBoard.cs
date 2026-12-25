@@ -65,7 +65,7 @@ public class TutorialBoard
     public TutorialBoard Add(PieceType type, PlayerType owner, int x, int y, System.Action<PieceSnapshot> set = null)
     {
         PieceSnapshot p = new PieceSnapshot { type = type, owner = (int)owner, x = x, y = y };
-        if (type == PieceType.Giant) p.hp = GiantRules.MaxHp;
+        if (PieceRules.IsGiant(type)) p.hp = GiantRules.MaxHpOf(type);
         set?.Invoke(p);
         Pieces.Add(p);
         return this;
@@ -130,7 +130,7 @@ public class TutorialBoard
         if (!FortressRules.IsOpen(FieldFloor, x, y)) return true;
         foreach (PieceSnapshot p in Pieces)
         {
-            int r = p.type == PieceType.Giant ? GiantRules.Radius : 0;
+            int r = PieceRules.IsGiant(p.type) ? GiantRules.Radius : 0;
             if (Mathf.Abs(p.x - x) <= r && Mathf.Abs(p.y - y) <= r) return true;
         }
         return false;
@@ -149,6 +149,7 @@ public class TutorialBoard
         s.timeStop = new TimeStopSnapshot();
         s.positions = new List<PositionSnapshot>();
         s.meteors = new List<MeteorStrike>();
+        s.strikes = new List<MagicStrike>();
         s.blackHoles = new List<BlackHoleField>();
         s.cells = new List<CellSnapshot>();
         for (int x = 0; x < BoardCells.Size; x++)

@@ -25,6 +25,19 @@ public static partial class MagicSprites
         return RaidPiece(def != null && !def.IsShogiBoss ? "Boss_" + bossId : "Boss_akaoni");
     }
 
+    // ボスの駒（錬成駒。PieceRules.IsBossPiece）の絵：討伐任務の NORMAL のボスと同じ絵（大魔王の絵のファイル名は yousai）。ほかの種類は null
+    public static Sprite BossPieceSprite(PieceType type)
+    {
+        switch (type)
+        {
+            case PieceType.BossAkaoni: return RaidPiece("Boss_akaoni");
+            case PieceType.BossDaishogun: return RaidPiece("Boss_daishogun");
+            case PieceType.BossMaou: return RaidPiece("Boss_yousai");
+            case PieceType.BossHiryu: return RaidPiece("Boss_hiryu");
+            default: return null;
+        }
+    }
+
     // 手下（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）の駒の絵。ボスの難易度（BossDef.Level）ごとに色が違う。
     // ファイルの名前は PieceType の名前 ＋ 難易度（NORMAL は付けない）
     static readonly string[] MinionArtSuffix = { "", "Hard", "ExHard" };

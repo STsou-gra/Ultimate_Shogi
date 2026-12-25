@@ -49,8 +49,8 @@ public static class SnapshotRules
 
         if (piece.IsGiant)
         {
-            // 巨人：先頭の 1 列に相手の最後の王将がいれば、取って勝ち
-            foreach (MatchSquare c in GiantRules.FrontRowAt(piece.Owner, new MatchSquare(toX, toY)))
+            // 巨人・ボスの駒：攻撃するマスに相手の最後の王将がいれば、取って勝ち
+            foreach (MatchSquare c in GiantRules.HitCells(piece.type, piece.x, piece.y, new MatchSquare(toX, toY)))
             {
                 SnapshotPiece q = At(cells, c.x, c.y);
                 if (q != null && q.owner != piece.owner && q.type == PieceType.King && CountKings(cells, q.Owner) == 1 && !q.IsInvincible) return true;
@@ -146,11 +146,11 @@ public static class SnapshotRules
 
             if (piece.IsGiant)
             {
-                // 巨人：前へ動く手（打った歩は先頭の 1 列で取れる）
+                // 巨人・ボスの駒を動かす手（打った歩は攻撃するマスで取れる）
                 foreach (MatchSquare m in GiantMovesOn(cells, s, piece, pawnBlocker))
                 {
                     SnapshotPiece[] gsim = SimulateGiantMove(cells, s, piece, m.x, m.y, out bool moved);
-                    bool tookPawn = moved && GiantRules.FrontRowAt(piece.Owner, m).Exists(c => GameHelper.CalcPanelNum(c.x, c.y) == pawn);
+                    bool tookPawn = moved && HitsOrStrikes(piece.type, piece.Owner, piece.x, piece.y, m, pawn);
                     if (!IsInCheck(gsim, s, tookPawn ? null : pawnBlocker, tookPawn ? NONE : pawnAttack, defender)) return true;
                 }
                 continue;
@@ -208,7 +208,7 @@ public static class SnapshotRules
     static bool GiantSurvives(SnapshotPiece g, int hits)
     {
         if (g == null || !g.IsGiant) return false;
-        int hp = g.hp > 0 ? g.hp : GiantRules.MaxHp;
+        int hp = g.hp > 0 ? g.hp : GiantRules.MaxHpOf(g.type);
         return hp - hits > 0;
     }
 
@@ -268,7 +268,7 @@ public static class SnapshotRules
     static List<MatchSquare> GiantMovesOn(SnapshotPiece[] cells, BoardSnapshot s, SnapshotPiece g, int[] blockers)
     {
         if (s.timeStopped) return new List<MatchSquare>();
-        return GiantRules.Moves(g.Owner, g.x, g.y,
+        return GiantRules.Moves(g.type, g.Owner, g.x, g.y,
             (x, y) =>
             {
                 int i = GameHelper.CalcPanelNum(x, y);
@@ -276,21 +276,30 @@ public static class SnapshotRules
                 if (q == null) return IsBlocker(blockers, i) ? GiantRules.Occupant.Enemy : GiantRules.Occupant.Empty;
                 if (q == g) return GiantRules.Occupant.Empty;
                 if (PieceRules.IsExplosive(q.type)) return GiantRules.Occupant.Bomb;
-                return q.owner == g.owner ? GiantRules.Occupant.Own : GiantRules.Occupant.Enemy;
+                if (q.owner == g.owner) return GiantRules.Occupant.Own;
+                return q.type == PieceType.King ? GiantRules.Occupant.King : GiantRules.Occupant.Enemy;
             },
             (x, y) => s.IsBlockedFor(g, x, y),
             (x, y) => s.IsHazard(x, y));
     }
 
-    // 巨人 g を移動先 (toX, toY)（先頭の 1 列の中央）へ動かした後の配列（BoardSimulator.ApplyGiantMove と同じ流れ）：
-    // 先頭の 1 列の相手の駒を取り（盾・HP が残る巨人がいれば跳ね返って動かない。仮の駒（打った歩）は配列にないので、そのまま取ったことになる）、火薬は爆発、
-    // 新しく入ったマスが落とし穴・炎上なら 1 回の攻撃。moved：動けたか
+    // 巨人・ボスの駒が移動先 to へ動いたとき、攻撃か追撃がマス index（打った歩）に当たるか
+    static bool HitsOrStrikes(PieceType type, PlayerType owner, int cx, int cy, MatchSquare to, int index)
+    {
+        MatchSquare center = GiantRules.CenterAfter(cx, cy, to);
+        return GiantRules.HitCells(type, cx, cy, to).Exists(c => GameHelper.CalcPanelNum(c.x, c.y) == index)
+            || GiantRules.StrikeCells(type, owner, center.x, center.y).Exists(c => GameHelper.CalcPanelNum(c.x, c.y) == index);
+    }
+
+    // 巨人 g を移動先 (toX, toY)（動く向きの先頭のマス）へ動かした後の配列（BoardSimulator.ApplyGiantMove と同じ流れ）：
+    // 攻撃するマスの相手の駒を取り（盾・HP が残る巨人がいれば跳ね返って動かない。仮の駒（打った歩）は配列にないので、そのまま取ったことになる）、火薬は爆発、
+    // 新しく入ったマスが落とし穴・炎上なら 1 回の攻撃。最後に追撃。moved：動けたか
     static SnapshotPiece[] SimulateGiantMove(SnapshotPiece[] cells, BoardSnapshot s, SnapshotPiece g, int toX, int toY, out bool moved)
     {
         SnapshotPiece[] sim = (SnapshotPiece[])cells.Clone();
         moved = false;
-        MatchSquare center = GiantRules.CenterAfter(g.Owner, new MatchSquare(toX, toY));
-        List<MatchSquare> row = GiantRules.FrontRow(g.Owner, center.x, center.y);
+        MatchSquare center = GiantRules.CenterAfter(g.x, g.y, new MatchSquare(toX, toY));
+        List<MatchSquare> row = GiantRules.HitCells(g.type, g.x, g.y, new MatchSquare(toX, toY));
         bool blocked = false;
         List<MatchSquare> bombs = new List<MatchSquare>();
         foreach (MatchSquare c in row)
@@ -298,6 +307,7 @@ public static class SnapshotRules
             int i = GameHelper.CalcPanelNum(c.x, c.y);
             SnapshotPiece q = sim[i];
             if (q == null) continue;
+            if (!GiantRules.Covers(center.x, center.y, c.x, c.y) && (PieceRules.IsExplosive(q.type) || q.owner == g.owner)) continue; // 突進で飛び越える
             if (PieceRules.IsExplosive(q.type)) { bombs.Add(c); continue; }
             if (q.owner == g.owner) { blocked = true; continue; }
             if (q.shield || q.IsInvincible || GiantSurvives(q, 1))
@@ -321,11 +331,31 @@ public static class SnapshotRules
         bool hazard = false;
         foreach (MatchSquare c in row)
         {
-            if (s.IsHazard(c.x, c.y)) hazard = true;
+            if (GiantRules.Covers(center.x, center.y, c.x, c.y) && s.IsHazard(c.x, c.y)) hazard = true;
         }
         if (hazard) hits++;
-        if (!GiantSurvives(g, hits) && hits > 0) RemoveFrom(sim, g);
         moved = true;
+        if (!GiantSurvives(g, hits) && hits > 0)
+        {
+            RemoveFrom(sim, g);
+            return sim;
+        }
+        // 追撃：1 回の攻撃で取れる相手の駒が消える（王将には当たらない）。無敵の駒には、攻撃を返される
+        List<SnapshotPiece> struck = new List<SnapshotPiece>();
+        foreach (MatchSquare c in GiantRules.StrikeCells(g.type, g.Owner, center.x, center.y))
+        {
+            SnapshotPiece q = At(sim, c.x, c.y);
+            if (q == null || q.owner == g.owner || !GiantRules.IsStruck(q.type) || struck.Contains(q)) continue;
+            struck.Add(q);
+            if (q.IsInvincible)
+            {
+                hits++;
+                if (GiantSurvives(g, hits)) continue;
+                RemoveFrom(sim, g);
+                break;
+            }
+            if (!Guarded(q) && !GiantSurvives(q, 1) && !q.IsWallPiece) RemoveFrom(sim, q);
+        }
         return sim;
     }
 
@@ -397,14 +427,14 @@ public static class SnapshotRules
         return false;
     }
 
-    // 巨人 g の先頭の 1 列が、動いたときに to のマスへ届くか（取れる）
+    // 巨人 g の攻撃するマスが、動いたときに to のマスへ届くか（取れる）
     static bool GiantAttacks(SnapshotPiece[] cells, BoardSnapshot s, int[] blockers, SnapshotPiece g, int to)
     {
         int toX, toY;
         GameHelper.CalcPanelPosition(out toX, out toY, to);
         foreach (MatchSquare m in GiantMovesOn(cells, s, g, blockers))
         {
-            foreach (MatchSquare c in GiantRules.FrontRowAt(g.Owner, m))
+            foreach (MatchSquare c in GiantRules.HitCells(g.type, g.x, g.y, m))
             {
                 if (c.x == toX && c.y == toY) return true;
             }

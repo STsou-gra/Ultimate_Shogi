@@ -64,7 +64,7 @@ public static class RaidRules
     public const PieceType KingType = PieceType.King;
 
     // 初期配置のチームコスト（合計がボスの CostLimit 以下になるように並べる。王将は 0。必ず 1 枚だけ）。
-    // 置けない駒は -1（Prototype の TEAM_COST。火薬 3・狙撃手 8・鳥 2 も置ける。巨人・小赤鬼は置けない）
+    // 置けない駒は -1（Prototype の TEAM_COST。火薬 3・狙撃手 8・鳥 2 も置ける。巨人・小赤鬼・ボスの駒は置けない）
     public static int TeamCost(PieceType type)
     {
         switch (type)
@@ -119,15 +119,21 @@ public static class RaidRules
             case PieceType.Sniper: return 5;
             case PieceType.Bird: return 2;
             case PieceType.Giant: return 5;
+            // ボスの駒：切り札なので、上限 50 のエナジーの半分近くを使う
+            case PieceType.BossAkaoni: return 20;
+            case PieceType.BossDaishogun: return 20;
+            case PieceType.BossMaou: return 25;
+            case PieceType.BossHiryu: return 25;
             default: return -1;
         }
     }
 
-    // 錬成駒の編成で選べる駒の種類の全部（オリジナル駒 → 通常の駒の順。Prototype の FORGE_PICK_TYPES）
+    // 錬成駒の編成で選べる駒の種類の全部（オリジナル駒 → 通常の駒 → ボスの駒の順。ボスの駒のほかは Prototype の FORGE_PICK_TYPES）
     public static readonly PieceType[] ForgePickTypes =
     {
         PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant,
         PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook,
+        PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu,
     };
 
     // 初期配置の駒の種類から自動で錬成できる駒の並び（Prototype の HAND_ORDER：飛・角・金・銀・桂・香・歩・火薬・狙撃手・鳥・巨人）
@@ -359,6 +365,12 @@ public static class RaidRules
             case PieceType.Giant:
                 d = 3;
                 break;
+            case PieceType.BossAkaoni:
+            case PieceType.BossDaishogun:
+            case PieceType.BossMaou:
+            case PieceType.BossHiryu:
+                d = 5;
+                break;
             default:
                 d = 1; // 歩・香・王・鳥（と、値を持たない火薬・狙撃手・小赤鬼）
                 break;
@@ -381,20 +393,19 @@ public static class RaidRules
     // ブラックホールの魔法の Id（ダメージは発動のあと毎 tick の処理で与えるので、種類をここから作る）
     public const string BlackHoleId = "BlackHole";
 
-    // 魔法のダメージ（魔法の Id = SkillDefinition.Id。ボスに効かない魔法は 0）：剣 2・ボム 3・弓矢 2・隕石 5・破壊砲 8・
-    // ブラックホール 1（MatchConfig.BlackHoleHitSec ごと。ほかの魔法は 1 回だけ）
+    // 魔法のダメージの表（魔法の Id = SkillDefinition.Id → ダメージ。1 回の発動で 1 回だけ当たる。ブラックホールだけは MatchConfig.BlackHoleHitSec ごと）。
+    // Unity 版だけの調整（2026-12-24。Prototype は剣 2・ボム 3・隕石 5・破壊砲 8）：体当たり（エナジーなし・0.5 秒ごとに 1）を続けるより得になるように、
+    // 近づく危険のある魔法・コストの高い魔法ほど、1 エナジーあたりのダメージを大きくする（弓矢 0.8・ボム 1・隕石 1.2・剣 1.25・破壊砲 1.33）。
+    // ゲームの中では書き換えない。readonly にしていないのは、単体テストが Prototype の棋譜と照合する間だけ差し替えるため（SnapshotSuite.Run。BossDef.Hp と同じ）
+    public static Dictionary<string, int> MagicBossDamages = new Dictionary<string, int>
+    {
+        { "Bow", 4 }, { "Bomb", 4 }, { "Sword", 5 }, { MeteorId, 12 }, { "Cannon", 24 }, { BlackHoleId, 1 },
+    };
+
+    // 魔法のダメージ（表にない魔法はボスに効かないので 0）
     public static int MagicBossDamage(string skillId)
     {
-        switch (skillId)
-        {
-            case "Sword": return 3;
-            case "Bomb": return 4;
-            case "Bow": return SnipeBossDamage; // 弓矢は狙撃と同じ
-            case MeteorId: return 5;
-            case "Cannon": return 8;
-            case BlackHoleId: return 1;
-            default: return 0;
-        }
+        return skillId != null && MagicBossDamages.TryGetValue(skillId, out int damage) ? damage : 0;
     }
 
     // 基本のダメージ（倍率をかける前）
@@ -417,7 +428,8 @@ public static class RaidRules
     {
         int baseDamage = BaseBossDamage(hit);
         if (baseDamage <= 0) return 0;
-        if (def != null && def.AllyPieceDamageCap > 0 && hit.kind == BossHitKind.Piece && hit.piece != PieceType.King)
+        // 味方の駒のダメージの上限（赤鬼王）。王将と、コストの高いボスの駒は対象外
+        if (def != null && def.AllyPieceDamageCap > 0 && hit.kind == BossHitKind.Piece && hit.piece != PieceType.King && !PieceRules.IsBossPiece(hit.piece))
         {
             baseDamage = System.Math.Min(baseDamage, def.AllyPieceDamageCap);
         }

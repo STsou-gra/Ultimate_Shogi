@@ -228,7 +228,7 @@ public static class RulesBook
          .Text("持ち駒・錬成した駒は、開始直後から敵陣にも置ける（打ち込みの禁止がない）。")
          .Text("攻撃：駒をボスのマスへ動かすと攻撃になり、駒は元のマスへ戻る（移動として数える。攻撃したマスが敵陣なら成れる）。")
          .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
-         .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.LevelNames(BossDefs.Akaoni)}には、王将以外の駒の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
+         .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／ボスの駒 {RaidRules.PieceBossDamage(PieceType.BossAkaoni, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.LevelNames(BossDefs.Akaoni)}には、王将とボスの駒以外の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
          .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・弓矢 {RaidRules.MagicBossDamage("Bow")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）・ブラックホール {RaidRules.MagicBossDamage(RaidRules.BlackHoleId)}（{MatchConfig.BlackHoleSec:0} 秒間、{MatchConfig.BlackHoleHitSec:0.0} 秒ごと）", 2)
          .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}（駒を動かす・必殺技を使うだけでは増えない）。")
@@ -417,6 +417,7 @@ public static class RulesBook
              .Text($"炎上 … 1 ターン = {d.BurnSecPerTurn:0} 秒（隕石は {10 * d.BurnSecPerTurn:0} 秒。マスの数字は残り秒）", 2)
              .Text($"隕石 … 発動から {d.MeteorImpactSec:0.0} 秒後に着弾し、その時点で範囲にいる駒・ボスに当たる（落下中に入ってきた王将は残る）", 2)
              .Text($"隕石の炎上は着弾のあとに始まる（発動から {d.MeteorIgniteSec:0.0} 秒後）。着弾してから炎上するまでに範囲へ入った駒は消えない", 2)
+             .Text($"ボム・剣・弓矢・破壊砲・狙撃は、爆発・着弾した時点でそのマスにいる駒・ボスに当たる（発動から ボム {d.BombImpactSec:0.0} 秒・弓矢 {d.BowImpactSec:0.0} 秒・破壊砲 {d.CannonImpactSec:0.0} 秒・狙撃 {d.SnipeImpactSec:0.0} 秒ほど）", 2)
              .Text($"世界の終わり … {d.WorldEndIntervalSec:0} 秒ごとに {MatchConfig.WorldEndCells} マス", 2)
              .Text($"ファランクス・アンデッドの自動行動 … {d.AutoActSec:0} 秒ごと（先手 → 後手の順）", 2)
              .Text(r.KingOnlyControl
@@ -506,6 +507,7 @@ public static class RulesBook
             : "駒錬成（画面右上の「駒錬成」パネル。手番は使わない）");
         bool hasSniper = false;
         bool hasGiant = false;
+        bool hasBossPiece = false;
         int count = 0;
         if (src.ForgeRecipes != null)
         {
@@ -519,6 +521,7 @@ public static class RulesBook
                 p.Text($"・{name}（{r.cost}エナジー{keyText}）：{Clean(r.description)}", 2);
                 if (r.pieceType == PieceType.Sniper) hasSniper = true;
                 if (r.pieceType == PieceType.Giant) hasGiant = true;
+                if (PieceRules.IsBossPiece(r.pieceType)) hasBossPiece = true;
                 count++;
             }
         }
@@ -548,6 +551,21 @@ public static class RulesBook
              .Text("盾・ファランクス・カウンターは付けられず、自分の魔法（剣・ボムなど）の起点にも選べない。金剛衝では押せない（1 回の攻撃になる）。")
              .Text("落とし穴・炎上のマスに入ると 1 回の攻撃を受ける（落とし穴は閉じる）。破壊砲・世界の終わりで生き残った巨人のマスは壊れない。天変地異では巨人のマスは動かない。")
              .Text("停止世界の間は動けず、巨人への攻撃は時間が動き出してから当たる（攻撃した駒はその場で跳ね返る）。先頭の 1 列に相手の王将が入る位置まで進めるなら王手。");
+        }
+
+        if (hasBossPiece)
+        {
+            p.Heading("ボスの駒（赤鬼王・大将軍・大魔王・飛竜）")
+             .Text($"討伐任務のボスを錬成駒にした切り札。コストが高い代わりに、巨人よりもずっと強い。3×3 マスを占め、HP {GiantRules.BossPieceHp}（{GiantRules.BossPieceHp} 回目の攻撃で倒れる）。成らない。")
+             .Text("動かすときは、光るマス（動く向きの先頭のマス）を選ぶ。新しく入るマスの相手の駒はまとめて取る。盾・巨人などに防がれたら元の位置へ跳ね返る。")
+             .Text($"・赤鬼王 … 8 方向へ 1〜{GiantRules.Spec(PieceType.BossAkaoni).MaxSteps} マス。動いたあとの「回転薙ぎ払い」で、まわり 16 マスを攻撃する。", 2)
+             .Text($"・大将軍 … 前後左右へ 1〜{GiantRules.Spec(PieceType.BossDaishogun).MaxSteps} マス。動いたあとの「大剣斬り」で、前方の横 5 × 奥行き 2 マスを攻撃する。", 2)
+             .Text($"・大魔王 … 8 方向へ 1〜{GiantRules.Spec(PieceType.BossMaou).MaxSteps} マスの突進。動いたあとの「斬り払い」で、前方の横 3 マスを攻撃する。", 2)
+             .Text("・飛竜 … 8 方向へ何マスでも突進する。", 2)
+             .Text("突進 … 途中の駒では止まらず、通ったマスの相手の駒を全部取る。自分の駒と火薬は飛び越える（自分の駒の上には止まれない）。壁・破壊されたマスは越えられない。途中に駒があると、その先の王将には届かない（間に駒を置けば王手を防げる）。")
+             .Text("動いたあとの攻撃 … 範囲の相手の駒を 1 回ずつ攻撃する（取った駒は持ち駒になる。盾・カウンター・無敵は効く）。王将と火薬には当たらない。跳ね返ったときは出ない。")
+             .Text($"討伐任務 … ボスへの攻撃は 1 回 {RaidRules.PieceBossDamage(PieceType.BossAkaoni, false)} ダメージ（動いたあとの攻撃がボスに重なったときも同じ）。初期配置には置けない。")
+             .Text("そのほか（打ち方・落とし穴と炎上・停止世界・魔法の起点にできないことなど）は巨人と同じ。ただし、横や後ろへも動けるので、相手側の端にも打てる。");
         }
 
         p.Heading("必殺技")

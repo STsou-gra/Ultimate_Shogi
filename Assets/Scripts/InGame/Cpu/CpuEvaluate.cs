@@ -27,6 +27,10 @@ public static class CpuEvaluate
             case PieceType.Sniper: return 3;
             case PieceType.Gunpowder: return 1.5;
             case PieceType.Giant: return 5;
+            case PieceType.BossAkaoni:
+            case PieceType.BossDaishogun:
+            case PieceType.BossMaou:
+            case PieceType.BossHiryu: return 14;
             case PieceType.King: return 0;
             default: return 2;
         }
@@ -47,6 +51,10 @@ public static class CpuEvaluate
             case PieceType.Sniper: return 3;
             case PieceType.Gunpowder: return 1.5;
             case PieceType.Giant: return 5;
+            case PieceType.BossAkaoni:
+            case PieceType.BossDaishogun:
+            case PieceType.BossMaou:
+            case PieceType.BossHiryu: return 14;
             default: return 2;
         }
     }
@@ -55,7 +63,7 @@ public static class CpuEvaluate
     public static double PieceValue(SnapshotPiece p)
     {
         double v = BoardValue(p.type, p.promoted);
-        if (p.IsGiant) v *= 0.4 + 0.6 * ((p.hp > 0 ? p.hp : GiantRules.MaxHp) / (double)GiantRules.MaxHp);
+        if (p.IsGiant) v *= 0.4 + 0.6 * ((p.hp > 0 ? p.hp : GiantRules.MaxHpOf(p.type)) / (double)GiantRules.MaxHpOf(p.type));
         return p.undead ? v * 0.7 : v;
     }
 
@@ -122,8 +130,8 @@ public static class CpuEvaluate
                         map[GameHelper.CalcPanelNum(x, y)] = true;
                         continue;
                     }
-                    // 巨人は先頭の 1 列に届く
-                    foreach (MatchSquare c in GiantRules.FrontRowAt(p.Owner, new MatchSquare(x, y))) map[GameHelper.CalcPanelNum(c.x, c.y)] = true;
+                    // 巨人・ボスの駒は、動いたときに攻撃するマスに届く（追撃は王将に当たらないので、ここには入れない）
+                    foreach (MatchSquare c in GiantRules.HitCells(p.type, p.x, p.y, new MatchSquare(x, y))) map[GameHelper.CalcPanelNum(c.x, c.y)] = true;
                 }
             }
             mobility[p.owner] += n;
