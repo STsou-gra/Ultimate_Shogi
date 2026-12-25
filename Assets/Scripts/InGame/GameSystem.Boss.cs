@@ -207,6 +207,7 @@ public partial class GameSystem
         public bool DashHitsLandingOnly => sys.match.Policy.DashHitsLandingOnly;
         public bool OldBossTelegraph => sys.match.Policy.OldBossTelegraph;
         public bool OldBossAim => sys.match.Policy.OldBossAim;
+        public bool OldMoonSpin => sys.match.Policy.OldMoonSpin;
 
         public bool IsBlocked(int x, int y) => sys.Cells != null && sys.Cells.IsBlocked(x, y);
         public bool CanHitWall(int x, int y) => sys.Cells != null && sys.Cells.CanHitWall(x, y);
@@ -255,6 +256,7 @@ public partial class GameSystem
 
         public void Relocate(GamePiece p, int x, int y)
         {
+            bool fromFire = sys.Cells != null && sys.Cells.IsBurning(p.X, p.Y);
             if (PieceRules.IsGiant(p)) sys.gameBoard.MoveGiant(p, x, y);
             else
             {
@@ -263,7 +265,7 @@ public partial class GameSystem
                 p.Y = y;
             }
             sys.AnimatePieceMove(p, GameHelper.CalcPanelLocation(x, y));
-            sys.EnterCell(p, x, y);
+            sys.EnterCell(p, x, y, fromFire);
         }
 
         public bool Ignite(int x, int y, int ticks)
@@ -438,7 +440,7 @@ public partial class GameSystem
                 break;
             case BossEventType.KingHit:
                 // 画面には通知を出さない（ボスのパネルの王将の HP のバーが減って揺れる・盤に「-1」が出る。BossView）
-                Debug.Log($"[Boss] 王将がボスの攻撃を受けた（HP {Mathf.Max(0, e.Max - e.Hits)} / {e.Max}）");
+                Debug.Log($"[Boss] 王将が{(e.Attack == BossAttacks.BurnId ? "炎上マスに入った" : "ボスの攻撃を受けた")}（HP {Mathf.Max(0, e.Max - e.Hits)} / {e.Max}）");
                 break;
             case BossEventType.Damaged:
                 if (e.Source.magic == RaidRules.BlackHoleId && e.Hp % 10 != 0) break; // 0.1 秒ごとに当たるので、10 ごとに出す

@@ -31,6 +31,7 @@ public interface IBossHost<TPiece> where TPiece : class
     bool DashHitsLandingOnly { get; }          // 飛竜の突進が、行き先の 3×3 だけに当たる決まりか（版 8 までの棋譜の再生。MatchPolicy.DashHitsLandingOnly）
     bool OldBossTelegraph { get; }             // 攻撃の予告が、短くする前の長さか（版 10 までの棋譜の再生。MatchPolicy.OldBossTelegraph）
     bool OldBossAim { get; }                   // 行き先・範囲を、駒を見ずに選ぶ決まりか（版 11 までの棋譜の再生。MatchPolicy.OldBossAim）
+    bool OldMoonSpin { get; }                  // 旋回突撃が、踏んだ駒に同じ 1 歩で 2 回当たる決まりか（版 15 までの棋譜の再生。MatchPolicy.OldMoonSpin）
 
     // ---- 盤を読む
     bool IsBlocked(int x, int y);              // 入れないマス（破壊・壁）
@@ -1055,14 +1056,15 @@ public static class BossEngine<TPiece> where TPiece : class
         }
     }
 
-    // マスの一覧にいる駒すべて（ボスの手下は除く）にボスの攻撃を当てる（Prototype の ctx.hitCells）。当たった駒の数
-    public static int HitCells(IBossHost<TPiece> h, List<MatchSquare> cells, string attack)
+    // マスの一覧にいる駒すべて（ボスの手下は除く）にボスの攻撃を当てる（Prototype の ctx.hitCells）。当たった駒の数。
+    // spared には当てない（同じ攻撃をもう受けた駒。なければ null）
+    public static int HitCells(IBossHost<TPiece> h, List<MatchSquare> cells, string attack, TPiece spared = null)
     {
         List<TPiece> hits = new List<TPiece>();
         foreach (MatchSquare c in cells)
         {
             TPiece q = h.PieceAt(c.x, c.y);
-            if (q == null || IsMinion(h, q) || hits.Contains(q)) continue; // 巨人は何マス重なっても 1 回
+            if (q == null || q == spared || IsMinion(h, q) || hits.Contains(q)) continue; // 巨人は何マス重なっても 1 回
             hits.Add(q);
             HitPiece(h, q, attack);
         }
@@ -1087,7 +1089,7 @@ public static class BossEngine<TPiece> where TPiece : class
         string result;
         if (PieceRules.IsExplosive(type)) result = BossEvent.Exploded;
         else if (h.IsInvincible(q)) result = BossEvent.Invincible;
-        else if (h.HasShield(q)) result = BossEvent.Guarded;
+        else if (h.HasShield(q) && attack != BossAttacks.BurnId) result = BossEvent.Guarded; // 炎上は盾では防げない
         else if (PieceRules.IsGiant(type)) result = h.HpOf(q) > 1 ? BossEvent.Endured : BossEvent.Smashed;
         else if (type == PieceType.King && raid != null && raid.active) result = BossEvent.King;
         else result = BossEvent.Smashed;
@@ -1104,7 +1106,7 @@ public static class BossEngine<TPiece> where TPiece : class
         {
             raid.kingHits++;
             BossDef def = h.Boss != null ? h.Boss.Def : null;
-            h.Emit(new BossEvent { Type = BossEventType.KingHit, Piece = q, At = new MatchSquare(h.XOf(q), h.YOf(q)), Hits = raid.kingHits, Max = def != null ? def.KingMaxHits : 3 });
+            h.Emit(new BossEvent { Type = BossEventType.KingHit, Piece = q, At = new MatchSquare(h.XOf(q), h.YOf(q)), Attack = attack, Hits = raid.kingHits, Max = def != null ? def.KingMaxHits : 3 });
             return result;
         }
         if (h.IsUndead(q)) { h.VanishUndead(q); return result; }
@@ -1115,6 +1117,13 @@ public static class BossEngine<TPiece> where TPiece : class
         }
         h.Smash(q);
         return result;
+    }
+
+    // 討伐任務の王将 q が炎上マスに入った：消失せず、HP が 1 減る（盾では防げず、盾は割れずに残る。無敵なら受けない）。
+    // fromFire：炎上マスから隣の炎上マスへ動いた（すでに炎の中にいるので、受けない。炎の弾の真ん中からも歩いて出られる）
+    public static void BurnKing(IBossHost<TPiece> h, TPiece q, bool fromFire)
+    {
+        if (!fromFire) HitPiece(h, q, BossAttacks.BurnId);
     }
 
     // 攻撃の名前（ボスの攻撃は BossAttacks、手下の攻撃は MinionRules。なければ「ボスの攻撃」）

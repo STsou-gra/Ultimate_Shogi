@@ -1517,13 +1517,16 @@ public static class MoonEngine<TPiece> where TPiece : class
         MoonState m = b.moon;
         if (b.ai.nextAt < 0 || h.Now < b.ai.nextAt) return;
         List<MatchSquare> cells = b.ai.cells;
+        TPiece trampled = null;
         if (atk.Id == "moonFlash") h.Emit(new BossEvent { Type = BossEventType.MoonFire, Attack = atk.Id, From = cells[0], At = cells[cells.Count - 1], Cells = new List<MatchSquare>(cells) });
         if (atk.Id == "moonSpinMove" && b.ai.hasNext && BossEngine<TPiece>.CanBossStand(h, b.ai.next.x, b.ai.next.y))
         {
-            BossEngine<TPiece>.MoveBoss(h, b.ai.next.x - b.x, b.ai.next.y - b.y, atk.Id); // 踏まれた駒は攻撃を受ける
+            // 踏まれた駒は攻撃を受けて、隣へ押し出される。同じ 1 歩の回転斬りには、もう当たらない
+            if (!h.OldMoonSpin) trampled = h.PieceAt(b.ai.next.x, b.ai.next.y);
+            BossEngine<TPiece>.MoveBoss(h, b.ai.next.x - b.x, b.ai.next.y - b.y, atk.Id);
             cells = Around(b.x, b.y);
         }
-        BossEngine<TPiece>.HitCells(h, cells, atk.Id);
+        BossEngine<TPiece>.HitCells(h, cells, atk.Id, trampled);
         m.count--;
         PlanLasting(h, atk);
     }
@@ -1628,7 +1631,7 @@ public static class MoonEngine<TPiece> where TPiece : class
         {
             sec = MoonRules.FireSec;
             BossEngine<TPiece>.HitCells(h, area, s.attack);
-            foreach (MatchSquare q in area) h.Ignite(q.x, q.y, Ticks(sec)); // すでにいる駒には影響しない。あとから入った駒が消失する
+            foreach (MatchSquare q in area) h.Ignite(q.x, q.y, Ticks(sec)); // すでにいる駒には影響しない。あとから入った駒が消失する（王将は HP -1。炎の中から歩いて出るなら減らない）
         }
         else if (s.attack == "moonIce")
         {

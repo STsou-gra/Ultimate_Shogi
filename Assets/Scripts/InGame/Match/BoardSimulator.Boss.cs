@@ -64,6 +64,7 @@ public static partial class BoardSimulator
         public bool DashHitsLandingOnly => s.dashHitsLandingOnly;
         public bool OldBossTelegraph => s.oldBossTelegraph;
         public bool OldBossAim => s.oldBossAim;
+        public bool OldMoonSpin => s.oldMoonSpin;
 
         public double NextRandom()
         {
@@ -121,8 +122,9 @@ public static partial class BoardSimulator
 
         public void Relocate(SnapshotPiece p, int x, int y)
         {
+            bool fromFire = s.IsBurning(p.x, p.y);
             s.MovePiece(p, x, y);
-            EnterCell(s, p, x, y);
+            EnterCell(s, p, x, y, fromFire);
         }
 
         public bool Ignite(int x, int y, int ticks)

@@ -472,8 +472,11 @@ public static class BossAttacks
         return null;
     }
 
+    public const string BurnId = "burn"; // 炎上マス（攻撃の定義はない。討伐任務の王将が入ったとき：BossEngine.BurnKing）
+
     public static string NameOf(string id)
     {
+        if (id == BurnId) return "炎上";
         BossAttackDef a = ById(id);
         return a != null ? a.Name : "ボスの攻撃";
     }

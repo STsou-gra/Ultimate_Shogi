@@ -49,6 +49,8 @@ public partial class GameSystem
         s.oldBossTelegraph = match.Policy.OldBossTelegraph;
         s.oldBossAim = match.Policy.OldBossAim;
         s.noOpeningMoves = match.Policy.NoOpeningMoves;
+        s.kingBurnsAway = match.Policy.KingBurnsAway;
+        s.oldMoonSpin = match.Policy.OldMoonSpin;
         s.meteors = MeteorStrike.CloneAll(match.Meteors);
         s.blackHoles = BlackHoleField.CloneAll(match.BlackHoles);
         s.delaysStrikes = match.Policy.DelaysStrikes;

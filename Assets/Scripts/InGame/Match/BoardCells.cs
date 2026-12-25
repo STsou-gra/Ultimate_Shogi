@@ -193,6 +193,12 @@ public class BoardCells
         return cell != null && cell.IsBlocked;
     }
 
+    public bool IsBurning(int x, int y)
+    {
+        BoardCell cell = At(x, y);
+        return cell != null && cell.IsBurning;
+    }
+
     public bool IsHazard(int x, int y)
     {
         BoardCell cell = At(x, y);
