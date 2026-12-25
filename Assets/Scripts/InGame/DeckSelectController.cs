@@ -23,7 +23,7 @@ using TMPro;
 // 初期配置・錬成駒（Formation シーンへ）・魔法スキル（この画面）を選び直せ、選び直して「決定」を押すと最終確認へ戻る。
 // 魔法スキルを直しに来たときの「戻る」は「変更せずに最終確認へ」（最終確認を出したときの選択に戻す）。
 // 最終確認を出す・Formation シーンへ行くときは、選んだ魔法を DeckTransferManager に入れておく（戻ってきたときにそれを選んだ状態で開く）
-// 選んだ魔法は枠の順（通常 3・必殺・超常。ランクの中は候補の並び順）に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す。
+// 選んだ魔法は枠の順（通常 3・必殺・超常。ランクの中は候補の並び順＝エナジーの少ない順）に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す。
 // 部品は OrganizationScene のヒエラルキーに置いてある：見出し・ボタンと、スクロール（LoadoutBoard）の Content の中のランクの欄（Section_Normal など）。
 // 欄は 見出し（Header）とカードの列（Cards。GridLayoutGroup）で、Content の VerticalLayoutGroup が上から並べる。カードの大きさ・間隔はシーンの GridLayoutGroup で決める。
 // カードの列には SkillOptionButton のプレハブを置いてあり（エディターで見た目を確かめる用）、実行時はそれに候補の魔法を入れる。足りなければプレハブから足し、余りは隠す
@@ -126,6 +126,7 @@ public class DeckSelectController : MonoBehaviour
     //  候補とステップ
     // ------------------------------------------------------------
 
+    // ランクの候補。使うエナジーの少ない順（同じなら SkillDatabase の順）
     List<SkillDefinition> Candidates(SkillRank rank)
     {
         List<SkillDefinition> result = new List<SkillDefinition>();
@@ -134,7 +135,9 @@ public class DeckSelectController : MonoBehaviour
         {
             if (skill == null || !skill.Selectable || skill.rank != rank || result.Contains(skill)) continue;
             if (MatchSetup.IsBossRaid && !RaidRules.IsMagicUsable(skill.Id)) continue; // 討伐任務で使える魔法だけ
-            result.Add(skill);
+            // 同じエナジーの魔法のうしろに入れる
+            int at = result.FindIndex(s => s.cost > skill.cost);
+            result.Insert(at < 0 ? result.Count : at, skill);
         }
         return result;
     }

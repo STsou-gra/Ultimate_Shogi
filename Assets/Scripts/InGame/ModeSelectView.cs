@@ -50,6 +50,7 @@ public class ModeSelectView : MonoBehaviour
             if (label != null) label.text = label.text.Replace("<size=60%>", "<size=50%>");
         }
         BuildRulesetPanel();
+        KeyHintText.Set(transform.root.Find("Keys"), "十字キー：選ぶ　　A：決定　　B：タイトルに戻る", "← →：選ぶ　　Enter：決定　　Esc：タイトルに戻る");
         modeFocus = MatchSetup.IsTutorial ? TutorialIndex : MatchSetup.IsVsCpu ? 1 : 0;
         twoPlayersButton.onClick.AddListener(() => ChooseMode(0));
         cpuButton.onClick.AddListener(() => ChooseMode(1));
@@ -156,8 +157,9 @@ public class ModeSelectView : MonoBehaviour
         back.onClick.AddListener(CloseRulesetPanel);
         rulesetButtons[labels.Length] = back;
 
-        TextMeshProUGUI foot = RuntimeUi.CreateText("Keys", box.transform, "← → で選んで Enter で決定 ／ Esc で戻る（パッドは A で決定・B で戻る）", 24f, RuntimeUi.WithAlpha(Color.white, 0.65f), TextAlignmentOptions.Center, font);
+        TextMeshProUGUI foot = RuntimeUi.CreateText("Keys", box.transform, "", 24f, RuntimeUi.WithAlpha(Color.white, 0.65f), TextAlignmentOptions.Center, font);
         RuntimeUi.Place(foot.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(1160f, 36f));
+        KeyHintText.Set(foot, "十字キー：選ぶ　　A：決定　　B：戻る", "← →：選ぶ　　Enter：決定　　Esc：戻る");
         rulesetPanel.SetActive(false);
     }
 

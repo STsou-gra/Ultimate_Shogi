@@ -154,13 +154,13 @@ public static class MoonRules
     {
         if (r == null) return "";
         if (IsSkyFort(def)) return SkyRules.Objective(r, def);
-        if (r.gateOpen) return $"{FortressRules.DoorOpened(r.floor)} {(r.floor == 3 ? "中央（5五）" : "一番上の 5一")} へ進め（右の回復アイテムで、HP と超常魔法が元に戻る）";
+        if (r.gateOpen) return $"{FortressRules.DoorOpened(r.floor)} {(r.floor == 3 ? "中央" : "奥")}の扉へ進め！";
         switch (r.floor)
         {
-            case 1: return $"巨人型の守護プログラムを倒せ（{System.Math.Min(r.floorKills, Floor1Kills)} / {Floor1Kills} 体）";
-            case 2: return "中央の動力源を破壊せよ（壊すまで守護プログラムが湧き続ける）";
-            case 3: return "回り続ける床の上から、中央の守護プログラムを倒せ（床に当てなければ、隕石がよく効く）";
-            case 4: return r.switches == 0 ? "竜王型・竜馬型の守護プログラムをすべて倒せ" : "番人を倒せ！";
+            case 1: return $"巨人型を倒せ！（{System.Math.Min(r.floorKills, Floor1Kills)} / {Floor1Kills} 体）";
+            case 2: return "中央の動力源を壊せ！";
+            case 3: return "回る床の上から、中央の敵を倒せ！ 隕石がよく効く";
+            case 4: return r.switches == 0 ? "竜王型と竜馬型をすべて倒せ！" : "番人を倒せ！";
             case FortressRules.BossFloor: return $"{BossDefs.MainOf(def).PieceName}を倒せ！";
             default: return "";
         }
@@ -171,8 +171,8 @@ public static class MoonRules
         if (IsSkyFort(def)) return SkyRules.UnlockText(floor, def);
         switch (floor)
         {
-            case 1: return $"王将 1 枚で{def.Name}に乗り込んだ。魔法も錬成もすべて使える。盤の外のビットの狙撃に気をつけろ";
-            case 2: return "ビットは残り 3 つ";
+            case 1: return "盤の外から、ビットがねらっている";
+            case 2: return "動力源を壊すまで、敵が湧き続ける";
             case 3: return "ビットは残り 2 つ。床の外は底のない空洞だ";
             case 4: return "ビットは残り 1 つ";
             case FortressRules.BossFloor: return $"{BossDefs.MainOf(def).PieceName}が目を覚ます";
@@ -232,6 +232,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
         if (sky)
         {
             b.moon.skyFort = floor;
+            b.moon.oldFloor3 = h.OldSkyFloor3;
             b.moon.sky = SkyRules.HasSky(floor);
         }
         SleepMain(h);
@@ -317,6 +318,8 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
         b.hp = main.Hp;
         b.maxHp = main.Hp;
         b.dormant = true;
+        b.moon.bodyNo = 0;
+        b.moon.bodies.Clear();
         b.ai = new BossAiState { until = h.Now };
     }
 
@@ -339,6 +342,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
         if (r.floor <= 0) return;
         MoonState m = b.moon;
         // 前の tick のあとの行動で、途中のボス（動力源など）が倒れていたら、階層を進める
+        if (m.bodies.Count > 0) ClearFallenGiants(h);
         if (b.Def.IsMoonBody && b.hp <= 0) BodyDown(h);
 
         m.units.RemoveAll(u => BossEngine<TPiece>.FindBySerial(h, u.serial) == null); // 倒された駒の分を捨てる
@@ -360,8 +364,12 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
         if (m.barrierHp > 0 && h.Now >= m.barrierUntil) EndBarrier(h, false);
         if (!b.dormant && b.hp > 0 && b.Def.Attacks.Length > 0)
         {
-            Roam(h);
-            BossEngine<TPiece>.TickAi(h);
+            BossEngine<TPiece>.ForEachBody(h, () =>
+            {
+                if (m.bodies.Count > 0) SpaceOut(h);
+                Roam(h);
+                BossEngine<TPiece>.TickAi(h);
+            });
         }
         if (r.gateOpen) TickExit(h);
     }

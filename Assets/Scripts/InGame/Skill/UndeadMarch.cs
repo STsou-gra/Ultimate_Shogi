@@ -188,7 +188,7 @@ public class UndeadMarch : TurnEndAction
         BossState boss = system.Boss;
         if (boss != null && boss.hp > 0)
         {
-            foreach (MatchSquare c in BossEngine<GamePiece>.BossCells(boss)) res.Add(new Vector2Int(c.x, c.y));
+            foreach (MatchSquare c in BossEngine<GamePiece>.AllBossCells(boss)) res.Add(new Vector2Int(c.x, c.y));
             return res;
         }
         foreach (GamePiece q in PiecesInPrototypeOrder(board))

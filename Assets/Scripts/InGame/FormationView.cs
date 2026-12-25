@@ -143,7 +143,7 @@ public class FormationView : MonoBehaviour
             PieceType type = b.Type;
             b.Button.onClick.AddListener(() => SelectPiece(type));
         }
-        AddMissingForgeCards();
+        ArrangeForgeCards();
         foreach (FormationPieceButton b in forgeCards)
         {
             PieceType type = b.Type;
@@ -166,22 +166,26 @@ public class FormationView : MonoBehaviour
         Refresh();
     }
 
-    // シーンにカードのない錬成駒（ボスの駒）のカードを、最後のカードを複製して足す。最後の段は、左の列から並べ直す
-    void AddMissingForgeCards()
+    const int ForgeColumns = 5; // 錬成駒のカードの 1 段の枚数（シーンの並び）
+
+    // シーンにカードのない錬成駒（ボスの駒）のカードを、最後のカードを複製して足し、
+    // 全部のカードを RaidRules.ForgePickTypes の順（オリジナル駒 → ボスの駒 → 通常の駒）に、左上から並べる
+    void ArrangeForgeCards()
     {
-        if (forgeCards == null || forgeCards.Length < 2) return;
+        if (forgeCards == null || forgeCards.Length <= ForgeColumns) return;
         List<FormationPieceButton> cards = new List<FormationPieceButton>(forgeCards);
         FormationPieceButton last = cards[cards.Count - 1];
         foreach (PieceType t in RaidRules.ForgePickTypes)
         {
             if (!cards.Exists(c => c.Type == t)) cards.Add(last.CloneFor(t));
         }
-        if (cards.Count == forgeCards.Length) return;
-        float left = Position(cards[0]).x, pitch = Position(cards[1]).x - left, rowY = Position(last).y;
-        int column = 0;
-        foreach (FormationPieceButton c in cards)
+        // カードの間隔は、シーンの 1 枚目・右隣・すぐ下のカードから
+        Vector2 origin = Position(forgeCards[0]);
+        float pitchX = Position(forgeCards[1]).x - origin.x, pitchY = Position(forgeCards[ForgeColumns]).y - origin.y;
+        cards.Sort((a, b) => System.Array.IndexOf(RaidRules.ForgePickTypes, a.Type).CompareTo(System.Array.IndexOf(RaidRules.ForgePickTypes, b.Type)));
+        for (int i = 0; i < cards.Count; i++)
         {
-            if (Mathf.Approximately(Position(c).y, rowY)) ((RectTransform)c.transform).anchoredPosition = new Vector2(left + pitch * column++, rowY);
+            ((RectTransform)cards[i].transform).anchoredPosition = origin + new Vector2(pitchX * (i % ForgeColumns), pitchY * (i / ForgeColumns));
         }
         forgeCards = cards.ToArray();
     }
@@ -648,7 +652,8 @@ public class FormationView : MonoBehaviour
             card.Label.text = $"<size=130%>{PieceNames.Full(card.Type)}</size>\n<color=#FFD54A>錬成 {o.Cost} エナジー</color>\n<size=80%>{status}</size>";
         }
         List<string> names = new List<string>();
-        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(CurrentSetup, def)) names.Add($"{PieceNames.Full(o.Type)}（{o.Cost}）");
+        List<PieceType> usable = RaidRules.ForgeRecipes(CurrentSetup, def).ConvertAll(o => o.Type);
+        foreach (PieceType t in RaidRules.InForgePickOrder(usable)) names.Add($"{PieceNames.Full(t)}（{RaidRules.ForgeRecipeOf(t).Value.Cost}）");
         forgeSummary.text = $"錬成枠 {picks.Count} / {def.ForgeSlots}\n錬成できる駒：{(names.Count > 0 ? string.Join("・", names) : "なし")}";
         string op = !string.IsNullOrEmpty(notice) ? notice
             : picks.Count < def.ForgeSlots ? $"▶錬成したい駒を押して選んでください（あと {def.ForgeSlots - picks.Count} 種）。選んだ駒をもう一度押すと外せます。"

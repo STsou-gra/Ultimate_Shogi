@@ -114,7 +114,7 @@ public partial class TutorialLessons
                 $"説明中は時間が止まるよ。")),
             new TutorialStep
             {
-                Text = () => $"{KingKeys} で王将を動かそう。\n{A("斜め")}にも動けて、倒し続けると続けて進みます。\n\n{A("黄色の枠")}のマスまで行ってみよう。",
+                Text = () => $"{KingKeys} で王将を動かそう。\n{A("斜め")}にも動けます。\n\n{A("黄色の枠")}のマスまで行ってみよう。",
                 Cells = new[] { V(3, 6) }, Allow = Free, Repeats = true, Done = () => KingAt(3, 6), DoneText = "いい動き！",
             }));
 
@@ -252,20 +252,8 @@ public partial class TutorialLessons
     // 討伐任務での錬成駒のひとこと説明
     string RaidForgeText(ForgeRecipe r)
     {
-        bool shogi = game.IsShogiBoss;
-        string damage(int d) => shogi ? "" : $"（ボスに {d} ダメージ）";
-        switch (r.pieceType)
-        {
-            case PieceType.Sniper: return "動けないが、どんなに遠くの敵も撃てる" + damage(RaidRules.SnipeBossDamage);
-            case PieceType.Gunpowder: return "駒が重なると、まわり 3×3 が大爆発" + damage(RaidRules.ExplosionBossDamage);
-            case PieceType.Bird: return "前の 3 マスへ動ける。炎上や落とし穴の上も平気";
-            case PieceType.Giant: return $"3×3 マスの大きな駒。前へ突進する。{GiantRules.MaxHp} 回攻撃されるまで倒れない";
-            case PieceType.BossAkaoni:
-            case PieceType.BossDaishogun:
-            case PieceType.BossMaou:
-            case PieceType.BossHiryu: return $"ボスの力を持つ切り札。{GiantRules.MaxHpOf(r.pieceType)} 回攻撃されるまで倒れない" + damage(RaidRules.PieceBossDamage(r.pieceType, false));
-            default: return Lead(r.description, 40);
-        }
+        string text = RaidRulesBook.PieceText(r.pieceType, game.IsShogiBoss); // ルール説明（展示）と同じ文
+        return text.Length > 0 ? text : Lead(r.description, 40);
     }
 
     // ------------------------------------------------------------

@@ -521,7 +521,7 @@ public partial class GameSystem
         GetForgeMenuOrder(menuOrderBuffer);
         if (menuOrderBuffer.Count == 0)
         {
-            ShowStatus(IsShogiBoss ? "【錬成】 棋士戦では錬成できません（王将と魔法だけで戦う）" : "【錬成】 錬成できる駒がありません");
+            ShowStatus(IsShogiBoss ? "【錬成】 棋士戦では使えない。王将と魔法で戦おう" : "【錬成】 錬成できる駒がありません");
             return;
         }
         s.MenuForgeIndex = menuOrderBuffer[0];

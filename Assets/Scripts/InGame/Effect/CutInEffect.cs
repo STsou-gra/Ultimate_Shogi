@@ -334,6 +334,68 @@ public class CutInEffect : MonoBehaviour
         linked.Token.ThrowIfCancellationRequested();
     }
 
+    /// <summary>
+    /// ボスの登場演出の名前：画面の下寄りに濃い薄黒の帯が上下に開き、名前が真ん中のあたりでゆっくり左へ流れ、帯が閉じる。
+    /// 閉じ終わるまで待つ（約2.3秒）。level は難易度（空なら出さない）、wild は EX-HARD の派手な文字
+    /// </summary>
+    public async Awaitable PlayBossNameAsync(string title, string bossName, string level, Color accent, bool wild, CancellationToken cancellationToken = default)
+    {
+        const float BandHeight = 196f, BandY = -205f, Drift = 90f;
+        const float Open = 0.28f, CloseAt = 2.05f, Close = 0.24f;
+        var root = CreateRect("BossName", canvasRect);
+        Stretch(root, 0f);
+        var materials = new List<Material>();
+
+        // 帯（横は画面いっぱい）。文字は帯の中だけに見えるので、帯と一緒に開いて閉じる
+        var band = CreateImage("Band", root, new Color(0.02f, 0.02f, 0.03f, 0.88f)).rectTransform;
+        band.anchorMin = new Vector2(0f, 0.5f);
+        band.anchorMax = new Vector2(1f, 0.5f);
+        band.anchoredPosition = new Vector2(0f, BandY);
+        band.sizeDelta = Vector2.zero;
+        band.gameObject.AddComponent<RectMask2D>();
+        foreach (float y in new[] { 0f, 1f })
+        {
+            var edge = CreateImage("Edge", band, new Color(accent.r, accent.g, accent.b, 0.85f)).rectTransform;
+            edge.anchorMin = new Vector2(0f, y);
+            edge.anchorMax = new Vector2(1f, y);
+            edge.pivot = new Vector2(0.5f, y); // 帯の内側に描く（マスクで切れないように）
+            edge.sizeDelta = new Vector2(0f, 4f);
+        }
+
+        var texts = CreateRect("Texts", band);
+        var titleText = CreateText("Title", texts, string.IsNullOrEmpty(level) ? title : $"{title}　<color=#{ColorUtility.ToHtmlStringRGB(accent)}>{level}</color>", 30f, 8f);
+        titleText.color = new Color(1f, 1f, 1f, 0.92f);
+        titleText.rectTransform.anchoredPosition = new Vector2(0f, 62f);
+        materials.Add(SetupTextMaterial(titleText, new Color32(0x10, 0x08, 0x08, 0xff), 0.15f, null));
+        var nameText = CreateText("Name", texts, bossName, 104f, 26f);
+        nameText.color = Color.white;
+        nameText.enableVertexGradient = true;
+        nameText.colorGradient = new VertexGradient(Color.white, Color.white, accent, accent);
+        nameText.rectTransform.anchoredPosition = new Vector2(0f, -22f);
+        materials.Add(SetupTextMaterial(nameText, new Color32(0x1a, 0x06, 0x06, 0xff), 0.18f, wild ? new Color(0.45f, 0.02f, 0.02f, 1f) : Color.black));
+
+        var seq = DOTween.Sequence();
+        seq.Insert(0f, band.DOSizeDelta(new Vector2(0f, BandHeight), Open).SetEase(Ease.OutCubic));
+        seq.Insert(0f, DOVirtual.Float(Drift / 2f, -Drift / 2f, CloseAt + Close, x => texts.anchoredPosition = new Vector2(x, 0f)).SetEase(Ease.Linear));
+        seq.Insert(CloseAt, band.DOSizeDelta(Vector2.zero, Close).SetEase(Ease.InCubic));
+
+        var completion = new AwaitableCompletionSource();
+        seq.OnKill(() => completion.TrySetResult());
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, destroyCancellationToken);
+        using var registration = linked.Token.Register(() => seq.Kill());
+        try
+        {
+            await completion.Awaitable;
+        }
+        finally
+        {
+            if (root != null) Destroy(root.gameObject);
+            foreach (var m in materials) Destroy(m);
+        }
+        linked.Token.ThrowIfCancellationRequested();
+    }
+
     // ---- 演出パーツ ---------------------------------------------------------
 
     /// <summary>減衰付きのランダム揺れ。カットイン自体とカメラ（盤面）を同時に揺らす</summary>

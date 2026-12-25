@@ -71,9 +71,9 @@ public class KishiLevelPicker : MonoBehaviour
             RuntimeUi.Place(art.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 320f), new Vector2(400f, 350f));
         }
 
-        string keys = PadInput.ShowPadLabelsFor(-1) ? "十字キーで選んで A で決定 ／ B で戻る" : "← → で選んで Enter で決定 ／ Esc で戻る（マウスでも選べます）";
-        TextMeshProUGUI help = RuntimeUi.CreateText("Help", box.transform, keys, 26f, RuntimeUi.WithAlpha(Color.white, 0.7f), TextAlignmentOptions.Center, font);
+        TextMeshProUGUI help = RuntimeUi.CreateText("Help", box.transform, "", 26f, RuntimeUi.WithAlpha(Color.white, 0.7f), TextAlignmentOptions.Center, font);
         RuntimeUi.Place(help.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1200f, 40f));
+        KeyHintText.Set(help, "十字キー：選ぶ　　A：決定　　B：戻る", "← →：選ぶ　　Enter：決定　　Esc：戻る");
         Refresh();
     }
 

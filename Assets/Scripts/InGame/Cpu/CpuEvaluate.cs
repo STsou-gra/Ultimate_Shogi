@@ -191,7 +191,7 @@ public static class CpuEvaluate
     static double RaidScore(BoardSnapshot s, bool[] p1Attacks)
     {
         BossState b = s.boss;
-        double score = WBossDamage * (b.maxHp - b.hp);
+        double score = WBossDamage * (b.TotalMaxHp - b.TotalHp);
         if (s.FortressFloor == 2) score += FortressRoadScore(s);
         if (s.raid != null && s.raid.moon) score += MoonScore(s);
         if (!b.IsAlive) return score; // 要塞の第 1〜4 階層は、ボス（大魔王）が眠っている
@@ -199,34 +199,48 @@ public static class CpuEvaluate
 
         // 次に攻撃できるボスのマス
         int reach = 0;
-        for (int x = b.x; x < b.x + b.h; x++)
+        for (int body = BossState.MainBody; body < b.moon.bodies.Count; body++) // 巨天使は、残っている体ぜんぶ
         {
-            for (int y = b.y; y < b.y + b.w; y++)
+            SkyBody o = body >= 0 ? b.moon.bodies[body] : null;
+            if ((o != null ? o.hp : b.hp) <= 0) continue;
+            int bx = o != null ? o.x : b.x, by = o != null ? o.y : b.y;
+            for (int x = bx; x < bx + b.h; x++)
             {
-                int i = GameHelper.CalcPanelNum(x, y);
-                if (i >= 0 && i < p1Attacks.Length && p1Attacks[i]) reach++;
+                for (int y = by; y < by + b.w; y++)
+                {
+                    int i = GameHelper.CalcPanelNum(x, y);
+                    if (i >= 0 && i < p1Attacks.Length && p1Attacks[i]) reach++;
+                }
             }
         }
         score += WBossReach * System.Math.Min(reach, 3);
 
         BossAiState ai = b.ai;
-        // 炎の息は吐いている間も範囲に当たり続ける（そのあいだも避ける）
-        bool danger = ai != null && (ai.phase == BossAiState.Telegraph || (ai.phase == BossAiState.Acting && BossAttacks.ById(ai.attack) is { IsBreath: true }));
-        bool telegraph = danger && ai.hasCells && ai.cells != null && ai.cells.Count > 0;
+        bool telegraph = b.hp > 0 && IsBossDanger(ai);
         foreach (SnapshotPiece p in s.pieces)
         {
             if (p.Owner != PlayerType.Player1) continue;
-            if (telegraph && !p.IsInvincible && InCells(ai.cells, p))
+            bool hit = telegraph && InCells(ai.cells, p);
+            for (int i = 0; i < b.moon.bodies.Count && !hit; i++)
+            {
+                SkyBody o = b.moon.bodies[i];
+                hit = o.hp > 0 && IsBossDanger(o.ai) && InCells(o.ai.cells, p);
+            }
+            if (hit && !p.IsInvincible)
             {
                 score -= p.type == PieceType.King ? WTelegraphKing : WTelegraph * System.Math.Max(0.5, PieceValue(p)) * (p.shield ? 0.3 : 1);
             }
             if (p.type == PieceType.King) continue;
-            // ボスの四角までの距離（8 方向に何マスか）
-            int dx = System.Math.Max(0, System.Math.Max(b.x - p.x, p.x - (b.x + b.h - 1)));
-            int dy = System.Math.Max(0, System.Math.Max(b.y - p.y, p.y - (b.y + b.w - 1)));
-            score -= WBossApproach * System.Math.Max(dx, dy);
+            score -= WBossApproach * b.DistanceTo(p.x, p.y); // ボスの四角までの距離（8 方向に何マスか）
         }
         return score;
+    }
+
+    // ボスの攻撃の範囲 ai.cells が、いま危ないか（予告中。炎の息は吐いている間も範囲に当たり続けるので、そのあいだも避ける）
+    static bool IsBossDanger(BossAiState ai)
+    {
+        return ai != null && ai.hasCells && ai.cells != null && ai.cells.Count > 0
+            && (ai.phase == BossAiState.Telegraph || (ai.phase == BossAiState.Acting && BossAttacks.ById(ai.attack) is { IsBreath: true }));
     }
 
     const double WMoonProgress = 400;   // 月面要塞：階層の中のボス（動力源など）を倒すと HP の項目が 0 に戻るので、進んだ分をそれより大きく足す（とどめをためらわない）

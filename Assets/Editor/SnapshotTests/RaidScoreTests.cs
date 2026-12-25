@@ -40,8 +40,8 @@ static partial class SnapshotSuite
             }
         }
 
-        // HP が難易度で増える赤鬼王・大将軍・飛竜は、区切りも難しいほど長い
-        foreach (string id in new[] { "akaoni", "daishogun", "hiryu" })
+        // HP が難易度で増える赤鬼王・大将軍・要塞・飛竜は、区切りも難しいほど長い
+        foreach (string id in new[] { "akaoni", "daishogun", "yousai", "hiryu" })
         {
             for (int level = 1; level < KishiLevels.Count; level++)
             {

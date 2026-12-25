@@ -197,12 +197,13 @@ public class RealtimeHudView : MonoBehaviour
             EventSystem.current.SetSelectedGameObject(null);
         }
 
-        bool paused = gameSystem.IsRealtimePaused && gameSystem.IsInTurn && gameSystem.PauseReason.Length > 0; // 再開した直後の 1 フレーム（理由なし）は出さない
+        bool paused = gameSystem.IsRealtimePaused && gameSystem.IsInTurn && gameSystem.PauseReason.Length > 0 // 再開した直後の 1 フレーム（理由なし）は出さない
+            && !(gameSystem.IsUserPaused && gameSystem.IsShowingOpening); // 対局開始の演出の途中は、PauseMenuView が暗幕と文字を出す
         if (pauseOverlay.activeSelf != paused) pauseOverlay.SetActive(paused);
         if (paused)
         {
             // 理由が前回と同じなら文字列を作り直さない
-            string reason = gameSystem.IsUserPaused ? null : gameSystem.PauseReason;
+            string reason = gameSystem.IsUserPaused || RulesOverlayView.IsBlockingInput ? null : gameSystem.PauseReason;
             if (!pauseTextShown || reason != shownPauseReason)
             {
                 pauseTextShown = true;

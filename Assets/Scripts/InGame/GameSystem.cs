@@ -283,6 +283,7 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.NoOpeningMoves = IsReplaying && replay.Kifu.NoOpeningMoves; // 版 12 まで：対局開始の演出の間は王将も動かせない
         match.Policy.KingBurnsAway = IsReplaying && replay.Kifu.KingBurnsAway; // 版 15 まで：討伐任務の王将も炎上マスで消失する
         match.Policy.OldMoonSpin = IsReplaying && replay.Kifu.OldMoonSpin; // 版 15 まで：旋回突撃が踏んだ駒に 2 回当たる
+        match.Policy.OldSkyFloor3 = IsReplaying && replay.Kifu.OldSkyFloor3; // 版 19 まで：天空要塞の第 3 階層は「工」の字の床と巨天使 1 体
         match.Policy.OldGiantDamage = IsReplaying && replay.Kifu.OldGiantDamage; // 版 16 まで：敵の巨人型の駒は魔法でも HP -1
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
         if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
@@ -369,6 +370,7 @@ public partial class GameSystem : MonoBehaviour
             case GameState.Player1Turn:
             case GameState.Player2Turn:
                 HandlePauseKey(); // 一時停止（GameSystem.Realtime.cs）
+                UpdateOpeningHold(); // 止めている間は、対局開始の演出も止める（GameSystem.Opening.cs）
                 if (IsRealtime) HandleRealtimeUpdate(); // 合戦将棋型：両方の席の入力 → 固定刻みで時間を進める
                 else HandleTurnUpdate();
                 break;
@@ -1448,17 +1450,17 @@ public partial class GameSystem : MonoBehaviour
         {
             if (timeStop != null) return TimeStopStatusText;
             string check = !isActivePlayerInCheck ? ""
-                : IsShogiBoss && ActiveSide == PlayerType.Player1 ? "【相手の王手！】 王将を逃がすか、魔法で守ろう（放置すると次の手で王将を取られます）"
+                : IsShogiBoss && ActiveSide == PlayerType.Player1 ? "【相手の王手！】 王将を逃がすか、魔法で守ろう！"
                 : IsShogiBoss ? "【王手をかけた！】"
-                : "【王手！】 王手中でもどの駒も普段どおり動かせます（放置すると次の手で王将を取られます）";
+                : "【王手！】 放っておくと、次の手で王将を取られる！";
             string notice = turnNotice;
             if (RepetitionWarningActive) notice = string.IsNullOrEmpty(notice) ? RepetitionWarningText : notice + "\n" + RepetitionWarningText;
             if (string.IsNullOrEmpty(notice) && ActiveSide == PlayerType.Player1)
             {
                 // 棋士戦 EX-HARD：次の援軍までのターン数（GameSystem.ShogiBoss.cs）
                 int until = TurnsUntilReinforcement;
-                if (until == 0) notice = "次の棋士の手番で、棋士の援軍が来ます（駒を 1 枚打ってから指してくる）";
-                else if (until > 0) notice = $"棋士の援軍まで あと {until} ターン";
+                if (until == 0) notice = "次の手番、棋士の持ち駒が 1 枚増える！";
+                else if (until > 0) notice = $"棋士の持ち駒まで あと {until} ターン";
             }
             if (string.IsNullOrEmpty(notice)) return check;
             if (string.IsNullOrEmpty(check)) return notice;
@@ -1472,7 +1474,7 @@ public partial class GameSystem : MonoBehaviour
         IsShogiBoss && Policy.JudgesRepetition && ActiveSide == PlayerType.Player1
         && repetition.LastCount == RepetitionTracker.RepeatLimit - 1;
 
-    const string RepetitionWarningText = "【千日手に注意】 同じ局面がこれで 3 回目。もう一度この局面になると千日手（討伐失敗）になります";
+    const string RepetitionWarningText = "【千日手に注意】 同じ局面にもう一度なると討伐失敗！";
 
     // 1ターンの終わり（後手の手番が終わったとき。手番交代の前）。
     // 期限切れの炎上を鎮火する。演出を見せてから手番を渡したいもの（世界の終わりの崩壊）は、

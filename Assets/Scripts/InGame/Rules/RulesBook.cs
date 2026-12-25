@@ -89,6 +89,7 @@ public class RulesSources
     public PlayerType? CpuSide;                             // この対局で CPU が指す側（2人で対戦なら null）
     public int CpuLevel;                                    // その CPU の強さ
     public BattleRuleset Ruleset;                           // この対局の戦闘型（なければ null。「戦闘型」ページの印に使う）
+    public GameModeDef Mode;                                // この対局のモード（なければ null。手番ごとのエナジーなど。RaidRulesBook）
     public BossDef Boss;                                    // この対局のボス（討伐任務でなければ null。「討伐任務」ページの印に使う）
     public IReadOnlyList<BattleRuleset> Rulesets;           // 戦闘型の一覧（なければ BattleRulesets.All）
 }

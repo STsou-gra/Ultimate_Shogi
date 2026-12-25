@@ -682,7 +682,7 @@ public static class BossDefs
     public static readonly BossDef Yousai = YousaiOf(KishiLevels.Normal, "要塞", "大魔王", 0x6a1b9a);
     // 天空要塞は、専用の 5 階層（Match/SkyFortressEngine.cs）：
     //  第 1 階層：中央の 3×3 だけの床で、空を舞う天使駒 10 体を倒す ／ 第 2 階層：「田」の字の床で、狙撃手型 4 体と戦士型 10 体を倒す ／
-    //  第 3 階層：「工」の字の床で、翼の飛車・角行を倒し、巨天使（HP 10）を倒す ／ 第 4 階層：番人（HP 30）を倒す ／ 第 5 階層：天空王（HP 200）。魔法と錬成は、はじめからすべて使える
+    //  第 3 階層：「王」の字の床で、翼の飛車・角行を倒し、4 つの空から沸く巨天使（HP 10）4 体を倒す ／ 第 4 階層：番人（HP 30）を倒す ／ 第 5 階層：天空王（HP 200）。魔法と錬成は、はじめからすべて使える
     public static readonly BossDef YousaiHard = SkyOf();
     public static readonly BossDef SkyGiant = SkyBodyOf("yousaiHardGiant", "巨天使", 3, 3, 0, 10,
         new BossAttackEntry { Id = "skyLongSword", Weight = 3 }, new BossAttackEntry { Id = "skySword", Weight = 2 }, new BossAttackEntry { Id = "skySpin", Weight = 3 },

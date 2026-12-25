@@ -901,7 +901,7 @@ static partial class SnapshotSuite
         Check(Errors(Plus(FP(PieceType.Pawn, 0, 6)), PieceType.Pawn).Contains("歩 は初期配置にあるので、錬成駒に選ばなくても錬成できます"), "錬成駒: 初期配置にある種類は選べない");
         {
             List<RaidForgeOption> opts = RaidRules.ForgePickOptions(Plus(FP(PieceType.Pawn, 0, 6), FP(PieceType.Sniper, 1, 8)));
-            Check(opts.Select(o => o.Type).SequenceEqual(new[] { PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant, PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook, PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu }), "錬成駒の候補: 火薬・狙撃手・鳥・巨人・歩〜飛・ボスの駒");
+            Check(opts.Select(o => o.Type).SequenceEqual(new[] { PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant, PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu, PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook }), "錬成駒の候補: 火薬・狙撃手・鳥・巨人・ボスの駒・歩〜飛");
             Check(opts.Where(o => o.Auto).Select(o => o.Type).SequenceEqual(new[] { PieceType.Sniper, PieceType.Pawn }), "錬成駒の候補: 初期配置にある種類は自動");
             Check(opts.First(o => o.Type == PieceType.Rook).Cost == 10 && opts.First(o => o.Type == PieceType.Sniper).Cost == 5, "錬成駒の候補: 飛 10・狙撃手 5");
             Check(RaidRules.PrunedForgePicks(Plus(FP(PieceType.Rook, 7, 7)), new[] { PieceType.Rook, PieceType.Gunpowder }).SequenceEqual(new[] { PieceType.Gunpowder }), "錬成駒: 初期配置に入った種類は外す");

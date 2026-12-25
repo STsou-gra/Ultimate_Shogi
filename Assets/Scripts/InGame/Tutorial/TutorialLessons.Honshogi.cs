@@ -31,7 +31,7 @@ public partial class TutorialLessons
                 $"このチュートリアルでは、相手はほとんど動きません。"),
             Page("カーソルで選んで動かす", () =>
                 $"盤の上の{A("カーソル")}を動かして、駒とマスを選びます。\n\n" +
-                $"　カーソルを動かす … {MoveKeys}（または矢印キー）\n" +
+                $"　カーソルを動かす … {MoveKeys}{OrArrowKeys}\n" +
                 $"　決定 … {Key(SeatAction.Ok)}\n" +
                 $"　取り消す … {Key(SeatAction.Cancel)}\n\n" +
                 $"「{A("駒を選ぶ → 行き先を選ぶ")}」の 2 回の決定で、駒が動きます。")),
@@ -162,7 +162,7 @@ public partial class TutorialLessons
         // 通常魔法：盾（選ぶ → 取り消す → 使う）
         c.Scenes.Add(Scene(() => TutorialBoard.Kings().Mine(PieceType.GoldGeneral, 1, 3).Mine(PieceType.Rook, 1, 6).WithEnergy(20).CursorAt(1, 3), Pages(MagicRanksPage(),
             Page("魔法の使い方と、取り消し方", () =>
-                $"1. 左の一覧から{A("魔法を選ぶ")}（クリック。パッドは RT＋ボタン）\n" +
+                $"1. 左の一覧から{A("魔法を選ぶ")}（{(PadInput.ShowPadLabels ? "RT＋ボタン" : "クリック")}）\n" +
                 $"2. {A("対象を選ぶ")}：光っている駒やマスにカーソルを合わせて {Key(SeatAction.Ok)}\n" +
                 $"3. 発動！　このとき初めてエナジーを払います\n\n" +
                 $"{P("取り消したいとき")}\n" +
@@ -290,7 +290,7 @@ public partial class TutorialLessons
         c.Scenes.Add(Scene(() => TutorialBoard.Kings().Mine(PieceType.GoldGeneral, 1, 4).Enemy(PieceType.Rook, 6, 1).Enemy(PieceType.Pawn, 5, 1).Enemy(PieceType.GoldGeneral, 7, 6).WithEnergy(20).CursorAt(1, 2), Pages(
             Page("錬成とは", () =>
                 $"エナジーを使って{A("ふつうの将棋にはない駒")}を作るのが「錬成」です。画面の右上に、作れる駒が並びます。\n\n" +
-                $"1. {A("作る")} … 右上のボタン、または Z・X・C・V（パッドは LT＋十字キー → LT＋A）\n" +
+                $"1. {A("作る")} … {ForgeKeysText}\n" +
                 $"2. 作った駒は{A("持ち駒")}に入る\n" +
                 $"3. {A("置く")} … ふつうの持ち駒と同じ。{Key(SeatAction.Hand)} → 駒を選んで {Key(SeatAction.Ok)} → マスを選んで {Key(SeatAction.Ok)}\n\n" +
                 $"{P("錬成は手番を使いません")}。エナジーがあれば、同じ番に作って、すぐに置けます（置くのは 1 回の行動）。\n" +

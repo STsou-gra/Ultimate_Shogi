@@ -5,9 +5,9 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using TMPro;
 
-// 討伐任務の棋士戦の、魔法スキルのチュートリアル（GameSystem.ShogiBoss.cs の SetupShogiBoss が付ける。棋譜の再生中は付けない）。
+// 討伐任務の棋士戦の、始めの説明と対局中の助言（GameSystem.ShogiBoss.cs の SetupShogiBoss が付ける。棋譜の再生中は付けない）。
 //
-//  ・対局の始めに（ボス選択から来たときだけ。「もう一度」では出さない）、説明のページを重ねて出す（棋士戦のルール → 魔法スキルとは → 使い方 → この対局の魔法）。
+//  ・対局の始めに（ボス選択から来たときだけ。「もう一度」では出さない）、説明のページを重ねて出す（勝ち方と操作 → この対局の魔法）。
 //    → / D / F / Enter / Space（パッド：A・十字キー右・RB）で次へ、← / A（パッド：十字キー左・LB）で前へ、Esc（パッド：B）で閉じる。
 //    最後のページで次へ進むと閉じる。開いている間は対局の操作を受け付けない（IsBlockingInput）
 //  ・対局中は、場面に合わせて短い助言を画面の左下に数秒出す（操作は止めない）：
@@ -48,11 +48,13 @@ public class KishiTutorialView : MonoBehaviour
     private CanvasGroup hintGroup;
     private TextMeshProUGUI hintText;
     private float hintUntil;
-    private readonly Queue<string> hintQueue = new Queue<string>();
+    private System.Func<string> hint; // 出ている助言（文を作る関数。使う機器が替わったら作り直す）
+    private readonly Queue<System.Func<string>> hintQueue = new Queue<System.Func<string>>();
 
     private readonly List<(string title, string body)> pages = new List<(string, string)>();
     private int pageIndex;
     private bool isOpen;
+    private bool builtPad; // ページを作ったときの、案内の出し分け
     private int closedFrame = -10;
     private bool started;
 
@@ -101,7 +103,7 @@ public class KishiTutorialView : MonoBehaviour
             ShowIntroNext = false;
             Open();
         }
-        else Hint($"魔法スキルの説明は、ルール説明（{RulesKey}）の「魔法スキル」「討伐任務」のページでいつでも見られます。");
+        else Hint(() => $"魔法の説明は {RulesKey} で見られる。");
     }
 
     // ------------------------------------------------------------
@@ -111,106 +113,52 @@ public class KishiTutorialView : MonoBehaviour
     static bool Pad => PadInput.ShowPadLabelsFor(-1);
 
     // ルール説明を開くボタン・キーの表示名
-    static string RulesKey => Pad ? $"{PadInput.Name(PadInput.Button.Menu)} → ルール説明" : "Tab";
+    static string RulesKey => Pad ? $"{PadInput.Name(PadInput.Button.Menu)} →「ルール説明」" : "Tab";
 
+    static string Em(string text) => $"<color={Accent}>{text}</color>";
+
+    // 操作のひとこと：「F」「E → A・D で選んで F」など（キーの名前は、この対局の席の割り当てから）
+    static string KeyOf(SeatAction a) => SeatKeys.ShogiRaid.LabelOf(a);
+    static string MoveHow => $"王将で {Em(KeyOf(SeatAction.Ok))} → 光っているマスで {Em(KeyOf(SeatAction.Ok))}";
+    static string MenuHow(SeatAction menu) => $"{Em(KeyOf(menu))} → {Em(SeatKeys.ShogiRaid.MenuCycleLabel)} で選んで {Em(KeyOf(SeatAction.Ok))}";
+
+    // 始めの説明は 2 ページだけ（勝ち方と操作・この対局の魔法）。細かい決まりは、ルール説明と実際の対局で
     void BuildPages()
     {
         pages.Clear();
+        builtPad = Pad;
         GameModeDef mode = gameSystem != null ? gameSystem.Policy.Mode : GameModes.ShogiRaid;
-        int energy = mode.TurnEnergy(PlayerType.Player1);
         bool forge = gameSystem != null && gameSystem.ForgeRecipes.Count > 0; // NORMAL で展示の設定が錬成を許したとき
-        string level = KishiLevels.Label(mode.KishiLevel);
-        string forgeRule = forge
-            ? $"取った駒は持ち駒になりませんが、<color={Accent}>錬成</color>で特殊な駒を作って打てます（{ForgeNames()}）。\n"
-            : "錬成はできず、取った駒は持ち駒になりません。\n";
-        string levelRule = mode.KishiLevel >= KishiLevels.ExHard
-            ? $"\n<color={Pink}>EX-HARD</color>：棋士は {mode.KishiReinforceEvery} ターンごとに援軍の駒を 1 枚もらい、ふだんの手とは別に打ってきます（王手になるマスには打たない）。"
-            : mode.KishiLevel >= KishiLevels.Hard ? $"\n<color={Pink}>HARD</color>：棋士は NORMAL よりじっくり考えて指してきます。" : "";
-        string forgeKey = Pad ? $"錬成：<color={Accent}>Y で錬成メニュー</color> → LB・RB で駒を選んで A → 光っているマスで A" : $"錬成：<color={Accent}>H で錬成メニュー</color> → A・D で駒を選んで F → 光っているマスで F";
 
-        pages.Add(($"棋士戦のルール（{level}）",
-            $"相手は<color={Accent}>{boss.Name}</color>。本将棋の初期配置の 20 枚で、<color={Accent}>本将棋のとおりに指す強敵</color>です（魔法・錬成は使わない。取った駒は持ち駒にして打ってくる）。\n\n" +
-            $"あなたの駒は<color={Pink}>王将 1 枚だけ</color>。" + forgeRule +
-            (forge ? $"戦う手段は「<color={Accent}>王将の移動</color>」「<color={Accent}>魔法スキル</color>」「<color={Accent}>錬成</color>」の 3 つです。\n\n" : $"戦う手段は「<color={Accent}>王将の移動</color>」と「<color={Accent}>魔法スキル</color>」の 2 つです。\n\n") +
-            "勝ち：棋士の王将を詰ませる・取る\n" +
-            "負け：あなたの王将が詰む・取られる（千日手は引き分け）\n\n" +
-            "ルールは本将棋と同じ手番制。王手を放置することもできますが、放置した王将は取られます。" +
-            (mode.KingShieldCooldown > 0 ? $"\n<color={Accent}>王将の盾</color>は、割られると <color={Accent}>{mode.KingShieldCooldown} ターン</color>張り直せません。" : "") + levelRule));
+        pages.Add(($"{boss.Name}戦　{KishiLevels.Label(mode.KishiLevel)}",
+            $"<size=120%>{Em("王将 1 枚")}と{Em("魔法")}{(forge ? $"と{Em("錬成駒")}" : "")}で、本将棋の達人に挑め！</size>\n\n" +
+            $"{Em("勝ち")}：棋士の王将を取る・詰ませる\n" +
+            $"<color={Pink}>負け</color>：あなたの王将が取られる・詰む\n\n" +
+            $"・1 手ずつ交互に指す。{Em("魔法を使うのも 1 手")}\n" +
+            $"・エナジーは{Em($"自分の番ごとに +{mode.TurnEnergy(PlayerType.Player1)}")}。駒を取るとさらに増える\n" +
+            (mode.KishiLevel >= KishiLevels.ExHard ? $"・棋士は<color={Pink}> {mode.KishiReinforceEvery} ターンごとに持ち駒が増える</color>\n" : "") +
+            $"\n王将を動かす　{MoveHow}\n" +
+            $"魔法を使う　　{MenuHow(SeatAction.MagicMenu)}" +
+            (forge ? $"\n駒を錬成する　{MenuHow(SeatAction.ForgeMenu)}" : "")));
 
-        pages.Add(("魔法スキルとは",
-            $"魔法スキルは、<color={Accent}>エナジーを払って使う特別な行動</color>です。駒は王将 1 枚。守りも攻めも、魔法しだい！\n\n" +
-            $"・エナジーは<color={Accent}>あなたの手番の始めに +{energy}</color>。駒を取るとさらに増えます（{mode.CaptureEnergyText(PlayerType.Player1)}）。今の値は右のパネルに出ます。\n" +
-            "・編成で選んだ魔法が画面の左の一覧に並びます（名前とコスト）。<color=#ff6b6b>地が赤い行＝今使える</color>。黒い行はエナジー不足か、今は対象がない魔法です。\n" +
-            "・魔法には 3 つのランクがあります：通常魔法・必殺魔法・超常魔法。\n" +
-            $"・<color={Pink}>超常魔法</color>は 1 対局に 1 回だけの切り札。ふだんは解放条件がありますが、<color={Accent}>この戦いでは最初から解放済み</color>です。"));
-
-        // 魔法はほかのボスと同じメニュー（X → LB・RB で選んで A。GameSystem.DirectKing.cs）
-        pages.Add(("魔法の使い方", Pad
-            ? $"1. 自分の手番に <color={Accent}>X で魔法メニュー</color>を開き、<color={Accent}>LB・RB</color> で魔法を選んで <color={Accent}>A</color> で決定。\n" +
-              "    もう一度 X か B で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 盾・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。剣・ボムは、発動する向きを<color={Accent}>{(Pad ? "十字キー" : "W A S D・矢印")}</color>で選びます（斜めも）。ワープ・弓矢は行き先（射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
-              $"    光っているマスにカーソルを合わせて <color={Accent}>A</color> で決定。B で魔法の選び直し（エナジーは減りません）。\n\n" +
-              $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
-              $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
-              $"カーソル：{PadInput.DirName}・左スティック　王将を動かす：王将で A → 光っているマスで A" + (forge ? "\n" + forgeKey : "")
-            : $"1. 自分の手番に <color={Accent}>E で魔法メニュー</color>を開き、<color={Accent}>A・D（← →）</color>で魔法を選んで <color={Accent}>F</color> で決定。\n" +
-              "    もう一度 E か Space で閉じる。画面の左の一覧の行をクリックしても使えます。\n\n" +
-              $"2. 盾・翼は、決定するとすぐ<color={Accent}>王将にかかります</color>。剣・ボムは、発動する向きを<color={Accent}>{(Pad ? "十字キー" : "W A S D・矢印")}</color>で選びます（斜めも）。ワープ・弓矢は行き先（射る相手）、壁・隕石・破壊砲・ブラックホールは使うマスを選びます。\n" +
-              $"    光っているマスにカーソルを合わせて <color={Accent}>F</color> で決定。Space で魔法の選び直し（エナジーは減りません）。\n\n" +
-              $"3. 「<color={Accent}>手番を使う</color>」魔法は、駒を動かす代わりになります（使うと相手の番）。\n" +
-              $"    「<color={Accent}>手番を使わない</color>」魔法は、使ったあとも続けて王将を動かせます。\n\n" +
-              "カーソル：W A S D・矢印　王将を動かす：王将で F → 光っているマスで F" + (forge ? "\n" + forgeKey : "")));
-
-        pages.Add(("この対局の魔法", DeckSummary()));
+        pages.Add(("この対局の魔法", DeckSummary(mode)));
     }
 
-    // 錬成できる駒の名前（「火薬・狙撃手・鳥・巨人」など）
-    string ForgeNames()
-    {
-        List<string> names = new List<string>();
-        foreach (ForgeRecipe r in gameSystem.ForgeRecipes)
-        {
-            if (r != null) names.Add(PieceNames.Full(r.pieceType));
-        }
-        return string.Join("・", names);
-    }
-
-    // 先手の魔法の一覧と、戦い方のヒント
-    string DeckSummary()
+    // 先手の魔法の一覧（名前・コスト・ひとこと）
+    string DeckSummary(GameModeDef mode)
     {
         StringBuilder sb = new StringBuilder();
         SkillDeck deck = gameSystem.GetSkillDeck(PlayerType.Player1);
-        int n = 0;
-        if (deck != null)
+        for (int i = 0; deck != null && i < deck.skills.Count; i++)
         {
-            for (int i = 0; i < deck.skills.Count; i++)
-            {
-                SkillDefinition s = deck.skills[i];
-                if (s == null || s.debugOnly) continue;
-                string turn = s.EndsTurn ? "手番を使う" : "手番を使わない";
-                sb.Append($"<color={Accent}>{s.skillName}</color>  <size=80%>{SkillRanks.Label(s.rank)}・コスト {s.cost}・{turn}</size>\n");
-                sb.Append($"<size=85%>{Lead(s.description)}</size>\n");
-                n++;
-            }
+            SkillDefinition s = deck.skills[i];
+            if (s == null || s.debugOnly) continue;
+            string note = s.effect is ShieldEffect && mode.KingShieldCooldown > 0 ? $"（割られると {mode.KingShieldCooldown} ターン張り直せない）"
+                : s.rank == SkillRank.Transcendent ? "（1 対局に 1 回だけ）" : "";
+            sb.Append($"{Em(s.skillName)}<size=80%>（{s.cost}）</size>　{RulesBook.RaidMagicText(s, true) ?? s.description}<size=80%>{note}</size>\n");
         }
-        if (n == 0) sb.Append("魔法が編成されていません。\n");
-        sb.Append($"\n<color={Pink}>戦い方のヒント</color>\n");
-        sb.Append("<size=85%>・王手をかけられたら、王将を逃がすか、ワープ・壁・盾などの魔法で守る。\n");
-        sb.Append("・剣・ボム・隕石・破壊砲・ブラックホールで棋士の駒を減らし、守りの薄くなった王将を狙う。\n");
-        sb.Append("・エナジーは毎手番たまる。ためて、大きな魔法をねらおう。\n");
-        sb.Append($"・ルール説明（{RulesKey}）でいつでも魔法の詳しい説明を見られる。</size>");
+        sb.Append("\n<size=85%>（　）は使うエナジー。画面の左の一覧で、<color=#ff6b6b>赤い魔法</color>が今使える。</size>");
         return sb.ToString();
-    }
-
-    // 説明の書き出し（最初の「。」まで。長ければ切る）
-    static string Lead(string description)
-    {
-        if (string.IsNullOrEmpty(description)) return "";
-        string t = description.Replace("\n", " ").Trim();
-        int dot = t.IndexOf('。');
-        if (dot >= 0) t = t.Substring(0, dot + 1);
-        if (t.Length > 70) t = t.Substring(0, 69) + "…";
-        return t;
     }
 
     void BuildModal()
@@ -226,7 +174,7 @@ public class KishiTutorialView : MonoBehaviour
         Image box = RuntimeUi.CreatePanel("Box", modalCanvas.transform, RuntimeUi.BoxColor, true);
         RuntimeUi.Place(box.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1440f, 900f));
 
-        TextMeshProUGUI badge = RuntimeUi.CreateText("Badge", box.transform, $"討伐任務：{boss.Name}　魔法スキルのチュートリアル", 26f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.Left, font);
+        TextMeshProUGUI badge = RuntimeUi.CreateText("Badge", box.transform, "討伐任務", 26f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.Left, font);
         RuntimeUi.Place(badge.rectTransform, new Vector2(0f, 1f), new Vector2(48f, 30f), new Vector2(900f, 40f));
 
         titleText = RuntimeUi.CreateText("Title", box.transform, "", 54f, Color.white, TextAlignmentOptions.Left, display);
@@ -306,8 +254,7 @@ public class KishiTutorialView : MonoBehaviour
         isOpen = false;
         closedFrame = Time.frameCount;
         modalCanvas.gameObject.SetActive(false);
-        Hint(Pad ? "まずは王将を動かしてみよう（十字キー・左スティックでカーソル → A → 光っているマスで A）。魔法は X で魔法メニュー → LB・RB で選んで A。"
-                 : "まずは王将を動かしてみよう（王将で F → 光っているマスで F）。魔法は E で魔法メニュー → A・D で選んで F（左の一覧をクリックしても使える）。");
+        Hint(() => $"移動：{MoveHow}\n魔法：{MenuHow(SeatAction.MagicMenu)}");
     }
 
     void Next()
@@ -325,8 +272,7 @@ public class KishiTutorialView : MonoBehaviour
         prevButton.gameObject.SetActive(pageIndex > 0);
         bool last = pageIndex == pages.Count - 1;
         nextLabel.text = last ? "対局を始める ▶" : "次へ ▶";
-        footText.text = Pad ? "A・十字キー右：次へ　十字キー左：前へ　B：閉じる"
-                            : "→・F・Enter・Space：次へ　←：前へ　Esc：閉じる";
+        footText.text = Pad ? "A：次へ　　B：閉じる" : "Enter：次へ　　Esc：閉じる";
     }
 
     // ------------------------------------------------------------
@@ -336,6 +282,12 @@ public class KishiTutorialView : MonoBehaviour
     void Update()
     {
         if (!started) return;
+        if (builtPad != Pad) // 使う機器が替わった：キーの名前を書き直す
+        {
+            BuildPages();
+            if (isOpen) ShowPage(pageIndex);
+            if (hint != null && hintText != null) hintText.text = hint();
+        }
         if (isOpen)
         {
             UpdateModal();
@@ -380,9 +332,9 @@ public class KishiTutorialView : MonoBehaviour
             {
                 checkHints++;
                 string guard = GuardMagicNames();
-                Hint(guard.Length > 0
-                    ? $"<color={Pink}>王手！</color> 王将を逃がすか、魔法で守ろう：{guard}。逃げ場がなく守れなければ詰み。"
-                    : $"<color={Pink}>王手！</color> 王将を逃がそう。駒を取れるなら取るのも手。逃げ場がなければ詰み。", true);
+                Hint(() => guard.Length > 0
+                    ? $"<color={Pink}>王手！</color> 逃げるか、魔法で守ろう！\n{guard}"
+                    : $"<color={Pink}>王手！</color> 王将を逃がそう！", true);
             }
         }
 
@@ -395,13 +347,12 @@ public class KishiTutorialView : MonoBehaviour
             if (!hintAffordable)
             {
                 hintAffordable = true;
-                Hint(Pad ? $"魔法「{s.skillName}」が使えます！ X で魔法メニューを開き、LB・RB で選んで A で発動（一覧の行の地が赤ければ使える）。"
-                         : $"魔法「{s.skillName}」が使えます！ E で魔法メニューを開き、A・D で選んで F で発動（一覧の行の地が赤ければ使える）。");
+                Hint(() => $"魔法「{s.skillName}」が使える！\n{MenuHow(SeatAction.MagicMenu)}");
             }
             if (!hintTranscendent && s.rank == SkillRank.Transcendent)
             {
                 hintTranscendent = true;
-                Hint($"<color={Pink}>超常魔法「{s.skillName}」</color>が使えます。1 対局に 1 回だけの切り札。ここぞという場面で！");
+                Hint(() => $"<color={Pink}>超常魔法「{s.skillName}」</color>が使える！\n1 対局に 1 回だけの切り札");
             }
         }
 
@@ -410,11 +361,9 @@ public class KishiTutorialView : MonoBehaviour
             hintTarget = true;
             if (gameSystem.IsAimingDirection)
             {
-                Hint(Pad ? "十字キー・左スティックで発動する向きを選び（斜めも）、A で発動。B で魔法の選び直し（エナジーは減らない）。"
-                         : "W A S D・矢印で発動する向きを選び（同時押しで斜め）、F で発動。Space で魔法の選び直し（エナジーは減らない）。", true);
+                Hint(() => $"{Em(SeatKeys.ShogiRaid.MoveLabel)} で向きを選んで {Em(KeyOf(SeatAction.Ok))}\n{Em(KeyOf(SeatAction.Cancel))}：選び直す", true);
             }
-            else Hint(Pad ? "光っているマスにカーソルを合わせて A で決定。B で魔法の選び直し（エナジーは減らない）。LB・RB で向きを変える。"
-                     : "光っているマスにカーソルを合わせて F で決定。Space で魔法の選び直し（エナジーは減らない）。R で向きを変える。", true);
+            else Hint(() => $"光っているマスで {Em(KeyOf(SeatAction.Ok))}\n{Em(KeyOf(SeatAction.Cancel))}：選び直す", true);
         }
     }
 
@@ -444,9 +393,9 @@ public class KishiTutorialView : MonoBehaviour
         hintCast = true;
         SkillDefinition s = FindDeckSkill(a.skill);
         if (s == null) return;
-        Hint(s.EndsTurn
-            ? $"「{s.skillName}」は手番を使う魔法。使ったので棋士の番になります。"
-            : $"「{s.skillName}」は手番を使わない魔法。続けて王将を動かせます（もう 1 つ魔法を使ってもよい）。", true);
+        Hint(() => s.EndsTurn
+            ? "魔法を使うのも 1 手。次は棋士の番"
+            : "まだあなたの番。続けて動ける！", true);
     }
 
     SkillDefinition FindDeckSkill(string id)
@@ -464,9 +413,9 @@ public class KishiTutorialView : MonoBehaviour
     //  助言の枠（画面の左下。数秒で消える。重なったら順に出す）
     // ------------------------------------------------------------
 
-    void Hint(string text, bool urgent = false)
+    void Hint(System.Func<string> text, bool urgent = false)
     {
-        if (string.IsNullOrEmpty(text)) return;
+        if (text == null) return;
         if (urgent)
         {
             hintQueue.Clear();
@@ -477,10 +426,11 @@ public class KishiTutorialView : MonoBehaviour
         else hintQueue.Enqueue(text);
     }
 
-    void ShowHint(string text)
+    void ShowHint(System.Func<string> text)
     {
         if (hintText == null) return;
-        hintText.text = text;
+        hint = text;
+        hintText.text = text();
         hintUntil = Time.unscaledTime + HintSeconds;
         hintGroup.alpha = 1f;
     }

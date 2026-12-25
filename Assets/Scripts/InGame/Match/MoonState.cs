@@ -96,6 +96,28 @@ public struct MoonUnit
     public int second;   // 巨人：次にボムを投げるか決める時刻 ／ 盾：盾を張り直す時刻 ／ ビット：消える時刻
 }
 
+// 天空要塞の第 3 階層の巨天使のうち、いま BossState に入っていない体（BossState.SwapBody で入れ替える）
+[System.Serializable]
+public class SkyBody
+{
+    public int no;               // 体の番号（1 から）
+    public int x, y;
+    public int hp;
+    public int facingX = -1, facingY;
+    public BossAiState ai = new BossAiState();
+    public string forced = "";   // 以下は MoonState の同じ名前の値
+    public int roamNext;
+    public int count;
+
+    public SkyBody Clone()
+    {
+        SkyBody c = (SkyBody)MemberwiseClone();
+        c.ai = ai != null ? ai.Clone() : new BossAiState();
+        c.forced = forced ?? "";
+        return c;
+    }
+}
+
 [System.Serializable]
 public class MoonState
 {
@@ -105,10 +127,15 @@ public class MoonState
     public bool centerFloor;         // 第 3 階層：守護プログラムのいた場所に床が現れた
 
     // 天空要塞（Match/SkyFortressEngine.cs）：いまの階層（天空要塞でなければ 0。床の形は SkyRules.IsFloor）・第 1 階層で一段に床が現れたか・
-    // 飛んでいる番人のいるあたり／巨天使の沸いてくる空の中央（表示用。なければ None）
+    // 飛んでいる番人のいるあたり（表示用。版 19 までの棋譜では、巨天使の沸いてくる空の中央も。なければ None）
     public int skyFort;
     public bool skyOpened;
     public MatchSquare hover = MatchSquare.None;
+    public bool oldFloor3;           // 第 3 階層が、「工」の字の床と巨天使 1 体の決まりか（版 19 までの棋譜の再生。MatchPolicy.OldSkyFloor3）
+    // 第 3 階層の巨天使：いまの体の番号（1 から。巨天使がいなければ 0）・始めの数・ほかの体
+    public int bodyNo;
+    public int bodyMax;
+    public List<SkyBody> bodies = new List<SkyBody>();
 
     public bool item;                // 回復アイテムがあるか（出口の右のマス）
     public bool wreck;               // 第 2 階層：動力源の残骸がある
@@ -140,6 +167,8 @@ public class MoonState
         if (zones != null) foreach (MoonZone z in zones) c.zones.Add(z.Clone());
         c.stuns = stuns != null ? new List<MoonStun>(stuns) : new List<MoonStun>();
         c.units = units != null ? new List<MoonUnit>(units) : new List<MoonUnit>();
+        c.bodies = new List<SkyBody>();
+        if (bodies != null) foreach (SkyBody o in bodies) c.bodies.Add(o.Clone());
         return c;
     }
 
@@ -149,7 +178,7 @@ public class MoonState
     // (x, y) が、第 3 階層の床（回る床・現れた中央の床）か
     public bool IsFloor(int x, int y)
     {
-        if (skyFort > 0) return SkyRules.IsFloor(skyFort, skyOpened, x, y);
+        if (skyFort > 0) return SkyRules.IsFloor(skyFort, skyOpened, x, y, oldFloor3);
         if (islandStep >= 0)
         {
             MatchSquare c = Island;
@@ -204,6 +233,16 @@ public class MoonState
         }
         foreach (MoonStun p in stuns) sb.Append(" P").Append(p.serial).Append(':').Append(p.until).Append(':').Append(p.kind);
         foreach (MoonUnit u in units) sb.Append(" U").Append(u.serial).Append(':').Append(u.next).Append(':').Append(u.dir).Append(':').Append(u.second);
+        if (bodyNo > 0) sb.Append(" N").Append(bodyNo).Append('/').Append(bodyMax);
+        foreach (SkyBody o in bodies)
+        {
+            BossAiState ai = o.ai;
+            sb.Append(" G").Append(o.no).Append(':').Append(o.x).Append(o.y).Append(':').Append(o.hp).Append(':').Append(o.facingX).Append(',').Append(o.facingY)
+              .Append(':').Append(ai.phase).Append(':').Append(ai.until).Append(':').Append(ai.attack).Append(':').Append(ai.last).Append(':').Append(ai.nextAt)
+              .Append(':').Append(ai.hasNext ? ai.next.ToString() : "-").Append(':').Append(o.forced).Append('/').Append(o.roamNext).Append('/').Append(o.count).Append(':');
+            Cells(ai.cells);
+            foreach (BreathHit hit in ai.breathHits) sb.Append('#').Append(hit.serial).Append('~').Append(hit.until);
+        }
         return sb.ToString();
     }
 }

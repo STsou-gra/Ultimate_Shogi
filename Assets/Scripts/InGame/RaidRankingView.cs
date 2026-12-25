@@ -86,8 +86,8 @@ public class RaidRankingView : MonoBehaviour
     {
         Page p = pages[index];
         panel.Show(p.Boss, p.Level, RaidScoreStore.Today(p.Boss.Id, p.Level));
-        string keys = PadInput.ShowPadLabelsFor(-1) ? "十字キー・LB RB で切り替え　　A・B：戻る" : "← → で切り替え　　Enter・Esc：戻る";
-        pageText.text = $"{index + 1} / {pages.Count}　　{keys}";
+        string page = $"{index + 1} / {pages.Count}　　";
+        KeyHintText.Set(pageText, page + "十字キー：切り替え　　B：戻る", page + "← →：切り替え　　Esc：戻る");
     }
 
     void Update()

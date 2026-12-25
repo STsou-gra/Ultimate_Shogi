@@ -1134,6 +1134,7 @@ public static partial class MagicSprites
         _ = Heart; _ = Bomb; _ = CounterGlow; _ = CounterFace;
         _ = HitSpark; // 停止世界の中で当てた攻撃の火花（TimeStopView.Hits.cs）
         if (raidBossId == null) return;
+        PrewarmBossIntro(BossDefs.ById(raidBossId)); // 登場演出（BossIntroSprites.cs）
         // 討伐任務：ボスと武器・手下・照準・王将の盾・矢印（BossSprites.cs）
         _ = BossSprite(raidBossId); _ = BossWeapon(raidBossId);
         _ = Reticle; _ = GuardRing; _ = BossArrow; _ = SlashArc; _ = GroundCrack; _ = StunStar;

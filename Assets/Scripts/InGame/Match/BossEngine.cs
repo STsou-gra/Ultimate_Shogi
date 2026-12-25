@@ -31,6 +31,7 @@ public interface IBossHost<TPiece> where TPiece : class
     bool DashHitsLandingOnly { get; }          // 飛竜の突進が、行き先の 3×3 だけに当たる決まりか（版 8 までの棋譜の再生。MatchPolicy.DashHitsLandingOnly）
     bool OldBossTelegraph { get; }             // 攻撃の予告が、短くする前の長さか（版 10 までの棋譜の再生。MatchPolicy.OldBossTelegraph）
     bool OldBossAim { get; }                   // 行き先・範囲を、駒を見ずに選ぶ決まりか（版 11 までの棋譜の再生。MatchPolicy.OldBossAim）
+    bool OldSkyFloor3 { get; }                 // 天空要塞の第 3 階層が、「工」の字の床と巨天使 1 体の決まりか（版 19 までの棋譜の再生。MatchPolicy.OldSkyFloor3）
     bool OldMoonSpin { get; }                  // 旋回突撃が、踏んだ駒に同じ 1 歩で 2 回当たる決まりか（版 15 までの棋譜の再生。MatchPolicy.OldMoonSpin）
 
     // ---- 盤を読む
@@ -113,6 +114,52 @@ public static class BossEngine<TPiece> where TPiece : class
 
     public static List<MatchSquare> BossCells(BossState b) => BossCells(b, b.x, b.y);
 
+    // 盤の上のボスのマス全部（巨天使は、残っている体ぜんぶ）
+    public static List<MatchSquare> AllBossCells(BossState b)
+    {
+        List<MatchSquare> res = BossCells(b);
+        foreach (SkyBody o in b.moon.bodies) if (o.hp > 0) res.AddRange(BossCells(b, o.x, o.y));
+        return res;
+    }
+
+    // ------------------------------------------------------------
+    //  体が 2 つ以上あるボス（天空要塞の第 3 階層の巨天使。BossState.SwapBody）
+    // ------------------------------------------------------------
+
+    // 添字 i の体を h.Boss に入れて act を行い、元に戻す。いちばん外の入れ替えが終わったとき、h.Boss の体が倒れていれば、残っている体に替える
+    internal static void AsBody(IBossHost<TPiece> h, int i, System.Action act)
+    {
+        BossState b = h.Boss;
+        b.bodyDepth++;
+        if (i >= 0) b.SwapBody(i);
+        try
+        {
+            act();
+        }
+        finally
+        {
+            if (i >= 0) b.SwapBody(i);
+            b.bodyDepth--;
+        }
+        if (b.bodyDepth == 0) b.SettleBody();
+    }
+
+    // 残っている体のそれぞれ（番号の順）について act を行う。1 体だけのボスは、そのまま 1 回
+    internal static void ForEachBody(IBossHost<TPiece> h, System.Action act)
+    {
+        BossState b = h.Boss;
+        if (b.moon.bodyNo == 0)
+        {
+            act();
+            return;
+        }
+        for (int no = 1; no <= b.moon.bodyMax && !h.IsOver; no++)
+        {
+            int i = b.IndexOfBody(no);
+            if (i != BossState.NoBody && (i == BossState.MainBody ? b.hp : b.moon.bodies[i].hp) > 0) AsBody(h, i, act);
+        }
+    }
+
     // ボスが今の位置から (tx, ty) へまっすぐ動くときに、体が通るマス（飛竜の突進の範囲。手前から行き先の順）。
     // 長い方の軸に 1 マスずつ進め、もう一方の軸は四捨五入した位置を通る（整数だけで計算する）。
     // 今いるマスは、行き先と重なるところだけ入れる
@@ -125,7 +172,7 @@ public static class BossEngine<TPiece> where TPiece : class
         {
             foreach (MatchSquare c in BossCells(b, b.x + RoundDiv(dx * k, n), b.y + RoundDiv(dy * k, n)))
             {
-                if (k < n && b.Covers(c.x, c.y)) continue;
+                if (k < n && b.CoversOwn(c.x, c.y)) continue;
                 if (!res.Contains(c)) res.Add(c);
             }
         }
@@ -795,7 +842,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 b.ai.next = new MatchSquare(b.x + dir[0], b.y + dir[1]);
                 foreach (MatchSquare c in BossCells(b, b.ai.next.x, b.ai.next.y))
                 {
-                    if (!b.Covers(c.x, c.y)) res.Add(c);
+                    if (!b.CoversOwn(c.x, c.y)) res.Add(c);
                 }
                 return res;
             }
@@ -1141,7 +1188,7 @@ public static class BossEngine<TPiece> where TPiece : class
     //  暴れ回り（続く行動）
     // ------------------------------------------------------------
 
-    // ボスが (x, y) に立てるか：盤内で、破壊マス・壁のマスがない
+    // ボスが (x, y) に立てるか：盤内で、破壊マス・壁のマスがない（巨天使は、ほかの巨天使とも重ならない）
     public static bool CanBossStand(IBossHost<TPiece> h, int x, int y)
     {
         BossState b = h.Boss;
@@ -1150,7 +1197,7 @@ public static class BossEngine<TPiece> where TPiece : class
         {
             for (int cy = y; cy < y + b.w; cy++)
             {
-                if (!In(cx, cy) || h.IsBlocked(cx, cy)) return false;
+                if (!In(cx, cy) || h.IsBlocked(cx, cy) || b.CoversOther(cx, cy)) return false;
             }
         }
         return true;
@@ -1339,13 +1386,19 @@ public static class BossEngine<TPiece> where TPiece : class
     //  ・ボスが 5×5 に触れたら捕らえる（caught）。捕らえたら、技で遠くへ動いても消えるまで中心へ引き寄せ続ける
     //  ・BlackHoleHitSec ごとに、5×5 に重なっていればダメージを与えて、中心へ 1 歩引き寄せる。守備の間はダメージを受けない（引き寄せられはする）
     //  ・ボスの技は止めない：進撃・跳躍・突進などは予告した範囲へ動いて攻撃し、そのあとまた引き寄せられる
+    //  ・巨天使は 1 体ずつ。5×5 に重なっている間だけ引き寄せる（全員を捕らえ続けることはない）
     public static void BlackHoleTick(IBossHost<TPiece> h, BlackHoleField hole)
+    {
+        if (h.Boss != null && h.Boss.active) ForEachBody(h, () => BlackHoleBody(h, hole));
+    }
+
+    static void BlackHoleBody(IBossHost<TPiece> h, BlackHoleField hole)
     {
         BossState b = h.Boss;
         if (b == null || !b.active || b.dormant || b.hp <= 0 || h.IsOver || b.moon.airborne) return;
         bool inside = OverlapsBlackHole(b, hole);
         if (inside) hole.caught = true;
-        if (!hole.caught || (h.Now - hole.since) % Ticks(MatchConfig.BlackHoleHitSec) != 0) return;
+        if (!(b.moon.bodyNo > 0 ? inside : hole.caught) || (h.Now - hole.since) % Ticks(MatchConfig.BlackHoleHitSec) != 0) return;
         if (inside && !IsInvulnerable(b)) Damage(h, BossHit.OfMagic(RaidRules.BlackHoleId), new MatchSquare(b.x + b.h / 2, b.y + b.w / 2));
         if (b.hp > 0 && !h.IsOver && !(b.Def != null && b.Def.Anchored)) DragBoss(h, hole.x, hole.y);
     }
@@ -1738,8 +1791,19 @@ public static class BossEngine<TPiece> where TPiece : class
         return atk != null && atk.Invulnerable;
     }
 
-    // ボスにダメージを与える（HP を減らして通知する）。与えたダメージを返す（守りの間は 0：ここ 1 か所で止める）
+    // ボスにダメージを与える（HP を減らして通知する）。与えたダメージを返す（守りの間は 0：ここ 1 か所で止める）。
+    // 巨天使は、at のマスにいる体に当たる（倒れたあとなどで、だれもいなければ 0）
     public static int Damage(IBossHost<TPiece> h, BossHit hit, MatchSquare at)
+    {
+        BossState b = h.Boss;
+        if (b == null || !b.active || b.dormant) return 0;
+        if (b.moon.bodyNo == 0) return DamageBody(h, hit, at);
+        int i = b.BodyIndexAt(at.x, at.y), dealt = 0;
+        if (i != BossState.NoBody) AsBody(h, i, () => dealt = DamageBody(h, hit, at));
+        return dealt;
+    }
+
+    static int DamageBody(IBossHost<TPiece> h, BossHit hit, MatchSquare at)
     {
         BossState b = h.Boss;
         if (b == null || !b.active || b.hp <= 0 || b.dormant || b.moon.airborne) return 0;

@@ -70,6 +70,7 @@ public class BossSelectView : MonoBehaviour
         if (notice != null) notice.text = "";
         Transform guide = transform.root.Find("Box/Guide"); // シーンの説明の文は出さない
         if (guide != null) guide.gameObject.SetActive(false);
+        KeyHintText.Set(transform.root.Find("Keys"), "十字キー：選ぶ　　A：決定　　B：タイトルに戻る", "← →：選ぶ　　Enter：決定　　Esc：タイトルに戻る");
         BossDef last = BossDefs.ById(MatchSetup.LastBossId); // 難易度違いの定義なら、元のボスのカード
         focus = System.Array.FindIndex(cards, c => c.Selectable && last != null && c.BossId == last.GroupId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
@@ -83,8 +84,8 @@ public class BossSelectView : MonoBehaviour
     {
         if (backButton == null) return;
         RectTransform back = (RectTransform)backButton.transform;
-        string key = PadInput.ShowPadLabelsFor(-1) ? PadInput.Name(PadInput.Button.Y) : "R";
-        Button b = RuntimeUi.CreateButton("Ranking", back.parent, RuntimeUi.ArcadeOff, $"ランキング [{key}]", 30f, RuntimeUi.LoadFont(), out _);
+        Button b = RuntimeUi.CreateButton("Ranking", back.parent, RuntimeUi.ArcadeOff, "", 30f, RuntimeUi.LoadFont(), out TextMeshProUGUI label);
+        KeyHintText.Set(label, $"ランキング [{PadInput.Name(PadInput.Button.Y)}]", "ランキング [R]");
         RectTransform rt = (RectTransform)b.transform;
         rt.sizeDelta = back.sizeDelta;
         rt.anchoredPosition = new Vector2(-back.anchoredPosition.x, back.anchoredPosition.y);

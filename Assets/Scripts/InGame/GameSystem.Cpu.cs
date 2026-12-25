@@ -167,9 +167,7 @@ public partial class GameSystem
         GamePiece p = key as GamePiece;
         BossState b = Boss;
         if (p == null || b == null || PieceRules.IsSniper(p.type)) return 0;
-        int dx = Mathf.Max(0, b.x - p.X, p.X - (b.x + b.h - 1));
-        int dy = Mathf.Max(0, b.y - p.Y, p.Y - (b.y + b.w - 1));
-        return Mathf.Max(dx, dy);
+        return b.DistanceTo(p.X, p.Y);
     }
 
     // 味方の CPU が動かす駒（席 owner の、王将以外の盤上の駒。盤のマスの順）を res に入れる。

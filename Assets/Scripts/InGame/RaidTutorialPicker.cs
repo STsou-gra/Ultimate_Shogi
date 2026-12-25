@@ -53,7 +53,7 @@ public class RaidTutorialPicker : MonoBehaviour
         Image box = RuntimeUi.CreatePanel("Box", root, RuntimeUi.BoxColor, true);
         RuntimeUi.Place(box.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1320f, 720f));
 
-        TextMeshProUGUI title = RuntimeUi.CreateText("Title", box.transform, "チュートリアル：どちらを練習する？", 52f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.Center, display);
+        TextMeshProUGUI title = RuntimeUi.CreateText("Title", box.transform, "どちらを練習する？", 52f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.Center, display);
         RuntimeUi.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 40f), new Vector2(1240f, 80f));
 
         const float w = 580f, gap = 40f;
@@ -80,9 +80,9 @@ public class RaidTutorialPicker : MonoBehaviour
         RuntimeUi.Place((RectTransform)back.transform, new Vector2(0.5f, 0f), new Vector2(0f, 88f), new Vector2(360f, 64f));
         back.onClick.AddListener(Cancel);
 
-        string keys = PadInput.ShowPadLabelsFor(-1) ? "十字キーで選んで A で決定 ／ B で戻る" : "← → で選んで Enter で決定 ／ Esc で戻る（マウスでも選べます）";
-        TextMeshProUGUI help = RuntimeUi.CreateText("Help", box.transform, keys, 26f, RuntimeUi.WithAlpha(Color.white, 0.7f), TextAlignmentOptions.Center, font);
+        TextMeshProUGUI help = RuntimeUi.CreateText("Help", box.transform, "", 26f, RuntimeUi.WithAlpha(Color.white, 0.7f), TextAlignmentOptions.Center, font);
         RuntimeUi.Place(help.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1200f, 40f));
+        KeyHintText.Set(help, "十字キー：選ぶ　　A：決定　　B：戻る", "← →：選ぶ　　Enter：決定　　Esc：戻る");
         Refresh();
     }
 

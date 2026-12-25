@@ -147,7 +147,7 @@ public class TutorialView : MonoBehaviour
         modalPage.text = pages.Count > 1 ? $"{index + 1} / {pages.Count}" : "";
         modalPrev.gameObject.SetActive(index > 0);
         modalNextLabel.text = index == pages.Count - 1 ? pageLastLabel : "次へ ▶";
-        modalFoot.text = PadInput.ShowPadLabels ? "A：次へ　← ：前へ" : "F・Enter・→：次へ　←：前へ（マウスでも押せます）";
+        modalFoot.text = PadInput.ShowPadLabels ? "A：次へ　十字キー左：前へ" : "→：次へ　←：前へ";
     }
 
     void BuildModal()
@@ -249,8 +249,8 @@ public class TutorialView : MonoBehaviour
         menuNote.text = menuNoteOf != null ? menuNoteOf(menuFocus) : "";
         bool steps = menuItems[menuFocus].Step != null;
         menuFoot.text = PadInput.ShowPadLabels
-            ? "十字キーの上下で選ぶ" + (steps ? "　左右で入れ替える" : "") + "　A：決定" + (menuCancel != null ? "　B：戻る" : "")
-            : "↑ ↓ で選ぶ" + (steps ? "　← → で入れ替える" : "") + "　F・Enter：決定" + (menuCancel != null ? "　Backspace：戻る" : "") + "（マウスでも選べます）";
+            ? "十字キー：選ぶ" + (steps ? "・入れ替える" : "") + "　　A：決定" + (menuCancel != null ? "　　B：戻る" : "")
+            : "↑ ↓：選ぶ" + (steps ? "　　← →：入れ替える" : "") + "　　Enter：決定" + (menuCancel != null ? "　　Backspace：戻る" : "");
     }
 
     void FocusMenu(int index)

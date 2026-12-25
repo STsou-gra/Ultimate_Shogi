@@ -346,7 +346,10 @@ public class TitleView : MonoBehaviour
         TextMeshProUGUI keysText = keys != null ? keys.GetComponent<TextMeshProUGUI>() : null;
         if (keysText != null)
         {
-            keysText.text += $"　 <color=#FFD400><b>{(PadInput.ShowPadLabels ? "Y" : "C")}</b></color> クレジット";
+            string key(string name, string what) => $"<color=#FFD400><b>{name}</b></color> {what}";
+            KeyHintText.Set(keysText,
+                string.Join("　 ", key(PadInput.DirName, "選ぶ"), key("A", "決定"), key(PadInput.Name(PadInput.Button.Menu), "ルール"), key("Y", "クレジット")),
+                string.Join("　 ", key("← → ↑ ↓", "選ぶ"), key("Enter", "決定"), key("Tab", "ルール"), key("C", "クレジット")));
             keysText.rectTransform.sizeDelta = new Vector2(Mathf.Max(keysText.rectTransform.sizeDelta.x, 960f), keysText.rectTransform.sizeDelta.y);
         }
     }

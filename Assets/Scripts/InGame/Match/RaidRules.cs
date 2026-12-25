@@ -128,13 +128,25 @@ public static class RaidRules
         }
     }
 
-    // 錬成駒の編成で選べる駒の種類の全部（オリジナル駒 → 通常の駒 → ボスの駒の順。ボスの駒のほかは Prototype の FORGE_PICK_TYPES）
+    // 錬成駒の編成で選べる駒の種類の全部（オリジナル駒 → ボスの駒 → 通常の駒の順。ボスの駒のほかは Prototype の FORGE_PICK_TYPES）。
+    // 錬成駒のカード・錬成できる駒の一覧は、この順に並べる
     public static readonly PieceType[] ForgePickTypes =
     {
         PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant,
-        PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook,
         PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu,
+        PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook,
     };
+
+    // 駒の種類を ForgePickTypes の順に並べ直したもの（編成の画面・最終確認の一覧の表示用。もとの一覧は変えない。ForgePickTypes にない種類は除く）
+    public static List<PieceType> InForgePickOrder(ICollection<PieceType> types)
+    {
+        List<PieceType> res = new List<PieceType>();
+        foreach (PieceType t in ForgePickTypes)
+        {
+            if (types.Contains(t)) res.Add(t);
+        }
+        return res;
+    }
 
     // 初期配置の駒の種類から自動で錬成できる駒の並び（Prototype の HAND_ORDER：飛・角・金・銀・桂・香・歩・火薬・狙撃手・鳥・巨人）
     static readonly PieceType[] AutoForgeOrder =

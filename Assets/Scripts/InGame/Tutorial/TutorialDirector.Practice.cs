@@ -83,7 +83,7 @@ public partial class TutorialDirector
                 if (won) waves++;
                 bool again = won && !ForRaid; // 将棋の駒：相手だけ沸き直す
                 string text = won
-                    ? (mate ? "詰み！" : $"{Config.TargetName}を倒した！") + (again ? "\n相手の駒が、すべて湧き直します" : "\n並べ直して、もう一度")
+                    ? (mate ? "詰み！" : $"{Config.TargetName}を倒した！") + (again ? "\n相手の駒がまた並びます" : "\n並べ直して、もう一度")
                     : (mate ? "あなたの王将が詰んだ……" : "あなたの王将が倒れた……") + "\n並べ直して続けよう";
                 yield return Restart(again ? NextWaveBoard : (System.Func<TutorialBoard>)NewPracticeBoard, text, won);
                 textAt = 0f;
@@ -270,7 +270,7 @@ public partial class TutorialDirector
     static string Em(string text) => $"<color={TutorialView.Accent}>{text}</color>";
 
     // 章の選択・最後の章のあとに出す、自由練習の説明
-    string PracticeSummary => $"エナジー {MatchConfig.EnergyMax} で始めて、全部の魔法スキルと錬成駒を自由に試せます。\n相手（ボス・将棋の駒・だれもいない）・難易度・フィールド・HP・駒の配置を選べます。";
+    string PracticeSummary => "魔法も錬成駒も、全部自由に試せます。\n相手やフィールドも選べます。";
 
     // 相手と難易度（「大将軍　HARD」）
     string FoeLabel => Config.FoeName + (Config.HasLevel ? "　" + Config.LevelName : "");
@@ -278,21 +278,22 @@ public partial class TutorialDirector
     string PracticeText()
     {
         PracticeConfig c = Config;
-        string goal = c.HasNobody ? "だれもいない盤です。好きなだけ試せます。"
-            : c.HasBoss && c.BossHp == PracticeBossHp.Endless ? $"{c.FoeName}の HP は{Em("無限")}です。与えたダメージの合計が、課題パネルに出ます。"
-            : ForRaid ? $"{c.TargetName}を倒すと、また最初から並べ直します。何度でも続きます。"
-            : "相手の王将を倒すと、相手の駒がすべて湧き直します。何度でも続きます。";
-        string king = c.IsRaid && c.KingEndless ? "・あなたの王将は、ボスの攻撃を何回受けても倒れません。\n" : c.HasNobody ? "" : "・あなたの王将が倒れても、並べ直して続けます。\n";
+        string goal = c.HasNobody ? "だれもいない盤です。"
+            : c.HasBoss && c.BossHp == PracticeBossHp.Endless ? $"{c.FoeName}の HP は{Em("無限")}です。どれだけダメージを出せるか試そう。"
+            : ForRaid ? $"{c.TargetName}を倒しても、また最初から戦えます。"
+            : "相手の王将を倒すと、相手の駒がまた並びます。";
+        string king = c.IsRaid && c.KingEndless ? "・あなたの王将は倒れません。\n" : c.HasNobody ? "" : "・あなたの王将が倒れても、続けられます。\n";
         string keys = !ForRaid
-            ? $"T：並べ直す　／　N：キーで使う魔法を次の 5 つに替える（パッドは RT＋LB）　／　M：練習の設定（パッドは RT＋{ViewName}）　／　Y：章を選び直す"
+            ? PadInput.ShowPadLabels ? $"{ViewName}：並べ直す　／　RT＋LB：使う魔法を次の 5 つに替える　／　RT＋{ViewName}：練習の設定"
+                : "T：並べ直す　／　N：使う魔法を次の 5 つに替える　／　M：練習の設定　／　Y：章を選び直す"
             : PadInput.ShowPadLabels ? $"{ViewName}：メニュー（並べ直す・練習の設定・相手を止める・{game.LeaveLabel}）"
             : "T：並べ直す　／　Y：練習の設定　／　U：相手を止める・動かす　／　I：メニュー";
-        return $"ここからは自由に試せます。勝ち負けの記録は残りません。\n\n" +
+        return $"何度でも、好きなだけ試せます。\n\n" +
                $"相手：{Em(FoeLabel)}\nフィールド：{Em(c.FieldName)}\n\n" +
-               $"・{Em($"エナジー {MatchConfig.EnergyMax}")} で始まります。{allMagic.Count} 種類の魔法スキルと {game.ForgeRecipes.Count} 種類の錬成駒が、編成の数に関係なく全部使えます。超常魔法も何度でも使えます。\n" +
+               $"・{Em($"エナジー {MatchConfig.EnergyMax}")} でスタート。魔法 {allMagic.Count} 種類と錬成駒 {game.ForgeRecipes.Count} 種類が全部使えます。\n" +
                $"・{goal}\n" + king +
                $"・相手やフィールドは、{Em("「練習の設定」")}でいつでも変えられます。\n\n" +
-               $"<color={TutorialView.Pink}>練習を助ける操作</color>（課題パネルのボタンでも押せます）\n{keys}";
+               $"<color={TutorialView.Pink}>練習の操作</color>\n{keys}";
     }
 
     string PracticePanelText()

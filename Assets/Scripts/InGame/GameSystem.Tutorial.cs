@@ -49,8 +49,9 @@ public partial class GameSystem
     public int TutorialFieldFloor { get; private set; }      // 要塞の階層の形（FortressView が奈落を描く）
     public BossDef TutorialStage { get; private set; }       // 床の色を借りる要塞
 
-    // 終わったときに戻る画面の名前（ボス選択から始めたか、モード選択から始めたか）
-    public string LeaveLabel => IsTutorial && PracticeSetup.EntryIsRaid ? "ボス選択に戻る" : "モード選択に戻る";
+    // 途中でやめるボタンの文。戻る画面の名前を出す（LeaveMatch の行き先と合わせる）
+    public string LeaveLabel => IsTutorial && PracticeSetup.EntryIsRaid ? "ボス選択に戻る"
+        : LeavesToTitle ? "タイトルに戻る" : "モード選択に戻る";
 
     void SetTutorialField(TutorialBoard board)
     {

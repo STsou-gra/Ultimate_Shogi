@@ -434,6 +434,10 @@ public static class MatchSnapshotIO
                 return "ボスが盤からはみ出しています";
             }
             if (s.boss.hp < 0 || s.boss.hp > s.boss.maxHp) return $"ボスの HP が正しくありません（{s.boss.hp}）";
+            foreach (SkyBody o in s.boss.moon.bodies)
+            {
+                if (o.x < 0 || o.y < 0 || o.x + s.boss.h > BoardCells.Size || o.y + s.boss.w > BoardCells.Size || o.hp < 0 || o.hp > s.boss.maxHp) return "巨天使の状態が正しくありません";
+            }
             if (s.raid.kingHits < 0) return "王将の被弾の数が正しくありません";
         }
         else if ((s.boss != null && s.boss.active) || (s.raid != null && s.raid.active)) return "基本対戦の局面に、ボスの状態があります";

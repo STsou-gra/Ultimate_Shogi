@@ -106,12 +106,153 @@ public class BossState
     // 駒も壁も落とし穴も置けないマスか（月面要塞の、床の外の空洞と氷漬けのマス。飛竜の空は、これまでどおり別に見る）
     public bool NoPlace(int px, int py) => active && moon != null && (moon.IsIced(px, py) || (moon.sky && !moon.IsFloor(px, py)));
 
-    public bool IsAlive => active && hp > 0 && !dormant;
+    public bool IsAlive => active && !dormant && (hp > 0 || AnyOtherAlive());
 
-    // (px, py) がボスのマスか（倒れたボス・飛び立っている番人はどのマスも占めない。Prototype の bossAt）
-    public bool Covers(int px, int py)
+    // (px, py) がボスのマスか（倒れたボス・飛び立っている番人はどのマスも占めない。Prototype の bossAt）。巨天使はどの体のマスでも true
+    public bool Covers(int px, int py) => BodyIndexAt(px, py) != NoBody;
+
+    // (px, py) が、いまの体（x, y）のマスか（ほかの体は数えない）
+    public bool CoversOwn(int px, int py) => active && hp > 0 && !dormant && !(moon != null && moon.airborne) && CoversAt(x, y, px, py);
+
+    // ------------------------------------------------------------
+    //  天空要塞の第 3 階層：巨天使 4 体。盤の上のボスはこの BossState 1 つなので、いまの体のほかは MoonState.bodies に入れておき、
+    //  動かす・当てる体を入れ替えて（BossEngine.AsBody）、ほかのボスと同じ処理を使う。
+    //  体の番号は 1 から（MoonState.bodyNo がいまの体の番号。1 体だけのボスは 0）。体の添字は、いまの体が MainBody・ほかは bodies の添字
+    // ------------------------------------------------------------
+
+    public const int MainBody = -1, NoBody = -2;
+    [System.NonSerialized] public int bodyDepth; // 入れ替えの途中の深さ（0 なら、途中ではない）
+
+    int OtherBodies => moon != null && moon.bodies != null ? moon.bodies.Count : 0;
+
+    bool AnyOtherAlive()
     {
-        return IsAlive && !(moon != null && moon.airborne) && CoversAt(x, y, px, py);
+        for (int i = 0; i < OtherBodies; i++) if (moon.bodies[i].hp > 0) return true;
+        return false;
+    }
+
+    // (px, py) にいる体の添字（いなければ NoBody）
+    public int BodyIndexAt(int px, int py)
+    {
+        if (CoversOwn(px, py)) return MainBody;
+        if (!active || dormant) return NoBody;
+        for (int i = 0; i < OtherBodies; i++)
+        {
+            SkyBody o = moon.bodies[i];
+            if (o.hp > 0 && CoversAt(o.x, o.y, px, py)) return i;
+        }
+        return NoBody;
+    }
+
+    // (px, py) に、いまの体のほかの体がいるか
+    public bool CoversOther(int px, int py)
+    {
+        for (int i = 0; i < OtherBodies; i++) if (moon.bodies[i].hp > 0 && CoversAt(moon.bodies[i].x, moon.bodies[i].y, px, py)) return true;
+        return false;
+    }
+
+    // (px, py) にいる体の番号（いなければ -1）
+    public int BodyNoAt(int px, int py)
+    {
+        int i = BodyIndexAt(px, py);
+        return i == NoBody ? -1 : i == MainBody ? (moon != null ? moon.bodyNo : 0) : moon.bodies[i].no;
+    }
+
+    // no 番の体の添字（いなければ NoBody）
+    public int IndexOfBody(int no)
+    {
+        if (moon == null || moon.bodyNo == no) return MainBody;
+        for (int i = 0; i < OtherBodies; i++) if (moon.bodies[i].no == no) return i;
+        return NoBody;
+    }
+
+    // いまの体と bodies[i] を入れ替える（もう一度呼ぶと元に戻る）
+    public void SwapBody(int i)
+    {
+        SkyBody o = moon.bodies[i];
+        moon.bodies[i] = new SkyBody { no = moon.bodyNo, x = x, y = y, hp = hp, facingX = facingX, facingY = facingY, ai = ai, forced = moon.forced, roamNext = moon.roamNext, count = moon.count };
+        moon.bodyNo = o.no;
+        x = o.x;
+        y = o.y;
+        hp = o.hp;
+        facingX = o.facingX;
+        facingY = o.facingY;
+        ai = o.ai;
+        moon.forced = o.forced;
+        moon.roamNext = o.roamNext;
+        moon.count = o.count;
+    }
+
+    // いまの体が倒れていて、ほかの体が残っていれば、残っている体に替える（入れ替えの途中では呼ばない）
+    public void SettleBody()
+    {
+        if (hp > 0) return;
+        for (int i = 0; i < OtherBodies; i++)
+        {
+            if (moon.bodies[i].hp <= 0) continue;
+            SwapBody(i);
+            return;
+        }
+    }
+
+    // no 番の体だけを見る BossState（表示用。いなければ、眠っているボスとして返す）
+    public BossState ViewOf(int no)
+    {
+        int i = IndexOfBody(no);
+        if (i == MainBody) return this;
+        BossState v = (BossState)MemberwiseClone();
+        if (i == NoBody)
+        {
+            v.hp = 0;
+            v.dormant = true;
+            v.ai = new BossAiState();
+            return v;
+        }
+        SkyBody o = moon.bodies[i];
+        v.x = o.x;
+        v.y = o.y;
+        v.hp = o.hp;
+        v.facingX = o.facingX;
+        v.facingY = o.facingY;
+        v.ai = o.ai;
+        return v;
+    }
+
+    // 残っている体の数・HP の合計・始めの HP の合計（1 体だけのボスは、そのボスの値）
+    public int BodiesAlive
+    {
+        get
+        {
+            int n = hp > 0 ? 1 : 0;
+            for (int i = 0; i < OtherBodies; i++) if (moon.bodies[i].hp > 0) n++;
+            return n;
+        }
+    }
+
+    public int TotalHp
+    {
+        get
+        {
+            int sum = hp;
+            for (int i = 0; i < OtherBodies; i++) sum += moon.bodies[i].hp;
+            return sum;
+        }
+    }
+
+    public int TotalMaxHp => moon != null && moon.bodyNo > 0 ? maxHp * moon.bodyMax : maxHp;
+
+    // (px, py) からいちばん近い体までの距離（8 方向に何マスか。体のマスなら 0）
+    public int DistanceTo(int px, int py)
+    {
+        int best = DistanceTo(x, y, px, py);
+        for (int i = 0; i < OtherBodies; i++) if (moon.bodies[i].hp > 0) best = System.Math.Min(best, DistanceTo(moon.bodies[i].x, moon.bodies[i].y, px, py));
+        return best;
+    }
+
+    int DistanceTo(int bx, int by, int px, int py)
+    {
+        int dx = System.Math.Max(0, System.Math.Max(bx - px, px - (bx + h - 1))), dy = System.Math.Max(0, System.Math.Max(by - py, py - (by + w - 1)));
+        return System.Math.Max(dx, dy);
     }
 
     // 月面要塞の状態の文字列（ハッシュ・比較用。月面要塞でなければ空）
@@ -386,6 +527,7 @@ public class BossEvent
     public MatchSquare At = MatchSquare.None;
     public bool HasTo;
     public int Amount;
+    public int Body;          // どの体の出来事か（巨天使の番号。1 体だけのボスは 0。通知を出すとき IBossHost.Emit が入れる）
     public int Hp;
     public int MaxHp;
     public BossHit Source;

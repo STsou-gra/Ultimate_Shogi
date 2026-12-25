@@ -278,7 +278,7 @@ public partial class GameSystem
     // ------------------------------------------------------------
 
     // どの戦闘型でも、対局中に止められる（オンライン対戦は相手がいるので止めない）。メニューは PauseMenuView。
-    //  ・合戦将棋型：時間（tick）と入力を止める。出ている演出は最後まで流れる
+    //  ・合戦将棋型：時間（tick）と入力を止める。出ている演出は最後まで流れる（対局開始・ボスの登場の演出は、その場で止める。UpdateOpeningHold）
     //  ・本将棋型（通常対局・棋士戦）：Time.timeScale を 0 にして、演出の途中・手番の交代の途中でもその場で止める。
     //    入力・CPU の着手・棋譜の再生・棋士戦の実時間も止める（IsPauseHeld）
     public bool CanPause => match != null && !IsOnlineMatch;
@@ -301,8 +301,8 @@ public partial class GameSystem
         {
             if (!IsRealtime) return "";
             if (userPaused) return "一時停止中";
-            if (RulesOverlayView.IsBlockingInput) return "ルール説明を開いている間は止まります";
-            if (!Application.isFocused) return "ウィンドウが非アクティブの間は止まります";
+            if (RulesOverlayView.IsBlockingInput) return "一時停止中";
+            if (!Application.isFocused) return "画面をクリックすると再開";
             return "";
         }
     }
@@ -313,7 +313,7 @@ public partial class GameSystem
         // 案内文の読み替えはこの対局だけ（次のシーンに持ち越さない）
         if (HandUIManager.StatusFilter == (System.Func<string, string>)FilterSeatStatus) HandUIManager.StatusFilter = null;
         if (HandUIManager.StatusFilter == (System.Func<string, string>)FilterSharedStatus) HandUIManager.StatusFilter = null;
-        if (userPaused && !IsRealtime) Time.timeScale = 1f; // 止めたまま対局を終了した：次のシーンの時間を止めない
+        if ((userPaused && !IsRealtime) || isOpeningHeld) Time.timeScale = 1f; // 止めたまま対局を終了した：次のシーンの時間を止めない
     }
 
     public void SetPaused(bool paused)
@@ -322,6 +322,7 @@ public partial class GameSystem
         if (userPaused && !paused) resumedFrame = Time.frameCount;
         userPaused = paused;
         if (!IsRealtime) Time.timeScale = paused ? 0f : replay != null ? replay.Speed : 1f;
+        UpdateOpeningHold();
         Debug.Log(paused ? "一時停止" : "再開");
     }
 
@@ -336,7 +337,7 @@ public partial class GameSystem
         TogglePause();
     }
 
-    // 一時停止のメニューの「モード選択に戻る」：対局を途中で終了して（結果は残さない）、モードを選ぶ画面へ移る。
+    // 一時停止のメニューの「タイトルに戻る」「モード選択に戻る」（LeaveLabel）：対局を途中で終了して（結果は残さない）、モードを選ぶ画面へ移る。
     // 通常対局は対戦モードの画面、討伐任務（と展示の「討伐任務だけ」）は討伐任務のカードがあるタイトル画面
     public void QuitToModeSelect()
     {
@@ -351,9 +352,11 @@ public partial class GameSystem
         foreach (CpuPlayer cpu in FindObjectsByType<CpuPlayer>(FindObjectsSortMode.None)) cpu.CancelThinking();
         MatchSetup.Seed = null; // 次の対局の乱数は新しくする
         // 討伐任務のチュートリアルは、始めた画面（ボス選択）へ戻る：そのままボスを選んで本番に進めるように
-        SceneTransition.Load(IsTutorial && PracticeSetup.EntryIsRaid ? SceneNames.BossSelect
-            : !IsTutorial && (IsRaid || IsShogiBoss) || ExhibitionConfig.RaidOnly ? SceneNames.Title : SceneNames.ModeSelect);
+        SceneTransition.Load(IsTutorial && PracticeSetup.EntryIsRaid ? SceneNames.BossSelect : LeavesToTitle ? SceneNames.Title : SceneNames.ModeSelect);
     }
+
+    // 途中でやめたらタイトルへ戻るか（討伐任務と、展示の「討伐任務だけ」）。ボタンの文は LeaveLabel
+    bool LeavesToTitle => !IsTutorial && (IsRaid || IsShogiBoss) || ExhibitionConfig.RaidOnly;
 
     // ------------------------------------------------------------
     //  CPU などの席の Controller
@@ -458,7 +461,7 @@ public partial class GameSystem
         if (TutorialDirector.IsBlockingInput) return; // チュートリアルの説明を読んでいる間・局面を作り直す間も止める
         realtimeAccMs += Mathf.Min(ms, MatchConfig.MaxFrameMs) * Mathf.Max(1f, speed);
         int n = 0;
-        while (realtimeAccMs >= MatchConfig.TickMs && IsInTurn && !TutorialDefeated.HasValue)
+        while (realtimeAccMs >= MatchConfig.TickMs && IsInTurn && !TutorialDefeated.HasValue && !isShowingOpening) // 途中で要塞のボスの登場演出が始まったら、そこで止める
         {
             realtimeAccMs -= MatchConfig.TickMs;
             StepRealtime();

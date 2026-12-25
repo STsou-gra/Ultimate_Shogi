@@ -54,6 +54,7 @@ public class RaidReviewView : MonoBehaviour
     bool shogi;                 // 棋士戦（BossDef.IsShogiBoss）の最終確認
     bool kingOnly;              // 王将 1 枚で始まる盤上のボス（BossDef.KingOnlyStart。飛竜）の最終確認（要塞と同じく、初期配置は選べない）
     bool fortress;              // 要塞（BossDef.IsFortress）の最終確認（初期配置は選べない。錬成駒と魔法は選べる）
+    bool freeFortress;          // そのうち、魔法と錬成を第 1 階層からすべて使える要塞（BossDef.IsMoon。月面要塞・天空要塞）
 
     public bool IsOpen => canvasRoot != null && canvasRoot.activeSelf;
 
@@ -77,6 +78,7 @@ public class RaidReviewView : MonoBehaviour
         // 棋士戦：初期配置（王将 1 枚）と錬成駒は選べないので、「変更」は魔法スキルだけ
         shogi = def != null && def.IsShogiBoss;
         fortress = def != null && def.IsFortress;
+        freeFortress = fortress && def.IsMoon;
         kingOnly = def != null && def.KingOnlyStart;
         editPlacementButton.interactable = !shogi && !fortress && !kingOnly;
         editForgeButton.interactable = !shogi;
@@ -112,8 +114,10 @@ public class RaidReviewView : MonoBehaviour
         if (stepText != null) stepText.text = "最終確認";
         if (guideText != null) guideText.text = shogi
             ? $"棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。{(setup != null && setup.forgePicks.Count > 0 ? "魔法スキルと錬成" : "錬成はなく、魔法スキル")}で戦います。内容を確認して「出撃」を押してください（魔法は「変更」で選び直せます）。"
+            : freeFortress
+            ? $"{def.Name}：王将 1 枚で回廊を進みます。魔法と錬成は、第 1 階層からすべて使えます。最上階の第 {FortressRules.BossFloor} 階層で{def.PieceName}が待っています。内容を確認して「出撃」を押してください。"
             : fortress
-            ? $"{def.Name}：王将 1 枚で回廊を進みます。錬成は第 3 階層から、魔法（剣・ワープ）は第 4 階層から、すべての力は{def.PieceName}の待つ第 5 階層から使えます。内容を確認して「出撃」を押してください。"
+            ? $"{def.Name}：王将 1 枚で回廊を進みます。錬成は第 {FortressRules.ForgeFloor} 階層から、魔法（剣・ワープ）は第 {FortressRules.MagicFloor} 階層から、すべての力は{def.PieceName}の待つ第 {FortressRules.BossFloor} 階層から使えます。内容を確認して「出撃」を押してください。"
             : kingOnly
             ? "王将 1 枚で挑み、錬成した駒を自分で置いて戦います。内容を確認して「出撃」を押してください（錬成駒と魔法は「変更」で選び直せます）。"
             : "選んだ内容を確認して「出撃」を押してください。直したいものは「変更」で選び直せます（選び直して「決定」を押すと、この画面に戻ります）。";
@@ -191,7 +195,7 @@ public class RaidReviewView : MonoBehaviour
         List<PieceType> picks = setup != null ? setup.forgePicks : new List<PieceType>();
         sb.Append($"<color=#FFD54A>◆ 選んだ錬成駒</color>　<size=80%>枠 {picks.Count} / {slots}</size>\n");
         if (picks.Count == 0) sb.Append("<color=#9E9E9E>　なし</color>\n");
-        foreach (PieceType t in picks)
+        foreach (PieceType t in RaidRules.InForgePickOrder(picks))
         {
             RaidForgeOption? r = RaidRules.ForgeRecipeOf(t);
             sb.Append($"　{PieceNames.Full(t)}{(r.HasValue ? $"<color=#FFD54A>（{r.Value.Cost} エナジー）</color>" : "")}\n");
@@ -202,13 +206,14 @@ public class RaidReviewView : MonoBehaviour
 
     void AppendAutoForge(StringBuilder sb, BossDef def, RaidFormation setup, List<PieceType> picks)
     {
-        sb.Append(fortress ? "\n<color=#69F0AE>◆ 最初から錬成できる駒</color>　<size=80%>錬成は第 3 階層から</size>\n"
+        sb.Append(fortress ? $"\n<color=#69F0AE>◆ 最初から錬成できる駒</color>　<size=80%>錬成は第 {(freeFortress ? 1 : FortressRules.ForgeFloor)} 階層から</size>\n"
                            : "\n<color=#69F0AE>◆ 自動で錬成できる駒</color>　<size=80%>初期配置にある種類</size>\n");
         List<string> auto = new List<string>();
-        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(setup, def))
+        List<PieceType> usable = RaidRules.ForgeRecipes(setup, def).ConvertAll(o => o.Type);
+        foreach (PieceType t in RaidRules.InForgePickOrder(usable))
         {
-            if (picks.Contains(o.Type)) continue;
-            auto.Add($"{PieceNames.Full(o.Type)}<color=#FFD54A>（{o.Cost}）</color>");
+            if (picks.Contains(t)) continue;
+            auto.Add($"{PieceNames.Full(t)}<color=#FFD54A>（{RaidRules.ForgeRecipeOf(t).Value.Cost}）</color>");
         }
         sb.Append(auto.Count > 0 ? "　" + string.Join("・", auto) : "<color=#9E9E9E>　なし</color>");
     }

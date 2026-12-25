@@ -36,13 +36,20 @@ public partial class TutorialLessons
     string MoveKeys => A(game.KeysOf(Me).MoveLabel);
 
     public static string PauseKey => A(PadInput.ShowPadLabels ? PadInput.Name(PadInput.Button.Menu) : "Esc");
-    static string RulesKey => A("Tab");
+    static string PickKeys => A(PadInput.ShowPadLabels ? PadInput.DirName : "↑ ↓");          // メニューの中で選ぶ
+    static string EnterKey => A(PadInput.ShowPadLabels ? "A" : "Enter");                      // メニューの中で決める
+    static string PageKeys => A(PadInput.ShowPadLabels ? "LB・RB" : "← →");                   // ルール説明のページ
+    static string CloseKey => A(PadInput.ShowPadLabels ? "B" : "Esc");                        // ルール説明を閉じる
+    static string OrArrowKeys => PadInput.ShowPadLabels ? "" : "（または矢印キー）";
+    static string PickMagicKeys => PadInput.ShowPadLabels ? "RT＋ボタン" : "数字キー 1〜5、または左の一覧をクリック";
+    static string ForgeKeysText => PadInput.ShowPadLabels ? "LT＋十字キーで選んで LT＋A" : "Z・X・C・V、または右上のボタン";
 
     // 編成の枠 slot（0〜4）の魔法を選ぶ操作
     string MagicKey(int slot)
     {
         string key = game.KeysOf(Me).SkillLabel(slot);
         string name = FindSkill(TutorialBoard.DefaultDeck[slot])?.skillName;
+        if (PadInput.ShowPadLabels) return $"{A(key)}（「{name}」）";
         return string.IsNullOrEmpty(key) ? $"左の一覧の{A($"「{name}」をクリック")}" : $"{A(key)}（または左の一覧の「{name}」をクリック）";
     }
 
@@ -229,40 +236,35 @@ public partial class TutorialLessons
     {
         bool raid = game.IsRaidTutorial;
         if (number <= 0) number = raid ? 5 : 6;
-        string quit = raid ? "ボス選択に戻る" : "モード選択に戻る";
         RulesOverlayView rules = null;
         bool rulesOpen()
         {
             if (rules == null) rules = Object.FindAnyObjectByType<RulesOverlayView>();
             return rules != null && rules.IsOpen;
         }
-        TutorialChapter c = new TutorialChapter { Title = $"{number}. メニューの使い方", Summary = $"一時停止・ルールの読み直し・{(raid ? "ボス選択" : "モード選択")}への戻り方。" };
+        TutorialChapter c = new TutorialChapter { Title = $"{number}. メニューの使い方", Summary = "一時停止と、ルールの見直し方。" };
         c.Scenes.Add(Scene(() => (!raid ? TutorialBoard.Kings() : game.IsShogiBoss ? TutorialBoard.Kishi(0, 4).WithDeck(KishiMagic) : TutorialBoard.Raid(0, 4).WithDeck(RaidMagic)).WithEnergy(10), Pages(
             Page("困ったらメニュー", () =>
-                $"対局中は、{PauseKey} でいつでも{A("一時停止")}できます。\n\n" +
-                $"一時停止のメニューでは、次の 3 つを選べます。\n\n" +
-                $"・{A("対局に戻る")} … 続きから再開する\n" +
-                $"・{A("ルール説明")} … ルール・駒・魔法の説明を{A("いつでも読み直せる")}\n" +
-                (raid ? $"・{A(quit)} … チュートリアルを終わって、ボスを選ぶ画面に戻る\n　<size=85%>（本番の対局では「モード選択に戻る」。対局をやめて、タイトルに戻ります）</size>\n\n"
-                      : $"・{A(quit)} … 対局をやめて、モードを選ぶ画面に戻る\n\n") +
-                $"実際に開いてみよう。")),
+                $"{PauseKey} で、いつでも{A("一時停止")}できます。\n\n" +
+                $"ルールや魔法の説明も、ここから見られます。\n\n" +
+                $"開いてみよう！")),
             new TutorialStep
             {
-                Text = () => $"{PauseKey} を押して、{A("一時停止")}しよう。\n\n<size=85%>{(game.IsRealtime ? "上" : "左下")}の「一時停止」ボタンでも止められます。</size>",
+                Text = () => $"{PauseKey} を押して、{A("一時停止")}しよう。",
                 Done = () => game.IsUserPaused, DoneText = "止まった！", WaitsTurn = false, Hint = $"{PauseKey} で一時停止しよう",
             },
             new TutorialStep
             {
                 Text = () => !game.IsUserPaused
-                    ? $"メニューを閉じたようです。もう一度 {PauseKey} を押して、{A("「ルール説明」")}を開いてみよう。"
-                    : $"メニューの{A("「ルール説明」")}を選んで開いてみよう。\n\n<size=85%>↑ ↓ で選んで Enter、またはクリック（パッドは十字キーと A）。\nもう 1 つの「{quit}」を選ぶと、{(raid ? "チュートリアル" : "対局")}をやめて戻ります。今は選ばないでおこう。</size>",
+                    ? $"もう一度 {PauseKey} を押して、{A("「ルール説明」")}を開こう。"
+                    : $"{A("「ルール説明」")}を開こう。\n\n{PickKeys} で選んで {EnterKey}",
                 Done = () => rulesOpen(), WaitsTurn = false, DoneText = "開けた！",
             },
             new TutorialStep
             {
                 Text = () => rulesOpen()
-                    ? $"これがルール説明です。{A("上のタブ")}で読みたいところを選べます。\n\n読んだら {RulesKey} か Esc（パッドは B）で閉じよう。\n<size=85%>対局中なら、{RulesKey} で直接開くこともできます。</size>"
-                    : $"{A("「対局に戻る」")}を選ぶか、{PauseKey} を押して再開しよう。",
+                    ? $"{PageKeys} でページを切り替えられます。\n\n見たら {CloseKey} で閉じよう。"
+                    : $"{A("「対局に戻る」")}を選んで再開しよう。",
                 Done = () => !rulesOpen() && !game.IsUserPaused, DoneText = "これで迷っても大丈夫！",
             }));
         if (raid)
@@ -280,7 +282,7 @@ public partial class TutorialLessons
             $"・{A("動かす・打つ・取る")}で相手を追いつめる\n" +
             $"・{A("エナジー")}をためて、{A("魔法スキル")}と{A("錬成駒")}で流れを変える\n" +
             $"・相手の{A("王将")}を倒したら勝ち\n\n" +
-            $"忘れたときは、{PauseKey} の「ルール説明」（または {RulesKey}）を開こう。\n\n" +
+            $"忘れたときは、{PauseKey} の「ルール説明」を開こう。\n\n" +
             $"最後は{A("自由練習")}。エナジー {MatchConfig.EnergyMax} で、好きなだけ試してみよう！"))));
         return c;
     }

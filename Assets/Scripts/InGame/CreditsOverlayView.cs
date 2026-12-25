@@ -290,8 +290,8 @@ public class CreditsOverlayView : MonoBehaviour
     static string FootLine()
     {
         return PadInput.ShowPadLabels
-            ? $"LB・RB・{PadInput.DirName}の左右でページを切り替え ／ {PadInput.DirName}の上下・右スティックでスクロール ／ B・Y で閉じる"
-            : "タブ・← → でページを切り替え ／ ホイール・↑ ↓ でスクロール ／ Esc・C・枠の外をクリックで閉じる";
+            ? $"LB・RB：ページ　　{PadInput.DirName}の上下：スクロール　　B：閉じる"
+            : "← →：ページ　　↑ ↓：スクロール　　Esc：閉じる";
     }
 
     static Color Hex(uint rgb) => RuntimeUi.Hex(rgb);

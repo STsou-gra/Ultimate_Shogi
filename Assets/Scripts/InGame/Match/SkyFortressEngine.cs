@@ -7,7 +7,8 @@ using System.Collections.Generic;
 //  共通  ：魔法と錬成は、はじめからすべて使える。床のないところは空で、翼状態の駒（と天使駒）だけが入れる。どの階層も、目標を果たすと 5一 が出口になる
 //  第 1 階層：中央の 3×3 だけが床。翼の天使駒（弓）10 体が 1 体ずつ沸いて、空から矢を放つ。全滅させると一段が床になる（ワープか翼で渡る）
 //  第 2 階層：床は「田」の字。4 つの空の真ん中の 1 マスの床に狙撃手型が 1 体ずつ。同時に戦士型（剣）が 10 体沸く
-//  第 3 階層：床は「工」の字。翼の飛車型・角行型 4 体ずつを倒すと、空から巨天使（3×3・HP 10）が沸いてくる
+//  第 3 階層：床は「王」の字。翼の飛車型・角行型 4 体ずつを倒すと、4 つの空（3×3）から巨天使（3×3・HP 10）が 1 体ずつ、4 体沸いてくる
+//            （盤の上のボスは BossState 1 つなので、4 体は入れ替えながら動かす：BossState.SwapBody・BossEngine.ForEachBody。版 19 までの棋譜は「工」の字と 1 体）
 //  第 4 階層：両端の筋（二段〜八段）が空。番人（1×1・HP 30）が待ち構えている
 //  第 5 階層：9×9 の盤で天空王（3×3・HP 200）。攻撃の定義は BossAttacks（sky～）
 //
@@ -38,11 +39,19 @@ public static class SkyRules
     public const float WarriorStepSec = 1.8f, WarriorWarnSec = 0.6f, SwordSec = 1.2f, WarriorRestSec = 1.8f;
 
     // ---- 第 3 階層
-    public static readonly MatchSquare[] HishaCells = { new MatchSquare(8, 1), new MatchSquare(8, 7), new MatchSquare(5, 0), new MatchSquare(5, 8) };
-    public static readonly MatchSquare[] KakuCells = { new MatchSquare(7, 3), new MatchSquare(7, 5), new MatchSquare(3, 1), new MatchSquare(3, 7) };
+    public static readonly MatchSquare[] HishaCells = { new MatchSquare(8, 1), new MatchSquare(8, 7), new MatchSquare(4, 0), new MatchSquare(4, 8) };
+    public static readonly MatchSquare[] KakuCells = { new MatchSquare(7, 3), new MatchSquare(7, 5), new MatchSquare(3, 3), new MatchSquare(3, 5) };
     public const float SlideStartSec = 2.5f, SlideEverySec = 6f, SlideGapSec = 0.75f, SlideSec = 2f; // 8 体が 0.75 秒ずつずれて走る
     public const float GiantWaitSec = 3f;          // 全滅してから巨天使が沸いてくるまで
-    public static readonly MatchSquare[] Pits = { new MatchSquare(4, 1), new MatchSquare(4, 7) }; // 「工」の左右の空（3×3）の中央
+    public static readonly MatchSquare[] Pits = { new MatchSquare(6, 1), new MatchSquare(6, 7), new MatchSquare(2, 1), new MatchSquare(2, 7) }; // 「王」の 4 つの空（3×3）の中央。巨天使が 1 体ずつ沸く
+    // 4 体が好きに攻めると避けきれないので、交代で攻める（計った結果は DEVELOPMENT_PLAN.md 5-22）
+    public const float GiantGapSec = 3f;           // 沸いたあと、動き出す時刻のずれ
+    public const float GiantApartSec = 3f;         // だれかが狙い始めてから、ほかの巨天使が狙い始めるまで（全体では 3 秒に 1 回）
+    public const int GiantNear = 1, GiantStandoff = 3; // 自分から王将の隣まで寄るのは GiantNear 体まで。ほかの巨天使は GiantStandoff マス離れて止まる（囲んで動けなくしない）
+    // 版 19 までの棋譜の第 3 階層（「工」の字の床と巨天使 1 体）
+    public static readonly MatchSquare[] OldHishaCells = { new MatchSquare(8, 1), new MatchSquare(8, 7), new MatchSquare(5, 0), new MatchSquare(5, 8) };
+    public static readonly MatchSquare[] OldKakuCells = { new MatchSquare(7, 3), new MatchSquare(7, 5), new MatchSquare(3, 1), new MatchSquare(3, 7) };
+    public static readonly MatchSquare[] OldPits = { new MatchSquare(4, 1), new MatchSquare(4, 7) };
 
     // ---- 巨天使・番人・天空王（攻撃の範囲は、体の大きさに合わせて広がる）
     public const float RoamSec = 1f;               // 攻撃の合間に 1 マス寄る間隔
@@ -92,14 +101,14 @@ public static class SkyRules
     public static MatchSquare KingStart(int floor) => floor == 1 ? new MatchSquare(4, 4) : new MatchSquare(0, 4);
     public static bool HasSky(int floor) => floor >= 1 && floor < FortressRules.BossFloor;
 
-    // floor の階層で (x, y) が床か（それ以外は空）。opened：第 1 階層で一段に床が現れたか
-    public static bool IsFloor(int floor, bool opened, int x, int y)
+    // floor の階層で (x, y) が床か（それ以外は空）。opened：第 1 階層で一段に床が現れたか。oldFloor3：第 3 階層が「工」の字か（MoonState.oldFloor3）
+    public static bool IsFloor(int floor, bool opened, int x, int y, bool oldFloor3 = false)
     {
         switch (floor)
         {
             case 1: return (System.Math.Abs(x - 4) <= 1 && System.Math.Abs(y - 4) <= 1) || (opened && x == Exit.x);
             case 2: return x % 4 == 0 || y % 4 == 0 || System.Array.IndexOf(SniperCells, new MatchSquare(x, y)) >= 0;
-            case 3: return x <= 2 || x >= 6 || (y >= 3 && y <= 5);
+            case 3: return (oldFloor3 ? x <= 2 || x >= 6 : x % 4 == 0) || (y >= 3 && y <= 5);
             case 4: return !((y == 0 || y == BoardCells.Size - 1) && x >= 1 && x <= 7);
             default: return true;
         }
@@ -115,23 +124,23 @@ public static class SkyRules
         {
             case 1: return "第 1 階層　浮き石の空";
             case 2: return "第 2 階層　田の字の回廊";
-            case 3: return "第 3 階層　工の字の橋";
+            case 3: return "第 3 階層　王の字の橋";
             case 4: return "第 4 階層　番人の空中庭園";
             case FortressRules.BossFloor: return $"第 {FortressRules.BossFloor} 階層　{BossDefs.MainOf(def).PieceName}の間";
             default: return "";
         }
     }
 
-    // 今の階層の目標。r.switches は第 3 階層で巨天使が現れたか
+    // 今の階層の目標。r.switches は第 3 階層で巨天使が現れたか（1 = 1 体（版 19 までの棋譜）・2 = 4 体。4 体のときは、倒した数が r.floorKills）
     public static string Objective(RaidState r, BossDef def)
     {
         if (r == null) return "";
-        if (r.gateOpen) return r.floor == 1 ? $"{FortressRules.DoorOpened(r.floor)} 一段に現れた床へワープか翼で渡って、一番上の 5一 へ進め" : $"{FortressRules.DoorOpened(r.floor)} 一番上の 5一 へ進め";
+        if (r.gateOpen) return r.floor == 1 ? $"{FortressRules.DoorOpened(r.floor)} 「翼」で奥の扉へ渡れ！" : $"{FortressRules.DoorOpened(r.floor)} 奥の扉へ進め！";
         switch (r.floor)
         {
-            case 1: return $"空を舞う天使駒を倒せ（{r.floorKills} / {Floor1Angels} 体）";
-            case 2: return $"狙撃手と戦士の天使駒をすべて倒せ（{r.floorKills} / {SniperCells.Length + Floor2Warriors} 体）";
-            case 3: return r.switches == 0 ? $"翼の飛車・角行をすべて倒せ（{r.floorKills} / {HishaCells.Length + KakuCells.Length} 体）" : $"{BossDefs.SkyGiant.PieceName}を倒せ！";
+            case 1: return $"空を舞う天使駒を倒せ！（{r.floorKills} / {Floor1Angels} 体）";
+            case 2: return $"天使駒をすべて倒せ！（{r.floorKills} / {SniperCells.Length + Floor2Warriors} 体）";
+            case 3: return r.switches == 0 ? $"翼の飛車と角をすべて倒せ！（{r.floorKills} / {HishaCells.Length + KakuCells.Length} 体）" : r.switches == 1 ? $"{BossDefs.SkyGiant.PieceName}を倒せ！" : $"{BossDefs.SkyGiant.PieceName}をすべて倒せ！（{r.floorKills} / {Pits.Length} 体）";
             case 4: return $"{BossDefs.SkySentinel.PieceName}を倒せ！";
             case FortressRules.BossFloor: return $"{BossDefs.MainOf(def).PieceName}を倒せ！";
             default: return "";
@@ -142,10 +151,10 @@ public static class SkyRules
     {
         switch (floor)
         {
-            case 1: return $"王将 1 枚で{def.Name}に乗り込んだ。魔法も錬成もすべて使える。床の外は空：「翼」「弓矢」が頼りになる";
-            case 2: return "狙撃手は、空に囲まれた 1 マスの床にいる";
-            case 3: return "左右の空から、何かが湧いてくる気配がする";
-            case 4: return "両端の筋は空。番人が待ち構えている";
+            case 1: return "床の外は空。「翼」と「弓矢」で戦え！";
+            case 2: return "離れた床から、狙撃手がねらっている";
+            case 3: return "四方の空から、何かが来る……";
+            case 4: return "番人が待ち構えている";
             case FortressRules.BossFloor: return $"{BossDefs.MainOf(def).PieceName}が目を覚ます";
             default: return "";
         }
@@ -188,8 +197,8 @@ public static partial class MoonEngine<TPiece> where TPiece : class
             case 3:
                 for (int i = 0; i < SkyRules.HishaCells.Length; i++)
                 {
-                    AddSkySpawn(h, PieceType.SkyHisha, SkyRules.HishaCells[i], SkyRules.SpawnWarnSec);
-                    AddSkySpawn(h, PieceType.SkyKaku, SkyRules.KakuCells[i], SkyRules.SpawnWarnSec);
+                    AddSkySpawn(h, PieceType.SkyHisha, (m.oldFloor3 ? SkyRules.OldHishaCells : SkyRules.HishaCells)[i], SkyRules.SpawnWarnSec);
+                    AddSkySpawn(h, PieceType.SkyKaku, (m.oldFloor3 ? SkyRules.OldKakuCells : SkyRules.KakuCells)[i], SkyRules.SpawnWarnSec);
                 }
                 break;
             case 4:
@@ -288,15 +297,24 @@ public static partial class MoonEngine<TPiece> where TPiece : class
                 OpenExit(h);
                 return;
             }
-            // 第 3 階層：駒の少ないほうの空から、巨天使が沸いてくる
-            int[] n = { PiecesIn(h, GiantRules.Cells(SkyRules.Pits[0].x, SkyRules.Pits[0].y)).Count, PiecesIn(h, GiantRules.Cells(SkyRules.Pits[1].x, SkyRules.Pits[1].y)).Count };
-            m.hover = SkyRules.Pits[n[0] != n[1] ? (n[0] < n[1] ? 0 : 1) : BossEngine<TPiece>.Pick(h, SkyRules.Pits.Length)];
+            // 第 3 階層：空から巨天使が沸いてくる（版 19 までの棋譜は、駒の少ないほうの空から 1 体だけ）
+            if (m.oldFloor3)
+            {
+                MatchSquare[] pits = SkyRules.OldPits;
+                int[] n = { PiecesIn(h, GiantRules.Cells(pits[0].x, pits[0].y)).Count, PiecesIn(h, GiantRules.Cells(pits[1].x, pits[1].y)).Count };
+                m.hover = pits[n[0] != n[1] ? (n[0] < n[1] ? 0 : 1) : BossEngine<TPiece>.Pick(h, pits.Length)];
+            }
             m.phase = 1;
             m.spawnNext = h.Now + Ticks(SkyRules.GiantWaitSec);
-            h.Emit(new BossEvent { Type = BossEventType.FloorProgress, At = m.hover, Text = "空がざわめく…" });
+            h.Emit(new BossEvent { Type = BossEventType.FloorProgress, At = m.oldFloor3 ? m.hover : new MatchSquare(4, 4), Text = "空がざわめく…" });
             return;
         }
         if (h.Now < m.spawnNext) return;
+        if (!m.oldFloor3)
+        {
+            RaiseGiants(h);
+            return;
+        }
         MatchSquare c = m.hover;
         m.phase = 2;
         m.hover = MatchSquare.None;
@@ -305,6 +323,77 @@ public static partial class MoonEngine<TPiece> where TPiece : class
         m.roamNext = h.Boss.ai.until; // 動き出すまでは、沸いた場所にとどまる
         foreach (TPiece q in PiecesIn(h, GiantRules.Cells(c.x, c.y))) BossEngine<TPiece>.Shove(h, q, 0, c.y < 4 ? 1 : -1); // 翼でそこを飛んでいた駒は、横へ押しのけられる
         h.Emit(new BossEvent { Type = BossEventType.FloorProgress, At = c, Text = $"{BossDefs.SkyGiant.PieceName}が現れた！" });
+    }
+
+    // 4 つの空から、巨天使が 1 体ずつ沸く。動き出す時刻は GiantGapSec ずつずらす（攻撃が重ならないように）
+    static void RaiseGiants(IBossHost<TPiece> h)
+    {
+        BossState b = h.Boss;
+        MoonState m = b.moon;
+        RaidState r = h.Raid;
+        BossDef def = BossDefs.SkyGiant;
+        m.phase = 2;
+        r.switches = 2;
+        r.floorKills = 0;
+        m.bodyNo = 1;
+        m.bodyMax = SkyRules.Pits.Length;
+        int wake = h.Now + Ticks(MoonRules.BodyWakeSec);
+        for (int i = 1; i < SkyRules.Pits.Length; i++)
+        {
+            MatchSquare c = SkyRules.Pits[i];
+            int at = wake + Ticks(SkyRules.GiantGapSec * i);
+            m.bodies.Add(new SkyBody { no = i + 1, x = c.x - 1, y = c.y - 1, hp = def.Hp, ai = new BossAiState { until = at }, roamNext = at });
+        }
+        SetBody(h, def, SkyRules.Pits[0].x - 1, SkyRules.Pits[0].y - 1);
+        m.roamNext = b.ai.until; // 動き出すまでは、沸いた場所にとどまる
+        foreach (SkyBody o in m.bodies)
+        {
+            h.Emit(new BossEvent { Type = BossEventType.MoonBody, Body = o.no, Text = def.PieceName, At = new MatchSquare(o.x + 1, o.y + 1), Hp = o.hp, MaxHp = def.Hp });
+        }
+        foreach (MatchSquare c in SkyRules.Pits)
+        {
+            foreach (TPiece q in PiecesIn(h, GiantRules.Cells(c.x, c.y))) BossEngine<TPiece>.Shove(h, q, 0, c.y < 4 ? 1 : -1); // 翼でそこを飛んでいた駒は、横へ押しのけられる
+        }
+        h.Emit(new BossEvent { Type = BossEventType.FloorProgress, At = new MatchSquare(4, 4), Text = $"{def.PieceName}が {m.bodyMax} 体現れた！" });
+    }
+
+    // 前の tick から今までに倒れた巨天使を片付ける（最後の 1 体は、ほかの途中のボスと同じ BodyDown が片付けて、出口を開ける）
+    static void ClearFallenGiants(IBossHost<TPiece> h)
+    {
+        BossState b = h.Boss;
+        MoonState m = b.moon;
+        for (int i = m.bodies.Count - 1; i >= 0; i--)
+        {
+            SkyBody o = m.bodies[i];
+            if (o.hp > 0) continue;
+            m.bodies.RemoveAt(i);
+            h.Raid.floorKills++;
+            h.Emit(new BossEvent { Type = BossEventType.TelegraphEnd, Body = o.no });
+            h.Emit(new BossEvent { Type = BossEventType.MoonBodyDown, Body = o.no, Text = b.Def.PieceName, At = new MatchSquare(o.x + b.h / 2, o.y + b.w / 2), Hits = h.Raid.floor });
+            h.Emit(new BossEvent { Type = BossEventType.FloorProgress, At = new MatchSquare(o.x + b.h / 2, o.y + b.w / 2), Text = $"{b.Def.PieceName}を倒した（{h.Raid.floorKills} / {m.bodyMax} 体）" });
+        }
+    }
+
+    // 巨天使：ほかの巨天使が狙い始めたばかりなら、GiantApartSec あくまで待つ（続けて出すと決まっている技は待たない）。
+    // 盾を構えている巨天使がいれば、そのあとのシールドバッシュを狙い始めるまで待つ（バッシュが重ならないように）
+    static void SpaceOut(IBossHost<TPiece> h)
+    {
+        BossState b = h.Boss;
+        if (b.ai.phase != BossAiState.Cooldown || h.Now < b.ai.until || b.moon.forced.Length > 0) return;
+        foreach (SkyBody o in b.moon.bodies)
+        {
+            if (o.hp <= 0) continue;
+            if (o.forced.Length > 0 || (o.ai.phase == BossAiState.Acting && o.ai.attack == BossAttacks.SkyGuard.Id)) b.ai.until = System.Math.Max(b.ai.until, h.Now + 1);
+            else if (o.ai.phase == BossAiState.Telegraph) b.ai.until = System.Math.Max(b.ai.until, o.ai.until - Ticks(SkyRules.AttackSec - SkyRules.GiantApartSec));
+        }
+    }
+
+    // 王将 (kx, ky) の隣にいる、ほかの巨天使が GiantNear 体以上か
+    static bool IsCrowded(BossState b, int kx, int ky)
+    {
+        int n = 0;
+        foreach (SkyBody o in b.moon.bodies) if (o.hp > 0 && SpanTo(b, o.x, o.y, kx, ky) < 200) n++;
+        return n >= SkyRules.GiantNear;
     }
 
     // ------------------------------------------------------------
@@ -582,7 +671,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class
         TPiece t = BossEngine<TPiece>.FindKing(h, PlayerType.Player1);
         if (t == null) return;
         int tx = h.XOf(t), ty = h.YOf(t), gap = Gap(b, tx, ty);
-        if (gap <= 1) return;
+        if (gap <= (IsCrowded(b, tx, ty) ? SkyRules.GiantStandoff : 1)) return;
         int now = SpanTo(b, b.x, b.y, tx, ty), best = now;
         List<int[]> ok = new List<int[]>();
         foreach (int[] d in BossEngine<TPiece>.Dirs)
@@ -591,7 +680,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class
             bool free = true;
             foreach (MatchSquare c in BossEngine<TPiece>.BossCells(b, nx, ny))
             {
-                if (b.Covers(c.x, c.y)) continue;
+                if (b.CoversOwn(c.x, c.y)) continue;
                 if (b.w == 1 ? !IsOpenCell(h, c.x, c.y) : !IsOpenAir(h, c.x, c.y)) { free = false; break; }
             }
             if (!free) continue;
@@ -844,7 +933,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class
             {
                 // 踏まれた王将は攻撃を受けて押し出される。同じ 1 歩の回転斬りには、もう当たらない
                 TPiece king = BossEngine<TPiece>.FindKing(h, PlayerType.Player1);
-                if (king != null && !b.Covers(h.XOf(king), h.YOf(king)) && b.CoversAt(b.ai.next.x, b.ai.next.y, h.XOf(king), h.YOf(king))) trampled = king;
+                if (king != null && !b.CoversOwn(h.XOf(king), h.YOf(king)) && b.CoversAt(b.ai.next.x, b.ai.next.y, h.XOf(king), h.YOf(king))) trampled = king;
                 BossEngine<TPiece>.MoveBoss(h, b.ai.next.x - b.x, b.ai.next.y - b.y, atk.Id);
                 cells = RingOf(b, b.x, b.y);
             }

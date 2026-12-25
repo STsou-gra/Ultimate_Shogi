@@ -65,6 +65,7 @@ public static partial class BoardSimulator
         public bool OldBossTelegraph => s.oldBossTelegraph;
         public bool OldBossAim => s.oldBossAim;
         public bool OldMoonSpin => s.oldMoonSpin;
+        public bool OldSkyFloor3 => s.oldSkyFloor3;
 
         public double NextRandom()
         {
@@ -200,6 +201,7 @@ public static partial class BoardSimulator
 
         public void Emit(BossEvent e)
         {
+            if (e.Body == 0) e.Body = s.boss.moon.bodyNo;
             if (s.bossEvents != null) s.bossEvents.Add(e);
         }
     }
@@ -225,15 +227,29 @@ public static partial class BoardSimulator
         return BossEngine<SnapshotPiece>.Damage(new SnapshotBossHost(s), hit, at);
     }
 
-    // マスの一覧がボスに重なれば、1 回だけダメージを与える（爆発・ファランクスの槍。Prototype の hitBossCells）。与えたダメージを返す
+    // マスの一覧がボスに重なれば、1 回だけダメージを与える（爆発・ファランクスの槍。Prototype の hitBossCells）。与えたダメージを返す。
+    // 巨天使は、重なった体のそれぞれに 1 回ずつ
     static int HitBossCells(BoardSnapshot s, List<MatchSquare> cells, BossHit hit)
     {
+        int done = 0;
+        return HitBossCells(s, cells, hit, ref done);
+    }
+
+    // done：もう当てた体（番号のビット）。ダメージを与えた体を足す
+    static int HitBossCells(BoardSnapshot s, List<MatchSquare> cells, BossHit hit, ref int done)
+    {
         if (!s.HasBoss) return 0;
+        int tried = done, sum = 0;
         foreach (MatchSquare c in cells)
         {
-            if (s.BossAt(c.x, c.y)) return DamageBoss(s, hit, c);
+            int no = s.boss.BodyNoAt(c.x, c.y);
+            if (no < 0 || (tried & (1 << no)) != 0) continue;
+            tried |= 1 << no;
+            int dealt = DamageBoss(s, hit, c);
+            if (dealt > 0) done |= 1 << no;
+            sum += dealt;
         }
-        return 0;
+        return sum;
     }
 
     // 必殺技・魔法の効果の始まり・終わり：この間の EffectHitBoss は、その技・魔法のダメージで 1 回だけ当たる（Prototype の ctx.source・ctx.bossHit）
@@ -241,22 +257,20 @@ public static partial class BoardSimulator
     {
         s.bossEffectActive = true;
         s.bossEffectHit = hit;
-        s.bossEffectDone = false;
+        s.bossEffectDone = 0;
     }
 
     static void EndBossEffect(BoardSnapshot s)
     {
         s.bossEffectActive = false;
-        s.bossEffectDone = false;
+        s.bossEffectDone = 0;
     }
 
     // 今の必殺技・魔法の範囲 cells がボスに重なれば、この効果で 1 回だけダメージを与える（Prototype の ctx.hitBoss）。当てたら true
     static bool EffectHitBoss(BoardSnapshot s, List<MatchSquare> cells)
     {
-        if (!s.bossEffectActive || s.bossEffectDone || !s.HasBoss) return false;
-        if (HitBossCells(s, cells, s.bossEffectHit) <= 0) return false;
-        s.bossEffectDone = true;
-        return true;
+        if (!s.bossEffectActive || !s.HasBoss) return false;
+        return HitBossCells(s, cells, s.bossEffectHit, ref s.bossEffectDone) > 0;
     }
 
     // 駒 p の前方 1×3 マスにボスがいるか（MagicKit.FrontHasBoss）
@@ -329,7 +343,7 @@ public static partial class BoardSimulator
     // owner のアンデッドが目指すマス：ボスの占めるマス（ボスが倒れたあとは、残っている相手の駒のマス）
     static List<MatchSquare> UndeadRaidGoals(BoardSnapshot s, PlayerType owner)
     {
-        if (s.boss.hp > 0) return BossEngine<SnapshotPiece>.BossCells(s.boss);
+        if (s.boss.hp > 0) return BossEngine<SnapshotPiece>.AllBossCells(s.boss);
         List<MatchSquare> res = new List<MatchSquare>();
         foreach (SnapshotPiece q in PiecesInBoardOrder(s))
         {

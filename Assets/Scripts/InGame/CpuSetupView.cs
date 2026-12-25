@@ -61,6 +61,7 @@ public class CpuSetupView : MonoBehaviour
         }
         startButton.onClick.AddListener(StartMatch);
         if (backButton != null) backButton.onClick.AddListener(Back);
+        KeyHintText.Set(transform.root.Find("Keys"), "十字キー：選ぶ　　A：決定　　B：戻る", "← → ↑ ↓：選ぶ　　Enter：決定　　Esc：戻る");
         Refresh();
     }
 

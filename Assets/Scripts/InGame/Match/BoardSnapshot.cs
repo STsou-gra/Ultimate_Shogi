@@ -249,6 +249,8 @@ public class BoardSnapshot
     public bool oldMoonSpin;
     // 討伐任務の敵の巨人型の駒が、魔法でも HP 1 しか減らない決まりか（MatchPolicy.OldGiantDamage。版 16 までの棋譜）
     public bool oldGiantDamage;
+    // 天空要塞の第 3 階層が、「工」の字の床と巨天使 1 体の決まりか（MatchPolicy.OldSkyFloor3。版 19 までの棋譜）
+    public bool oldSkyFloor3;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);
@@ -312,11 +314,11 @@ public class BoardSnapshot
     // BoardSimulator が 1 つの行動の中で積んで処理し、空にする（JSON・写しには入れない）
     [System.NonSerialized] public List<SnapshotPiece[]> counters;
 
-    // 討伐任務：今の必殺技・魔法のボスへのダメージの種類と、もう当てたか（1 回の効果につき 1 回だけ。Prototype の ctx.source・ctx.bossHit）。
+    // 討伐任務：今の必殺技・魔法のボスへのダメージの種類と、もう当てたか（1 回の効果につき 1 回だけ。巨天使は体ごと。番号のビット。Prototype の ctx.source・ctx.bossHit）。
     // BoardSimulator が 1 つの行動の中だけ使う（JSON・写しには入れない）
     [System.NonSerialized] public bool bossEffectActive;
     [System.NonSerialized] public BossHit bossEffectHit;
-    [System.NonSerialized] public bool bossEffectDone;
+    [System.NonSerialized] public int bossEffectDone;
     // ボスの動きの通知を集める先（テスト用。null なら集めない。JSON・写しには入れない）
     [System.NonSerialized] public List<BossEvent> bossEvents;
 
@@ -665,7 +667,7 @@ public class BoardSnapshot
         s.boss = boss != null ? boss.Clone() : new BossState();
         s.raid = raid != null ? raid.Clone() : new RaidState();
         s.bossEffectActive = false;
-        s.bossEffectDone = false;
+        s.bossEffectDone = 0;
         s.bossEvents = null;
         return s;
     }

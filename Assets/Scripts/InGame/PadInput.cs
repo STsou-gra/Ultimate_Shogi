@@ -11,8 +11,7 @@ using UnityEngine.InputSystem.Controls;
 //    （盤の 9×9 をカーソルで動きやすくする）
 //  ・パッドの番号（slot）：0 = 1 つ目につないだパッド、1 = 2 つ目 …。-1 はどのパッドでもよい
 //    （合戦将棋型の 2 人対戦は、先手が 0・後手が 1。1 人で遊ぶ画面は -1）
-//  ・画面の操作の案内は、いつも Xbox のコントローラーのボタンの名前で出す（AlwaysPadLabels・ShowPadLabels）。
-//    AlwaysPadLabels を false にすると、最後に触ったのがキーボード・マウスならキーの名前に戻す（もとの出し分け）
+//  ・画面の操作の案内を Xbox のコントローラー用にするか、キーボード用にするかは AlwaysPadLabels で決める（下の「案内の切り替え」）
 //
 // 毎フレームの頭で状態を更新する（PadInputUpdater。シーンをまたいで 1 つだけ置く）
 public static class PadInput
@@ -35,10 +34,11 @@ public static class PadInput
     static readonly Dictionary<int, DirState> dirStates = new Dictionary<int, DirState>();
     static int updatedFrame = -1;
 
-    // 画面の操作の案内を、いつも Xbox のコントローラーのボタンの名前で出すか（パッドをつないでいなくても、キーボードで操作しても）。
-    // trueならXboxコントローラー用の説明になる
-    // false なら、最後に触ったのがパッドのときだけボタンの名前にする(キーボード版の案内にする)
-    public static readonly bool AlwaysPadLabels = false;
+    // ★案内の切り替え（ゲーム全体。ここだけ変えればよい）
+    //   true  … いつも Xbox のコントローラー用の案内にする（Mac・コントローラーで遊んでもらうとき）
+    //   false … キーボード用の案内にする。最後に触ったのがコントローラーなら、コントローラー用に変わる（Web 版）
+    // 案内の文を新しく足すときは、KeyHintText か ShowPadLabels で両方の文を用意すること
+    public static readonly bool AlwaysPadLabels = true;
 
     // 画面のキーの案内をパッドのボタンの名前にするか（AlwaysPadLabels。そうでなければ、最後に触ったのがパッド。パッドが外れたら戻す）
     public static bool ShowPadLabels => AlwaysPadLabels || lastUsedPad;

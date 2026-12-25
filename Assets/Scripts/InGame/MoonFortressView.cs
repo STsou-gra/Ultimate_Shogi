@@ -457,10 +457,18 @@ public class MoonFortressView : MonoBehaviour
             cloudSr[i].transform.localScale = new Vector3(size * 1.7f, size * 0.75f, 1f);
             cloudSr[i].color = new Color(1f, 1f, 1f, 0.55f * Mathf.Clamp01(Mathf.Min(t, 1f - t) * 6f)); // 端では薄くして、盤の外にはみ出して見えないように
         }
-        if (!sky || m.airborne || !In(m.hover)) return;
-        Vector2 at = LocalOf(m.hover);
+        if (!sky || skyFort && m.skyFort != 3 || m.phase != 1) return;
+        if (m.oldFloor3) DrawPit(m, m.hover);
+        else foreach (MatchSquare c in SkyRules.Pits) DrawPit(m, c);
+    }
+
+    // 天空要塞の第 3 階層：巨天使の沸いてくる空（中央は c）が渦を巻いて光る
+    void DrawPit(MoonState m, MatchSquare c)
+    {
+        if (!In(c)) return;
+        Vector2 at = LocalOf(c);
         float left = m.spawnNext >= 0 ? Mathf.Clamp01(gameSystem.RealtimeSecUntil(m.spawnNext) / SkyRules.GiantWaitSec) : 0f;
-        for (int x = m.hover.x - 1; x <= m.hover.x + 1; x++) for (int y = m.hover.y - 1; y <= m.hover.y + 1; y++) Paint(new MatchSquare(x, y), SkyGold, 0.12f + 0.3f * (1f - left));
+        for (int x = c.x - 1; x <= c.x + 1; x++) for (int y = c.y - 1; y <= c.y + 1; y++) Paint(new MatchSquare(x, y), SkyGold, 0.12f + 0.3f * (1f - left));
         for (int i = 0; i < 3; i++)
         {
             float t = Mathf.Repeat(clock * 0.8f + i / 3f, 1f);
@@ -815,7 +823,7 @@ public class MoonFortressView : MonoBehaviour
     void DrawBody(BossState b, MoonState m, float pulse)
     {
         bool alive = !b.dormant && b.hp > 0;
-        Vector2 body = bossView != null ? (Vector2)bossView.BodyPosition : LocalOf(new MatchSquare(b.x + b.h / 2, b.y + b.w / 2));
+        Vector2 body = BodyPosition(b, m.bodyNo);
         bool shield = alive && m.barrierHp > 0;
         SetActive(barrier, shield);
         SetActive(barrierScan, shield);
@@ -836,8 +844,18 @@ public class MoonFortressView : MonoBehaviour
                 barrierText.text = $"バリア {m.barrierHp}";
             }
         }
-        if (!alive || b.ai == null) return;
+        if (m.bodyNo == 0) DrawAction(b, 0, pulse);
+        else for (int no = 1; no <= m.bodyMax; no++) DrawAction(b.ViewOf(no), no, pulse); // 巨天使は 1 体ずつ
+    }
 
+    // no 番の体（1 体だけのボスは 0）の絵の位置
+    Vector2 BodyPosition(BossState b, int no) => bossView != null ? (Vector2)bossView.BodyPositionOf(no) : LocalOf(new MatchSquare(b.x + b.h / 2, b.y + b.w / 2));
+
+    // no 番の体の、続く攻撃の範囲と槍衾
+    void DrawAction(BossState b, int no, float pulse)
+    {
+        if (b.dormant || b.hp <= 0 || b.ai == null) return;
+        Vector2 body = BodyPosition(b, no);
         BossAiState ai = b.ai;
         BossAttackDef atk = BossAttacks.ById(ai.attack);
         if (atk == null || !atk.IsMoon || ai.phase != BossAiState.Acting) return;
@@ -853,13 +871,14 @@ public class MoonFortressView : MonoBehaviour
         {
             Vector2 dir = new Vector2(b.facingY, b.facingX);
             if (dir.sqrMagnitude < 0.01f) dir = Vector2.down;
-            thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 3.5f);
+            if (no >= thrusts.Length) return;
+            float thrust = thrusts[no] = Mathf.MoveTowards(thrusts[no], 0f, Time.deltaTime * 3.5f);
             float size = b.w == 1 ? 1.15f : 2.6f, rest = b.w == 1 ? 0.1f : 0.8f; // 3×3 の体は、体の前に大きく並べる
             spears.Put(body + dir.normalized * (rest + 0.9f * thrust), size, size, AngleOf(dir) - 90f, skyFort ? Color.white : new Color(0.75f, 1f, 0.96f, 1f));
         }
     }
 
-    private float thrust; // 槍衾を突き出している度合い（1 = 突いた瞬間）
+    private readonly float[] thrusts = new float[SkyRules.Pits.Length + 1]; // 槍衾を突き出している度合い（1 = 突いた瞬間）。体の番号ごと
 
     // めった斬り：範囲を赤く光らせ続け、マスごとに斬撃の線が次々に走る
     void DrawFlurry(BossAiState ai)
@@ -1104,7 +1123,7 @@ public class MoonFortressView : MonoBehaviour
             }
             case "moonPhalanx":
             case "skyPhalanx":
-                thrust = 1f;
+                if (e.Body < thrusts.Length) thrusts[e.Body] = 1f;
                 foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), Theme, 0.7f, 5);
                 break;
             case "moonBash":

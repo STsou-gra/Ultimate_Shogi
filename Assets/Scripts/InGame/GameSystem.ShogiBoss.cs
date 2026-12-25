@@ -60,7 +60,8 @@ public partial class GameSystem
     }
 
     // ------------------------------------------------------------
-    //  EX-HARD の援軍（GameModeDef.KishiReinforceEvery。決まりは BoardSimulator.Kishi.cs と同じものを使う）
+    //  EX-HARD の援軍（GameModeDef.KishiReinforceEvery。決まりは BoardSimulator.Kishi.cs と同じものを使う）。
+    //  画面に出す言葉は「持ち駒」（2026-12-26。コードの中では、ふつうの持ち駒と区別するため援軍のまま）
     // ------------------------------------------------------------
 
     private PieceType? reinforcePiece; // 棋士がこの手番に打つ援軍の駒（なければ null）
@@ -86,9 +87,9 @@ public partial class GameSystem
         GiveHandPiece(side, type.Value);
         reinforcePiece = type.Value;
         hasExtraTurn = true; // 援軍を打ったあとも手番が続く（2回行動と同じ）
-        turnNotice = $"棋士の援軍！ {PieceNames.Full(type.Value)}を 1 枚打ってから指してきます";
+        turnNotice = $"棋士の持ち駒！ {PieceNames.Full(type.Value)}を打ってくる";
         Debug.Log($"[棋士] 援軍：{PieceNames.Full(type.Value)}（第{match.Turn.TurnNumber}ターン）");
-        if (basicMoveFx != null) basicMoveFx.Reinforcement($"棋士の援軍：{PieceNames.Full(type.Value)}");
+        if (basicMoveFx != null) basicMoveFx.Reinforcement($"棋士の持ち駒：{PieceNames.Full(type.Value)}");
     }
 
     // 援軍を打つ前に me ができない行動の理由（できるなら null）

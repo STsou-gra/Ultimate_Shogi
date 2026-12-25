@@ -102,6 +102,8 @@ public partial class BossView : MonoBehaviour
     }
     private readonly List<Popup> popups = new List<Popup>();
 
+    private float animTime;                   // 体の揺れ・呼吸・点滅の時計（実時間。登場演出を止めている間は進まない）
+
     // HUD
     private float nextHudRefresh;
 
@@ -131,7 +133,7 @@ public partial class BossView : MonoBehaviour
             GameObject obj = GameObject.Find("BoardImage");
             if (obj != null) boardImage = obj.GetComponent<SpriteRenderer>();
         }
-        canvas.gameObject.SetActive(false);
+        if (canvas != null) canvas.gameObject.SetActive(false);
         if (gameSystem != null) gameSystem.BossEventRaised += OnBossEvent;
     }
 
@@ -200,8 +202,8 @@ public partial class BossView : MonoBehaviour
 
     void Update()
     {
-        BossState b = gameSystem != null ? gameSystem.Boss : null;
-        if (b == null || !b.active)
+        BossState boss = gameSystem != null ? gameSystem.Boss : null;
+        if (boss == null || !boss.active || (IsExtra && boss.moon.bodyMax < extraNo))
         {
             if (root != null) root.gameObject.SetActive(false);
             if (canvas != null) canvas.gameObject.SetActive(false);
@@ -210,26 +212,31 @@ public partial class BossView : MonoBehaviour
         if (root == null) Build();
         if (root == null) return;
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
-        if (!canvas.gameObject.activeSelf) canvas.gameObject.SetActive(true);
+        if (canvas != null && !canvas.gameObject.activeSelf) canvas.gameObject.SetActive(true);
+        if (!IsExtra) AddExtraViews(boss.moon.bodyMax);
+        BossState b = Shown; // この見た目が受け持つ体
 
-        float dt = Time.unscaledDeltaTime;
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
-        int now = gameSystem.Match != null && gameSystem.Match.Clock != null ? gameSystem.Match.Clock.Time : 0;
+        float dt = gameSystem.IsOpeningHeld ? 0f : Time.unscaledDeltaTime; // 登場演出を一時停止している間は、体の揺れ・呼吸も止める
+        animTime += dt;
+        float pulse = 0.5f + 0.5f * Mathf.Sin(animTime * 7f);
         BossAiState ai = b.ai ?? new BossAiState();
-        int secLeft = Mathf.Max(0, Mathf.CeilToInt(MatchPolicy.TicksToSec(ai.until - now) - 1e-4f));
 
         UpdateBoss(b, ai, dt, pulse);
         UpdateCells(b, ai, pulse, dt);
         UpdateStepArrow(b, ai);
-        UpdateMinionArrows();
         UpdateBreath(b, ai);
-        UpdateAims(b, ai, pulse, dt);
         UpdatePopups(dt);
+        if (IsExtra) return; // 手下・照準・ボスのパネルは、もとの見た目だけが受け持つ
+        UpdateMinionArrows();
+        UpdateAims(b, ai, pulse, dt);
 
         if (Time.unscaledTime >= nextHudRefresh)
         {
             nextHudRefresh = Time.unscaledTime + 0.1f;
-            RefreshHud(b, ai, secLeft);
+            BossState hud = HudBody(boss);
+            BossAiState hudAi = hud.ai ?? new BossAiState();
+            int now = gameSystem.Match != null && gameSystem.Match.Clock != null ? gameSystem.Match.Clock.Time : 0;
+            RefreshHud(hud, hudAi, Mathf.Max(0, Mathf.CeilToInt(MatchPolicy.TicksToSec(hudAi.until - now) - 1e-4f)));
         }
         UpdateKingHit(dt);
     }
@@ -253,7 +260,7 @@ public partial class BossView : MonoBehaviour
         flashTime = Mathf.Max(0f, flashTime - dt);
         swingTime = Mathf.Max(0f, swingTime - dt);
         Vector3 shake = shakeTime > 0f
-            ? new Vector3(Mathf.Sin(Time.unscaledTime * 90f), Mathf.Cos(Time.unscaledTime * 70f), 0f) * 0.06f * (shakeTime / 0.3f)
+            ? new Vector3(Mathf.Sin(animTime * 90f), Mathf.Cos(animTime * 70f), 0f) * 0.06f * (shakeTime / 0.3f)
             : Vector3.zero;
 
         bool alive = b.hp > 0 && !b.dormant;
@@ -268,8 +275,8 @@ public partial class BossView : MonoBehaviour
             shake = new Vector3(Mathf.Sin(Time.time * 95f), Mathf.Cos(Time.time * 77f), 0f) * (0.05f + 0.1f * k);
         }
         // 要塞の第 1〜4 階層：大魔王は眠っていて盤にいない（絵を出さない）
-        bossSr.enabled = !b.dormant && !flying;
-        clubSr.enabled = !b.dormant && !flying && HasWeapon(b);
+        bossSr.enabled = !b.dormant && !flying && !introHidden;
+        clubSr.enabled = bossSr.enabled && HasWeapon(b);
         if (shownBossId != b.id)
         {
             // ボスごとの絵（赤鬼王・大将軍）と向きの印（金棒・大剣）
@@ -280,8 +287,10 @@ public partial class BossView : MonoBehaviour
         }
         Vector3 body = bossPos + LiftOffset() + shake;
         bossSr.transform.localPosition = body;
-        float breathe = 1f + 0.015f * Mathf.Sin(Time.unscaledTime * 2.2f);
+        float breathe = 1f + 0.015f * Mathf.Sin(animTime * 2.2f);
         if (dying) breathe = 1f + 0.1f * (deathTime / DeathBlastAt);
+        if (b.id == BossDefs.SkyGiant.Id) breathe *= GiantScale;
+        breathe *= UpdateRoar(Time.deltaTime); // 登場演出の雄たけび（BossView.Intro.cs）
         bossSr.transform.localScale = new Vector3(b.w / 3f * BossPieceScale * breathe, b.h / 3f * BossPieceScale * breathe, 1f);
 
         // 色：ダメージで白く光る・範囲を出さない予告（暴れ回り）と行動中は赤く光る・倒れたら消えていく
@@ -293,9 +302,9 @@ public partial class BossView : MonoBehaviour
         if (guarding)
         {
             guardSr.transform.localPosition = bossPos + new Vector3(0f, 0f, -0.03f);
-            float gs = 1f + 0.03f * Mathf.Sin(Time.unscaledTime * 6f);
+            float gs = 1f + 0.03f * Mathf.Sin(animTime * 6f);
             guardSr.transform.localScale = new Vector3(b.w / 3f * gs, b.h / 3f * gs, 1f);
-            guardSr.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * 1.5f) * 4f);
+            guardSr.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(animTime * 1.5f) * 4f);
             Color gc = GuardColor;
             gc.a = 0.7f + 0.25f * pulse;
             guardSr.color = gc;
@@ -320,11 +329,11 @@ public partial class BossView : MonoBehaviour
         if (dir.sqrMagnitude < 0.01f) dir = Vector2.down;
         dir.Normalize();
         float baseAngle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-        float swing = swingTime > 0f ? Mathf.Lerp(-80f, 80f, 1f - swingTime / 0.3f) : -35f + 6f * Mathf.Sin(Time.unscaledTime * 2.2f);
+        float swing = swingTime > 0f ? Mathf.Lerp(-80f, 80f, 1f - swingTime / 0.3f) : -35f + 6f * Mathf.Sin(animTime * 2.2f);
         Vector2 side = new Vector2(-dir.y, dir.x);
         Vector3 hand = body + (Vector3)(dir * (b.h * 0.5f - 0.35f)) + (Vector3)(side * (b.w * 0.5f - 0.3f)) + new Vector3(0f, 0f, -0.01f);
         UpdateWeapon(b, ai, alive, body, hand, baseAngle + swing, alpha);
-        UpdateAura(b, ai, body, alive, dying, alpha);
+        UpdateAura(b, ai, body, alive && !introHidden, dying, alpha);
     }
 
     // 予告の範囲（赤）・暴れ回りの次の 1 歩（橙）・攻撃が当たった瞬間（白っぽく光る）
@@ -346,7 +355,7 @@ public partial class BossView : MonoBehaviour
         if (alive && !beam && IsBreathing(ai) && ai.cells != null)
         {
             // 炎の息：吐いている間は範囲じゅうに当たり判定があるので、濃い炎の色で光らせ続ける
-            foreach (MatchSquare c in ai.cells) Paint(c, BreathColor, 0.6f + 0.15f * Mathf.Sin(Time.unscaledTime * 13f + c.x * 1.7f + c.y * 2.3f));
+            foreach (MatchSquare c in ai.cells) Paint(c, BreathColor, 0.6f + 0.15f * Mathf.Sin(animTime * 13f + c.x * 1.7f + c.y * 2.3f));
         }
         if (alive && ai.phase == BossAiState.Acting && ai.hasNext)
         {
@@ -355,7 +364,7 @@ public partial class BossView : MonoBehaviour
                 for (int dy = 0; dy < b.w; dy++)
                 {
                     MatchSquare c = new MatchSquare(ai.next.x + dx, ai.next.y + dy);
-                    if (!b.Covers(c.x, c.y)) Paint(c, StepColor, 0.3f + 0.3f * pulse);
+                    if (!b.CoversOwn(c.x, c.y)) Paint(c, StepColor, 0.3f + 0.3f * pulse);
                 }
             }
         }
@@ -398,20 +407,20 @@ public partial class BossView : MonoBehaviour
     static bool IsMoonBody(BossState b) => b != null && b.Def != null && b.Def.IsMoonBody;
 
     // ボスの絵を描いている位置（盤のローカル座標。浮いているぶんも含む。MoonFortressView のバリア・槍衾用）
-    public Vector3 BodyPosition => bossPos + LiftOffset();
+    Vector3 BodyPosition => bossPos + LiftOffset();
 
     // 攻撃・手下の名前を、ボスの難易度の呼び名に直す（黄鬼王なら「小赤鬼号令」→「小黄鬼号令」）
     static string TextOf(BossState b, string text) => b != null && b.Def != null ? b.Def.TextOf(text) : text;
 
-    // このフレームに (x, y) を予告・攻撃の色で光らせているか（要塞の舞台の床は、光らせるマスを空ける。FortressView）
-    public bool IsCellLit(int x, int y)
+    // このフレームに (x, y) を予告・攻撃の色で光らせているか
+    bool IsOwnCellLit(int x, int y)
     {
         SpriteRenderer sr = cellSr[GameHelper.CalcPanelNum(x, y)];
         return sr != null && sr.gameObject.activeSelf;
     }
 
-    // (x, y) の光が、攻撃のあとの消えかけか（月面要塞は、ここで床を戻す。光が消えきるまで床を外していると、下の盤が一瞬見えるので）
-    public bool IsCellFading(int x, int y)
+    // (x, y) の光が、攻撃のあとの消えかけか
+    bool IsOwnCellFading(int x, int y)
     {
         Color c = cellSr[GameHelper.CalcPanelNum(x, y)].color;
         return c.a < 0.6f && c.r == FlashColor.r && c.g == FlashColor.g && c.b == FlashColor.b;
@@ -479,9 +488,9 @@ public partial class BossView : MonoBehaviour
         sr.gameObject.SetActive(true);
         Vector2 at = GameHelper.CalcPanelLocation(cell.x, cell.y);
         sr.transform.localPosition = new Vector3(at.x, at.y, -0.15f);
-        float s = locked ? size : size * (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 8f + index));
+        float s = locked ? size : size * (1f + 0.08f * Mathf.Sin(animTime * 8f + index));
         sr.transform.localScale = new Vector3(s, s, 1f);
-        sr.transform.localRotation = Quaternion.Euler(0f, 0f, locked ? 0f : Time.unscaledTime * 40f % 360f);
+        sr.transform.localRotation = Quaternion.Euler(0f, 0f, locked ? 0f : animTime * 40f % 360f);
         Color c = locked ? AimLockColor : AimTrackColor;
         c.a = locked ? 1f : 0.7f + 0.3f * pulse;
         sr.color = c;
@@ -543,7 +552,7 @@ public partial class BossView : MonoBehaviour
     void OnBossEvent(BossEvent e)
     {
         if (root == null) Build();
-        if (root == null) return;
+        if (root == null || !IsMine(e)) return;
         switch (e.Type)
         {
             case BossEventType.Damaged when e.Source.kind == BossHitKind.Magic && e.Source.magic == RaidRules.BlackHoleId:
@@ -562,19 +571,19 @@ public partial class BossView : MonoBehaviour
                 shakeTime = 0.3f;
                 flashTime = 0.25f;
                 AddPopup($"-{e.Amount}", e.At, new Color(1f, 0.95f, 0.4f, 1f), e.Source.skyfall ? 10f : 7f);
-                if (e.Source.skyfall) OnSkyfallHit(gameSystem.Boss);
+                if (e.Source.skyfall) OnSkyfallHit(Shown);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.Attack:
                 attackFlashTime = 0.3f;
                 attackFlashCells = e.Cells;
-                OnBossAttack(gameSystem.Boss, e);
+                OnBossAttack(Shown, e);
                 break;
             case BossEventType.Step:
-                OnBossStep(gameSystem.Boss, e);
+                OnBossStep(Shown, e);
                 break;
             case BossEventType.Deployed:
-                OnBossDeployed(gameSystem.Boss, e);
+                OnBossDeployed(Shown, e);
                 break;
             case BossEventType.KingHit:
                 AddPopup("-1", e.At, new Color(1f, 0.4f, 0.4f, 1f), 6f);
@@ -595,14 +604,14 @@ public partial class BossView : MonoBehaviour
                 if (e.Source.magic != RaidRules.BlackHoleId) HitSpark(e.At, new Color(0.6f, 0.9f, 1f, 1f));
                 break;
             case BossEventType.GuardStart:
-                OnBossGuard(gameSystem.Boss);
+                OnBossGuard(Shown);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.WingLost:
                 AddPopup("翼を失った！", e.At, new Color(1f, 0.5f, 0.5f, 1f), 4.5f);
                 break;
             case BossEventType.BreathStart:
-                OnBreathStart(gameSystem.Boss, e);
+                OnBreathStart(Shown, e);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.BreathEnd:
@@ -625,7 +634,7 @@ public partial class BossView : MonoBehaviour
                 break;
             }
             case BossEventType.Defeated:
-                StartDeathBlast(gameSystem.Boss);
+                StartDeathBlast(Shown);
                 break;
             case BossEventType.FloorStart:
                 // 要塞：新しい階層。今の階層はボスのパネルに出す
@@ -834,27 +843,18 @@ public partial class BossView : MonoBehaviour
         bool someMagic = r.floor >= FortressRules.MagicFloor;
         sb.Append("<color=#B0B0BC>使える力：</color>持ち駒 ").Append(Mark(true))
           .Append("　錬成 ").Append(Mark(forge))
-          .Append("　魔法 ").Append(Mark(someMagic)).Append(someMagic && r.floor < FortressRules.BossFloor ? "（剣・ワープ）" : "").Append('\n');
-        sb.Append("<color=#B0B0BC>持ち駒は、錬成メニューから無料で置ける</color>");
+          .Append("　魔法 ").Append(Mark(someMagic)).Append('\n');
+        sb.Append("<color=#B0B0BC>持ち駒は、錬成メニューから置ける</color>");
         listText.text = sb.ToString();
         return true;
     }
 
-    // 月面要塞・天空要塞の第 1〜4 階層の使える力（敵の攻撃の説明は出さない）
+    // 月面要塞・天空要塞の第 1〜4 階層：魔法・錬成は初めからすべて使えるので、出口が開いたときの回復アイテムのことだけを出す
     void AppendMoonHelp(StringBuilder sb, RaidState r)
     {
         const string Gray = "<color=#B0B0BC>", End = "</color>";
-        if (gameSystem.Boss.Def != null && gameSystem.Boss.Def.IsSkyFort)
-        {
-            sb.Append(Gray).Append("使える力：").Append(End).Append("魔法・錬成・持ち駒 <color=#69F0AE>すべて ○</color>\n");
-            return;
-        }
-        if (FortressRules.ExitOpen(r))
-        {
-            sb.Append(Gray).Append("出口の右の <color=#69F0AE>回復アイテム</color>：王将の HP が全回復し、超常魔法をもう一度使える").Append(End);
-            return;
-        }
-        sb.Append(Gray).Append("使える力：").Append(End).Append("魔法・錬成・持ち駒 <color=#69F0AE>すべて ○</color>\n");
+        if (gameSystem.Boss.Def != null && gameSystem.Boss.Def.IsSkyFort) return;
+        if (FortressRules.ExitOpen(r)) sb.Append(Gray).Append("<color=#69F0AE>回復アイテム</color>：HP が全回復し、超常魔法をもう一度使える").Append(End);
     }
 
     // 自由練習の「だれもいない」：ボスのパネルには、相手がいないことと王将の HP だけを出す
@@ -928,7 +928,7 @@ public partial class BossView : MonoBehaviour
         if (kingHitTime <= 0f) return;
         kingHitTime = Mathf.Max(0f, kingHitTime - dt);
         float k = kingHitTime / KingHitDuration;
-        rt.anchoredPosition = kingBarPos + new Vector2(Mathf.Sin(Time.unscaledTime * 80f), Mathf.Cos(Time.unscaledTime * 65f) * 0.5f) * 6f * k;
+        rt.anchoredPosition = kingBarPos + new Vector2(Mathf.Sin(animTime * 80f), Mathf.Cos(animTime * 65f) * 0.5f) * 6f * k;
         if (kingHpFill != null) kingHpFill.color = Color.Lerp(kingFillColor, Color.white, k);
         if (kingHitTime <= 0f) rt.anchoredPosition = kingBarPos;
     }
@@ -957,7 +957,7 @@ public partial class BossView : MonoBehaviour
             hudEndless = endless;
             hudHp = b.hp;
             hudMaxHp = b.maxHp;
-            hpText.text = endless ? "HP 無限（トレーニング）" : $"HP {Mathf.Max(0, b.hp)} / {b.maxHp}";
+            hpText.text = endless ? "HP 無限（トレーニング）" : $"HP {Mathf.Max(0, b.hp)} / {b.maxHp}{(gameSystem.Boss.moon.bodyNo > 0 ? $"（残り {gameSystem.Boss.BodiesAlive} 体）" : "")}";
             float rate = b.maxHp > 0 ? Mathf.Clamp01((float)b.hp / b.maxHp) : 0f;
             hpFill.rectTransform.anchorMax = new Vector2(rate, 1f);
             hpFill.rectTransform.offsetMax = new Vector2(-2f, -2f);

@@ -1,5 +1,5 @@
 // 天空要塞（要塞の HARD。BossDefs.YousaiHard・Match/SkyFortressEngine.cs）のテスト。
-//  ・階層：中央の 3×3 の床と天使駒 10 体 ／ 「田」の字の床と狙撃手型 4 体・戦士型 10 体 ／ 「工」の字の床と飛車型・角行型・巨天使 ／ 番人 ／ 天空王
+//  ・階層：中央の 3×3 の床と天使駒 10 体 ／ 「田」の字の床と狙撃手型 4 体・戦士型 10 体 ／ 「王」の字の床と飛車型・角行型・巨天使 4 体 ／ 番人 ／ 天空王
 //  ・攻撃の間隔と速さ・照準が止まる時刻・めった斬りで翼を失う・飛んでいる間は無敵
 //  ・古い棋譜（版 17 まで）の天空要塞は、要塞と同じ仕組みのまま
 // 座標は Unity のまま（x = 段：九段 = 0、y = 9 − 筋）。5一 = (8, 4)・5五 = (4, 4)
@@ -17,6 +17,8 @@ static partial class SnapshotSuite
         TestSkyFloor1();
         TestSkyFloor2();
         TestSkyFloor3();
+        TestSkyGiants();
+        TestSkyOldFloor3();
         TestSkyFlurry();
         TestSkyBodies();
         TestSkyKing();
@@ -107,7 +109,7 @@ static partial class SnapshotSuite
             // 画面の向き（上が一段）。# が床
             new[] { ".........", ".........", ".........", "...###...", "...###...", "...###...", ".........", ".........", "........." },
             new[] { "#########", "#...#...#", "#.#.#.#.#", "#...#...#", "#########", "#...#...#", "#.#.#.#.#", "#...#...#", "#########" },
-            new[] { "#########", "#########", "#########", "...###...", "...###...", "...###...", "#########", "#########", "#########" },
+            new[] { "#########", "...###...", "...###...", "...###...", "#########", "...###...", "...###...", "...###...", "#########" },
             new[] { "#########", ".#######.", ".#######.", ".#######.", ".#######.", ".#######.", ".#######.", ".#######.", "#########" },
             new[] { "#########", "#########", "#########", "#########", "#########", "#########", "#########", "#########", "#########" },
         };
@@ -226,15 +228,127 @@ static partial class SnapshotSuite
         SnapshotPiece king = KingOf(s);
         s.MovePiece(king, 4, 4);
         SkyRun(s, 5f, () => !s.boss.dormant);
-        Check(s.boss.id == BossDefs.SkyGiant.Id && s.boss.hp == 10 && s.raid.switches == 1 && BossEngine<SnapshotPiece>.BossCells(s.boss).All(c => s.boss.IsSky(c.x, c.y)), "第 3 階層: 全滅させると、巨天使が空のマスから沸いてくる");
+        List<MatchSquare> cells = BossEngine<SnapshotPiece>.AllBossCells(s.boss);
+        Check(s.boss.id == BossDefs.SkyGiant.Id && s.boss.BodiesAlive == 4 && s.boss.TotalHp == 40 && s.boss.TotalMaxHp == 40 && s.raid.switches == 2, "第 3 階層: 全滅させると、巨天使が 4 体（HP 10 ずつ）沸いてくる");
+        Check(cells.Distinct().Count() == 36 && cells.All(c => s.boss.IsSky(c.x, c.y) && s.BossAt(c.x, c.y)), "第 3 階層: 4 つの空（3×3）から 1 体ずつ");
+        Check(FortressRules.Objective(s.raid, SKY).Contains("0 / 4"), "第 3 階層: 目標に、倒した数が出る");
         SkyRun(s, 60f);
         Check(!s.gameOver && !s.raid.gateOpen, "第 3 階層: 巨天使と戦い続けられる");
-        BossEngine<SnapshotPiece>.HitCells(Host(s), new List<MatchSquare>(), "skySword");
-        s.boss.ai = new BossAiState { until = Never };
-        BossEngine<SnapshotPiece>.Damage(Host(s), BossHit.OfMagic("Cannon"), At(KingOf(s)));
-        BossEngine<SnapshotPiece>.Damage(Host(s), BossHit.OfMagic("Cannon"), At(KingOf(s)));
+        for (int n = 1; n <= 4; n++)
+        {
+            int no = s.boss.moon.bodyNo;
+            for (int i = 0; i < 60 && s.boss.IndexOfBody(no) != BossState.NoBody && s.boss.ViewOf(no).hp > 0; i++)
+            {
+                BossState v = s.boss.ViewOf(no);
+                BossEngine<SnapshotPiece>.Damage(Host(s), BossHit.OfMagic("Cannon"), new MatchSquare(v.x + 1, v.y + 1));
+                SkyRun(s, 0.5f); // 盾を構えている間は当たらないので、少しずつ進める
+            }
+            SkyRun(s, 0.1f);
+            Check(s.raid.gateOpen == (n == 4) && s.boss.dormant == (n == 4), $"第 3 階層: {n} 体目を倒した（残り {s.boss.BodiesAlive} 体）");
+            if (n < 4) Check(s.boss.BodiesAlive == 4 - n && s.raid.floorKills == n && s.boss.IndexOfBody(no) == BossState.NoBody, $"第 3 階層: {n} 体倒しても、ほかの巨天使は残る");
+        }
+        Check(!s.gameOver, "第 3 階層: 巨天使を全部倒すと出口が開く（討伐成功にはならない）");
+    }
+
+    // 第 3 階層で巨天使が 4 体沸いたところ
+    static BoardSnapshot SkyGiantsAt(int kx, int ky, uint seed = 7)
+    {
+        BoardSnapshot s = RaidSAt(3, seed);
+        s.boss.moon.shots.Clear();
+        SkyClear(s);
+        s.boss.moon.phase = 1;
+        s.boss.moon.spawnNext = s.clockTime;
+        s.MovePiece(KingOf(s), kx, ky);
         BoardSimulator.Advance(s, 2);
-        Check(!s.gameOver && s.raid.gateOpen, $"第 3 階層: 巨天使を倒すと出口が開く（HP {s.boss.hp}）");
+        return s;
+    }
+
+    static List<BossState> Giants(BoardSnapshot s) => Enumerable.Range(1, 4).Select(no => s.boss.ViewOf(no)).Where(b => b.hp > 0).ToList();
+
+    // 巨天使 4 体：重ならない・攻撃の始まりがずれる・当たったマスの体だけ HP が減る・まとめて倒せる・局面の往復
+    static void TestSkyGiants()
+    {
+        int stuck = 0, all = 0;
+        for (uint seed = 1; seed <= 6; seed++)
+        {
+            BoardSnapshot s = SkyGiantsAt(4, 4, seed);
+            Check(s.boss.BodiesAlive == 4, "巨天使: 4 体");
+            List<int> begins = new List<int>();
+            HashSet<int> bodies = new HashSet<int>();
+            HashSet<string> used = new HashSet<string>();
+            for (int i = 0; i < T(90f); i++)
+            {
+                foreach (BossEvent e in SkyRun(s, 0.05f))
+                {
+                    if (e.Type != BossEventType.Telegraph) continue;
+                    used.Add(e.Attack);
+                    bodies.Add(e.Body);
+                    begins.Add(e.Until);
+                }
+                List<BossState> g = Giants(s);
+                List<MatchSquare> cells = g.SelectMany(b => BossEngine<SnapshotPiece>.BossCells(b)).ToList();
+                if (g.Count != 4 || cells.Distinct().Count() != 36 || cells.Any(c => !BoardCells.InBounds(c.x, c.y) || s.At(c.x, c.y) != null)) Check(false, $"巨天使: 体どうし・駒と重ならない（シード {seed}・{i} tick）");
+                all++;
+                if (!BoardSimulator.LegalActions(s, P1).Any(a => a.type == MatchActionType.Move)) stuck++;
+            }
+            Check(bodies.SetEquals(new[] { 1, 2, 3, 4 }), $"巨天使: 4 体とも攻撃する（{string.Join("・", bodies)}）");
+            Check(begins.Zip(begins.Skip(1), (a, b) => b - a).All(d => d >= T(SkyRules.GiantApartSec)), $"巨天使: 攻撃の狙い始めが重ならない（{string.Join("・", begins.Zip(begins.Skip(1), (a, b) => b - a).Distinct().OrderBy(d => d).Take(4))} tick）");
+            Check(used.Count >= 5, $"巨天使: いろいろな攻撃を使う（{string.Join("・", used)}）");
+        }
+        Check(stuck < all / 20, $"巨天使: 王将が囲まれて動けなくなることは、ほとんどない（{stuck} / {all}）");
+
+        // 当たったマスの体だけ
+        BoardSnapshot d = SkyGiantsAt(0, 4);
+        MatchSquare at = new MatchSquare(SkyRules.Pits[3].x, SkyRules.Pits[3].y);
+        Check(d.boss.BodyNoAt(at.x, at.y) == 4 && d.boss.BodyNoAt(4, 4) == -1, "巨天使: マスから体の番号を引く");
+        d.bossEvents = new List<BossEvent>();
+        int dealt = BossEngine<SnapshotPiece>.Damage(Host(d), BossHit.Snipe, at);
+        Check(dealt > 0 && d.boss.ViewOf(4).hp == 10 - dealt && d.boss.hp == 10 && d.boss.TotalHp == 40 - dealt && d.boss.moon.bodyNo == 1, "巨天使: 当たった体だけ HP が減る");
+        Check(d.bossEvents.Any(e => e.Type == BossEventType.Damaged && e.Body == 4), "巨天使: どの体が受けたかを通知する");
+        Check(BossEngine<SnapshotPiece>.Damage(Host(d), BossHit.Snipe, new MatchSquare(4, 4)) == 0 && d.boss.TotalHp == 40 - dealt, "巨天使: だれもいないマスでは当たらない");
+        Check(d.boss.DistanceTo(0, 4) == 2 && d.boss.DistanceTo(4, 4) == 2 && d.boss.DistanceTo(2, 1) == 0, "巨天使: いちばん近い体までの距離");
+
+        // いまの体が倒れたら、残っている体に替わる。4 体同時に倒しても、出口が 1 回だけ開く
+        BoardSnapshot k = SkyGiantsAt(0, 4);
+        for (int i = 0; i < 9 && k.boss.IndexOfBody(1) == BossState.MainBody; i++) BossEngine<SnapshotPiece>.Damage(Host(k), BossHit.OfMagic("Cannon"), new MatchSquare(6, 1));
+        Check(k.boss.hp == 10 && k.boss.IsAlive && k.boss.BodiesAlive == 3 && !k.BossAt(6, 1) && k.BossAt(6, 7), "巨天使: いまの体が倒れたら、残っている体に替わる");
+        foreach (MatchSquare c in SkyRules.Pits) for (int i = 0; i < 9; i++) BossEngine<SnapshotPiece>.Damage(Host(k), BossHit.OfMagic("Cannon"), c);
+        Check(k.boss.BodiesAlive == 0 && !k.boss.IsAlive && BoardSimulator.RaidOutcomeOf(k) == RaidOutcome.None, "巨天使: 全部倒しても討伐成功にはならない");
+        k.bossEvents = new List<BossEvent>();
+        BoardSimulator.Advance(k, 2);
+        Check(k.raid.gateOpen && k.boss.dormant && k.boss.moon.bodies.Count == 0 && k.boss.moon.bodyNo == 0 && k.bossEvents.Count(e => e.Type == BossEventType.FloorOpen) == 1 && k.bossEvents.Count(e => e.Type == BossEventType.MoonBodyDown) == 4, "巨天使: 4 体を同じ時に倒しても、出口が 1 回だけ開く");
+
+        // 局面の往復・複製・ハッシュ
+        BoardSnapshot j = SkyGiantsAt(4, 4, 3);
+        SkyRun(j, 8f);
+        BoardSnapshot back = BoardSnapshot.FromJson(j.ToJson());
+        Check(back.Diff(j, true).Count == 0 && MoonHash(back) == MoonHash(j) && MoonHash(j).Contains(" G"), "巨天使: 局面を往復できる・ハッシュに入る");
+        BoardSnapshot copy = j.Clone();
+        BossEngine<SnapshotPiece>.Damage(Host(copy), BossHit.Snipe, new MatchSquare(copy.boss.moon.bodies[0].x, copy.boss.moon.bodies[0].y));
+        copy.boss.moon.bodies[0].hp = 1;
+        Check(MoonHash(copy) != MoonHash(j) && Giants(j).All(b => b.hp == 10), "巨天使: 複製した局面は別々");
+        SkyRun(back, 10f);
+        SkyRun(j, 10f);
+        Check(MoonHash(back) == MoonHash(j), "巨天使: 往復した局面も同じように進む");
+    }
+
+    // 版 19 までの棋譜：第 3 階層は「工」の字の床と巨天使 1 体
+    static void TestSkyOldFloor3()
+    {
+        BoardSnapshot s = RaidS(1);
+        s.oldSkyFloor3 = true;
+        MoonEngine<SnapshotPiece>.EnterFloor(Host(s), 3);
+        string[] got = Enumerable.Range(0, 9).Select(i => string.Concat(Enumerable.Range(0, 9).Select(y => s.boss.IsSky(8 - i, y) ? "." : "#"))).ToArray();
+        Check(string.Join("", got) == "######### ######### ######### ...###... ...###... ...###... ######### ######### #########".Replace(" ", ""), "棋譜: 版 19 までの第 3 階層は「工」の字の床");
+        BoardSimulator.Advance(s, T(2f));
+        Check(OfType(s, PieceType.SkyHisha).Any(p => p.x == 5 && p.y == 0) && OfType(s, PieceType.SkyKaku).Any(p => p.x == 3 && p.y == 1), "棋譜: 版 19 までの飛車型・角行型の位置");
+        SkyClear(s);
+        SkyRun(s, 5f, () => !s.boss.dormant);
+        Check(s.boss.id == BossDefs.SkyGiant.Id && s.boss.BodiesAlive == 1 && s.boss.moon.bodyNo == 0 && s.boss.x == 3 && s.raid.switches == 1 && FortressRules.Objective(s.raid, SKY) == "巨天使を倒せ！", "棋譜: 版 19 までは巨天使 1 体");
+        s.boss.ai = new BossAiState { until = Never };
+        for (int i = 0; i < 9 && s.boss.hp > 0; i++) BossEngine<SnapshotPiece>.Damage(Host(s), BossHit.OfMagic("Cannon"), new MatchSquare(s.boss.x, s.boss.y));
+        BoardSimulator.Advance(s, 2);
+        Check(s.raid.gateOpen, "棋譜: 版 19 までは、1 体倒すと出口が開く");
     }
 
     // 巨天使を (x, y) に置いて、攻撃 id を始めさせる
@@ -246,9 +360,9 @@ static partial class SnapshotSuite
         if (floor == 3)
         {
             s.boss.moon.phase = 1;
-            s.boss.moon.hover = SkyRules.Pits[0];
             s.boss.moon.spawnNext = s.clockTime;
             BoardSimulator.Advance(s, 2);
+            s.boss.moon.bodies.Clear(); // 1 体だけ残して、攻撃を 1 つずつ見る
         }
         s.boss.x = bx;
         s.boss.y = by;

@@ -136,7 +136,9 @@ public class KifuFile
     //        版 17 までの棋譜は、要塞と同じ 5 階層のまま再生する（BossDefs.ForKifu）
     // 版 19：黄鬼王・黒鬼王と、大将軍の HARD・EX-HARD の HP が 200・300 になった（形式は同じ）。
     //        版 18 までの棋譜は、HP 100 のまま再生する（BossDefs.ForKifu）
-    public const int Version = 19;
+    // 版 20：天空要塞の第 3 階層が、「王」の字の床と巨天使 4 体になった（形式は同じ）。
+    //        版 19 までの棋譜は、「工」の字の床と巨天使 1 体のまま再生する
+    public const int Version = 20;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -202,6 +204,8 @@ public class KifuFile
     public bool OldMoonSpin => version < 16;
     // 討伐任務の敵の巨人型の駒が、魔法でも HP 1 しか減らない決まりの棋譜か（版 16 まで。MatchPolicy.OldGiantDamage）
     public bool OldGiantDamage => version < 17;
+    // 天空要塞の第 3 階層が、「工」の字の床と巨天使 1 体の決まりの棋譜か（版 19 まで。MatchPolicy.OldSkyFloor3）
+    public bool OldSkyFloor3 => version < 20;
     // この棋譜のボスの定義（討伐任務・棋士戦でなければ null）
     public BossDef BossDefinition => config != null ? BossDefs.ForKifu(config.boss, version) : null;
 

@@ -211,8 +211,8 @@ public static class FortressRules
         switch (r.floor)
         {
             case 1:
-                return open ? $"{DoorOpened(r.floor)} 一番上（一段）の 3 マスへ進め"
-                            : $"番兵を倒せ（{System.Math.Min(r.floorKills, Floor1Kills)} / {Floor1Kills} 体）。倒すと歩が持ち駒に入る";
+                return open ? $"{DoorOpened(r.floor)} 奥の扉へ進め！"
+                            : $"番兵を倒せ！（{System.Math.Min(r.floorKills, Floor1Kills)} / {Floor1Kills} 体）";
             case 2:
             {
                 int n = 0;
@@ -220,17 +220,17 @@ public static class FortressRules
                 {
                     if ((r.switches & (1 << i)) != 0) n++;
                 }
-                return open ? $"{DoorOpened(r.floor)} 一番上（一段）の 3 マスへ進め"
-                            : $"持ち駒の歩を左右の道に置いて、スイッチを押せ（{n} / {Switches.Length}）";
+                return open ? $"{DoorOpened(r.floor)} 奥の扉へ進め！"
+                            : $"歩を道に置いてスイッチを押せ！（{n} / {Switches.Length}）";
             }
             case 3:
-                return open ? $"{DoorOpened(r.floor)} 一番上（一段）の 3 マスへ進め"
-                            : $"狙撃手を錬成して置き、離れたマスの番兵を倒せ（{System.Math.Min(r.floorKills, Floor3Enemies.Length)} / {Floor3Enemies.Length} 体）";
+                return open ? $"{DoorOpened(r.floor)} 奥の扉へ進め！"
+                            : $"狙撃手を作って番兵を撃て！（{System.Math.Min(r.floorKills, Floor3Enemies.Length)} / {Floor3Enemies.Length}）";
             case 4:
-                return open ? $"{DoorOpened(r.floor)} 魔法「ワープ」で 5一 へ飛べ"
-                            : "門の番兵 3 体を「剣」でまとめて倒せ！";
+                return open ? $"{DoorOpened(r.floor)} 「ワープ」で奥の扉へ飛べ！"
+                            : "門の番兵 3 体を「剣」でまとめて斬れ！";
             case BossFloor:
-                return $"{def.PieceName}を倒せ！ すべての力が使える";
+                return $"{def.PieceName}を倒せ！";
             default:
                 return "";
         }
@@ -242,8 +242,8 @@ public static class FortressRules
         if (def != null && def.IsMoon) return MoonRules.UnlockText(floor, def);
         switch (floor)
         {
-            case 1: return $"王将 1 枚で{def.Name}に乗り込んだ。魔法と錬成は封印されている（持ち駒は錬成メニューから置ける）";
-            case 2: return "道は回廊とつながっていない。持ち駒の歩を道に置こう";
+            case 1: return "魔法と錬成は、封印されている";
+            case 2: return "倒した番兵の歩を、錬成メニューから置ける";
             case 3: return "錬成の封印が解けた！";
             case 4: return "魔法「剣」「ワープ」の封印が解けた！";
             case BossFloor: return $"すべての封印が解けた！ {def.PieceName}が目を覚ます";

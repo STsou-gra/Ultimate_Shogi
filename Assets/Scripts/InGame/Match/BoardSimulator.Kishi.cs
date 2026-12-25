@@ -84,8 +84,8 @@ public static partial class BoardSimulator
     {
         if (s.reinforce < 0 || me != ReinforceSide) return null;
         PieceType type = (PieceType)s.reinforce;
-        if (a.type != MatchActionType.Drop || a.piece != type) return $"先に援軍の{PieceNames.Full(type)}を打ちます";
-        if (!a.to.IsOnBoard || !CanReinforceDropTo(s, type, a.to.x, a.to.y)) return "援軍は王手になるマスには打てません";
+        if (a.type != MatchActionType.Drop || a.piece != type) return $"先に持ち駒の{PieceNames.Full(type)}を打ちます";
+        if (!a.to.IsOnBoard || !CanReinforceDropTo(s, type, a.to.x, a.to.y)) return "この持ち駒は王手になるマスには打てません";
         return null;
     }
 }

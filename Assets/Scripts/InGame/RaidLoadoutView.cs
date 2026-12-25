@@ -414,7 +414,7 @@ public class RaidLoadoutView : MonoBehaviour
         row.button.interactable = false;
         if (row.icon != null) row.icon.gameObject.SetActive(false);
         if (row.glyph != null) row.glyph.gameObject.SetActive(false);
-        row.label.text = "<size=85%>棋士戦では錬成できません</size>";
+        row.label.text = "<size=85%>棋士戦では使えない</size>";
         row.cost.text = "";
         PaintBase(row, false);
     }
@@ -504,18 +504,18 @@ public class RaidLoadoutView : MonoBehaviour
             guideText.text =
                 $"王将の移動　{Key(k.MoveLabel)} でカーソル → 王将で {Key(k.LabelOf(SeatAction.Ok))} → 光っているマスで {Key(k.LabelOf(SeatAction.Ok))}\n" +
                 (forge ? $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n"
-                       : $"魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}<size=85%><color=#B0B0BC>（錬成はない）</color></size>\n") +
+                       : $"魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n") +
                 $"<size=90%>メニュー：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
                 $"取り消し　{Key(k.LabelOf(SeatAction.Cancel))}";
             return;
         }
         guideText.text =
-            $"王将の移動　{Key(k.KingMoveLabel)}<size=85%>（斜めも）</size>\n" +
-            $"体当たり　{Key(k.AttackLabel)} を押しながら敵の方へ\n" +
+            $"移動　{Key(k.KingMoveLabel)}<size=85%>（斜めも）</size>\n" +
+            $"攻撃　{Key(k.AttackLabel)} を押しながら敵の方へ\n" +
             $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n" +
             $"<size=90%>メニュー：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
-            $"時間停止の解除　{Key(k.LabelOf(SeatAction.Release))}" +
-            (pad ? "" : "\n<size=85%><color=#B0B0BC>一覧の [ ] のキーで、その錬成・魔法を直接選べる</color></size>");
+            $"停止世界を解除　{Key(k.LabelOf(SeatAction.Release))}" +
+            (pad ? "" : "\n<size=85%><color=#B0B0BC>一覧の [ ] のキーでも選べる</color></size>");
     }
 
     static string Key(string label) => $"<color=#FFD400>{label}</color>";

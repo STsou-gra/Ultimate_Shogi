@@ -118,13 +118,13 @@ public class RulesOverlayView : MonoBehaviour
             string menu = PadInput.Name(PadInput.Button.Menu);
             openLabel.text = labelPauses ? "ルール" : $"ルール  [{menu}]";
             closeLabel.text = $"閉じる  [{menu}]";
-            footText.text = $"LB・RB・{PadInput.DirName}の左右でページを切り替え ／ {PadInput.DirName}の上下・右スティックでスクロール ／ {menu}・B で閉じる";
+            footText.text = $"LB・RB：ページ　　{PadInput.DirName}の上下：スクロール　　B：閉じる";
         }
         else
         {
             openLabel.text = $"ルール  [{toggleKey}]";
             closeLabel.text = $"閉じる  [{toggleKey}]";
-            footText.text = $"タブ・← → でページを切り替え ／ ホイール・↑ ↓ でスクロール ／ {toggleKey}・Esc・Space・枠の外をクリックで閉じる";
+            footText.text = $"← →：ページ　　↑ ↓：スクロール　　Esc：閉じる";
         }
     }
 
@@ -192,7 +192,7 @@ public class RulesOverlayView : MonoBehaviour
 
         // 開くたびに定義データから作り直す（この対局の編成の印も付ける）
         overlayCanvas.gameObject.SetActive(true);
-        pages = RulesBook.Build(CollectSources());
+        pages = ExhibitionConfig.RaidOnly ? RaidRulesBook.Build(CollectSources()) : RulesBook.Build(CollectSources()); // 討伐任務だけの展示は、短い早見表
         ShowTabs();
         ShowPage(Mathf.Clamp(pageIndex, 0, pages.Count - 1));
 
@@ -270,6 +270,7 @@ public class RulesOverlayView : MonoBehaviour
                 src.CpuLevel = gameSystem.Cpu.Level;
             }
             src.Ruleset = gameSystem.Match != null ? gameSystem.Match.Ruleset : null;
+            src.Mode = gameSystem.Match != null ? gameSystem.Policy.Mode : null;
             // 討伐任務：この対局のボスと、プレイヤーの席の錬成のキー（Z〜;）
             src.Boss = gameSystem.BossDefinition ?? gameSystem.ShogiBossDefinition;
             if (gameSystem.IsRaid && !PadInput.ShowPadLabels) src.ForgeKeyLabel = i => SeatKeys.Label(gameSystem.KeysOf(PlayerType.Player1).Forge, i);

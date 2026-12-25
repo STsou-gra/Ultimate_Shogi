@@ -141,6 +141,13 @@ public partial class BossView
         squash = squashTime > 0f ? squashTime / SquashSec : 0f;
         dashAt = -1f;
         ghostFade = Mathf.Max(0f, ghostFade - Time.deltaTime);
+        if (introDrop > 0f)
+        {
+            // 登場演出：真上から落ちてくる（BossView.Intro.cs）
+            bossPos = target;
+            bossLift = IntroLift * introDrop;
+            return;
+        }
 
         // 踏み下ろしている途中
         if (stompTime >= 0f)
@@ -261,12 +268,12 @@ public partial class BossView
     // 浮いているぶんの見た目のずれ（画面の上方向。盤のローカル座標）
     Vector3 LiftOffset()
     {
-        float lift = bossLift + hover;
-        if (lift <= 0f) return Vector3.zero;
+        float rise = (bossLift + hover) * 1.5f + IntroRise * introDrop;
+        if (rise <= 0f) return Vector3.zero;
         Camera cam = Camera.main;
         Vector3 up = root.InverseTransformDirection(cam != null ? cam.transform.up : Vector3.up);
         up.z = 0f;
-        return up.normalized * (lift * 1.5f);
+        return up.normalized * rise;
     }
 
     // 高さ・つぶれの大きさと描画順をボスの絵に付け、地面に影を出す
@@ -284,7 +291,7 @@ public partial class BossView
         if (!up) return;
         shadowSr.transform.localPosition = new Vector3(bossPos.x, bossPos.y, -0.03f);
         shadowSr.transform.localScale = new Vector3(b.w * 1.45f, b.h * 1.45f, 1f) * (1f - 0.35f * lift);
-        shadowSr.color = new Color(0f, 0f, 0f, (0.75f - 0.25f * lift) * alpha);
+        shadowSr.color = new Color(0f, 0f, 0f, (0.75f - 0.25f * lift) * (1f - introDrop) * alpha);
     }
 
     // ------------------------------------------------------------
@@ -326,7 +333,7 @@ public partial class BossView
         }
     }
 
-    bool BossGone() => gameSystem == null || gameSystem.Boss == null || gameSystem.Boss.hp <= 0;
+    bool BossGone() => gameSystem == null || gameSystem.Boss == null || Shown.hp <= 0;
 
     // ------------------------------------------------------------
     //  気絶（BossAiState.Stunned。毎フレーム）

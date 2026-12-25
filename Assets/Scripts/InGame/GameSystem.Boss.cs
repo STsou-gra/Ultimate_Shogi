@@ -179,7 +179,7 @@ public partial class GameSystem
                 recipe.pieceType = o.Type;
                 recipe.label = o.Label;
                 recipe.cost = o.Cost;
-                recipe.description = $"{PieceNames.Full(o.Type)}を 1 枚作って持ち駒に加える（討伐任務：初期配置に選んだ駒・錬成駒に選んだ駒を錬成できる）。";
+                recipe.description = $"{RaidRulesBook.PieceText(o.Type, false)}。";
             }
             res.Add(recipe);
         }
@@ -208,6 +208,7 @@ public partial class GameSystem
         public bool OldBossTelegraph => sys.match.Policy.OldBossTelegraph;
         public bool OldBossAim => sys.match.Policy.OldBossAim;
         public bool OldMoonSpin => sys.match.Policy.OldMoonSpin;
+        public bool OldSkyFloor3 => sys.match.Policy.OldSkyFloor3;
 
         public bool IsBlocked(int x, int y) => sys.Cells != null && sys.Cells.IsBlocked(x, y);
         public bool CanHitWall(int x, int y) => sys.Cells != null && sys.Cells.CanHitWall(x, y);
@@ -352,7 +353,11 @@ public partial class GameSystem
             sys.UpdateActivePlayerSkillUI();
         }
 
-        public void Emit(BossEvent e) => sys.OnBossEvent(e);
+        public void Emit(BossEvent e)
+        {
+            if (e.Body == 0) e.Body = Boss.moon.bodyNo;
+            sys.OnBossEvent(e);
+        }
     }
 
     // 動く床に乗った駒を、今のマスまで滑らせる（月面要塞の第 3 階層。自分で動いている途中なら、その動きは今のマスで終わらせる）
@@ -402,6 +407,7 @@ public partial class GameSystem
                 Debug.Log($"[Fortress] {FortressRules.FloorHeading(e.Hits, def)}：{e.Text}");
                 ShowSeatNotice(PlayerType.Player1, $"【{def.Name} {FortressRules.FloorHeading(e.Hits, def)}】 {(string.IsNullOrEmpty(unlock) ? "" : unlock + "\n")}{e.Text}");
                 FortressChanged?.Invoke(e);
+                if (e.Hits == FortressRules.BossFloor) PlayFortressBossIntro(); // 最上階：ボスの登場演出（GameSystem.Opening.cs）
                 break;
             }
             case BossEventType.FloorOpen:
@@ -416,7 +422,8 @@ public partial class GameSystem
             // ---- 月面要塞（Match/MoonFortressEngine.cs）
             case BossEventType.MoonBody:
                 Debug.Log($"[Moon] {e.Text}が現れた（HP {e.Hp} / {e.MaxHp}）");
-                if (def != null && (def.Id == BossDefs.MoonSentinel.Id || def.Id == BossDefs.SkyGiant.Id)) ShowSeatNotice(PlayerType.Player1, $"【{def.Name}】 {e.Text}が現れた！"); // ほかは階層の始めの通知に出ている
+                if (e.Body > 1) break; // 巨天使 4 体の通知は、1 体目のときにまとめて出す
+                if (def != null && (def.Id == BossDefs.MoonSentinel.Id || def.Id == BossDefs.SkyGiant.Id)) ShowSeatNotice(PlayerType.Player1, $"【{def.Name}】 {e.Text}が{(e.Body > 0 ? $" {Boss.moon.bodyMax} 体" : "")}現れた！"); // ほかは階層の始めの通知に出ている
                 break;
             case BossEventType.MoonBodyDown:
                 Debug.Log($"[Moon] {e.Text}を倒した");
@@ -555,7 +562,7 @@ public partial class GameSystem
     public int DamageBoss(BossHit hit, Vector2Int at, float fxDelay = 0f)
     {
         BossState b = Boss;
-        if (b == null || b.hp <= 0 || bossHost == null) return 0;
+        if (b == null || (b.hp <= 0 && !b.IsAlive) || bossHost == null) return 0;
         if (timeStop != null)
         {
             // 時間停止中：ダメージの予定にして、時間が動き出してから与える
@@ -567,39 +574,54 @@ public partial class GameSystem
         return BossEngine<GamePiece>.Damage(bossHost, hit, at);
     }
 
-    // マスの一覧がボスに重なれば、1 回だけダメージを与える（爆発・ファランクスの槍）。与えたダメージを返す
+    // マスの一覧がボスに重なれば、1 回だけダメージを与える（爆発・ファランクスの槍）。与えたダメージを返す。
+    // 巨天使は、重なった体のそれぞれに 1 回ずつ
     public int HitBossCells(IEnumerable<Vector2Int> cells, BossHit hit)
     {
-        if (Boss == null) return 0;
-        Vector2Int? at = gameBoard.BossOverlap(cells);
-        return at.HasValue ? DamageBoss(hit, at.Value) : 0;
+        int done = 0;
+        return HitBossCells(cells, hit, ref done);
+    }
+
+    // done：もう当てた体（番号のビット）。ダメージを与えた体を足す
+    int HitBossCells(IEnumerable<Vector2Int> cells, BossHit hit, ref int done)
+    {
+        if (Boss == null || !Boss.IsAlive || cells == null) return 0;
+        int tried = done, sum = 0;
+        foreach (Vector2Int c in cells)
+        {
+            int no = Boss.BodyNoAt(c.x, c.y);
+            if (no < 0 || (tried & (1 << no)) != 0) continue;
+            tried |= 1 << no;
+            int dealt = DamageBoss(hit, c);
+            if (dealt > 0) done |= 1 << no;
+            sum += dealt;
+        }
+        return sum;
     }
 
     private bool bossEffectActive;   // 必殺技・魔法の効果の途中か
-    private bool bossEffectDone;     // その効果でもうボスに当てたか（1 回の効果につき 1 回だけ）
+    private int bossEffectDone;      // その効果でもう当てたボスの体（番号のビット。1 回の効果につき、体ごとに 1 回だけ）
     private BossHit bossEffectHit;   // その効果のダメージの種類
 
     // 必殺技・魔法の効果の始まり・終わり（ExecuteSpecial・ExecuteSkill とその合戦将棋型の分から）
     void BeginBossEffect(BossHit hit)
     {
         bossEffectActive = true;
-        bossEffectDone = false;
+        bossEffectDone = 0;
         bossEffectHit = hit;
     }
 
     void EndBossEffect()
     {
         bossEffectActive = false;
-        bossEffectDone = false;
+        bossEffectDone = 0;
     }
 
     // 今の必殺技・魔法の範囲 cells がボスに重なれば、この効果で 1 回だけダメージを与える（Prototype の ctx.hitBoss）。当てたら true
     public bool EffectHitBoss(IEnumerable<Vector2Int> cells)
     {
-        if (!bossEffectActive || bossEffectDone || Boss == null) return false;
-        if (HitBossCells(cells, bossEffectHit) <= 0) return false;
-        bossEffectDone = true;
-        return true;
+        if (!bossEffectActive || Boss == null) return false;
+        return HitBossCells(cells, bossEffectHit, ref bossEffectDone) > 0;
     }
 
     // 駒 p がボスのマス (x, y) へ入ろうとした（必殺技の突進・跳躍、押し出し、アンデッドの移動）：攻撃して元のマスに残る。
