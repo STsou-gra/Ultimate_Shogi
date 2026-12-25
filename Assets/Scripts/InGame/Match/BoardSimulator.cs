@@ -694,8 +694,9 @@ public static partial class BoardSimulator
                 return;
             }
         }
+        bool fromFire = s.IsBurning(p.x, p.y);
         s.MovePiece(p, x, y);
-        if (!EnterCell(s, p, x, y)) return; // 炎上・落とし穴のマスに入って消失した（成りも起きない）
+        if (!EnterCell(s, p, x, y, fromFire)) return; // 炎上・落とし穴のマスに入って消失した（成りも起きない）
         if (promote) p.promoted = true;
         p.moveCount++;
     }
@@ -1089,8 +1090,9 @@ public static partial class BoardSimulator
         foreach (MatchSquare c in chain) Explode(s, c.x, c.y, null, arriving);
     }
 
-    // 駒が (x, y) に入ったときのマスの効果（GameSystem.EnterCell と同じ）。そのマスに残れたら true
-    static bool EnterCell(BoardSnapshot s, SnapshotPiece p, int x, int y)
+    // 駒が (x, y) に入ったときのマスの効果（GameSystem.EnterCell と同じ）。そのマスに残れたら true。
+    // fromFire：炎上マスから動いてきた（討伐任務の王将だけが見る）
+    static bool EnterCell(BoardSnapshot s, SnapshotPiece p, int x, int y, bool fromFire = false)
     {
         if (p.IsGiant) return EnterGiantCells(s, p, p.Footprint());
         SnapshotCell cell = s.Cell(x, y);
@@ -1101,6 +1103,11 @@ public static partial class BoardSimulator
             return true;
         }
         if (p.HasWing) return true; // 翼状態の駒はマスの効果を受けない（落とし穴も残る）
+        if (cell.IsBurning && !cell.HasTrap && p.type == PieceType.King && s.IsRaid && !s.kingBurnsAway)
+        {
+            BossEngine<SnapshotPiece>.BurnKing(BossHost(s), p, fromFire); // 討伐任務の王将は消失せず、HP が 1 減るだけ
+            return true;
+        }
         if (cell.HasTrap) cell.trap = -1; // 落とし穴：敵味方に関係なく落ちて、穴は消える
         else if (!cell.IsBurning && !cell.IsBroken) return true;
         Vanish(s, p);

@@ -75,6 +75,10 @@ public class MatchPolicy
     public bool OldBossAim { get; set; }
     // 版 12 までの棋譜の再生：対局開始の演出の間は王将も動かせず、tick 0 の移動にも連打の間隔が付く（KifuFile.NoOpeningMoves）
     public bool NoOpeningMoves { get; set; }
+    // 版 15 までの棋譜の再生：討伐任務の王将も、炎上マスに入ると消失する（KifuFile.KingBurnsAway。今は HP -1：BossEngine.BurnKing）
+    public bool KingBurnsAway { get; set; }
+    // 版 15 までの棋譜の再生：番人の旋回突撃は、踏んだ駒に同じ 1 歩で 2 回当たる（KifuFile.OldMoonSpin。MoonEngine.LastingTick）
+    public bool OldMoonSpin { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない

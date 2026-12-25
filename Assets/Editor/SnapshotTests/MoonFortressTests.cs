@@ -21,6 +21,8 @@ static partial class SnapshotSuite
         TestMoonFloor3();
         TestMoonFloor4();
         TestMoonSentinel();
+        TestMoonSpinOnce();
+        TestRaidKingFire();
         TestMoonKing();
         TestMoonOldKifu();
         TestMoonRandom();
@@ -62,6 +64,101 @@ static partial class SnapshotSuite
             s.boss.moon.units[i] = u;
         }
         foreach (SnapshotPiece p in s.pieces) if (p.Owner == P2) { p.minionNext = Never; p.gunNext = Never; }
+    }
+
+    // 旋回突撃：踏まれた王将は隣へ押し出されるが、同じ 1 歩の回転斬りにはもう当たらない（版 15 までの棋譜は 2 回当たる）
+    static void TestMoonSpinOnce()
+    {
+        foreach (int kind in new[] { 0, 1, 2, 3 }) // 踏まれる・盾で踏まれる・踏まれずに隣にいる・古い棋譜で踏まれる
+        {
+            BoardSnapshot s = SentinelAt(3);
+            StopMoon(s);
+            s.oldMoonSpin = kind == 3;
+            s.boss.x = 5;
+            s.boss.y = 4;
+            SnapshotPiece king = KingOf(s);
+            s.MovePiece(king, kind == 2 ? 3 : 4, 4);
+            king.shield = kind == 1;
+            SnapshotPiece gold = Put(s, PieceType.GoldGeneral, P1, 4, 5);
+            BossAiState ai = s.boss.ai;
+            ai.attack = "moonSpinMove";
+            ai.hasNext = true;
+            ai.next = new MatchSquare(4, 4);
+            ai.cells = GiantRules.Cells(4, 4);
+            ai.nextAt = s.clockTime;
+            s.boss.moon.count = 1;
+            MoonEngine<SnapshotPiece>.LastingTick(Host(s), BossAttacks.ById("moonSpinMove"));
+            int want = kind == 1 ? 0 : kind == 3 ? 2 : 1;
+            Check(s.boss.x == 4 && s.boss.y == 4 && s.raid.kingHits == want && !king.shield, $"旋回突撃 {kind}: 1 歩の被弾は {want} 回（{s.raid.kingHits}）");
+            Check(s.Contains(king) && At(king) != new MatchSquare(4, 4) && !s.Contains(gold), $"旋回突撃 {kind}: 王将は押し出され、隣の駒は斬られる");
+        }
+    }
+
+    // 討伐任務の王将と炎上マス：消失せず HP -1。炎の中の移動・炎から出るときは減らない（版 15 までの棋譜は消失する）
+    static void TestRaidKingFire()
+    {
+        BoardSnapshot Fire(int kx, int ky)
+        {
+            BoardSnapshot s = SentinelAt(3);
+            StopMoon(s);
+            s.boss.x = 8;
+            s.boss.y = 0;
+            s.MovePiece(KingOf(s), kx, ky);
+            foreach (MatchSquare c in GiantRules.Cells(3, 4)) Host(s).Ignite(c.x, c.y, T(60));
+            return s;
+        }
+        void Step(BoardSnapshot s, int tx, int ty)
+        {
+            SnapshotPiece k = KingOf(s);
+            BoardSimulator.Advance(s, 20); // 連打の間隔が明けるまで
+            Check(BoardSimulator.Apply(s, KMv(P1, k.x, k.y, tx, ty)), $"炎と王将: ({tx}, {ty}) へ動ける");
+        }
+
+        // 外から入る：HP -1。中を歩いて、外へ出る間は減らない。もう一度入ると、また減る
+        BoardSnapshot a = Fire(1, 4);
+        Step(a, 2, 4);
+        Check(!a.gameOver && KingOf(a) != null && At(KingOf(a)) == new MatchSquare(2, 4) && a.raid.kingHits == 1, $"炎と王将: 入ると HP -1 で、消失しない（{a.raid.kingHits}）");
+        BoardSimulator.Advance(a, 40);
+        Check(a.raid.kingHits == 1, "炎と王将: 中で止まっていても減らない");
+        Step(a, 3, 4);
+        Step(a, 4, 4);
+        Step(a, 5, 4);
+        Check(a.raid.kingHits == 1 && !a.IsBurning(5, 4), $"炎と王将: 炎の中を動いて出る間は減らない（{a.raid.kingHits}）");
+        Step(a, 4, 4);
+        Check(a.raid.kingHits == 2, "炎と王将: 出てから入り直すと、また HP -1");
+
+        // 盾では防げず、盾は割れずに残る。そのあとのボスの攻撃は、今までどおり盾が受ける
+        BoardSnapshot b = Fire(1, 4);
+        KingOf(b).shield = true;
+        Step(b, 2, 4);
+        Check(b.raid.kingHits == 1 && KingOf(b).shield, $"炎と王将: 盾があっても HP -1 で、盾は残る（{b.raid.kingHits}）");
+        BossEngine<SnapshotPiece>.HitPiece(Host(b), KingOf(b), "moonSword");
+        Check(b.raid.kingHits == 1 && !KingOf(b).shield, "炎と王将: 残った盾は、ボスの攻撃を受けて割れる");
+
+        // HP が残り 1 なら、入ると負け
+        BoardSnapshot c1 = Fire(1, 4);
+        c1.raid.kingHits = MOON.KingMaxHits - 1;
+        Step(c1, 2, 4);
+        Check(c1.gameOver && BoardSimulator.RaidOutcomeOf(c1) == RaidOutcome.KingHits, "炎と王将: 残り HP 1 で入ると負け");
+
+        // 炎の弾の真ん中で受けても、歩いて出られる（弾の 1 回だけ）
+        BoardSnapshot d = Fire(3, 4);
+        Step(d, 2, 3);
+        Step(d, 1, 3);
+        Check(!d.gameOver && d.raid.kingHits == 0 && At(KingOf(d)) == new MatchSquare(1, 3), "炎と王将: 炎の弾の真ん中から歩いて出られる");
+
+        // 王将以外の駒は今までどおり消失する
+        BoardSnapshot e = Fire(0, 0);
+        SnapshotPiece gold = Put(e, PieceType.GoldGeneral, P1, 1, 4);
+        Host(e).Relocate(gold, 2, 4);
+        Check(!e.Contains(gold), "炎と王将: ほかの駒は消失する");
+
+        // 版 15 までの棋譜は、王将も消失して負け
+        BoardSnapshot old = Fire(1, 4);
+        old.kingBurnsAway = true;
+        Step(old, 2, 4);
+        Check(old.gameOver && BoardSimulator.RaidOutcomeOf(old) == RaidOutcome.KingLost, "炎と王将: 古い棋譜は消失する");
+        Check(BoardSnapshot.FromJson(old.ToJson()).kingBurnsAway && !BoardSnapshot.FromJson(a.ToJson()).kingBurnsAway, "炎と王将: 局面の JSON に決まりが残る");
     }
 
     static void TestMoonDefs()

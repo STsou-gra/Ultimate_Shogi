@@ -128,7 +128,9 @@ public class KifuFile
     //        演出の爆発・着弾と同時に当たるようになった（形式は同じ）。版 13 までの棋譜は、発動した時点で当たるまま再生する
     // 版 15：月面要塞（要塞の EX-HARD）が、守護プログラムとビットの新しい 5 階層になった（形式は同じ）。
     //        版 14 までの棋譜は、ほかの要塞と同じ 5 階層のまま再生する（BossDefs.ForKifu）
-    public const int Version = 15;
+    // 版 16：討伐任務の王将が炎上マスに入っても消失せず、HP が 1 減るようになった。月面要塞の番人の旋回突撃が、踏んだ駒に 1 歩で 2 回当たらなくなった
+    //        （形式は同じ）。版 15 までの棋譜は、王将も消失し、旋回突撃が 2 回当たるまま再生する
+    public const int Version = 16;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -188,6 +190,10 @@ public class KifuFile
     public bool NoOpeningMoves => version < 13;
     // 合戦将棋型の魔法・狙撃が、発動した時点で当たる決まりの棋譜か（版 13 まで。MatchPolicy.StrikesHitImmediately）
     public bool StrikesHitImmediately => version < 14;
+    // 討伐任務の王将も、炎上マスに入ると消失する決まりの棋譜か（版 15 まで。MatchPolicy.KingBurnsAway）
+    public bool KingBurnsAway => version < 16;
+    // 番人の旋回突撃が、踏んだ駒に同じ 1 歩で 2 回当たる決まりの棋譜か（版 15 まで。MatchPolicy.OldMoonSpin）
+    public bool OldMoonSpin => version < 16;
     // この棋譜のボスの定義（討伐任務・棋士戦でなければ null）
     public BossDef BossDefinition => config != null ? BossDefs.ForKifu(config.boss, version) : null;
 

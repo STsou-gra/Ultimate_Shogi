@@ -281,6 +281,8 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.OldBossTelegraph = IsReplaying && replay.Kifu.OldBossTelegraph; // 版 10 まで：ボスの攻撃の予告が長い
         match.Policy.OldBossAim = IsReplaying && replay.Kifu.OldBossAim; // 版 11 まで：ボスの攻撃は駒を見ずに行き先・範囲を選ぶ
         match.Policy.NoOpeningMoves = IsReplaying && replay.Kifu.NoOpeningMoves; // 版 12 まで：対局開始の演出の間は王将も動かせない
+        match.Policy.KingBurnsAway = IsReplaying && replay.Kifu.KingBurnsAway; // 版 15 まで：討伐任務の王将も炎上マスで消失する
+        match.Policy.OldMoonSpin = IsReplaying && replay.Kifu.OldMoonSpin; // 版 15 まで：旋回突撃が踏んだ駒に 2 回当たる
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
         if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;
@@ -937,14 +939,15 @@ public partial class GameSystem : MonoBehaviour
                 return ResolveKingLoss();
             }
         }
+        bool fromFire = Cells.IsBurning(piece.X, piece.Y);
         gameBoard.UpdateBoardData(piece.X, piece.Y, targetX, targetY);
 
         piece.X = targetX;
         piece.Y = targetY;
         AnimatePieceMove(piece, GameHelper.CalcPanelLocation(targetX, targetY));
 
-        // 炎上・落とし穴のマスに入ったら消失する（成りも起きない）
-        if (!EnterCell(piece, targetX, targetY))
+        // 炎上・落とし穴のマスに入ったら消失する（成りも起きない。討伐任務の王将は炎上では消失しない）
+        if (!EnterCell(piece, targetX, targetY, fromFire))
         {
             return ResolveKingLoss();
         }

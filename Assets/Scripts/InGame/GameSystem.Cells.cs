@@ -138,12 +138,12 @@ public partial class GameSystem
 
     // 駒 piece が (x, y) に入ったときのマスの効果（移動・持ち駒を打つ・スキルで動かしたあとに呼ぶ）。
     //  落とし穴：敵味方に関係なく消失し、穴も消える
-    //  炎上    ：消失する
+    //  炎上    ：消失する。討伐任務の王将だけは消失せず HP が 1 減る（fromFire：炎上マスから動いてきたなら減らない。BossEngine.BurnKing）
     //  破壊    ：消失する（通常は入れない。念のため）
     //  壁      ：何もしない（入れないマス。GamePiece.CanMove などが除く）
     // そのマスに残れたら true（false = 消失した）。消失は VanishPiece を通すので、盾などの割り込みで残ることもある。
     // 翼状態の駒（鳥・魔法「翼」）はマスの効果を受けない（落とし穴も閉じずに残る。時間停止中も消失の予定にならない）
-    public bool EnterCell(GamePiece piece, int x, int y)
+    public bool EnterCell(GamePiece piece, int x, int y, bool fromFire = false)
     {
         BoardCells cells = Cells;
         BoardCell cell = cells != null ? cells.At(x, y) : null;
@@ -155,6 +155,13 @@ public partial class GameSystem
         }
         if (PieceRules.HasWing(piece)) return true;
         if (PieceRules.IsGiant(piece)) return EnterGiantCells(piece, GameBoard.Footprint(piece, piece.X, piece.Y)); // 巨人は占めるマス全部を見る
+
+        // 討伐任務の王将は、炎上マスに入っても HP が 1 減るだけ（時間停止中もその場で）
+        if (cell.IsBurning && !cell.HasTrap && piece.type == PieceType.King && IsRaid && bossHost != null && !Policy.KingBurnsAway)
+        {
+            BossEngine<GamePiece>.BurnKing(bossHost, piece, fromFire);
+            return true;
+        }
 
         // 時間停止中は消失の予定にする（駒はそのマスに残るが、もう動かせない）
         if (timeStop != null && cell.IsHazard)

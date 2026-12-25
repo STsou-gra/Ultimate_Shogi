@@ -243,6 +243,10 @@ public class BoardSnapshot
     public bool oldBossAim;
     // 討伐任務の tick 0 の王将の移動にも連打の間隔が付く決まりか（MatchPolicy.NoOpeningMoves。Prototype・版 12 までの棋譜）
     public bool noOpeningMoves;
+    // 討伐任務の王将も、炎上マスに入ると消失する決まりか（MatchPolicy.KingBurnsAway。Prototype・版 15 までの棋譜）
+    public bool kingBurnsAway;
+    // 番人の旋回突撃が、踏んだ駒に同じ 1 歩で 2 回当たる決まりか（MatchPolicy.OldMoonSpin。版 15 までの棋譜）
+    public bool oldMoonSpin;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);
@@ -440,6 +444,12 @@ public class BoardSnapshot
 
     // (x, y) に入った駒が、開いているブラックホールに飲み込まれるか（BoardCells.InBlackHole。王将は飲み込まれない）
     public bool InBlackHole(int x, int y) => blackHoles != null && blackHoles.Count > 0 && blackHoles.Exists(f => f.Covers(x, y));
+
+    public bool IsBurning(int x, int y)
+    {
+        SnapshotCell c = Cell(x, y);
+        return c != null && c.IsBurning;
+    }
 
     public bool IsHazard(int x, int y)
     {

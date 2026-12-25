@@ -1401,6 +1401,7 @@ static partial class SnapshotSuite
             s.oldBossTelegraph = true;              // Prototype は予告が長い（赤鬼王は 5 秒）
             s.oldBossAim = true;                    // Prototype は駒を見ずに行き先・範囲を選ぶ
             s.noOpeningMoves = true;                // Prototype は tick 0 の王将の移動にも間隔が付く
+            s.kingBurnsAway = true;                 // Prototype は王将も炎上マスで消失する
             s.moveEnergy = RaidRules.OldMoveEnergy; // Prototype は移動・必殺技ごとに +2 エナジー
 
             List<KifuJson> actions = k.GetProperty("actions").EnumerateArray().ToList();
