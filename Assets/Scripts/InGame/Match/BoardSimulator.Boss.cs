@@ -86,7 +86,7 @@ public static partial class BoardSimulator
         public bool IsPlainCell(int x, int y)
         {
             SnapshotCell c = s.Cell(x, y);
-            return c != null && c.state == CellState.Normal && !c.HasTrap;
+            return c != null && c.state == CellState.Normal && !c.HasTrap && !s.boss.NoPlace(x, y);
         }
 
         public SnapshotPiece PieceAt(int x, int y) => s.At(x, y);
@@ -170,6 +170,24 @@ public static partial class BoardSimulator
             s.Remove(p);
             BoardSimulator.AddToHand(s, owner, type, true);
         }
+
+        // ---- 月面要塞（Match/MoonFortressEngine.cs）
+
+        public void Immobilize(SnapshotPiece p, int ticks) => p.cooldownUntil = System.Math.Max(p.cooldownUntil, s.clockTick + ticks);
+        public void RaiseShield(SnapshotPiece p) => p.shield = true;
+
+        public bool BuildWall(int x, int y)
+        {
+            if (!IsPlainCell(x, y) || s.At(x, y) != null || s.BossAt(x, y)) return false;
+            SnapshotCell c = s.Cell(x, y);
+            c.state = CellState.Wall;
+            c.wall = (int)PlayerType.Player2;
+            c.wallHp = MatchConfig.WallHp;
+            return true;
+        }
+
+        public void ShiftCells(List<MatchSquare> from, List<MatchSquare> to) => MoveCells(s, from, to);
+        public void RestoreTranscendent() => s.players[(int)PlayerType.Player1].transcendentUsed = false;
 
         public void Emit(BossEvent e)
         {

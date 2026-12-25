@@ -20,8 +20,10 @@ public static class PieceArtPainter
         if (pal.glow.a > 0f) half += Vector2.one * (entry.theme == PieceArtTheme.Custom ? 0.18f : 0.1f); // ボスは大きく広げるので、光が端で切れて見えないように広めに
         if (entry.mark == PieceArtMark.Fuse) half = Vector2.Max(half, FuseTip + Vector2.one * 0.03f);
         Vector2[][] ornaments = Ornaments(entry.mark, entry.size);
+        float around = entry.hologram ? HoloGlowWidth : set.outlineWidth; // ホログラムは飾りの外にも光がある
         foreach (Vector2[] poly in ornaments)
-            foreach (Vector2 v in poly) half = Vector2.Max(half, new Vector2(Mathf.Abs(v.x), Mathf.Abs(v.y)) + Vector2.one * (set.outlineWidth + 2f * px));
+            foreach (Vector2 v in poly) half = Vector2.Max(half, new Vector2(Mathf.Abs(v.x), Mathf.Abs(v.y)) + Vector2.one * (around + 2f * px));
+        if (entry.hologram) half = Vector2.Max(half, new Vector2(shape.Width * 0.5f, shape.Top) + Vector2.one * (HoloGlowWidth + 2f * px));
         int w = Mathf.CeilToInt(half.x * 2f * ppu);
         int h = Mathf.CeilToInt(half.y * 2f * ppu);
         Vector2 canvas = new Vector2(w, h) * px;
@@ -36,7 +38,8 @@ public static class PieceArtPainter
             for (int x = 0; x < w; x++)
             {
                 Vector2 p = new Vector2((x + 0.5f) * px - canvas.x * 0.5f, (y + 0.5f) * px - canvas.y * 0.5f);
-                pixels[y * w + x] = Shade(p, px, set, entry, shape, pal, glyphs, textCenter, fuse, ornaments, seed);
+                pixels[y * w + x] = entry.hologram ? ShadeHologram(p, px, set, entry, shape, pal, glyphs, textCenter, ornaments)
+                    : Shade(p, px, set, entry, shape, pal, glyphs, textCenter, fuse, ornaments, seed);
             }
         }
 
@@ -145,6 +148,70 @@ public static class PieceArtPainter
         Color inkColor = Color.Lerp(pal.inkBottom, pal.inkTop, Mathf.InverseLerp(textCenter.y - 0.3f, textCenter.y + 0.3f, p.y));
         c = Over(c, inkColor, Cover(ink, px) * faceMask);
         return c;
+    }
+
+    const float HoloGlowWidth = 0.17f; // ホログラムの外の光が届く幅（絵の端で切れて見えないように、ここでちょうど消える）
+
+    // ホログラムの駒（月面要塞の守護プログラム）：木目と厚みの代わりに、少し透ける光の板・走査線・光る縁
+    static Color ShadeHologram(Vector2 p, float px, PieceArtSet set, PieceArtEntry entry, Shape shape, Palette pal, List<Glyph> glyphs, Vector2 textCenter, Vector2[][] ornaments)
+    {
+        Color c = new Color(0f, 0f, 0f, 0f);
+        float body = shape.Distance(p), ornament = float.MaxValue;
+        foreach (Vector2[] poly in ornaments) ornament = Mathf.Min(ornament, PolygonDistance(p, poly));
+        float pitch = 0.05f / Mathf.Max(1f, entry.detail);                                   // 走査線の間隔（盤上で広げる駒は細かく）
+        float scan = 0.5f + 0.5f * Mathf.Sin(p.y / pitch * Mathf.PI * 2f);
+        float outside = Mathf.Min(body, ornament);
+        if (outside > 0f) c = Over(c, pal.glow, Mathf.Exp(-outside / 0.04f) * Mathf.Clamp01(1f - outside / HoloGlowWidth));
+
+        // 角・翼など：縁だけ明るい、透けた板
+        if (ornament < 0.03f)
+        {
+            Color wing = Color.Lerp(pal.ornamentBase, pal.ornamentTip, Mathf.InverseLerp(OrnamentBaseY * entry.size, OrnamentTipY * entry.size, p.y));
+            wing.a = 0.55f + 0.3f * scan;
+            c = Over(c, wing, Cover(ornament, px));
+            c = Over(c, pal.rim, Cover(Mathf.Abs(ornament + 0.012f) - 0.012f, px));
+        }
+        if (body > px) return c;
+
+        // 光の板：上ほど明るい・走査線・回路のような格子・縁から差す光・斜めの照り返し
+        float mask = Cover(body, px), t = Mathf.InverseLerp(shape.Bottom, shape.Top, p.y);
+        Color face = Color.Lerp(pal.faceDark, pal.faceLight, t * 0.75f);
+        face = Color.Lerp(face, pal.grain, 0.35f * (1f - scan));
+        face.a = 0.8f + 0.12f * scan;
+        c = Over(c, pal.outline, mask * 0.55f);
+        c = Over(c, face, mask);
+        const float Cell = 0.17f;
+        float gx = Mathf.Abs(Mathf.Repeat(p.x + Cell * 0.5f, Cell) - Cell * 0.5f), gy = Mathf.Abs(Mathf.Repeat(p.y, Cell) - Cell * 0.5f);
+        c = Over(c, pal.rim, Cover(Mathf.Min(gx, gy) - 0.0025f, px) * mask * 0.16f);
+        c = Over(c, pal.rim, Mathf.Exp(Mathf.Min(0f, body) / 0.06f) * mask * 0.5f);
+        float shine = Mathf.Abs(p.x + p.y * 0.55f + 0.18f * entry.size) - 0.07f * entry.size;
+        c = Over(c, Color.white, Mathf.Clamp01(-shine / (0.05f * entry.size)) * mask * 0.13f);
+
+        // 光る縁（2 本。外側は太く、芯は白い）
+        c = Over(c, pal.rim, Cover(Mathf.Abs(body + 0.022f) - 0.018f, px));
+        c = Over(c, Color.white, Cover(Mathf.Abs(body + 0.022f) - 0.006f, px) * 0.85f);
+        c = Over(c, pal.rim, Cover(Mathf.Abs(body + 0.068f) - 0.004f, px) * 0.75f);
+        float crest = CrestDistance(p, entry, shape);
+        if (crest < 1f) c = Over(c, pal.crest, Cover(crest, px) * mask);
+        if (entry.mark == PieceArtMark.Scope)
+        {
+            float r = shape.Width * 0.33f;
+            Vector2 q = p - textCenter;
+            float ring = Mathf.Abs(q.magnitude - r) - 0.009f;
+            float cross = Mathf.Max(Mathf.Min(Mathf.Abs(q.x), Mathf.Abs(q.y)) - 0.009f, Mathf.Abs(q.magnitude - r) - 0.09f);
+            c = Over(c, pal.crest, Cover(Mathf.Min(ring, cross), px) * mask * 0.8f);
+        }
+
+        // 文字：暗い縁取りと光で浮かせる
+        if (glyphs.Count == 0) return c;
+        float ink = TextDistance(p, glyphs) - set.textWeight;
+        if (ink > 0f)
+        {
+            c = Over(c, pal.rim, Mathf.Exp(-ink / 0.05f) * mask * 0.35f);
+            c = Over(c, pal.outline, Mathf.Exp(-ink / 0.02f) * mask * 0.95f);
+        }
+        Color inkColor = Color.Lerp(pal.inkBottom, pal.inkTop, Mathf.InverseLerp(textCenter.y - 0.3f, textCenter.y + 0.3f, p.y));
+        return Over(c, inkColor, Cover(ink, px) * mask);
     }
 
     // ---- 文字の置き方 ----

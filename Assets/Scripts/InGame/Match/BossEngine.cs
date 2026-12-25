@@ -71,16 +71,23 @@ public interface IBossHost<TPiece> where TPiece : class
     void AddToHand(PlayerType owner, PieceType type);  // 持ち駒に 1 枚加える（番兵を倒したときの歩など）
     void ReturnToHand(TPiece p);               // 盤上の駒を持ち駒に戻す（成りは元に戻る。階層を進むとき）
 
+    // ---- 月面要塞（Match/MoonFortressEngine.cs）
+    void Immobilize(TPiece p, int ticks);      // 駒を今から ticks のあいだ動けなくする（氷漬け・麻痺。連打の間隔と同じ扱い。魔法は使える）
+    void RaiseShield(TPiece p);                // 駒に盾を張る（盾の守護プログラム）
+    bool BuildWall(int x, int y);              // ボスの席の壁を建てる（空いた通常のマスだけ）。建てたら true
+    void ShiftCells(List<MatchSquare> from, List<MatchSquare> to); // from[i] のマスの状態と駒を to[i] へ移す（from と to は同じマスの集まり。回り続ける床。マスの効果は発動しない）
+    void RestoreTranscendent();                // 先手の超常魔法を、もう一度使えるようにする（回復アイテム）
+
     // ---- 通知（演出）
     void Emit(BossEvent e);
 }
 
 public static class BossEngine<TPiece> where TPiece : class
 {
-    static int Ticks(float sec) => MatchPolicy.SecToTicks(sec);
+    internal static int Ticks(float sec) => MatchPolicy.SecToTicks(sec);
 
     // 周り 8 方向（Prototype の DIRS = [-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1] を Unity の（段, 筋）に直したもの。この順で候補を並べる）
-    static readonly int[][] Dirs =
+    internal static readonly int[][] Dirs =
     {
         new[] { 1, -1 }, new[] { 1, 0 }, new[] { 1, 1 }, new[] { 0, -1 }, new[] { 0, 1 }, new[] { -1, -1 }, new[] { -1, 0 }, new[] { -1, 1 },
     };
@@ -122,10 +129,10 @@ public static class BossEngine<TPiece> where TPiece : class
     }
 
     // a ÷ n（n > 0）の四捨五入（0.5 は 0 から遠い方。左右・前後で対称になる）
-    static int RoundDiv(int a, int n) => System.Math.Sign(a) * ((2 * System.Math.Abs(a) + n) / (2 * n));
+    internal static int RoundDiv(int a, int n) => System.Math.Sign(a) * ((2 * System.Math.Abs(a) + n) / (2 * n));
 
     // 盤の全マス（Prototype の「y = 0 から、各段は x = 0 から」の順）
-    static IEnumerable<MatchSquare> BoardOrder(int margin = 0)
+    internal static IEnumerable<MatchSquare> BoardOrder(int margin = 0)
     {
         for (int x = BoardCells.Size - 1 - margin; x >= margin; x--)
         {
@@ -171,7 +178,7 @@ public static class BossEngine<TPiece> where TPiece : class
         return res;
     }
 
-    static int Pick(IBossHost<TPiece> h, int count)
+    internal static int Pick(IBossHost<TPiece> h, int count)
     {
         int i = (int)(h.NextRandom() * count);
         return i < count ? i : count - 1;
@@ -192,7 +199,7 @@ public static class BossEngine<TPiece> where TPiece : class
 
     // 候補から 1 つ選ぶ（添字）：範囲（cellsOf）にプレイヤーの駒がいる候補ほど選ばれやすい。
     // 乱数を引くのは 1 回で、どの候補にも駒がいなければ Pick と同じ（どれも同じ確率）
-    static int PickAimed<T>(IBossHost<TPiece> h, List<T> options, System.Func<T, List<MatchSquare>> cellsOf)
+    internal static int PickAimed<T>(IBossHost<TPiece> h, List<T> options, System.Func<T, List<MatchSquare>> cellsOf)
     {
         if (h.OldBossAim) return Pick(h, options.Count);
         List<int> weights = new List<int>(options.Count);
@@ -220,6 +227,12 @@ public static class BossEngine<TPiece> where TPiece : class
     {
         BossState b = h.Boss;
         if (b == null || !b.active || h.IsOver) return;
+        // 月面要塞：階層・ビット・守護プログラムの動きは専用のエンジン（盤上のボスの AI は、そこから TickAi を呼ぶ）
+        if (h.Raid != null && h.Raid.moon)
+        {
+            MoonEngine<TPiece>.Tick(h);
+            return;
+        }
         // 要塞：ボス（大魔王）が眠っている階層は、番兵と階層の進行だけ（FortressEngine）
         if (b.dormant)
         {
@@ -230,6 +243,13 @@ public static class BossEngine<TPiece> where TPiece : class
         // ボスの HP が 0 になったあとも手下が残っていると勝てないボス（大将軍）は、手下だけ動き続ける
         if (b.hp <= 0 && !MinionsOutliveBoss(b)) return;
         TickMinions(h);
+        TickAi(h);
+    }
+
+    // ボスの AI の状態機械を 1 tick 進める
+    internal static void TickAi(IBossHost<TPiece> h)
+    {
+        BossState b = h.Boss;
         if (b.hp <= 0 || h.IsOver) return;
         if (b.ai.phase == BossAiState.Telegraph) TelegraphTick(h);
         else if (b.ai.phase == BossAiState.Acting) ActingTick(h);
@@ -273,7 +293,7 @@ public static class BossEngine<TPiece> where TPiece : class
     }
 
     // フェーズを変える
-    static void Enter(IBossHost<TPiece> h, string phase, float sec)
+    internal static void Enter(IBossHost<TPiece> h, string phase, float sec)
     {
         BossAiState ai = h.Boss.ai;
         ai.phase = phase;
@@ -309,7 +329,8 @@ public static class BossEngine<TPiece> where TPiece : class
         {
             case BossAiState.Cooldown:
             {
-                string id = ChooseAttack(h);
+                string id = b.moon.forced.Length > 0 ? b.moon.forced : ChooseAttack(h); // 月面要塞：続けて出すと決まっている技
+                b.moon.forced = "";
                 BossAttackDef atk = BossAttacks.ById(id);
                 if (atk == null) { Enter(h, BossAiState.Cooldown, def != null ? def.CooldownSec : 5f); return; }
                 DecideFacing(h);
@@ -343,7 +364,8 @@ public static class BossEngine<TPiece> where TPiece : class
                 ClearData(ai);
                 if (atk != null && atk.IsBreath) EndBreath(h, atk);
                 else if (atk != null && atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.GuardEnd, Attack = atk.Id });
-                else h.Emit(new BossEvent { Type = BossEventType.StepWarn, Cells = new List<MatchSquare>(), Sec = 0f });
+                if (atk != null && atk.IsMoon) MoonEngine<TPiece>.EndLasting(h, atk);
+                else if (atk == null || !atk.IsBreath && !atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.StepWarn, Cells = new List<MatchSquare>(), Sec = 0f });
                 ai.last = ai.attack;
                 if (atk != null && atk.RestSec > 0f)
                 {
@@ -353,7 +375,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 else
                 {
                     ClearAttack(ai, false);
-                    Enter(h, BossAiState.Cooldown, def.CooldownSec);
+                    Enter(h, BossAiState.Cooldown, CooldownOf(b));
                 }
                 return;
             }
@@ -363,6 +385,9 @@ public static class BossEngine<TPiece> where TPiece : class
                 return;
         }
     }
+
+    // 次の攻撃を選ぶまでの秒数（続けて出す技が決まっていれば、すぐ）
+    static float CooldownOf(BossState b) => b.moon.forced.Length > 0 ? 0f : b.Def.CooldownSec;
 
     // 予告が終わった（予告のない攻撃は選んだ直後）：一発の攻撃は当てて cooldown へ、続く行動は acting へ
     static void Fire(IBossHost<TPiece> h)
@@ -382,13 +407,14 @@ public static class BossEngine<TPiece> where TPiece : class
                 BreathTick(h, atk);
             }
             else if (atk.Invulnerable) h.Emit(new BossEvent { Type = BossEventType.GuardStart, Attack = atk.Id, Sec = sec, Until = ai.until });
+            else if (atk.IsMoon) MoonEngine<TPiece>.BeginLasting(h, atk);
             else PlanRampageStep(h, atk);
             return;
         }
         ApplyAttack(h, atk, ai.cells ?? new List<MatchSquare>());
         ai.last = ai.attack;
         ClearAttack(ai, false);
-        Enter(h, BossAiState.Cooldown, b.Def.CooldownSec);
+        Enter(h, BossAiState.Cooldown, CooldownOf(b));
     }
 
     // 次の攻撃を選ぶ：ボスの ChooseAttack があればそれ。なければ重み付きの抽選（NoRepeat の攻撃は前回と同じなら外す）
@@ -402,6 +428,7 @@ public static class BossEngine<TPiece> where TPiece : class
         {
             if (a.NoRepeat && a.Id == b.ai.last) continue;
             if (a.NeedsPrey && !HasPrey(h, BossAttacks.ById(a.Id))) continue;
+            if (def.IsMoon && !MoonEngine<TPiece>.CanUse(h, a.Id)) continue; // 月面要塞：届く相手がいないときの剣などは選ばない
             list.Add(a);
         }
         if (list.Count == 0) list.AddRange(def.Attacks);
@@ -511,7 +538,7 @@ public static class BossEngine<TPiece> where TPiece : class
     }
 
     // 番号 serial のプレイヤーの駒（盤上にいなければ null）
-    static TPiece FindBySerial(IBossHost<TPiece> h, int serial)
+    internal static TPiece FindBySerial(IBossHost<TPiece> h, int serial)
     {
         if (serial <= 0) return null;
         foreach (MatchSquare c in BoardOrder())
@@ -860,7 +887,7 @@ public static class BossEngine<TPiece> where TPiece : class
                 return res;
             }
             default:
-                return null; // 暴れ回り・守備：範囲を出さない
+                return atk.IsMoon ? MoonEngine<TPiece>.AttackCells(h, atk) : null; // 暴れ回り・守備：範囲を出さない
         }
     }
 
@@ -926,6 +953,8 @@ public static class BossEngine<TPiece> where TPiece : class
     {
         float sec = h.Boss.Def.DurationOf(atk);
         List<MatchSquare> lit = new List<MatchSquare>();
+        if (atk.NoEmbers) sec = 0f; // 月王のレーザー：炎上しない
+        else
         foreach (MatchSquare c in h.Boss.ai.cells)
         {
             if (h.Ignite(c.x, c.y, Ticks(sec))) lit.Add(c);
@@ -964,6 +993,11 @@ public static class BossEngine<TPiece> where TPiece : class
     static void ApplyAttack(IBossHost<TPiece> h, BossAttackDef atk, List<MatchSquare> cells)
     {
         BossAiState ai = h.Boss.ai;
+        if (atk.IsMoon)
+        {
+            MoonEngine<TPiece>.Apply(h, atk, cells);
+            return;
+        }
         if (atk.Id == "maouStep")
         {
             // 進撃：予告で選んだ方向へ 1 マス（その間に立てなくなっていたら動かない）
@@ -1142,6 +1176,11 @@ public static class BossEngine<TPiece> where TPiece : class
             if (h.Now < ai.until) BreathTick(h, atk);
             return;
         }
+        if (atk.IsMoon)
+        {
+            MoonEngine<TPiece>.LastingTick(h, atk);
+            return;
+        }
         if (!ai.hasData || ai.nextAt < 0 || h.Now < ai.nextAt) return;
         if (ai.hasNext && CanBossStand(h, ai.next.x, ai.next.y)) MoveBoss(h, ai.next.x - b.x, ai.next.y - b.y, atk.Id);
         if (h.Now + Ticks(atk.StepSec) <= ai.until) PlanRampageStep(h, atk);
@@ -1289,12 +1328,12 @@ public static class BossEngine<TPiece> where TPiece : class
     public static void BlackHoleTick(IBossHost<TPiece> h, BlackHoleField hole)
     {
         BossState b = h.Boss;
-        if (b == null || !b.active || b.dormant || b.hp <= 0 || h.IsOver) return;
+        if (b == null || !b.active || b.dormant || b.hp <= 0 || h.IsOver || b.moon.airborne) return;
         bool inside = OverlapsBlackHole(b, hole);
         if (inside) hole.caught = true;
         if (!hole.caught || (h.Now - hole.since) % Ticks(MatchConfig.BlackHoleHitSec) != 0) return;
         if (inside && !IsInvulnerable(b)) Damage(h, BossHit.OfMagic(RaidRules.BlackHoleId), new MatchSquare(b.x + b.h / 2, b.y + b.w / 2));
-        if (b.hp > 0 && !h.IsOver) DragBoss(h, hole.x, hole.y);
+        if (b.hp > 0 && !h.IsOver && !(b.Def != null && b.Def.Anchored)) DragBoss(h, hole.x, hole.y);
     }
 
     static bool OverlapsBlackHole(BossState b, BlackHoleField hole)
@@ -1356,18 +1395,18 @@ public static class BossEngine<TPiece> where TPiece : class
     static bool IsSkyFor(IBossHost<TPiece> h, TPiece q, int x, int y) => h.Boss.IsSky(x, y) && !h.HasWing(q);
 
     // 駒 q の押し出し先になる空きマスか（駒・ボス・破壊マス・壁がない。翼のない駒は空にも出さない）。safe なら炎上・落とし穴も避ける
-    static bool IsFree(IBossHost<TPiece> h, TPiece q, int x, int y, bool safe)
+    internal static bool IsFree(IBossHost<TPiece> h, TPiece q, int x, int y, bool safe)
     {
-        if (!In(x, y) || h.IsBlocked(x, y) || h.PieceAt(x, y) != null || h.Boss.Covers(x, y) || IsSkyFor(h, q, x, y)) return false;
+        if (!In(x, y) || h.IsBlocked(x, y) || h.PieceAt(x, y) != null || h.Boss.Covers(x, y) || IsSkyFor(h, q, x, y) || h.Boss.IsIced(x, y)) return false;
         return !safe || h.IsPlainCell(x, y);
     }
 
     // 巨人 q が中央のマス (x, y) に立てるか：占めるマスが全部、空き（q 自身は除く）・ボスでない・破壊マス・壁のマスでない
-    static bool GiantFits(IBossHost<TPiece> h, TPiece q, int x, int y, bool safe)
+    internal static bool GiantFits(IBossHost<TPiece> h, TPiece q, int x, int y, bool safe)
     {
         foreach (MatchSquare c in GiantRules.Cells(x, y))
         {
-            if (!In(c.x, c.y) || h.IsBlocked(c.x, c.y) || h.Boss.Covers(c.x, c.y) || IsSkyFor(h, q, c.x, c.y)) return false;
+            if (!In(c.x, c.y) || h.IsBlocked(c.x, c.y) || h.Boss.Covers(c.x, c.y) || IsSkyFor(h, q, c.x, c.y) || h.Boss.IsIced(c.x, c.y)) return false;
             TPiece o = h.PieceAt(c.x, c.y);
             if (o != null && o != q) return false;
             if (safe && !h.IsPlainCell(c.x, c.y)) return false;
@@ -1375,7 +1414,7 @@ public static class BossEngine<TPiece> where TPiece : class
         return true;
     }
 
-    static int ShoveDistance(int x, int y, int qx, int qy)
+    internal static int ShoveDistance(int x, int y, int qx, int qy)
     {
         int ax = System.Math.Abs(x - qx), ay = System.Math.Abs(y - qy);
         return System.Math.Max(ax, ay) * 100 + ax + ay;
@@ -1586,7 +1625,7 @@ public static class BossEngine<TPiece> where TPiece : class
         else h.SetMinion(m, g); // 追う駒を選び直しただけ（マスは同じ）でも、選んだ駒は残す
     }
 
-    static void EmitGunnerAim(IBossHost<TPiece> h, TPiece m, AimData aim)
+    internal static void EmitGunnerAim(IBossHost<TPiece> h, TPiece m, AimData aim)
     {
         h.Emit(new BossEvent
         {
@@ -1689,12 +1728,13 @@ public static class BossEngine<TPiece> where TPiece : class
     public static int Damage(IBossHost<TPiece> h, BossHit hit, MatchSquare at)
     {
         BossState b = h.Boss;
-        if (b == null || !b.active || b.hp <= 0 || b.dormant) return 0;
+        if (b == null || !b.active || b.hp <= 0 || b.dormant || b.moon.airborne) return 0;
         if (IsInvulnerable(b))
         {
             h.Emit(new BossEvent { Type = BossEventType.Guarded, Source = hit, At = at });
             return 0;
         }
+        if (b.moon.barrierHp > 0) return MoonEngine<TPiece>.HitBarrier(h, RaidRules.BossDamage(b.Def, hit), hit, at); // 月王のバリア：HP の代わりにバリアが減る
         int amount = System.Math.Min(b.hp, RaidRules.BossDamage(b.Def, hit));
         if (amount <= 0) return 0;
         b.hp -= amount;
@@ -1712,6 +1752,7 @@ public static class BossEngine<TPiece> where TPiece : class
         BossAiState ai = b.ai;
         if (ai.phase == BossAiState.Telegraph) h.Emit(new BossEvent { Type = BossEventType.TelegraphEnd });
         else if (ai.phase == BossAiState.Acting) ai.last = ai.attack;
+        MoonEngine<TPiece>.CancelBossShots(b);
         ClearAttack(ai, false);
         Enter(h, BossAiState.Stunned, sec);
         h.Emit(new BossEvent { Type = BossEventType.Stunned, At = new MatchSquare(b.x + b.h / 2, b.y + b.w / 2), Sec = sec, Until = ai.until });
@@ -1733,7 +1774,9 @@ public static class RaidResults
     // 王将が倒れた・王将の被弾が上限 → 討伐失敗（この順に見る）
     public static RaidOutcome Of(BossState boss, RaidState raid, bool kingAlive, int requiredMinionsLeft = 0)
     {
-        if (boss != null && boss.active && boss.hp <= 0 && requiredMinionsLeft <= 0) return RaidOutcome.Cleared;
+        // 月面要塞の途中のボス（動力源・守護プログラム・番人）を倒しても、討伐成功にはならない（次の階層への出口が開く）
+        bool body = boss != null && boss.Def != null && boss.Def.IsMoonBody;
+        if (boss != null && boss.active && boss.hp <= 0 && !body && requiredMinionsLeft <= 0) return RaidOutcome.Cleared;
         if (!kingAlive) return RaidOutcome.KingLost;
         BossDef def = boss != null ? boss.Def : null;
         int max = def != null ? def.KingMaxHits : 3;

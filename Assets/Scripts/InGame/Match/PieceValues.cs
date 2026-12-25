@@ -44,6 +44,19 @@ public static class PieceValues
             case PieceType.Kooni: return 2;    // 小赤鬼
             case PieceType.Bouheki: return 2;  // 防壁（3 回攻撃して崩したとき）
             case PieceType.GunJu: return 3;    // 軍銃兵
+            // 月面要塞の守護プログラム（Match/MoonFortressEngine.cs）
+            case PieceType.MoonBit: return 1;
+            case PieceType.MoonSword:
+            case PieceType.MoonSniper:
+            case PieceType.MoonShield:
+            case PieceType.MoonSpear: return 2;
+            case PieceType.MoonGiant:
+            case PieceType.MoonRyuou:
+            case PieceType.MoonRyuma: return 3;
+            case PieceType.MoonAkaoni:
+            case PieceType.MoonDaishogun:
+            case PieceType.MoonMaou:
+            case PieceType.MoonHiryu: return 5;
             default: return 0;
         }
     }

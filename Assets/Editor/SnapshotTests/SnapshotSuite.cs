@@ -62,6 +62,7 @@ static partial class SnapshotSuite
         ("Daishogun", TestDaishogun),
         ("Kishi", TestKishi),
         ("Fortress", TestFortress),
+        ("MoonFortress", TestMoonFortress),
         ("Hiryu", TestHiryu),
         ("BossLevels", TestBossLevels),
         ("BossAim", TestBossAim),
@@ -78,7 +79,7 @@ static partial class SnapshotSuite
     };
 
     // 討伐任務の組（dotnet run で TEST_ONLY=boss のとき、これだけ動かす）
-    public static readonly string[] BossSuiteNames = { "Boss", "Daishogun", "Kishi", "Fortress", "Hiryu", "BossLevels", "BossAim", "BlackHole", "RaidBalance", "RaidScore" };
+    public static readonly string[] BossSuiteNames = { "Boss", "Daishogun", "Kishi", "Fortress", "MoonFortress", "Hiryu", "BossLevels", "BossAim", "BlackHole", "RaidBalance", "RaidScore" };
 
     // ------------------------------------------------------------
     //  外から呼ぶ入口（Test Runner の SnapshotSuiteTests・dotnet run の DotnetMain）

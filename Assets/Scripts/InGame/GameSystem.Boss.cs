@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DG.Tweening;
 using UnityEngine;
 
 // 討伐任務（ボスバトル。Prototype の src/defs/modes/bossRaid.js・src/core/boss/）。GameSystem の続き（partial）。
@@ -36,7 +37,8 @@ public partial class GameSystem
     // 要塞（アドベンチャー形式のボス）の対局か（Match/FortressEngine.cs）。階層は Raid.floor（1〜FortressRules.BossFloor）
     public bool IsFortress => IsRaid && BossDefinition != null && BossDefinition.IsFortress && match.Raid != null && match.Raid.floor > 0;
     // 要塞の今の階層（要塞でなければ 0）
-    public int FortressFloor => IsFortress ? match.Raid.floor : 0;
+    // 月面要塞は、はじめから魔法も錬成も使えるので 0（階層は match.Raid.floor）
+    public int FortressFloor => IsFortress && !match.Raid.moon ? match.Raid.floor : 0;
     // 要塞の階層が変わった・目標が進んだ（FortressView・案内文用）
     public event System.Action<BossEvent> FortressChanged;
     // (x, y) がボスのマスか（倒れたボスはどのマスも占めない）
@@ -75,7 +77,7 @@ public partial class GameSystem
             KifuFile k = replay.Kifu;
             if (k.config != null && (k.config.mode == GameModes.BossRaid.Id || GameModes.IsShogiRaidId(k.config.mode)))
             {
-                def = BossDefs.ById(k.config.boss);
+                def = k.BossDefinition; // 月面要塞は、棋譜の版によって仕組みが違う
                 formation = k.setup;
             }
         }
@@ -135,6 +137,7 @@ public partial class GameSystem
         {
             FortressEngine<GamePiece>.Begin(bossHost);
             if (FindAnyObjectByType<FortressView>() == null) new GameObject("FortressView").AddComponent<FortressView>();
+            if (def.IsMoon && FindAnyObjectByType<MoonFortressView>() == null) new GameObject("MoonFortressView").AddComponent<MoonFortressView>();
         }
         // 飛竜：中立陣地と敵陣を空に見せる
         if (def.HasSky && FindAnyObjectByType<SkyView>() == null) new GameObject("SkyView").AddComponent<SkyView>();
@@ -213,7 +216,7 @@ public partial class GameSystem
         public bool IsPlainCell(int x, int y)
         {
             BoardCell c = sys.Cells != null ? sys.Cells.At(x, y) : null;
-            return c != null && c.State == CellState.Normal && !c.HasTrap;
+            return c != null && c.State == CellState.Normal && !c.HasTrap && !sys.Cells.NoPlace(x, y);
         }
 
         public GamePiece PieceAt(int x, int y) => sys.gameBoard.GetPieceAt(x, y);
@@ -310,7 +313,46 @@ public partial class GameSystem
             sys.GiveHandPiece(owner, type);
         }
 
+        // ---- 月面要塞（Match/MoonFortressEngine.cs）
+
+        public void Immobilize(GamePiece p, int ticks) => p.cooldownUntilTick = Mathf.Max(p.cooldownUntilTick, sys.match.Clock.Tick + ticks);
+        public void RaiseShield(GamePiece p) => sys.GiveShield(p);
+
+        public bool BuildWall(int x, int y)
+        {
+            return IsPlainCell(x, y) && !sys.gameBoard.HasPieceAt(x, y) && !sys.gameBoard.BossAt(x, y) && sys.Cells.SetWall(x, y, PlayerType.Player2);
+        }
+
+        public void ShiftCells(List<MatchSquare> from, List<MatchSquare> to)
+        {
+            List<Vector2Int> a = from.ConvertAll(c => (Vector2Int)c), b = to.ConvertAll(c => (Vector2Int)c);
+            List<GamePiece> riders = new List<GamePiece>();
+            foreach (Vector2Int c in a)
+            {
+                GamePiece p = sys.gameBoard.GetPieceAt(c.x, c.y);
+                if (p != null && !riders.Contains(p)) riders.Add(p);
+            }
+            sys.gameBoard.RearrangePieces(a, b);
+            if (sys.Cells != null) sys.Cells.Rearrange(a, b);
+            foreach (GamePiece p in riders) sys.RidePiece(p); // 床と一緒に滑らせる
+        }
+
+        public void RestoreTranscendent()
+        {
+            sys.match.RestoreTranscendent(PlayerType.Player1, sys.match.IsTranscendentUnlocked(PlayerType.Player1), false);
+            sys.UpdateActivePlayerSkillUI();
+        }
+
         public void Emit(BossEvent e) => sys.OnBossEvent(e);
+    }
+
+    // 動く床に乗った駒を、今のマスまで滑らせる（月面要塞の第 3 階層。自分で動いている途中なら、その動きは今のマスで終わらせる）
+    void RidePiece(GamePiece p)
+    {
+        Transform t = p.transform;
+        Vector2 to = GameHelper.CalcPanelLocation(p.X, p.Y);
+        DOTween.Kill(t, true); // 駒の移動（PieceMoveAnimator）は駒の Transform を目印にしている
+        t.DOLocalMove(new Vector3(to.x, to.y, t.localPosition.z), MoonFortressView.IslandMoveSec).SetEase(MoonFortressView.IslandEase).SetId(t).SetLink(p.gameObject);
     }
 
     // 要塞で、階層を進むときに持ち駒へ戻した駒の消失の理由（PieceDefeat.Reason）
@@ -362,9 +404,32 @@ public partial class GameSystem
                 Debug.Log($"[Fortress] {e.Text}");
                 FortressChanged?.Invoke(e);
                 break;
+            // ---- 月面要塞（Match/MoonFortressEngine.cs）
+            case BossEventType.MoonBody:
+                Debug.Log($"[Moon] {e.Text}が現れた（HP {e.Hp} / {e.MaxHp}）");
+                if (def != null && def.Id == BossDefs.MoonSentinel.Id) ShowSeatNotice(PlayerType.Player1, $"【{def.Name}】 {e.Text}が現れた！"); // ほかは階層の始めの通知に出ている
+                break;
+            case BossEventType.MoonBodyDown:
+                Debug.Log($"[Moon] {e.Text}を倒した");
+                break;
+            case BossEventType.MoonHeal:
+                Debug.Log("[Moon] 回復アイテム：王将の HP が全回復し、超常魔法をもう一度使えるようになった");
+                ShowSeatNotice(PlayerType.Player1, "王将の HP が全回復！ 超常魔法をもう一度使える");
+                break;
+            case BossEventType.MoonBarrier:
+                Debug.Log($"[Moon] {boss}がバリアを張った（{MoonRules.BarrierHp} ダメージか {MoonRules.BarrierSec:0} 秒で消える）");
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 バリアを張った！ {MoonRules.BarrierHp} ダメージで破壊できる");
+                break;
+            case BossEventType.MoonBarrierEnd:
+                Debug.Log($"[Moon] {boss}のバリアが{(e.Locked ? "壊れた" : "消えた")}");
+                break;
+            case BossEventType.MoonStun:
+                Debug.Log($"[Moon] ({e.At.x}, {e.At.y}) の駒が{(e.Hits == MoonZoneKind.Ice ? "氷漬けになった" : "しびれた")}");
+                break;
             case BossEventType.Telegraph:
             {
                 Debug.Log($"[Boss] {boss}：「{attack}」の予告（{e.Sec:0} 秒後。{(e.Cells != null ? $"範囲 {e.Cells.Count} マス" : e.Text)}）");
+                if (def != null && def.IsMoonBody) break; // 月面要塞の番人など：攻撃の間隔が短いので、通知は出さない（盤の上に技の名前が出る）
                 ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」が来る！"); // 範囲と残り秒数は盤に出る
                 break;
             }
@@ -380,13 +445,14 @@ public partial class GameSystem
                 Debug.Log($"[Boss] {boss}に {e.Amount} ダメージ（{RaidRules.HitLabel(e.Source)}。HP {e.Hp} / {e.MaxHp}）");
                 break;
             case BossEventType.Defeated:
-                Debug.Log($"[Boss] {boss}を討伐した！");
+                Debug.Log(def != null && def.IsMoonBody ? $"[Boss] {boss}の HP が 0 になった" : $"[Boss] {boss}を討伐した！");
                 break;
             case BossEventType.MinionSpawned:
                 Debug.Log($"[Boss] ({e.At.x}, {e.At.y}) に{(e.Piece is GamePiece mp ? PieceNames.Full(mp.type) : "手下")}が現れた");
                 break;
             case BossEventType.GuardStart:
-                Debug.Log($"[Boss] {boss}：「{attack}」（{e.Sec:0} 秒間、{boss}へのダメージが 0）");
+                Debug.Log($"[Boss] {boss}：「{attack}」（{e.Sec:0.#} 秒間、{boss}へのダメージが 0）");
+                if (def != null && def.IsMoonBody) break;
                 ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」！ {e.Sec:0} 秒間 無敵");
                 break;
             case BossEventType.Stunned:
@@ -558,8 +624,8 @@ public partial class GameSystem
             BossName = def != null ? def.Name : "ボス",
             Outcome = o,
             TimeTicks = ticks,
-            BossHp = Boss.hp,
-            BossMaxHp = Boss.maxHp,
+            BossHp = def != null && def.IsMoonBody ? BossDefs.MainOf(def).Hp : Boss.hp, // 月面要塞：途中の階層で倒れたら、月王は無傷
+            BossMaxHp = def != null && def.IsMoonBody ? BossDefs.MainOf(def).Hp : Boss.maxHp,
             KingHits = Raid.kingHits,
         };
         Debug.Log(o == RaidOutcome.Cleared

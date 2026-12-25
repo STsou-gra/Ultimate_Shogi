@@ -58,6 +58,14 @@ public class BossDef
     // 要塞（アドベンチャー形式のボス）か：回廊の階層を 1 つずつ進み、最後の階層で盤上のボス（大魔王）と戦う（Match/FortressEngine.cs）。
     // プレイヤーは王将 1 枚で始まり、使える力（持ち駒・錬成・魔法）は階層を進むと増える。初期配置は選ばない（錬成駒と魔法だけ編成する）
     public bool IsFortress;
+    // 月面要塞（要塞の EX-HARD）か：階層の中身がほかの要塞と違い、魔法と錬成をはじめから使える（Match/MoonFortressEngine.cs。IsFortress も true）
+    public bool IsMoon;
+    // 月面要塞の途中の階層で、盤の上のボスになるもの（動力源・守護プログラム・番人）か。HP が 0 になっても討伐成功にはならず、次の階層への出口が開く
+    public bool IsMoonBody;
+    // 動かないボスか（動力源・宙に浮く守護プログラム）：ブラックホールに引き寄せられない
+    public bool Anchored;
+    // 棋譜のハッシュに入れる Id（空なら Id のまま。棋譜の版 14 までの月面要塞：BossDefs.ForKifu）
+    public string HashId;
     // 盤上のボスで、プレイヤーが王将 1 枚で始まるか（飛竜）。初期配置は選ばず、錬成駒と魔法だけ編成する。錬成は対局の始めから使える
     public bool KingOnlyStart;
     // 初期配置を選ばないボスか（要塞・飛竜。編成は RaidRules.KingStartFormation）
@@ -101,7 +109,7 @@ public class BossDef
     public float OldTelegraphRate = 1f;  // 棋譜の版 10 までの倍率（照準が固まる時刻にはかけない）
     // 攻撃 atk の予告の秒数・着弾の何秒前に照準が固まるか。old なら版 10 までの棋譜の決まり（MatchPolicy.OldBossTelegraph）
     public float TelegraphOf(BossAttackDef atk, bool old = false) =>
-        old ? (atk.OldTelegraphSec > 0f ? atk.OldTelegraphSec : atk.TelegraphSec) * OldTelegraphRate : atk.TelegraphSec * TelegraphRate;
+        atk.IsMoon ? atk.TelegraphSec : old ? (atk.OldTelegraphSec > 0f ? atk.OldTelegraphSec : atk.TelegraphSec) * OldTelegraphRate : atk.TelegraphSec * TelegraphRate;
     public float LockSecOf(BossAttackDef atk, bool old = false) => old ? atk.LockSecBefore : atk.LockSecBefore * TelegraphRate;
 
     // 小赤鬼の呼び名（黄鬼王は小黄鬼・黒鬼王は小黒鬼。空なら小赤鬼のまま）。駒の種類は同じで、表示だけ変える
@@ -163,6 +171,9 @@ public class BossAttackDef
     public bool Harmless;         // 駒に攻撃を当てない行動（出陣命令。予告を青で光らせる。Prototype の telegraphColor）
 
     public bool IsBreath;         // 続く行動の間、予告した範囲（ai.cells）に当たり判定が出続け、終わると範囲が炎上する（炎の息）
+
+    public bool IsMoon;           // 月面要塞だけの攻撃（範囲・当て方は MoonFortressEngine。予告の秒数は難易度の倍率をかけずに、そのまま使う）
+    public bool NoEmbers;         // IsBreath の攻撃で、終わっても範囲が炎上しない（月王のレーザー）
 
     public bool IsLasting => DurationSec > 0f;
 }
@@ -326,9 +337,129 @@ public static class BossAttacks
         TelegraphSec = 2f, Color = 0xff1744,
     };
 
+    // ---- 月王（月面要塞の第 5 階層）の攻撃。進撃・跳躍・斬り払いに加えて使う
+
+    // ビット：体から 1×1 のビットを 1〜4 体呼び出す。ビットは MoonRules.KingBit～ の間隔で、その時に狙ったマスを撃つ（狙ったあとは動かない）
+    public static readonly BossAttackDef MoonBits = new BossAttackDef
+    {
+        Id = "moonBits", Name = "ビット射出", Summary = "1〜4体のビットが1秒ごとに狙い撃つ",
+        Description = "体から 1×1 マスのビットを 1〜4 体呼び出す。ビットは 1 秒ごとに駒 1 枚のいるマスを狙い、1 秒後に撃ち抜く。照準は狙ったマスから動かないので、すぐ離れれば当たらない。ビットは攻撃すれば壊せる。",
+        TelegraphSec = 1f, IsMoon = true, Harmless = true, Color = 0x26e0d0,
+    };
+
+    // レーザー：破壊砲と同じ 3×9（縦）か、横の 9×3。範囲が出てから 3 秒後に放ち、5 秒間 当たり判定が出続ける。マスは壊さない
+    public static readonly BossAttackDef MoonLaser = new BossAttackDef
+    {
+        Id = "moonLaser", Name = "月光砲", Summary = "縦3×9か横9×3に5秒間のレーザー",
+        Description = "王将のいるあたりの縦 3 筋、または横 3 段をまるごと焼くレーザー。範囲が光ってから 3 秒後に放たれ、5 秒間続く。その間に範囲へ入っても当たる。マスは壊れない。",
+        TelegraphSec = 3f, DurationSec = 5f, IsMoon = true, IsBreath = true, NoEmbers = true, Color = 0x18ffff,
+    };
+
+    // バリア：予告なしで張り、すぐ次の行動へ移る。10 秒たつか、合わせて 20 ダメージを受けると消える
+    public static readonly BossAttackDef MoonBarrier = new BossAttackDef
+    {
+        Id = "moonBarrier", Name = "月光障壁", Summary = "20ダメージか10秒で消えるバリア",
+        Description = "体をバリアで包み、すぐ次の行動に移る。バリアは 10 秒たつか、合わせて 20 ダメージを与えると消える。それまでは月王の HP は減らない。",
+        TelegraphSec = 0f, IsMoon = true, Harmless = true, Color = 0x4fc3f7,
+    };
+
+    // ボス駒の錬成：錬成駒のボスの駒と同じ性能の、ホログラムの幻影（3×3・HP 5）を 1 体呼び出す（盤上に 1 体まで）
+    public static readonly BossAttackDef MoonForge = new BossAttackDef
+    {
+        Id = "moonForge", Name = "幻影錬成", Summary = "ボスの駒の幻影（3×3・HP5）を呼び出す",
+        Description = "赤鬼王・大将軍・大魔王・飛竜のどれかの幻影（3×3 マス・HP 5）を錬成する。動きと追撃は、こちらが錬成するボスの駒と同じ。盤上に 1 体まで。",
+        TelegraphSec = 2f, IsMoon = true, Harmless = true, Color = 0x7c4dff,
+    };
+
+    // ---- 守護プログラム（月面要塞の第 3 階層）の攻撃
+
+    public static readonly BossAttackDef MoonRay = new BossAttackDef
+    {
+        Id = "moonRay", Name = "細光線", Summary = "王将へ向けた幅1マスのレーザー",
+        Description = "中央から王将のいる方へ、幅 1 マスの細長いレーザーを放つ。床の動きを先読みして狙ってくる。HP が半分を切ると 2 本になる。",
+        TelegraphSec = 1.6f, IsMoon = true, Color = 0x18ffff,
+    };
+    public static readonly BossAttackDef MoonCharge = new BossAttackDef
+    {
+        Id = "moonCharge", Name = "突進", Summary = "床に突っ込んで、中央へ戻る",
+        Description = "回る床の先へ突っ込み、通り道と着地したマスを攻撃して中央へ戻る。床の 3 マス以上は必ず空くので、光っていないマスへ逃げる。",
+        TelegraphSec = 2.5f, IsMoon = true, Color = 0xff9100,
+    };
+
+    // ---- 番人（月面要塞の第 4 階層）の攻撃
+
+    public static readonly BossAttackDef MoonSword = new BossAttackDef
+    {
+        Id = "moonSword", Name = "剣", Summary = "向いた側の3マスを斬る", Description = "魔法「剣」と同じ、向いた側の 3 マスを斬る。",
+        TelegraphSec = 0.8f, IsMoon = true, Color = 0xff5252,
+    };
+    public static readonly BossAttackDef MoonLongSword = new BossAttackDef
+    {
+        Id = "moonLongSword", Name = "縦斬り", Summary = "向いた側のまっすぐ3マスを斬る", Description = "向いた側へまっすぐ 3 マスを斬る。",
+        TelegraphSec = 0.8f, IsMoon = true, Color = 0xff5252,
+    };
+    // 盾を構えている間はダメージを受けず、終わるとすぐシールドバッシュ
+    public static readonly BossAttackDef MoonGuard = new BossAttackDef
+    {
+        Id = "moonGuard", Name = "盾", Summary = "1.5秒間 無敵。続けてシールドバッシュ", Description = "盾を構え、1.5 秒間ダメージを受けない。構えを解くと、すぐにシールドバッシュで突っ込んでくる。",
+        TelegraphSec = 0f, DurationSec = 1.5f, IsMoon = true, Invulnerable = true, Color = 0x4fc3f7,
+    };
+    public static readonly BossAttackDef MoonBash = new BossAttackDef
+    {
+        Id = "moonBash", Name = "シールドバッシュ", Summary = "盾ごと3マス突っ込む", Description = "盾を構えたまま、まっすぐ 3 マス突っ込む。当たった王将は突き飛ばされる。",
+        TelegraphSec = 0.7f, IsMoon = true, Color = 0xff9100,
+    };
+    public static readonly BossAttackDef MoonPhalanx = new BossAttackDef
+    {
+        Id = "moonPhalanx", Name = "ファランクス", Summary = "槍を構え、近づいた駒を突き続ける", Description = "槍衾を構え、王将のいる側のまっすぐ 3 マスを 5 回続けて突く。",
+        TelegraphSec = 0.6f, DurationSec = 4.6f, IsMoon = true, Color = 0xffab40,
+    };
+    public static readonly BossAttackDef MoonWall = new BossAttackDef
+    {
+        Id = "moonWall", Name = "壁", Summary = "前の3マスに壁を建てる", Description = "魔法「壁」と同じ、前の 3 マスに壁を建てて道をふさぐ。壁は攻撃すれば崩せる。",
+        TelegraphSec = 0.5f, IsMoon = true, Harmless = true, Color = 0x80cbc4,
+    };
+    public static readonly BossAttackDef MoonWarp = new BossAttackDef
+    {
+        Id = "moonWarp", Name = "ワープ", Summary = "王将のそばへ飛び、すぐ斬りかかる", Description = "魔法「ワープ」のように王将の近くのマスへ瞬間移動し、続けて斬りかかる。",
+        TelegraphSec = 0.6f, IsMoon = true, Harmless = true, Color = 0x7c4dff,
+    };
+    public static readonly BossAttackDef MoonFlash = new BossAttackDef
+    {
+        Id = "moonFlash", Name = "飛翔一閃", Summary = "飛び立って1列を5回一閃する", Description = "盤の上へ飛び立ち、1 段（1×9）か 1 筋（9×1）をまるごと 5 回一閃してから戻ってくる。飛んでいる間は攻撃が当たらない。",
+        TelegraphSec = 0.6f, DurationSec = 6.6f, IsMoon = true, Harmless = true, Color = 0x18ffff,
+    };
+    public static readonly BossAttackDef MoonSpin = new BossAttackDef
+    {
+        Id = "moonSpin", Name = "回転斬り", Summary = "周り8マスを斬る", Description = "その場で回り、周りの 8 マスを斬る。",
+        TelegraphSec = 0.8f, IsMoon = true, Color = 0xff1744,
+    };
+    public static readonly BossAttackDef MoonSpinMove = new BossAttackDef
+    {
+        Id = "moonSpinMove", Name = "旋回突撃", Summary = "回転斬りしながら王将へ迫る", Description = "回転斬りをしながら、王将の方へ 1 マスずつ 5 回進む。進むたびに周りの 8 マスを斬る。",
+        TelegraphSec = 0.7f, DurationSec = 4.2f, IsMoon = true, Color = 0xff1744,
+    };
+    public static readonly BossAttackDef MoonFire = new BossAttackDef
+    {
+        Id = "moonFire", Name = "炎の弾", Summary = "着弾した3×3が炎上マスになる", Description = "狙ったマスへ炎の弾を放つ。途中で駒に当たるとそこで着弾し、3×3 マスを攻撃して炎上させる。",
+        TelegraphSec = 1f, IsMoon = true, Color = 0xff6d00,
+    };
+    public static readonly BossAttackDef MoonIce = new BossAttackDef
+    {
+        Id = "moonIce", Name = "氷の弾", Summary = "着弾した3×3が氷漬けになる", Description = "狙ったマスへ氷の弾を放つ。途中で駒に当たるとそこで着弾し、3×3 マスを氷漬けにする。溶けるまで、その範囲には入れず、中にいた駒は動けない。",
+        TelegraphSec = 1f, IsMoon = true, Color = 0x81d4fa,
+    };
+    public static readonly BossAttackDef MoonBolt = new BossAttackDef
+    {
+        Id = "moonBolt", Name = "雷の弾", Summary = "着弾した3×3が電流マスになる", Description = "狙ったマスへ雷の弾を放つ。途中で駒に当たるとそこで着弾し、3×3 マスに電流が残る。中にいた駒・入った駒は、しばらくしびれて動けない。",
+        TelegraphSec = 1f, IsMoon = true, Color = 0xffee58,
+    };
+
     public static readonly IReadOnlyList<BossAttackDef> All = new List<BossAttackDef>
     {
         Sweep, Smash, Rampage, Spin, Summon, Bow, Greatsword, Guard, Deploy, MaouStep, MaouJump, MaouSlash, HiryuDash, HiryuBreath, HiryuTail,
+        MoonBits, MoonLaser, MoonBarrier, MoonForge, MoonRay, MoonCharge,
+        MoonSword, MoonLongSword, MoonGuard, MoonBash, MoonPhalanx, MoonWall, MoonWarp, MoonFlash, MoonSpin, MoonSpinMove, MoonFire, MoonIce, MoonBolt,
     };
 
     public static BossAttackDef ById(string id)
@@ -461,7 +592,23 @@ public static class BossDefs
     static readonly string[] YousaiIds = { "yousai", "yousaiHard", "yousaiExHard" };
     public static readonly BossDef Yousai = YousaiOf(KishiLevels.Normal, "要塞", "大魔王", 0x6a1b9a);
     public static readonly BossDef YousaiHard = YousaiOf(KishiLevels.Hard, "天空要塞", "天空王", 0x3f97cc, 0xffffff, 0xa6d8f5); // 表示の色は、白い文字を重ねて読めるように空の青（絵と床は白）
-    public static readonly BossDef YousaiExHard = YousaiOf(KishiLevels.ExHard, "月面要塞", "月王", 0x1fc7bd, 0x22b3aa, 0x05303a);
+    // 月面要塞だけは、階層の中身が違う（Match/MoonFortressEngine.cs）：
+    //  第 1 階層：巨人型の守護プログラムを 10 体倒す（盤上は 3 体まで）／ 第 2 階層：動力源（HP 50）を壊す ／ 第 3 階層：回り続ける床の上で、宙に浮く守護プログラム（HP 100）を倒す ／
+    //  第 4 階層：竜王型・竜馬型を全滅させ、番人（HP 75）を倒す ／ 第 5 階層：月王（HP 300）。魔法と錬成は、はじめからすべて使える
+    public static readonly BossDef YousaiExHard = MoonOf();
+    // 途中の階層の盤上のボス（ボス選択・難易度には出ない。盤の上のボスは、この定義に替わりながら進む）
+    public static readonly BossDef MoonCore = MoonBodyOf("yousaiExHardCore", "動力源", 3, 3, 3, 50, true, 0f);
+    public static readonly BossDef MoonGuardian = MoonBodyOf("yousaiExHardGuardian", "守護プログラム", 3, 3, 3, 100, true, 1.4f,
+        new BossAttackEntry { Id = "moonRay", Weight = 3 }, new BossAttackEntry { Id = "moonCharge", Weight = 2, NoRepeat = true });
+    public static readonly BossDef MoonSentinel = MoonBodyOf("yousaiExHardSentinel", "番人", 1, 4, 4, 75, false, 0.9f,
+        new BossAttackEntry { Id = "moonSword", Weight = 4 }, new BossAttackEntry { Id = "moonLongSword", Weight = 3 },
+        new BossAttackEntry { Id = "moonGuard", Weight = 2, NoRepeat = true }, new BossAttackEntry { Id = "moonPhalanx", Weight = 1, NoRepeat = true },
+        new BossAttackEntry { Id = "moonWall", Weight = 1, NoRepeat = true }, new BossAttackEntry { Id = "moonWarp", Weight = 2, NoRepeat = true },
+        new BossAttackEntry { Id = "moonFlash", Weight = 1, NoRepeat = true }, new BossAttackEntry { Id = "moonSpin", Weight = 3 },
+        new BossAttackEntry { Id = "moonSpinMove", Weight = 1, NoRepeat = true }, new BossAttackEntry { Id = "moonFire", Weight = 2, NoRepeat = true },
+        new BossAttackEntry { Id = "moonIce", Weight = 2, NoRepeat = true }, new BossAttackEntry { Id = "moonBolt", Weight = 2, NoRepeat = true });
+    // 棋譜の版 14 までの月面要塞（ほかの要塞と同じ 5 階層・月王 HP 100）。古い棋譜の再生だけに使う
+    static readonly BossDef OldYousaiExHard = OldMoonOf();
 
     static BossDef YousaiOf(int level, string name, string bossName, uint color, uint stageColor = 0, uint stageVoidColor = 0)
     {
@@ -485,6 +632,69 @@ public static class BossDefs
             FixedForgeTypes = new[] { PieceType.Pawn, PieceType.Sniper },
             Color = color, StageColor = stageColor, StageVoidColor = stageVoidColor,
         };
+    }
+
+    const uint MoonColor = 0x1fc7bd, MoonStageColor = 0x22b3aa, MoonVoidColor = 0x05303a;
+
+    static BossDef OldMoonOf()
+    {
+        BossDef d = YousaiOf(KishiLevels.ExHard, "月面要塞", "月王", MoonColor, MoonStageColor, MoonVoidColor);
+        d.HashId = d.Id;
+        d.Id = "yousaiExHardOld";
+        return d;
+    }
+
+    static BossDef MoonOf()
+    {
+        const int KingHp = 300;
+        BossDef d = YousaiOf(KishiLevels.ExHard, "月面要塞", "月王", MoonColor, MoonStageColor, MoonVoidColor);
+        d.IsMoon = true;
+        d.Hp = KingHp;
+        d.Description = $"ホログラムの守護プログラムが守る 5 階層の月面要塞。魔法も錬成も、はじめからすべて使える。盤の外のビットに狙われながら階層を進み、最上階で月王（HP {KingHp}）を倒せば討伐成功。";
+        List<BossAttackEntry> attacks = new List<BossAttackEntry>(d.Attacks)
+        {
+            new BossAttackEntry { Id = "moonBits", Weight = 1, NoRepeat = true },
+            new BossAttackEntry { Id = "moonLaser", Weight = 1, NoRepeat = true },
+            new BossAttackEntry { Id = "moonBarrier", Weight = 1, NoRepeat = true },
+            new BossAttackEntry { Id = "moonForge", Weight = 1, NoRepeat = true },
+        };
+        d.Attacks = attacks.ToArray();
+        return d;
+    }
+
+    static BossDef MoonBodyOf(string id, string bossName, int size, int startX, int startY, int hp, bool anchored, float cooldownSec, params BossAttackEntry[] attacks)
+    {
+        BossDef d = YousaiOf(KishiLevels.ExHard, "月面要塞", bossName, MoonColor, MoonStageColor, MoonVoidColor);
+        d.Id = id;
+        d.IsMoon = true;
+        d.IsMoonBody = true;
+        d.Anchored = anchored;
+        d.W = size;
+        d.H = size;
+        d.StartX = startX;
+        d.StartY = startY;
+        d.Hp = hp;
+        d.CooldownSec = cooldownSec;
+        d.TelegraphRate = 1f;
+        d.OldTelegraphRate = 1f;
+        d.Attacks = attacks;
+        return d;
+    }
+
+    // 棋譜の版 version のボス id の定義：月面要塞は、版 14 まではほかの要塞と同じ仕組みだった
+    public static BossDef ForKifu(string id, int version)
+    {
+        return id == YousaiIds[KishiLevels.ExHard] && version < 15 ? OldYousaiExHard : ById(id);
+    }
+
+    // 途中の階層の盤上のボス（動力源など）なら、その要塞のボス（月王）の定義。それ以外は def のまま
+    public static BossDef MainOf(BossDef def) => def != null && def.IsMoonBody ? YousaiExHard : def;
+    public static string MainId(string id) => MainOf(ById(id))?.Id ?? id;
+    // 棋譜のハッシュに入れるボスの Id
+    public static string HashIdOf(string id)
+    {
+        BossDef def = MainOf(ById(id));
+        return def == null ? id : string.IsNullOrEmpty(def.HashId) ? def.Id : def.HashId;
     }
 
     // 飛竜：3×3・攻撃 3 種（突進・炎の息・しっぽ）。中立陣地と敵陣は「空」で、翼状態でない駒は味方の陣地（手前 3 段）でしか動けない（SkyFromX）。
@@ -525,6 +735,7 @@ public static class BossDefs
     {
         Akaoni, AkaoniHard, AkaoniExHard, Daishogun, DaishogunHard, DaishogunExHard, Kishi,
         Yousai, YousaiHard, YousaiExHard, Hiryu, HiryuHard, HiryuExHard,
+        MoonCore, MoonGuardian, MoonSentinel, OldYousaiExHard,
     };
 
     // Id からボスの定義を引く（なければ null）

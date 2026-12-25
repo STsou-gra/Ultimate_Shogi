@@ -66,7 +66,7 @@ public static partial class MatchSnapshotChecks
                 True(s.Selectable, $"討伐任務のボス「{def.Name}」の魔法にデバッグ用の魔法（{s.skillName}）が入っている");
                 True(db != null && db.allSkills.Contains(s), $"討伐任務のボス「{def.Name}」の魔法（{s.skillName}）が SkillDatabase にない");
             }
-            if (def.IsFortress)
+            if (def.IsFortress && !def.IsMoon)
             {
                 // 要塞：第 4 階層を抜けるのに剣・ワープが要る（ふつうの編成の画面では外せない魔法）
                 foreach (string id in FortressRules.Floor4Magic)

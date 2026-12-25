@@ -94,15 +94,35 @@ public class BossState
     // 空の始まる段（BossDef.SkyFromX。空のない盤は BoardCells.Size）。翼状態でない駒は、この段から先に入れない
     public int skyFrom = BoardCells.Size;
 
-    // (px, py) が空のマスか（ボスがいる対局だけ。盤の外は false）
-    public bool IsSky(int px, int py) => active && px >= skyFrom && BoardCells.InBounds(px, py);
+    // 月面要塞だけの状態（ビット・予告・氷漬けのマスなど。Match/MoonFortressEngine.cs）。ほかのボスでは使わない
+    public MoonState moon = new MoonState();
+
+    // (px, py) が空のマスか（ボスがいる対局だけ。盤の外は false）。月面要塞の第 3 階層は、回る床と中央の床のほかはすべて空
+    public bool IsSky(int px, int py) => active && (px >= skyFrom || (moon != null && moon.sky && !moon.IsFloor(px, py))) && BoardCells.InBounds(px, py);
+
+    // (px, py) が氷漬けのマスか（月面要塞の番人の氷）
+    public bool IsIced(int px, int py) => active && moon != null && moon.IsIced(px, py);
+
+    // 駒も壁も落とし穴も置けないマスか（月面要塞の、床の外の空洞と氷漬けのマス。飛竜の空は、これまでどおり別に見る）
+    public bool NoPlace(int px, int py) => active && moon != null && (moon.IsIced(px, py) || (moon.sky && !moon.IsFloor(px, py)));
 
     public bool IsAlive => active && hp > 0 && !dormant;
 
-    // (px, py) がボスのマスか（倒れたボスはどのマスも占めない。Prototype の bossAt）
+    // (px, py) がボスのマスか（倒れたボス・飛び立っている番人はどのマスも占めない。Prototype の bossAt）
     public bool Covers(int px, int py)
     {
-        return IsAlive && CoversAt(x, y, px, py);
+        return IsAlive && !(moon != null && moon.airborne) && CoversAt(x, y, px, py);
+    }
+
+    // 月面要塞の状態の文字列（ハッシュ・比較用。月面要塞でなければ空）
+    public string MoonKey() => active && moon != null && Def != null && Def.IsMoon ? moon.Key() : "";
+
+    // JSON にない項目（月面要塞ができる前の局面）を初期値で埋める
+    public void FillMissing()
+    {
+        if (moon == null) moon = new MoonState();
+        moon = moon.Clone(); // 中のリストが null なら空のリストになる
+        if (moon.forced == null) moon.forced = "";
     }
 
     // ボスが (bx, by) にいるとしたら (px, py) を占めるか
@@ -117,6 +137,7 @@ public class BossState
     {
         BossState c = (BossState)MemberwiseClone();
         c.ai = ai != null ? ai.Clone() : new BossAiState();
+        c.moon = moon != null ? moon.Clone() : new MoonState();
         return c;
     }
 
@@ -150,6 +171,8 @@ public class RaidState
     public int switches;         // 第 2 階層：押したスイッチ（FortressRules.Switches の添字のビット）
     public bool gateOpen;        // 第 4 階層：番兵 3 体を同時に倒した（出口の 5一 が開いた）
     public int floorStarted;     // この階層を始めた対局の時間（tick）
+    // 月面要塞（BossDef.IsMoon。Match/MoonFortressEngine.cs）か：階層は floor、出口が開いたかは gateOpen（どの階層も）。細かい状態は BossState.moon
+    public bool moon;
 
     public RaidState Clone()
     {
@@ -182,6 +205,7 @@ public enum MinionPattern
     Gunner,    // 動かずに、照準で追った駒のマスを撃つ（軍銃兵）
     None,      // 動かない（防壁）
     Cross,     // 十字（上下左右）の 4 マスで、隣のプレイヤーの駒を襲うか王将へ近づく（要塞の番兵）
+    Moon,      // 月面要塞の守護プログラム（BossEngine では動かさない。Match/MoonFortressEngine.cs が種類ごとに動かす）
 }
 
 // 手下の動き方の数値（Prototype の src/defs/pieces.js の KOONI・GUNFU・GUNJU の minion）
@@ -202,6 +226,7 @@ public static class MinionRules
 
     public static MinionPattern PatternOf(PieceType type)
     {
+        if (PieceRules.IsMoonPiece(type)) return MinionPattern.Moon;
         switch (type)
         {
             case PieceType.GunFu: return MinionPattern.Forward;
@@ -233,7 +258,7 @@ public static class MinionRules
             case GunshotAttackId: return "軍銃兵の射撃";
             case SentryAttackId: return "番兵の攻撃";
             case AttackId: return null; // 小赤鬼号令（BossAttacks の名前を使う）
-            default: return null;
+            default: return MoonRules.AttackName(attackId); // 月面要塞のビット・守護プログラム（それ以外は null）
         }
     }
 }
@@ -323,6 +348,20 @@ public enum BossEventType
     BreathEnd,      // 炎の息を吐き終わって、範囲が炎上した（Attack・Cells：炎上したマス・Sec：炎上する秒数）
     Stunned,        // 体勢を崩して気絶した（At：ボスの中央のマス・Sec・Until。今の予告・行動は取り消し）
     Dragged,        // ボスがブラックホールに引き寄せられて動いた（From・To はボスの位置。攻撃ではないので、踏まれた駒は傷つかない）
+
+    // ---- 月面要塞（Match/MoonFortressEngine.cs）
+    MoonBody,       // 盤の上のボスが替わって現れた（動力源・守護プログラム・番人。Text：名前。At：中央のマス）
+    MoonBodyDown,   // 動力源・守護プログラム・番人が倒れた（Text：名前。At：中央のマス。Hits：階層）
+    MoonFire,       // ビット・レーザー・弾などを撃った（Attack・From：出どころ・At：着弾・Cells：範囲や軌跡・Sec：届くまでの秒数）
+    MoonIsland,     // 回る床が 1 マス動いた（From・To：床の中央・Sec：かける秒数）
+    MoonFloor,      // 守護プログラムのいた場所に床が現れた（Cells）
+    MoonZone,       // 着弾して、炎上・氷漬け・電流のマスになった（Attack・At・Cells・Sec）
+    MoonStun,       // 駒が動けなくなった（Piece・At・Sec・Hits：MoonZoneKind）
+    MoonHeal,       // 王将が回復アイテムを取った（Piece・At）
+    MoonBarrier,    // 月王がバリアを張った（Hp・Sec）
+    MoonBarrierHit, // バリアがダメージを受けた（Amount・Hp・MaxHp・At）
+    MoonBarrierEnd, // バリアが消えた（Locked：壊されたら true・時間切れなら false）
+    MoonWarp,       // 番人がワープした・飛び立った・降り立った（From・To・Text）
 }
 
 public class BossEvent

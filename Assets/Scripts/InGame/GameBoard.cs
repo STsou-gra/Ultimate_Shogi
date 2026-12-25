@@ -40,6 +40,7 @@ public class GameBoard : MonoBehaviour
         {
             boss = value;
             Cells.SkyFrom = value != null && value.active ? value.skyFrom : BoardCells.Size; // 空（飛竜）もボスの状態から決まる
+            Cells.Boss = value; // 月面要塞：回り続ける床の外（空）・氷漬けのマス
         }
     }
     BossState boss;
@@ -337,7 +338,7 @@ public class GameBoard : MonoBehaviour
         if (index == -1) return null;
 
         // ボスの駒（赤鬼王など）はプレハブを持たない：同じ仕組みの巨人のプレハブを、絵だけ替えて使う
-        bool bossPiece = PieceRules.IsBossPiece(type);
+        bool bossPiece = PieceRules.IsBossPiece(type) || PieceRules.IsMoonGiant(type);
         GameObject prefab = GetPrefabByType(bossPiece ? PieceType.Giant : type);
         GamePiece piece;
         if (prefab != null)

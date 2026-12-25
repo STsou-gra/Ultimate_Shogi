@@ -7,6 +7,7 @@ using TMPro;
 //  ・第 2 階層のスイッチ：押す前は黄に光り、押したら緑
 //  ・第 3 階層：狙撃手を置くマス（2八・8八）の目印 ／ 第 4 階層：門の番兵の持ち場
 //  ・天空要塞・月面要塞（難易度違い。BossDef.StageColor）：床に舞台の色を重ね、奈落も舞台の色（天空要塞は明るい空・月面要塞は暗い青緑）でゆらめかせる
+// 月面要塞（RaidState.moon）は階層の中身が違うので、床と奈落だけをここで描き、出口などは MoonFortressView が描く
 // 毎フレーム GameSystem のマスと RaidState を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // GameSystem.SetupRaid が要塞の対局のときに作る（シーンには置かない）
 [DefaultExecutionOrder(101)]
@@ -23,6 +24,7 @@ public class FortressView : MonoBehaviour
 
     private GameSystem gameSystem;
     private BossView bossView;
+    private MoonFortressView moonView;
     private GameBoard gameBoard;
     private TMP_FontAsset font;
     private Transform root;
@@ -40,6 +42,7 @@ public class FortressView : MonoBehaviour
     {
         gameSystem = FindAnyObjectByType<GameSystem>();
         bossView = FindAnyObjectByType<BossView>();
+        moonView = FindAnyObjectByType<MoonFortressView>();
         gameBoard = FindAnyObjectByType<GameBoard>();
         font = RuntimeUi.LoadFont();
     }
@@ -142,6 +145,8 @@ public class FortressView : MonoBehaviour
         int floor = r != null && gameSystem.IsFortress ? r.floor : 0;
         bool sealedFloor = floor > 0 && floor < FortressRules.BossFloor;
         bool exitOpen = FortressRules.ExitOpen(r);
+        bool moon = r != null && r.moon;
+        BossState boss = gameSystem.Boss;
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f);
         BoardCells cells = gameSystem.Cells;
         BossDef def = gameSystem.TutorialStage ?? (gameSystem.IsFortress ? gameSystem.BossDefinition : null);
@@ -156,8 +161,11 @@ public class FortressView : MonoBehaviour
             {
                 int i = GameHelper.CalcPanelNum(x, y);
                 bool broken = cells.IsBroken(x, y);
-                voidSr[i].gameObject.SetActive(broken && (sealedFloor || !FortressRules.IsOpen(borrowedFloor, x, y)));
-                floorSr[i].gameObject.SetActive(stage && !broken && (bossView == null || !bossView.IsCellLit(x, y))); // 攻撃の予告のマスは床を外す（明るい床に赤が埋もれないように）
+                bool sky = moon && boss != null && boss.IsSky(x, y); // 月面要塞の大空洞（MoonFortressView が描く）
+                bool cellLit = (bossView != null && bossView.IsCellLit(x, y) && !(moon && bossView.IsCellFading(x, y))) || (moonView != null && moonView.IsCellLit(x, y));
+                bool floating = moon && boss != null && boss.moon.sky; // 大空洞の床も、浮いている板として MoonFortressView が描く
+                voidSr[i].gameObject.SetActive(broken && !sky && (sealedFloor || !FortressRules.IsOpen(borrowedFloor, x, y)));
+                floorSr[i].gameObject.SetActive(stage && !broken && !floating && !cellLit); // 攻撃の予告のマスは床を外す（明るい床に赤が埋もれないように）
                 if (stage)
                 {
                     floorSr[i].color = WithAlpha(stageColor, StageFloorAlpha);
@@ -169,7 +177,7 @@ public class FortressView : MonoBehaviour
 
                 Color mark = Color.clear;
                 string text = null;
-                if (sealedFloor)
+                if (sealedFloor && !moon)
                 {
                     int sw = FortressRules.SwitchAt(floor, x, y);
                     if (FortressRules.IsExit(floor, x, y))

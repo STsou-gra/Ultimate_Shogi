@@ -237,7 +237,60 @@ public class PieceArtSet : ScriptableObject
                 outline = Hex(0x01211f), side = Hex(0x06453f), rim = Hex(0xd8fff9), line = Hex(0x033330),
                 faceLight = Hex(0x24b5aa), faceDark = Hex(0x0a655f), grain = Hex(0x085650), inkTop = Hex(0xffffff), inkBottom = Hex(0xd6fff9),
                 glow = new Color(0.25f, 1f, 0.9f, 0.7f), ornamentTip = Hex(0xffffff), ornamentBase = Hex(0xa9c4cc), crest = Hex(0xfff3b0) }),
+            // 月面要塞の守護プログラム（ターコイズブルーのホログラム。MagicSprites.MoonPieceSprite）：駒・巨人型・幻影のボス駒・階層の主
+            Holo("MoonSword", "剣", PieceArtMark.None),
+            Holo("MoonSniper", "狙", PieceArtMark.Scope),
+            Holo("MoonShield", "盾", PieceArtMark.None),
+            Holo("MoonSpear", "槍", PieceArtMark.None),
+            Holo("MoonRyuou", "龍", PieceArtMark.DragonWings),
+            Holo("MoonRyuma", "馬", PieceArtMark.Horns),
+            HoloLarge("MoonGiant", "巨人", PieceArtMark.None),
+            HoloLarge("MoonAkaoni", "鬼王", PieceArtMark.Horns),
+            HoloLarge("MoonDaishogun", "大将", PieceArtMark.Kuwagata),
+            HoloLarge("MoonMaou", "魔王", PieceArtMark.DemonHorns),
+            HoloLarge("MoonHiryu", "飛竜", PieceArtMark.DragonWings),
+            HoloLarge("Boss_yousaiExHardGuardian", "守護", PieceArtMark.DragonWings),
+            HoloLarge("Boss_yousaiExHardSentinel", "番人", PieceArtMark.Kuwagata),
         };
+    }
+
+    // ホログラムの色（ターコイズブルー）。面は向こうが少し透ける
+    static PieceArtColors HoloColors() => new PieceArtColors
+    {
+        outline = Hex(0x01262c), side = Hex(0x03484f), rim = Hex(0x6bfff0), line = Hex(0x0b6f76),
+        faceLight = Hex(0x1fc4c6), faceDark = Hex(0x04525f), grain = Hex(0x0a7f88), inkTop = Hex(0xffffff), inkBottom = Hex(0xc8fffa),
+        glow = new Color(0.2f, 1f, 0.92f, 0.75f), ornamentTip = Hex(0xb8fffa), ornamentBase = Hex(0x0c8b95), crest = Hex(0xeafffd),
+    };
+
+    // 1 マスの守護プログラム
+    static PieceArtEntry Holo(string file, string text, PieceArtMark mark)
+    {
+        PieceArtEntry e = Raid(file, text, 0.88f, mark, HoloColors());
+        e.hologram = true;
+        return e;
+    }
+
+    // 3×3 マスに広げる守護プログラム（番人だけは 1 マス）
+    static PieceArtEntry HoloLarge(string file, string text, PieceArtMark mark)
+    {
+        return new PieceArtEntry
+        {
+            fileName = file, shortText = text.Substring(0, 1), longText = text, textScale = 0.9f, size = 1f, detail = 1.6f,
+            innerLine = mark != PieceArtMark.None, theme = PieceArtTheme.Custom, mark = mark, colors = HoloColors(), hologram = true,
+        };
+    }
+
+    // 既定の一式にあって、この定義にない討伐任務の駒を足す（今ある駒の設定は変えない）。足した数を返す
+    public int AddMissingRaidPieces()
+    {
+        int added = 0;
+        foreach (PieceArtEntry e in RaidPieces())
+        {
+            if (pieces.Exists(p => p.fileName == e.fileName)) continue;
+            pieces.Add(e);
+            added++;
+        }
+        return added;
     }
 
     static PieceArtEntry Raid(string file, string text, float size, PieceArtMark mark, PieceArtColors colors, float textScale = 1f)
@@ -321,6 +374,8 @@ public class PieceArtEntry
     public bool innerLine;
     [Tooltip("Theme = Custom のときの色")]
     public PieceArtColors colors = new PieceArtColors();
+    [Tooltip("ホログラム（月面要塞の守護プログラム）：木目と厚みの代わりに、少し透ける光の板・走査線・光る縁で描く")]
+    public bool hologram;
 
     public string Text(bool useLong)
     {

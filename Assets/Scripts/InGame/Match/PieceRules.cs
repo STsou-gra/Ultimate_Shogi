@@ -129,7 +129,19 @@ public static class PieceRules
     // 3×3 マスを占める、HP のある駒（巨人とボスの駒。GiantRules）。巨人の決まり（魔法の起点にできない・時間停止中は動けないなど）は、ボスの駒にも同じように効く
     public static bool IsGiant(PieceType type)
     {
-        return type == PieceType.Giant || IsBossPiece(type);
+        return type == PieceType.Giant || IsBossPiece(type) || IsMoonGiant(type);
+    }
+
+    // 月面要塞の守護プログラム（ホログラムの駒。ボスの席の手下。動き方は Match/MoonFortressEngine.cs）
+    public static bool IsMoonPiece(PieceType type)
+    {
+        return type >= PieceType.MoonGiant && type <= PieceType.MoonHiryu;
+    }
+
+    // 月面要塞の守護プログラムのうち、3×3 マスを占めて HP のある駒（第 1 階層の巨人・月王が錬成する幻影のボス駒。性能は GiantRules.Spec）
+    public static bool IsMoonGiant(PieceType type)
+    {
+        return type == PieceType.MoonGiant || (type >= PieceType.MoonAkaoni && type <= PieceType.MoonHiryu);
     }
 
     // 討伐任務のボスを錬成駒にしたもの（赤鬼王・大将軍・大魔王・飛竜）。討伐任務で戦うボスそのもの（BossState）とは別
@@ -145,10 +157,10 @@ public static class PieceRules
 
     // ボスの手下（討伐任務。ボスの席＝後手の駒。Prototype の駒の定義の minion）：ボスの攻撃は当たらず、ボスの AI と一緒に時間で動く。
     // プレイヤーの駒で取れる・魔法や爆発で倒せる（持ち駒にならない。倒すとエナジーを得る：PieceValues.MinionGain）。自分では動けない・成らない
-    // 小赤鬼（赤鬼王）・軍歩兵・軍銃兵・防壁（大将軍）・番兵（要塞）。動き方は MinionRules.PatternOf
+    // 小赤鬼（赤鬼王）・軍歩兵・軍銃兵・防壁（大将軍）・番兵（要塞）・守護プログラム（月面要塞）。動き方は MinionRules.PatternOf
     public static bool IsMinion(PieceType type)
     {
-        return type == PieceType.Kooni || type == PieceType.GunFu || type == PieceType.GunJu || type == PieceType.Bouheki || type == PieceType.Banpei;
+        return type == PieceType.Kooni || type == PieceType.GunFu || type == PieceType.GunJu || type == PieceType.Bouheki || type == PieceType.Banpei || IsMoonPiece(type);
     }
 
     // 防壁（討伐任務の障害物。Prototype の駒の定義の wall。WallRules）：プレイヤーの攻撃は何で当てても 1 回につき HP が 1 減り、0 で崩れる。
@@ -161,6 +173,7 @@ public static class PieceRules
     // 成れる駒か（王将・金将・火薬・狙撃手・鳥・巨人・ボスの駒と、ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁）は成らない）
     public static bool CanPromote(PieceType type)
     {
+        if (IsMoonPiece(type)) return false;
         switch (type)
         {
             case PieceType.King:
@@ -238,11 +251,11 @@ public static class PieceRules
         return cells != null && cells.IsWall(x, y);
     }
 
-    // 駒 p にとって (x, y) が入れない・通れないマスか（破壊マス・空・壁。翼の駒は破壊マス・空にも入れるが、壁は通れない）
+    // 駒 p にとって (x, y) が入れない・通れないマスか（破壊マス・空・壁・氷漬けのマス。翼の駒は破壊マス・空にも入れるが、壁と氷漬けのマスは通れない）
     public static bool IsBlockedFor(BoardCells cells, GamePiece p, int x, int y)
     {
         if (cells == null) return false;
-        return IsWallCell(cells, x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !HasWing(p));
+        return IsWallCell(cells, x, y) || cells.IsIced(x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !HasWing(p));
     }
 
     // 駒 p が (x, y) の壁へ動いて攻撃できるか（入れずに跳ね返り、壁の耐久が 1 減る。自分の壁も攻撃できる）。
@@ -256,7 +269,7 @@ public static class PieceRules
     public static bool IsBlockedForType(BoardCells cells, PieceType type, int x, int y)
     {
         if (cells == null) return false;
-        return IsWallCell(cells, x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !IsWingType(type));
+        return IsWallCell(cells, x, y) || cells.IsIced(x, y) || ((cells.IsBroken(x, y) || cells.IsSky(x, y)) && !IsWingType(type));
     }
 
     // 駒 p が (x, y) に入ると消失するマスか（炎上・落とし穴。翼・無敵の駒には効かない）

@@ -482,7 +482,7 @@ public class GameTickEffects : MonoBehaviour
                 if (fx.side == null) continue;
                 // 時間停止中はゆらがないので、そのまま出す
                 fx.sideAge = frozen ? 1f : 0f;
-                if (frozen) fx.side.color = WithAlpha(SideGlowColors[piece.player == PlayerType.Player1 ? 0 : 1], 0.85f);
+                if (frozen) fx.side.color = SideGlowColor(piece, 0.85f);
             }
             if (frozen)
             {
@@ -493,8 +493,14 @@ public class GameTickEffects : MonoBehaviour
             fx.sideAge += dt;
             float phase = (piece.GetInstanceID() % 1000) * 0.37f;
             float appear = Mathf.Clamp01(fx.sideAge / 0.3f);
-            fx.side.color = WithAlpha(SideGlowColors[piece.player == PlayerType.Player1 ? 0 : 1], appear * (0.85f + 0.15f * Mathf.Sin(worldTime * 2f + phase)));
+            fx.side.color = SideGlowColor(piece, appear * (0.85f + 0.15f * Mathf.Sin(worldTime * 2f + phase)));
         }
+    }
+
+    // 陣営オーラの色。月面要塞の守護プログラムは絵そのものが青緑に光っているので、赤いオーラは重ねない（ホログラムの色が消えてしまう）
+    static Color SideGlowColor(GamePiece piece, float alpha)
+    {
+        return WithAlpha(SideGlowColors[piece.player == PlayerType.Player1 ? 0 : 1], PieceRules.IsMoonPiece(piece.type) ? 0f : alpha);
     }
 
     // 陣営オーラ：駒の本体の画像の大きさに合わせた駒形の光を、駒のすべての表示より奥に置く
@@ -526,7 +532,7 @@ public class GameTickEffects : MonoBehaviour
 
         fx.side = CreateChildSprite(piece.transform, SideName, GetSideGlowSprite(size, blur), MinSortingOrder(piece) - 2, Vector2.one);
         fx.side.transform.localPosition = new Vector3(center.x, center.y, 0f);
-        fx.side.color = WithAlpha(SideGlowColors[piece.player == PlayerType.Player1 ? 0 : 1], 0f);
+        fx.side.color = SideGlowColor(piece, 0f);
     }
 
     private static readonly Dictionary<Vector3Int, Sprite> sideGlowSprites = new Dictionary<Vector3Int, Sprite>();

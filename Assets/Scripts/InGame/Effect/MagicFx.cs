@@ -1138,7 +1138,8 @@ public static partial class MagicSprites
         _ = Reticle; _ = GuardRing; _ = BossArrow; _ = SlashArc; _ = GroundCrack; _ = StunStar;
         BossDef raidBoss = BossDefs.ById(raidBossId);
         int level = raidBoss != null ? raidBoss.Level : 0;
-        foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type)) _ = MinionSprite(type, level);
+        foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type) && !PieceRules.IsMoonPiece(type)) _ = MinionSprite(type, level);
+        if (raidBoss != null && raidBoss.IsMoon) PrewarmMoon(); // 月面要塞（MoonSprites.cs）
     }
 
     // 光の粒（中心が白く外側が透明な円。幅 64px。Prototype の TEX.glow）

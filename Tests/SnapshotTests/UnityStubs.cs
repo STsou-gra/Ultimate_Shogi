@@ -53,7 +53,7 @@ namespace UnityEngine
     }
 }
 
-public enum PieceType { King, Rook, Bishop, GoldGeneral, SilverGeneral, Knight, Lance, Pawn, Gunpowder, Sniper, Bird, Giant, Kooni, GunFu, GunJu, Bouheki, Banpei, BossAkaoni, BossDaishogun, BossMaou, BossHiryu }
+public enum PieceType { King, Rook, Bishop, GoldGeneral, SilverGeneral, Knight, Lance, Pawn, Gunpowder, Sniper, Bird, Giant, Kooni, GunFu, GunJu, Bouheki, Banpei, BossAkaoni, BossDaishogun, BossMaou, BossHiryu, MoonGiant, MoonSword, MoonSniper, MoonShield, MoonSpear, MoonRyuou, MoonRyuma, MoonBit, MoonAkaoni, MoonDaishogun, MoonMaou, MoonHiryu }
 public enum PlayerType { Player1, Player2 }
 // MatchSnapshot.cs が使う列挙（本体は Match/TimeStopState.cs。Unity の型に依存するので複製している。値を変えたらこちらも合わせる。DefeatKind は MatchState.cs をそのまま使う）
 
@@ -111,6 +111,7 @@ public class GameBoard
         {
             boss = value;
             Cells.SkyFrom = value != null ? value.skyFrom : BoardCells.Size;
+            Cells.Boss = value;
         }
     }
     BossState boss;

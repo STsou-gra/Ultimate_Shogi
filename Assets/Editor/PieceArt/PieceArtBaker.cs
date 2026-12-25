@@ -24,6 +24,23 @@ public static class PieceArtBaker
     [MenuItem("Tools/駒の絵/書き出す（討伐任務の敵）")]
     static void BakeRaidMenu() => BakeFromMenu(LoadOrCreateRaidSet());
 
+    // 討伐任務の敵のうち、まだ PNG のない駒だけを書き出す（今ある絵は書き直さない）。定義に足りない駒は、既定の一式から足す。
+    // コマンドラインからは -executeMethod PieceArtBaker.BakeMissingRaid（文字の画像を読み戻すので -nographics は付けない）
+    [MenuItem("Tools/駒の絵/足りない絵だけ書き出す（討伐任務の敵）")]
+    public static void BakeMissingRaid()
+    {
+        PieceArtSet set = LoadOrCreateRaidSet();
+        int added = set.AddMissingRaidPieces();
+        if (added > 0)
+        {
+            EditorUtility.SetDirty(set);
+            AssetDatabase.SaveAssetIfDirty(set);
+        }
+        string folder = set.outputFolder.TrimEnd('/');
+        int count = Bake(set, false, e => !File.Exists($"{folder}/{e.fileName}.png"));
+        Debug.Log($"駒の絵：定義に {added} 件を足し、{count} 枚を {folder} に書き出しました");
+    }
+
     static void BakeFromMenu(PieceArtSet set)
     {
         int count = Bake(set);
@@ -63,8 +80,9 @@ public static class PieceArtBaker
     }
 
     // 定義の駒をすべて書き出す。書き出した枚数を返す（本番のフォルダーへの上書きをやめたときは 0）。
-    // confirmOverwrite が true なら、本番のフォルダーを上書きする前に確かめる（メニューから。スクリプトから呼ぶときは false にできる）
-    public static int Bake(PieceArtSet set, bool confirmOverwrite = true)
+    // confirmOverwrite が true なら、本番のフォルダーを上書きする前に確かめる（メニューから。スクリプトから呼ぶときは false にできる）。
+    // only を渡すと、それに合う駒だけを書き出す
+    public static int Bake(PieceArtSet set, bool confirmOverwrite = true, System.Predicate<PieceArtEntry> only = null)
     {
         if (set.font == null)
         {
@@ -85,7 +103,7 @@ public static class PieceArtBaker
         {
             foreach (PieceArtEntry entry in set.pieces)
             {
-                if (string.IsNullOrEmpty(entry.fileName)) continue;
+                if (string.IsNullOrEmpty(entry.fileName) || (only != null && !only(entry))) continue;
                 Texture2D tex = PieceArtPainter.Paint(set, entry, font, set.useLongText);
                 string path = $"{folder}/{entry.fileName}.png";
                 File.WriteAllBytes(path, tex.EncodeToPNG());

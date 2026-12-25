@@ -219,7 +219,7 @@ public static class MatchHash
         {
             // 基本対戦は ["versus", 戦闘型, null]（今までと同じ）。討伐任務は ["bossRaid", 戦闘型, ボスの Id]
             sb.Append(",[\"").Append(raidMode ? s.Mode.Id : GameModes.Versus.Id).Append("\",\"").Append(ruleset.Id).Append("\",")
-              .Append(raidMode ? Str(s.boss.id) : "null").Append(']');
+              .Append(raidMode ? Str(BossDefs.HashIdOf(s.boss.id)) : "null").Append(']');
             if (s.clock != null && s.clock.active) sb.Append(",[").Append(s.clock.tick).Append(',').Append(s.clock.time).Append(']');
             else sb.Append(",null");
             List<PieceSnapshot> cds = new List<PieceSnapshot>();
@@ -362,6 +362,8 @@ public static class MatchHash
                     if (ai.hasNext) sb.Append('[').Append(ai.next.x).Append(',').Append(ai.next.y).Append(']');
                     else sb.Append("null");
                     sb.Append(']');
+                    // 月面要塞（Match/MoonFortressEngine.cs）：盤の上のボス・大きさと、ビットや予告などの状態
+                    if (r.moon) sb.Append(",[\"moon\",").Append(Str(b.id)).Append(',').Append(Str(b.MoonKey())).Append(']');
                 }
             }
         }

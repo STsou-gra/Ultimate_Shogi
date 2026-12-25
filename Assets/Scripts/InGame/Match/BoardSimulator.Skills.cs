@@ -1046,7 +1046,7 @@ public static partial class BoardSimulator
         if (!BoardCells.InBounds(x, y) || s.At(x, y) != null || s.BossAt(x, y)) return false; // ボスのマスも除く
         if (s.timeStopped && s.heldSquares.Contains(new MatchSquare(x, y))) return false;
         SnapshotCell c = s.Cell(x, y);
-        return c.state == CellState.Normal && !c.HasTrap;
+        return c.state == CellState.Normal && !c.HasTrap && !s.boss.NoPlace(x, y); // 月面要塞の空洞・氷漬けのマスも除く
     }
 
     // MagicKit.OwnZoneEmptySquares（x → y の順）
@@ -1322,6 +1322,12 @@ public static partial class BoardSimulator
         List<MatchSquare> from = rng.Shuffle(squares);
         s.rngState = rng.State;
 
+        MoveCells(s, from, squares);
+    }
+
+    // from[i] のマスの状態と駒を squares[i] へ移す（from と squares は同じマスの集まり。マスの効果は発動しない。天変地異・月面要塞の回る床）
+    static void MoveCells(BoardSnapshot s, List<MatchSquare> from, List<MatchSquare> squares)
+    {
         // squares[i] には from[i] にあった駒・マスの状態が入る
         SnapshotPiece[] pieceAt = new SnapshotPiece[squares.Count];
         SnapshotCell[] cellAt = new SnapshotCell[squares.Count];

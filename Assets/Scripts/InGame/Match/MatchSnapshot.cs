@@ -146,6 +146,7 @@ public class MatchSnapshot
         if (boss.id == null) boss.id = "";
         if (boss.ai.attack == null) boss.ai.attack = "";
         if (boss.ai.last == null) boss.ai.last = "";
+        boss.FillMissing();
         if (raid == null) raid = new RaidState();
         if (formation == null) formation = new RaidFormation();
         if (formation.pieces == null) formation.pieces = new List<RaidPlacement>();

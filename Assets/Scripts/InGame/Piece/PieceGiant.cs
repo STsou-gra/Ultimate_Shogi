@@ -7,6 +7,7 @@ using UnityEngine;
 // 盾・ファランクス・カウンターは付けられず、自分の魔法の起点にもできない（MagicKit.IsOwnPiece）。
 // 見た目：本体はプレハブ（3×3 マスの大きさ）。HP を駒の下側に ♥ で出し、減るほど本体を暗くする（Prototype の pieceView.js の giantHp と Game.updatePieceView）
 // ボスの駒（赤鬼王・大将軍・大魔王・飛竜。PieceRules.IsBossPiece）も同じ部品を使う：GameBoard.SpawnPiece が巨人のプレハブから作り、BecomeBossPiece で種類と絵を替える
+// 月面要塞の巨人型の守護プログラム・幻影のボス駒（PieceRules.IsMoonGiant。ボスの席の駒）も同じ
 public class PieceGiant : GamePiece
 {
     static readonly Color FullHeart = new Color(1f, 0.32f, 0.32f, 1f);
@@ -55,7 +56,7 @@ public class PieceGiant : GamePiece
         int max = GiantRules.MaxHpOf(type);
         hearts = new SpriteRenderer[max];
         bodies = GetComponentsInChildren<SpriteRenderer>(true);
-        bool boss = PieceRules.IsBossPiece(type); // ボスの絵は文字が大きいので、文字と下の縁の間に小さく並べる
+        bool boss = PieceRules.IsBossPiece(type) || PieceRules.IsMoonGiant(type); // ボスの絵は文字が大きいので、文字と下の縁の間に小さく並べる
         int order = 0;
         foreach (SpriteRenderer sr in bodies) order = Mathf.Max(order, sr.sortingOrder);
         for (int i = 0; i < max; i++)

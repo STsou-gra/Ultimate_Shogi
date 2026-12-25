@@ -339,7 +339,8 @@ public class BoardSnapshot
     public bool HasBoss => boss != null && boss.active;
     public bool IsRaid => raid != null && raid.active;
     // 要塞（BossDef.IsFortress）の今の階層（要塞でなければ 0。Match/FortressEngine.cs）
-    public int FortressFloor => IsRaid && boss != null && boss.Def != null && boss.Def.IsFortress ? raid.floor : 0;
+    // 月面要塞は、はじめから魔法も錬成も使えるので 0（階層は raid.floor。Match/MoonFortressEngine.cs）
+    public int FortressFloor => IsRaid && !raid.moon && boss != null && boss.Def != null && boss.Def.IsFortress ? raid.floor : 0;
     // (x, y) がボスのマスか（倒れたボスはどのマスも占めない）
     public bool BossAt(int x, int y) => boss != null && boss.Covers(x, y);
     public PlayerType FirstPlayer => (PlayerType)firstPlayer;
@@ -492,7 +493,7 @@ public class BoardSnapshot
     // 翼状態の駒は破壊マス・空（討伐任務の飛竜。BossState.IsSky）にも入れ、炎上・落とし穴で消失しない。壁は翼状態でも入れない・通れない
     public bool IsBlockedFor(SnapshotPiece p, int x, int y)
     {
-        return IsWall(x, y) || ((IsBroken(x, y) || boss.IsSky(x, y)) && !(p != null && p.HasWing));
+        return IsWall(x, y) || boss.IsIced(x, y) || ((IsBroken(x, y) || boss.IsSky(x, y)) && !(p != null && p.HasWing));
     }
 
     // 駒 p が (x, y) の壁へ動いて攻撃できるか（PieceRules.CanAttackWall と同じ）
@@ -518,7 +519,7 @@ public class BoardSnapshot
 
     public bool IsBlockedForType(PieceType type, int x, int y)
     {
-        return IsWall(x, y) || ((IsBroken(x, y) || boss.IsSky(x, y)) && !PieceRules.IsWingType(type));
+        return IsWall(x, y) || boss.IsIced(x, y) || ((IsBroken(x, y) || boss.IsSky(x, y)) && !PieceRules.IsWingType(type));
     }
 
     public bool IsHazardFor(SnapshotPiece p, int x, int y)
@@ -678,6 +679,7 @@ public class BoardSnapshot
             if (s.boss.ai == null) s.boss.ai = new BossAiState();
             if (s.boss.ai.cells == null) s.boss.ai.cells = new List<MatchSquare>();
             if (s.boss.ai.breathHits == null) s.boss.ai.breathHits = new List<BreathHit>();
+            s.boss.FillMissing();
             if (s.raid == null) s.raid = new RaidState();
             if (s.raid.nextPieceId <= 0) s.raid.nextPieceId = 1;
             if (string.IsNullOrEmpty(s.mode)) s.mode = GameModes.Versus.Id;
@@ -810,6 +812,8 @@ public class BoardSnapshot
             foreach (BreathHit r in ai.breathHits) sb.Append(" 炎#").Append(r.serial).Append("〜t").Append(r.until);
         }
         if (b.dormant) sb.Append(" 眠っている");
+        string moon = b.MoonKey();
+        if (moon.Length > 0) sb.Append(" 月面[").Append(moon).Append(']');
         return sb.ToString();
     }
 
