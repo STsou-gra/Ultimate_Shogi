@@ -266,7 +266,7 @@ static partial class SnapshotSuite
     static void TestMoonDefs()
     {
         Check(MOON.IsMoon && MOON.IsFortress && !MOON.IsMoonBody && MOON.Hp == 300, "月面要塞: 月王の HP は 300");
-        Check(!BossDefs.Yousai.IsMoon && !BossDefs.YousaiHard.IsMoon && BossDefs.Yousai.Hp == 100 && BossDefs.YousaiHard.Hp == 100, "月面要塞: ほかの要塞は変わらない");
+        Check(!BossDefs.Yousai.IsMoon && !MOON.IsSkyFort && BossDefs.Yousai.Hp == 100, "月面要塞: ほかの要塞は変わらない（天空要塞は SkyFortressTests）");
         Check(BossDefs.MoonCore.Hp == 50 && BossDefs.MoonCore.W == 3 && BossDefs.MoonGuardian.Hp == 100 && BossDefs.MoonGuardian.W == 3 && BossDefs.MoonSentinel.Hp == 75 && BossDefs.MoonSentinel.W == 1, "月面要塞: 動力源 50・守護プログラム 100・番人 75（1×1）");
         foreach (BossDef d in new[] { BossDefs.MoonCore, BossDefs.MoonGuardian, BossDefs.MoonSentinel })
         {
@@ -279,12 +279,12 @@ static partial class SnapshotSuite
             MatchSquare a = MoonRules.Ring[i], b = MoonRules.Ring[(i + 1) % 24];
             Check(Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y) == 1, $"第 3 階層: 床は 1 マスずつ動く（{i}）");
         }
-        foreach (PieceType t in PieceNames.All.Where(PieceRules.IsMoonPiece))
+        foreach (PieceType t in PieceNames.All.Where(x => PieceRules.IsMoonPiece(x) && !PieceRules.IsSkyPiece(x)))
         {
             Check(PieceRules.IsMinion(t) && !PieceRules.GoesToHand(t) && !PieceRules.CanPromote(t) && PieceValues.MinionGain(t) > 0, $"{PieceNames.Full(t)}: ボスの席の駒（持ち駒にならない・倒すとエナジー）");
             if (PieceRules.IsMoonGiant(t)) Check(GiantRules.MaxHpOf(t) == GiantRules.MaxHpOf(GiantRules.BodyOf(t)), $"{PieceNames.Full(t)}: もとの駒と同じ HP");
         }
-        Check(PieceNames.All.Count(PieceRules.IsMoonPiece) == 12, "守護プログラムの駒は 12 種類");
+        Check(PieceNames.All.Count(x => PieceRules.IsMoonPiece(x) && !PieceRules.IsSkyPiece(x)) == 12, "守護プログラムの駒は 12 種類");
     }
 
     static void TestMoonStart()
@@ -911,15 +911,15 @@ static partial class SnapshotSuite
         }
     }
 
-    static string PlayMoon(int floor, uint seed, bool copy, out int hits)
+    static string PlayMoon(int floor, uint seed, bool copy, out int hits, Func<int, uint, PieceType[], BoardSnapshot> start = null, double rate = 0.15)
     {
         hits = 0;
-        BoardSnapshot s = RaidMAt(floor, seed, new[] { PieceType.Giant, PieceType.Bird, PieceType.Sniper });
+        BoardSnapshot s = (start ?? RaidMAt)(floor, seed, new[] { PieceType.Giant, PieceType.Bird, PieceType.Sniper });
         s.bossEvents = new List<BossEvent>();
         GameRng r = new GameRng(seed * 131 + (uint)floor);
         for (int i = 0; i < T(120f) && !s.gameOver; i++)
         {
-            if (r.Next() < 0.15)
+            if (r.Next() < rate)
             {
                 List<MatchAction> legal = BoardSimulator.LegalActions(s, P1);
                 if (legal.Count > 0)

@@ -165,7 +165,8 @@ public class DeckSelectController : MonoBehaviour
         }
     }
 
-    // 必ず入れる魔法（要塞：第 4 階層を抜けるのに使う剣・ワープ。FortressRules.Floor4Magic。月面要塞は階層の中身が違うので自由に選べる）
+    // 必ず入れる魔法（要塞：第 4 階層を抜けるのに使う剣・ワープ。FortressRules.Floor4Magic。月面要塞は階層の中身が違うので自由に選べる。
+    // 天空要塞は、第 1 階層の空を渡るのに翼かワープが要る：どちらでもよいので、ここでは決めずに「決定」で確かめる。MissingSkyMagic）
     static IEnumerable<string> RequiredOf(SkillRank rank)
     {
         return MatchSetup.IsFortress && !MatchSetup.Boss.IsMoon && rank == SkillRank.Normal ? FortressRules.Floor4Magic : null;
@@ -191,7 +192,14 @@ public class DeckSelectController : MonoBehaviour
         return slots;
     }
 
-    bool IsReady(Seat seat) => seat.sections.TrueForAll(s => s.Done);
+    bool IsReady(Seat seat) => seat.sections.TrueForAll(s => s.Done) && !MissingSkyMagic(seat);
+
+    // 天空要塞で、空を渡る魔法（翼・ワープ）が 1 つも入っていないか（第 1 階層から先へ進めなくなる）
+    static bool MissingSkyMagic(Seat seat)
+    {
+        if (!MatchSetup.IsFortress || !MatchSetup.Boss.IsSkyFort) return false;
+        return !seat.sections.Exists(s => s.Ordered().Exists(id => System.Array.IndexOf(SkyRules.CrossMagic, id) >= 0));
+    }
 
     void ShowStep(int index)
     {
@@ -243,7 +251,8 @@ public class DeckSelectController : MonoBehaviour
                 ? $"\n<size=85%>相手は「{opponent.Label}」（{MatchSetup.SideLabel(MatchSetup.CpuSide)}）。魔法は「{opponent.loadout.Label}」の編成で戦います。</size>"
                 : $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
         }
-        if (MatchSetup.IsFortress && MatchSetup.Boss.IsMoon) text += $"\n<size=85%>{MatchSetup.Boss.Name}：魔法と錬成は、第 1 階層からすべて使えます。超常魔法は 1 回だけですが、各階層の回復アイテムを取ると、もう一度使えるようになります。</size>";
+        if (MatchSetup.IsFortress && MatchSetup.Boss.IsSkyFort) text += $"\n<size=85%>{MatchSetup.Boss.Name}：第 1 階層を抜けるのに、<color=#FFD54A>「翼」か「ワープ」のどちらか</color>が必要です。空を舞う天使駒には「翼」と「弓矢」が役に立ちます。魔法と錬成は、第 1 階層からすべて使えます。</size>";
+        else if (MatchSetup.IsFortress && MatchSetup.Boss.IsMoon) text += $"\n<size=85%>{MatchSetup.Boss.Name}：魔法と錬成は、第 1 階層からすべて使えます。超常魔法は 1 回だけですが、各階層の回復アイテムを取ると、もう一度使えるようになります。</size>";
         else if (MatchSetup.IsFortress) text += $"\n<size=85%>{MatchSetup.Boss.Name}：剣とワープは第 4 階層を抜けるのに必要なので、はじめから選ばれています（外せません）。魔法は第 4 階層から（剣・ワープだけ）、第 5 階層ですべて使えます。</size>";
         else if (MatchSetup.IsShogiBoss) text += MatchSetup.Formation != null && MatchSetup.Formation.forgePicks.Count > 0
             ? $"\n<size=85%>棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。魔法と錬成（特殊な駒）で戦います（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>"
@@ -482,7 +491,7 @@ public class DeckSelectController : MonoBehaviour
         }
         bool ready = seat == null || IsReady(seat);
         if (playButton != null) playButton.interactable = ready;
-        if (playLabel != null) playLabel.text = !IsLastStep ? "決定 ▶ 後手の編成へ" : UsesReview ? "決定 ▶ 最終確認へ" : "決定 ▶ 対局開始";
+        if (playLabel != null) playLabel.text = seat != null && MissingSkyMagic(seat) && seat.sections.TrueForAll(s => s.Done) ? "「翼」か「ワープ」が必要です" : !IsLastStep ? "決定 ▶ 後手の編成へ" : UsesReview ? "決定 ▶ 最終確認へ" : "決定 ▶ 対局開始";
         if (backButton != null) backButton.gameObject.SetActive(CanGoBack);
         if (backLabel != null) backLabel.text = editingFromReview ? "◀ 変更せずに最終確認へ" : step > 0 ? "◀ 先手の編成に戻る" : MatchSetup.IsShogiBoss ? "◀ ボス選択へ" : "◀ 駒の編成に戻る";
         PaintFocus(playButton, focusIndex == FocusPlay);

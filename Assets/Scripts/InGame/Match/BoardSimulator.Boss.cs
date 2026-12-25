@@ -189,6 +189,13 @@ public static partial class BoardSimulator
         }
 
         public void ShiftCells(List<MatchSquare> from, List<MatchSquare> to) => MoveCells(s, from, to);
+        public bool SetWing(SnapshotPiece p, bool on)
+        {
+            if (p.wing == on) return false;
+            p.wing = on;
+            return true;
+        }
+
         public void RestoreTranscendent() => s.players[(int)PlayerType.Player1].transcendentUsed = false;
 
         public void Emit(BossEvent e)

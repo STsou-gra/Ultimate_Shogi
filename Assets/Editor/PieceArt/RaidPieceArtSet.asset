@@ -1049,3 +1049,203 @@ MonoBehaviour:
       ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
       crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
     hologram: 1
+  - fileName: SkyAngel
+    shortText: "\u5F13"
+    longText: "\u5F13"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 9
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0
+  - fileName: SkySniper
+    shortText: "\u72D9"
+    longText: "\u72D9"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 1
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0
+  - fileName: SkyWarrior
+    shortText: "\u5263"
+    longText: "\u5263"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 9
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0
+  - fileName: SkyHisha
+    shortText: "\u98DB"
+    longText: "\u98DB"
+    size: 0.93
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 9
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0
+  - fileName: SkyKaku
+    shortText: "\u89D2"
+    longText: "\u89D2"
+    size: 0.93
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 9
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0
+  - fileName: SkyCherub
+    shortText: "\u5929"
+    longText: "\u5929"
+    size: 0.72
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 9
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0
+  - fileName: Boss_yousaiHardGiant
+    shortText: "\u5929"
+    longText: "\u5929\u4F7F"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 8
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0
+  - fileName: Boss_yousaiHardSentinel
+    shortText: "\u756A"
+    longText: "\u756A\u4EBA"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 8
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.2901961, g: 0.3529412, b: 0.41960785, a: 1}
+      side: {r: 0.62352943, g: 0.7019608, b: 0.76862746, a: 1}
+      rim: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+      line: {r: 0.6156863, g: 0.6901961, b: 0.7529412, a: 1}
+      faceLight: {r: 1, g: 1, b: 1, a: 1}
+      faceDark: {r: 0.8627451, g: 0.90588236, b: 0.9411765, a: 1}
+      grain: {r: 0.7529412, g: 0.8156863, b: 0.8666667, a: 1}
+      inkTop: {r: 0.11764706, g: 0.47058824, b: 0.78431374, a: 1}
+      inkBottom: {r: 0.050980393, g: 0.2901961, b: 0.54901963, a: 1}
+      glow: {r: 0.8, g: 0.93, b: 1, a: 0.8}
+      ornamentTip: {r: 1, g: 1, b: 1, a: 1}
+      ornamentBase: {r: 0.8117647, g: 0.8901961, b: 0.9490196, a: 1}
+      crest: {r: 1, g: 0.8117647, b: 0.2509804, a: 1}
+    hologram: 0

@@ -58,13 +58,15 @@ public class BossDef
     // 要塞（アドベンチャー形式のボス）か：回廊の階層を 1 つずつ進み、最後の階層で盤上のボス（大魔王）と戦う（Match/FortressEngine.cs）。
     // プレイヤーは王将 1 枚で始まり、使える力（持ち駒・錬成・魔法）は階層を進むと増える。初期配置は選ばない（錬成駒と魔法だけ編成する）
     public bool IsFortress;
-    // 月面要塞（要塞の EX-HARD）か：階層の中身がほかの要塞と違い、魔法と錬成をはじめから使える（Match/MoonFortressEngine.cs。IsFortress も true）
+    // 専用のエンジンで動く要塞（月面要塞 ＝ EX-HARD・天空要塞 ＝ HARD）か：階層の中身が要塞（NORMAL）と違い、魔法と錬成をはじめから使える（Match/MoonFortressEngine.cs。IsFortress も true）
     public bool IsMoon;
-    // 月面要塞の途中の階層で、盤の上のボスになるもの（動力源・守護プログラム・番人）か。HP が 0 になっても討伐成功にはならず、次の階層への出口が開く
+    // そのうち、天空要塞か（階層の中身は Match/SkyFortressEngine.cs。IsMoon も true）
+    public bool IsSkyFort;
+    // 月面要塞・天空要塞の途中の階層で、盤の上のボスになるもの（動力源・守護プログラム・巨天使・番人）か。HP が 0 になっても討伐成功にはならず、次の階層への出口が開く
     public bool IsMoonBody;
     // 動かないボスか（動力源・宙に浮く守護プログラム）：ブラックホールに引き寄せられない
     public bool Anchored;
-    // 棋譜のハッシュに入れる Id（空なら Id のまま。棋譜の版 14 までの月面要塞：BossDefs.ForKifu）
+    // 棋譜のハッシュに入れる Id（空なら Id のまま。棋譜の版 14 までの月面要塞・版 17 までの天空要塞：BossDefs.ForKifu）
     public string HashId;
     // 盤上のボスで、プレイヤーが王将 1 枚で始まるか（飛竜）。初期配置は選ばず、錬成駒と魔法だけ編成する。錬成は対局の始めから使える
     public bool KingOnlyStart;
@@ -107,9 +109,9 @@ public class BossDef
     // 攻撃の予告の秒数の倍率（難易度で攻撃を速くする。1 = 攻撃の定義のまま。BossDefs.TelegraphRates）。照準が固まる時刻（LockSecBefore）にも同じ倍率をかける
     public float TelegraphRate = 1f;
     public float OldTelegraphRate = 1f;  // 棋譜の版 10 までの倍率（照準が固まる時刻にはかけない）
-    // 攻撃 atk の予告の秒数・着弾の何秒前に照準が固まるか。old なら版 10 までの棋譜の決まり（MatchPolicy.OldBossTelegraph）
+    // 攻撃 atk の予告の秒数（天空王の進撃・跳躍・斬り払いは、ほかの技と同じ SkyRules.AttackSec）・着弾の何秒前に照準が固まるか。old なら版 10 までの棋譜の決まり（MatchPolicy.OldBossTelegraph）
     public float TelegraphOf(BossAttackDef atk, bool old = false) =>
-        atk.IsMoon ? atk.TelegraphSec : old ? (atk.OldTelegraphSec > 0f ? atk.OldTelegraphSec : atk.TelegraphSec) * OldTelegraphRate : atk.TelegraphSec * TelegraphRate;
+        atk.IsMoon ? atk.TelegraphSec : IsSkyFort ? SkyRules.AttackSec : old ? (atk.OldTelegraphSec > 0f ? atk.OldTelegraphSec : atk.TelegraphSec) * OldTelegraphRate : atk.TelegraphSec * TelegraphRate;
     public float LockSecOf(BossAttackDef atk, bool old = false) => old ? atk.LockSecBefore : atk.LockSecBefore * TelegraphRate;
 
     // 小赤鬼の呼び名（黄鬼王は小黄鬼・黒鬼王は小黒鬼。空なら小赤鬼のまま）。駒の種類は同じで、表示だけ変える
@@ -172,8 +174,9 @@ public class BossAttackDef
 
     public bool IsBreath;         // 続く行動の間、予告した範囲（ai.cells）に当たり判定が出続け、終わると範囲が炎上する（炎の息）
 
-    public bool IsMoon;           // 月面要塞だけの攻撃（範囲・当て方は MoonFortressEngine。予告の秒数は難易度の倍率をかけずに、そのまま使う）
-    public bool NoEmbers;         // IsBreath の攻撃で、終わっても範囲が炎上しない（月王のレーザー）
+    public bool IsMoon;           // 月面要塞・天空要塞だけの攻撃（範囲・当て方は MoonFortressEngine・SkyFortressEngine。予告の秒数は難易度の倍率をかけずに、そのまま使う）
+    public bool NoEmbers;         // IsBreath の攻撃で、終わっても範囲が炎上しない（月王のレーザー・巨天使のめった斬り）
+    public bool StripsWing;       // IsBreath の攻撃で、受けた駒が魔法「翼」の翼状態を失う（巨天使のめった斬り）
 
     public bool IsLasting => DurationSec > 0f;
 }
@@ -455,11 +458,80 @@ public static class BossAttacks
         TelegraphSec = 1f, IsMoon = true, Color = 0xffee58,
     };
 
+    // ---- 天空要塞（Match/SkyFortressEngine.cs の SkyRules）：巨天使・番人・天空王の攻撃。範囲は体の大きさ（1×1・3×3）で変わる
+    public static readonly BossAttackDef SkySword = new BossAttackDef
+    {
+        Id = "skySword", Name = "剣", Summary = "向いた側を横に斬る", Description = "剣で横に薙ぐ。番人は魔法「剣」と同じ 3 マス、巨天使と天空王は前の 5×2 マス。",
+        TelegraphSec = SkyRules.AttackSec, IsMoon = true, Color = 0xff5252,
+    };
+    public static readonly BossAttackDef SkyLongSword = new BossAttackDef
+    {
+        Id = "skyLongSword", Name = "縦斬り", Summary = "まっすぐ縦に長く斬る", Description = "剣をまっすぐ振り下ろす。番人は 3 マス、巨天使と天空王は 5 マス先まで届く。",
+        TelegraphSec = SkyRules.AttackSec, IsMoon = true, Color = 0xff5252,
+    };
+    public static readonly BossAttackDef SkyFlurry = new BossAttackDef
+    {
+        Id = "skyFlurry", Name = "めった斬り", Summary = "前3マスを5秒間斬り刻む。受けると翼を失う",
+        Description = "前の 3 マスを 5 秒間斬り刻み続ける。中にいると 1 秒ごとに攻撃を受け、1 回でも受けた駒は翼状態を失う（盾で防いだ 1 回は失わない）。",
+        TelegraphSec = SkyRules.AttackSec, DurationSec = SkyRules.FlurrySec, IsMoon = true, IsBreath = true, NoEmbers = true, StripsWing = true, Color = 0xff1744,
+    };
+    public static readonly BossAttackDef SkyGuard = new BossAttackDef
+    {
+        Id = "skyGuard", Name = "盾", Summary = "3秒間 無敵。続けてシールドバッシュ", Description = "盾を構え、3 秒間ダメージを受けない。構えを解くと、続けてシールドバッシュの構えに入る。",
+        TelegraphSec = 0f, DurationSec = SkyRules.GuardSec, IsMoon = true, Invulnerable = true, Color = 0x4fc3f7,
+    };
+    public static readonly BossAttackDef SkyBash = new BossAttackDef
+    {
+        Id = "skyBash", Name = "シールドバッシュ", Summary = "盾ごと3マス突っ込む", Description = "盾を構えたまま、まっすぐ 3 マス突っ込む。当たった王将は突き飛ばされる。",
+        TelegraphSec = SkyRules.AttackSec, IsMoon = true, Color = 0xff9100,
+    };
+    public static readonly BossAttackDef SkyPhalanx = new BossAttackDef
+    {
+        Id = "skyPhalanx", Name = "ファランクス", Summary = "槍を構え、王将の側を突き続ける", Description = "盾の間から槍を構え、王将のいる側を 4 回続けて突く。番人はまっすぐ 3 マス、巨天使と天空王は前の 3×2 マス。",
+        TelegraphSec = SkyRules.AttackSec, DurationSec = 3.9f, IsMoon = true, Color = 0xffab40,
+    };
+    public static readonly BossAttackDef SkySpin = new BossAttackDef
+    {
+        Id = "skySpin", Name = "回転斬り", Summary = "周り1マスをすべて斬る", Description = "その場で回り、体のまわりのマスをすべて斬る。",
+        TelegraphSec = SkyRules.AttackSec, IsMoon = true, Color = 0xff1744,
+    };
+    public static readonly BossAttackDef SkySpinMove = new BossAttackDef
+    {
+        Id = "skySpinMove", Name = "旋回移動", Summary = "回転斬りしながら王将へ迫る", Description = "回転斬りをしながら、王将の方へ 1 マスずつ 4 回進む。進むたびに体のまわりを斬る。",
+        TelegraphSec = SkyRules.AttackSec, DurationSec = 5.1f, IsMoon = true, Color = 0xff1744,
+    };
+    public static readonly BossAttackDef SkyBow = new BossAttackDef
+    {
+        Id = "skyBow", Name = "弓矢", Summary = "駒を狙い撃つ（3秒前に照準が止まる）", Description = "駒を 1 つ狙って矢を放つ。照準は駒を追い、当たる 3 秒前に止まる。",
+        TelegraphSec = SkyRules.BowSec, Retarget = true, LockSecBefore = SkyRules.BowLockSec, IsMoon = true, Color = 0xffd54f,
+    };
+    public static readonly BossAttackDef SkyFlash = new BossAttackDef
+    {
+        Id = "skyFlash", Name = "飛翔一閃", Summary = "飛び立って1列を一閃する", Description = "空へ飛び立ち、1 段（1×9）か 1 筋（9×1）をまるごと一閃してから、元の場所へ戻ってくる。飛んでいる間は攻撃が当たらない。",
+        TelegraphSec = 0.6f, DurationSec = SkyRules.AttackSec + 0.6f, IsMoon = true, Harmless = true, Color = 0xffd54f,
+    };
+    public static readonly BossAttackDef SkyFly = new BossAttackDef
+    {
+        Id = "skyFly", Name = "飛翔", Summary = "5秒間飛び回り、攻撃を受けない", Description = "王将の頭の上を 5 秒間飛び回る。その間は攻撃が当たらない。攻撃はしてこず、別の場所へ降りる。",
+        TelegraphSec = 0.6f, DurationSec = SkyRules.FlySec, IsMoon = true, Harmless = true, Color = 0x80d8ff,
+    };
+    public static readonly BossAttackDef SkySummon = new BossAttackDef
+    {
+        Id = "skySummon", Name = "小天使召喚", Summary = "小天使を1〜2体 呼び出す", Description = "空の上から小天使を 1〜2 体呼び出す。小天使は 3 秒ごとに駒を狙い、3 秒後にそのマスを撃つ（狙ったあと、照準は動かない）。",
+        TelegraphSec = SkyRules.AttackSec, IsMoon = true, Harmless = true, Color = 0x80d8ff,
+    };
+    public static readonly BossAttackDef SkyForge = new BossAttackDef
+    {
+        Id = "skyForge", Name = "天使錬成", Summary = "天使駒を1体 錬成する", Description = "弓・狙撃手・戦士・飛車・角行の天使駒のどれかを、体のそばに 1 体錬成する。",
+        TelegraphSec = SkyRules.AttackSec, IsMoon = true, Harmless = true, Color = 0xfff176,
+    };
+
     public static readonly IReadOnlyList<BossAttackDef> All = new List<BossAttackDef>
     {
         Sweep, Smash, Rampage, Spin, Summon, Bow, Greatsword, Guard, Deploy, MaouStep, MaouJump, MaouSlash, HiryuDash, HiryuBreath, HiryuTail,
         MoonBits, MoonLaser, MoonBarrier, MoonForge, MoonRay, MoonCharge,
         MoonSword, MoonLongSword, MoonGuard, MoonBash, MoonPhalanx, MoonWall, MoonWarp, MoonFlash, MoonSpin, MoonSpinMove, MoonFire, MoonIce, MoonBolt,
+        SkySword, SkyLongSword, SkyFlurry, SkyGuard, SkyBash, SkyPhalanx, SkySpin, SkySpinMove, SkyBow, SkyFlash, SkyFly, SkySummon, SkyForge,
     };
 
     public static BossAttackDef ById(string id)
@@ -591,11 +663,25 @@ public static class BossDefs
     //  第 4 階層：魔法の剣・ワープが使える。門の番兵 3 体を剣で同時に倒す → ワープで 5一へ
     //  第 5 階層：9×9 の盤で大魔王（3×3・HP 100）と戦う。すべての力が使える。大魔王を倒せば討伐成功
     // 難易度で名前・最上階のボス・色が変わる：NORMAL は要塞（大魔王・紫）・HARD は天空要塞（天空王・白）・EX-HARD は月面要塞（月王・ターコイズブルー）。
-    // 今の難易度の違いは、見た目と最上階のボスの予告の長さだけ（行動ペースはもともと 0.5 秒なので変えない）。数値は仮
+    // 天空要塞と月面要塞は、階層の中身も違う（下の SkyOf・MoonOf）。数値は仮
     static readonly string[] YousaiIds = { "yousai", "yousaiHard", "yousaiExHard" };
     public static readonly BossDef Yousai = YousaiOf(KishiLevels.Normal, "要塞", "大魔王", 0x6a1b9a);
-    public static readonly BossDef YousaiHard = YousaiOf(KishiLevels.Hard, "天空要塞", "天空王", 0x3f97cc, 0xffffff, 0xa6d8f5); // 表示の色は、白い文字を重ねて読めるように空の青（絵と床は白）
-    // 月面要塞だけは、階層の中身が違う（Match/MoonFortressEngine.cs）：
+    // 天空要塞は、専用の 5 階層（Match/SkyFortressEngine.cs）：
+    //  第 1 階層：中央の 3×3 だけの床で、空を舞う天使駒 10 体を倒す ／ 第 2 階層：「田」の字の床で、狙撃手型 4 体と戦士型 10 体を倒す ／
+    //  第 3 階層：「工」の字の床で、翼の飛車・角行を倒し、巨天使（HP 10）を倒す ／ 第 4 階層：番人（HP 30）を倒す ／ 第 5 階層：天空王（HP 200）。魔法と錬成は、はじめからすべて使える
+    public static readonly BossDef YousaiHard = SkyOf();
+    public static readonly BossDef SkyGiant = SkyBodyOf("yousaiHardGiant", "巨天使", 3, 3, 0, 10,
+        new BossAttackEntry { Id = "skyLongSword", Weight = 3 }, new BossAttackEntry { Id = "skySword", Weight = 2 }, new BossAttackEntry { Id = "skySpin", Weight = 3 },
+        new BossAttackEntry { Id = "skyFlurry", Weight = 3, NoRepeat = true }, new BossAttackEntry { Id = "skyGuard", Weight = 1, NoRepeat = true },
+        new BossAttackEntry { Id = "skyPhalanx", Weight = 2, NoRepeat = true });
+    public static readonly BossDef SkySentinel = SkyBodyOf("yousaiHardSentinel", "番人", 1, 7, 4, 30,
+        new BossAttackEntry { Id = "skySword", Weight = 3 }, new BossAttackEntry { Id = "skyLongSword", Weight = 3 }, new BossAttackEntry { Id = "skySpin", Weight = 3 },
+        new BossAttackEntry { Id = "skyGuard", Weight = 2, NoRepeat = true }, new BossAttackEntry { Id = "skyPhalanx", Weight = 2, NoRepeat = true },
+        new BossAttackEntry { Id = "skyBow", Weight = 3, NoRepeat = true }, new BossAttackEntry { Id = "skyFlash", Weight = 2, NoRepeat = true },
+        new BossAttackEntry { Id = "skySpinMove", Weight = 2, NoRepeat = true }, new BossAttackEntry { Id = "skyFly", Weight = 1, NoRepeat = true });
+    // 棋譜の版 17 までの天空要塞（要塞と同じ 5 階層・天空王 HP 100）。古い棋譜の再生だけに使う
+    static readonly BossDef OldYousaiHard = OldSkyOf();
+    // 月面要塞も、専用の 5 階層（Match/MoonFortressEngine.cs）：
     //  第 1 階層：巨人型の守護プログラムを 10 体倒す（盤上は 3 体まで）／ 第 2 階層：動力源（HP 50）を壊す ／ 第 3 階層：回り続ける床の上で、宙に浮く守護プログラム（HP 100）を倒す ／
     //  第 4 階層：竜王型・竜馬型を全滅させ、番人（HP 75）を倒す ／ 第 5 階層：月王（HP 300）。魔法と錬成は、はじめからすべて使える
     public static readonly BossDef YousaiExHard = MoonOf();
@@ -635,6 +721,56 @@ public static class BossDefs
             FixedForgeTypes = new[] { PieceType.Pawn, PieceType.Sniper },
             Color = color, StageColor = stageColor, StageVoidColor = stageVoidColor,
         };
+    }
+
+    const uint SkyColor = 0x3f97cc, SkyStageColor = 0xffffff, SkyVoidColor = 0xa6d8f5; // 表示の色は、白い文字を重ねて読めるように空の青（絵と床は白）
+
+    static BossDef OldSkyOf()
+    {
+        BossDef d = YousaiOf(KishiLevels.Hard, "天空要塞", "天空王", SkyColor, SkyStageColor, SkyVoidColor);
+        d.HashId = d.Id;
+        d.Id = "yousaiHardOld";
+        return d;
+    }
+
+    // 攻撃の間隔・予告の秒数（SkyRules）をそのまま使う、天空要塞のボス
+    static BossDef SkyBossOf(string bossName, params BossAttackEntry[] attacks)
+    {
+        BossDef d = YousaiOf(KishiLevels.Hard, "天空要塞", bossName, SkyColor, SkyStageColor, SkyVoidColor);
+        d.IsMoon = true;
+        d.IsSkyFort = true;
+        d.CooldownSec = SkyRules.BossIntervalSec;
+        d.TelegraphRate = 1f;
+        d.OldTelegraphRate = 1f;
+        d.Attacks = attacks;
+        return d;
+    }
+
+    static BossDef SkyOf()
+    {
+        const int KingHp = 200;
+        BossDef d = SkyBossOf("天空王",
+            new BossAttackEntry { Id = "skySword", Weight = 3 }, new BossAttackEntry { Id = "skyLongSword", Weight = 3 }, new BossAttackEntry { Id = "skySpin", Weight = 3 },
+            new BossAttackEntry { Id = "skyGuard", Weight = 2, NoRepeat = true }, new BossAttackEntry { Id = "skyPhalanx", Weight = 2, NoRepeat = true },
+            new BossAttackEntry { Id = "skySpinMove", Weight = 2, NoRepeat = true }, new BossAttackEntry { Id = "skyBow", Weight = 3, NoRepeat = true },
+            new BossAttackEntry { Id = "skySummon", Weight = 2, NoRepeat = true }, new BossAttackEntry { Id = "skyForge", Weight = 2, NoRepeat = true },
+            new BossAttackEntry { Id = "maouStep", Weight = 3 }, new BossAttackEntry { Id = "maouJump", Weight = 2 }, new BossAttackEntry { Id = "maouSlash", Weight = 2 }); // 前からの技
+        d.Hp = KingHp;
+        d.Description = $"天使駒が守る、雲の上の 5 階層の天空要塞。魔法も錬成も、はじめからすべて使える。床の外は空で、翼のない駒は入れない。「翼」「弓矢」「ワープ」で空を越え、最上階で天空王（HP {KingHp}）を倒せば討伐成功。";
+        return d;
+    }
+
+    static BossDef SkyBodyOf(string id, string bossName, int size, int startX, int startY, int hp, params BossAttackEntry[] attacks)
+    {
+        BossDef d = SkyBossOf(bossName, attacks);
+        d.Id = id;
+        d.IsMoonBody = true;
+        d.W = size;
+        d.H = size;
+        d.StartX = startX;
+        d.StartY = startY;
+        d.Hp = hp;
+        return d;
     }
 
     const uint MoonColor = 0x1fc7bd, MoonStageColor = 0x22b3aa, MoonVoidColor = 0x05303a;
@@ -684,14 +820,15 @@ public static class BossDefs
         return d;
     }
 
-    // 棋譜の版 version のボス id の定義：月面要塞は、版 14 まではほかの要塞と同じ仕組みだった
+    // 棋譜の版 version のボス id の定義：月面要塞は版 14 まで、天空要塞は版 17 まで、要塞と同じ仕組みだった
     public static BossDef ForKifu(string id, int version)
     {
+        if (id == YousaiIds[KishiLevels.Hard] && version < 18) return OldYousaiHard;
         return id == YousaiIds[KishiLevels.ExHard] && version < 15 ? OldYousaiExHard : ById(id);
     }
 
-    // 途中の階層の盤上のボス（動力源など）なら、その要塞のボス（月王）の定義。それ以外は def のまま
-    public static BossDef MainOf(BossDef def) => def != null && def.IsMoonBody ? YousaiExHard : def;
+    // 途中の階層の盤上のボス（動力源・巨天使など）なら、その要塞のボス（月王・天空王）の定義。それ以外は def のまま
+    public static BossDef MainOf(BossDef def) => def != null && def.IsMoonBody ? (def.IsSkyFort ? YousaiHard : YousaiExHard) : def;
     public static string MainId(string id) => MainOf(ById(id))?.Id ?? id;
     // 棋譜のハッシュに入れるボスの Id
     public static string HashIdOf(string id)
@@ -738,7 +875,7 @@ public static class BossDefs
     {
         Akaoni, AkaoniHard, AkaoniExHard, Daishogun, DaishogunHard, DaishogunExHard, Kishi,
         Yousai, YousaiHard, YousaiExHard, Hiryu, HiryuHard, HiryuExHard,
-        MoonCore, MoonGuardian, MoonSentinel, OldYousaiExHard,
+        MoonCore, MoonGuardian, MoonSentinel, OldYousaiExHard, SkyGiant, SkySentinel, OldYousaiHard,
     };
 
     // Id からボスの定義を引く（なければ null）

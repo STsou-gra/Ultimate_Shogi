@@ -40,6 +40,12 @@ public static class PieceNames
             case PieceType.MoonDaishogun: return "大将軍";
             case PieceType.MoonMaou: return "大魔王";
             case PieceType.MoonHiryu: return "飛竜";
+            case PieceType.SkyAngel: return "天使";
+            case PieceType.SkySniper: return "狙撃";
+            case PieceType.SkyWarrior: return "戦士";
+            case PieceType.SkyHisha: return "飛車";
+            case PieceType.SkyKaku: return "角行";
+            case PieceType.SkyCherub: return "小天使";
             default: return type.ToString();
         }
     }
@@ -82,6 +88,12 @@ public static class PieceNames
             case PieceType.MoonDaishogun: return "幻影・大将軍";
             case PieceType.MoonMaou: return "幻影・大魔王";
             case PieceType.MoonHiryu: return "幻影・飛竜";
+            case PieceType.SkyAngel: return "天使駒・弓";
+            case PieceType.SkySniper: return "天使駒・狙撃手";
+            case PieceType.SkyWarrior: return "天使駒・戦士";
+            case PieceType.SkyHisha: return "天使駒・飛車";
+            case PieceType.SkyKaku: return "天使駒・角行";
+            case PieceType.SkyCherub: return "小天使";
             default: return type.ToString();
         }
     }
@@ -95,5 +107,6 @@ public static class PieceNames
         PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu,
         PieceType.MoonGiant, PieceType.MoonSword, PieceType.MoonSniper, PieceType.MoonShield, PieceType.MoonSpear, PieceType.MoonRyuou, PieceType.MoonRyuma,
         PieceType.MoonBit, PieceType.MoonAkaoni, PieceType.MoonDaishogun, PieceType.MoonMaou, PieceType.MoonHiryu,
+        PieceType.SkyAngel, PieceType.SkySniper, PieceType.SkyWarrior, PieceType.SkyHisha, PieceType.SkyKaku, PieceType.SkyCherub,
     };
 }

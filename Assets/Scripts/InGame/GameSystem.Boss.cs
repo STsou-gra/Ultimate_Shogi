@@ -339,6 +339,13 @@ public partial class GameSystem
             foreach (GamePiece p in riders) sys.RidePiece(p); // 床と一緒に滑らせる
         }
 
+        public bool SetWing(GamePiece p, bool on)
+        {
+            if (p.hasWing == on) return false;
+            p.hasWing = on; // 天使駒の翼・めった斬りで失う翼（魔法「翼」の演出は出さない）
+            return true;
+        }
+
         public void RestoreTranscendent()
         {
             sys.match.RestoreTranscendent(PlayerType.Player1, sys.match.IsTranscendentUnlocked(PlayerType.Player1), false);
@@ -409,7 +416,7 @@ public partial class GameSystem
             // ---- 月面要塞（Match/MoonFortressEngine.cs）
             case BossEventType.MoonBody:
                 Debug.Log($"[Moon] {e.Text}が現れた（HP {e.Hp} / {e.MaxHp}）");
-                if (def != null && def.Id == BossDefs.MoonSentinel.Id) ShowSeatNotice(PlayerType.Player1, $"【{def.Name}】 {e.Text}が現れた！"); // ほかは階層の始めの通知に出ている
+                if (def != null && (def.Id == BossDefs.MoonSentinel.Id || def.Id == BossDefs.SkyGiant.Id)) ShowSeatNotice(PlayerType.Player1, $"【{def.Name}】 {e.Text}が現れた！"); // ほかは階層の始めの通知に出ている
                 break;
             case BossEventType.MoonBodyDown:
                 Debug.Log($"[Moon] {e.Text}を倒した");
@@ -417,6 +424,10 @@ public partial class GameSystem
             case BossEventType.MoonHeal:
                 Debug.Log("[Moon] 回復アイテム：王将の HP が全回復し、超常魔法をもう一度使えるようになった");
                 ShowSeatNotice(PlayerType.Player1, "王将の HP が全回復！ 超常魔法をもう一度使える");
+                break;
+            case BossEventType.WingLost:
+                Debug.Log($"[Sky] ({e.At.x}, {e.At.y}) の駒が翼状態を失った");
+                ShowSeatNotice(PlayerType.Player1, "めった斬りで翼を失った！");
                 break;
             case BossEventType.MoonBarrier:
                 Debug.Log($"[Moon] {boss}がバリアを張った（{MoonRules.BarrierHp} ダメージか {MoonRules.BarrierSec:0} 秒で消える）");

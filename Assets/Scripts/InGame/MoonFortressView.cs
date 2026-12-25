@@ -10,6 +10,7 @@ using DG.Tweening;
 //  ・第 3 階層の大空洞（真っ暗な空）と、回り続ける床・中央に現れた床
 //  ・月王の月光砲・バリア、番人の槍衾・一閃・ワープ・飛び立ち
 // 毎フレーム MoonState を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。撃った瞬間・着弾などの一瞬の演出だけ BossEventRaised で受ける。
+//  ・天空要塞（Match/SkyFortressEngine.cs）も同じ表示を使う：青空と雲・浮いた床の縁・天使の降臨・矢・めった斬り・王将の上を飛び回る番人（光は金）
 // 体の動きと武器は BossView が受け持つ。GameSystem.SetupRaid が月面要塞の対局のときに作る（シーンには置かない）
 [DefaultExecutionOrder(102)]
 public class MoonFortressView : MonoBehaviour
@@ -18,6 +19,7 @@ public class MoonFortressView : MonoBehaviour
     public const Ease IslandEase = Ease.InOutSine;
 
     public static readonly Color HoloColor = RuntimeUi.Hex(0x3ffbe6);
+    private static readonly Color SkyGold = RuntimeUi.Hex(0xffca28);
     private static readonly Color WarnColor = RuntimeUi.Hex(0xff1744);
     private static readonly Color BombColor = RuntimeUi.Hex(0xff6d00);
     private static readonly Color SlideColor = RuntimeUi.Hex(0xff9100);
@@ -101,6 +103,20 @@ public class MoonFortressView : MonoBehaviour
     private int barrierShown = -1;
     private Tween plateTween;
 
+    // 天空要塞：青空のマス・浮いた床の下の縁・雲と、飛び回る番人の絵・影
+    private const int CloudCount = 11;
+    private static readonly Color AirNear = new Color(0.42f, 0.76f, 0.97f, 1f), AirFar = new Color(0.12f, 0.42f, 0.82f, 1f), StoneColor = RuntimeUi.Hex(0x9db4c7);
+    private readonly SpriteRenderer[] airSr = new SpriteRenderer[BoardCells.Size * BoardCells.Size];
+    private readonly SpriteRenderer[] cliffSr = new SpriteRenderer[BoardCells.Size * BoardCells.Size];
+    private readonly List<SpriteRenderer> cloudSr = new List<SpriteRenderer>();
+    private SpriteRenderer flyer, flyerShadow;
+    private Vector2 flyerPos;
+    private bool skyFort;
+
+    // 攻撃・出口・床などの光の色（月面要塞はターコイズ・天空要塞は金）
+    private Color Theme => skyFort ? SkyGold : HoloColor;
+    public static Color ThemeOf(BossState b) => b != null && b.moon != null && b.moon.skyFort > 0 ? SkyGold : HoloColor;
+
     // 攻撃 id の演出をこの表示が受け持つか（BossView は武器の振りだけを受け持つ）
     public static bool Owns(string id)
     {
@@ -157,10 +173,11 @@ public class MoonFortressView : MonoBehaviour
                 SpriteRenderer g = NewSprite("Grid", MagicSprites.Square, baseOrder, -0.0125f);
                 g.transform.localPosition = new Vector3(vertical ? at : 0f, vertical ? 0f : at, -0.0125f);
                 g.transform.localScale = vertical ? new Vector3(0.02f, BoardCells.Size, 1f) : new Vector3(BoardCells.Size, 0.02f, 1f);
-                g.color = WithAlpha(HoloColor, 0.1f);
+                g.color = WithAlpha(Theme, 0.1f);
                 cavernGrid.Add(g);
             }
         }
+        BuildAir();
         plate = NewSprite("Island", MagicSprites.MoonPlate, baseOrder, -0.014f);
         centerPlate = NewSprite("CenterFloor", MagicSprites.MoonPlate, baseOrder, -0.0135f);
         wreck = NewSprite("Wreck", MagicSprites.MoonWreck, 8, -0.04f);
@@ -205,6 +222,38 @@ public class MoonFortressView : MonoBehaviour
         reticles = new Pool(this, "Reticle", () => MagicSprites.Reticle, 119, -0.15f);
         glows = new Pool(this, "Glow", () => MagicSprites.Glow, FxOrder, -0.19f);
         bombs = new Pool(this, "Bomb", () => MagicSprites.Bomb, FxOrder + 1, -0.21f);
+    }
+
+    // 天空要塞の空：陣地の色分け（z = -0.01）の上、床（FortressView。z = -0.012）の下。上から 空 → 雲 → 床の下の縁 の順に重ねる
+    void BuildAir()
+    {
+        for (int x = 0; x < BoardCells.Size; x++)
+        {
+            for (int y = 0; y < BoardCells.Size; y++)
+            {
+                int i = GameHelper.CalcPanelNum(x, y);
+                Vector2 at = GameHelper.CalcPanelLocation(x, y);
+                airSr[i] = NewSprite($"Air_{x}_{y}", MagicSprites.Square, baseOrder, -0.0104f);
+                Place(airSr[i], at, 1f, 0f, Color.white);
+                airSr[i].gameObject.SetActive(false);
+                cliffSr[i] = NewSprite($"Cliff_{x}_{y}", MagicSprites.Square, baseOrder, -0.0114f);
+                cliffSr[i].transform.localPosition = new Vector3(at.x, at.y + 0.41f, -0.0114f);
+                cliffSr[i].transform.localScale = new Vector3(0.97f, 0.2f, 1f);
+                cliffSr[i].color = RuntimeUi.Hex(0x8aa6be);
+                cliffSr[i].gameObject.SetActive(false);
+            }
+        }
+        for (int i = 0; i < CloudCount; i++)
+        {
+            SpriteRenderer c = NewSprite($"Cloud_{i}", MagicSprites.Glow, baseOrder, -0.0109f);
+            c.gameObject.SetActive(false);
+            cloudSr.Add(c);
+        }
+        flyerShadow = NewSprite("FlyerShadow", MagicSprites.Glow, FxOrder, -0.16f);
+        flyer = NewSprite("Flyer", null, FxOrder + 2, -0.22f);
+        flyer.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+        flyerShadow.gameObject.SetActive(false);
+        flyer.gameObject.SetActive(false);
     }
 
     SpriteRenderer NewSprite(string name, Sprite sprite, int order, float z)
@@ -309,6 +358,7 @@ public class MoonFortressView : MonoBehaviour
             if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
             return;
         }
+        skyFort = b.moon.skyFort > 0;
         if (root == null) Build();
         if (root == null) return;
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
@@ -323,6 +373,7 @@ public class MoonFortressView : MonoBehaviour
 
         MoonState m = b.moon;
         DrawCavern(m);
+        DrawAir(b, m);
         DrawZones(m);
         DrawGoal(r, m);
         DrawCore(b, r, m);
@@ -331,6 +382,7 @@ public class MoonFortressView : MonoBehaviour
         DrawBits(m, pulse);
         DrawStuns(m);
         DrawBody(b, m, pulse);
+        DrawFlyer(b, m);
 
         for (int i = 0; i < cellAlpha.Length; i++)
         {
@@ -345,7 +397,7 @@ public class MoonFortressView : MonoBehaviour
     // 第 3 階層：真っ暗な大空洞に、床だけが浮いている
     void DrawCavern(MoonState m)
     {
-        bool sky = m.sky;
+        bool sky = m.sky && !skyFort;
         SetActive(cavern, sky);
         foreach (SpriteRenderer g in cavernGrid) SetActive(g, sky);
         foreach (SpriteRenderer d in cavernDust) SetActive(d, sky);
@@ -361,7 +413,7 @@ public class MoonFortressView : MonoBehaviour
             Transform t = cavernDust[i].transform;
             t.localPosition = new Vector3(px, py, t.localPosition.z);
             t.localScale = Vector3.one * (big ? 2.4f + 0.5f * (i % 3) : 0.1f + 0.05f * (i % 3));
-            cavernDust[i].color = WithAlpha(HoloColor, big ? 0.012f + 0.014f * twinkle : 0.15f + 0.4f * twinkle);
+            cavernDust[i].color = WithAlpha(Theme, big ? 0.012f + 0.014f * twinkle : 0.15f + 0.4f * twinkle);
         }
         if (m.islandStep >= 0 && (plateTween == null || !plateTween.IsActive()))
         {
@@ -373,8 +425,74 @@ public class MoonFortressView : MonoBehaviour
         {
             // 床の四隅の推進の明かり
             Vector2 c = (Vector2)plate.transform.localPosition + new Vector2(i % 2 == 0 ? -1.5f : 1.5f, i < 2 ? -1.5f : 1.5f);
-            glows.Put(c, 0.5f, 0.5f, 0f, WithAlpha(HoloColor, 0.35f + 0.2f * Mathf.Sin(clock * 9f + i)));
+            glows.Put(c, 0.5f, 0.5f, 0f, WithAlpha(Theme, 0.35f + 0.2f * Mathf.Sin(clock * 9f + i)));
         }
+    }
+
+    // 天空要塞の第 1〜4 階層：床のないマスは青空。雲が流れ、床の下には厚みが見える。第 3 階層は、巨天使の沸いてくる空が渦を巻く
+    void DrawAir(BossState b, MoonState m)
+    {
+        bool sky = m.sky && skyFort;
+        for (int x = 0; x < BoardCells.Size; x++)
+        {
+            for (int y = 0; y < BoardCells.Size; y++)
+            {
+                int i = GameHelper.CalcPanelNum(x, y);
+                bool air = sky && b.IsSky(x, y);
+                // 床のマスの下は石の色（床の継ぎ目と、予告で床を外したマスに見える。空のマスと見分けがつくように）。破壊されたマスは、下の穴を見せる
+                bool under = skyFort && (air || !gameSystem.Cells.IsBroken(x, y));
+                SetActive(airSr[i], under);
+                if (under) airSr[i].color = air ? Color.Lerp(AirNear, AirFar, x / (BoardCells.Size - 1f)) : StoneColor;
+                SetActive(cliffSr[i], air && x + 1 < BoardCells.Size && !b.IsSky(x + 1, y)); // 画面の上（1 段奥）が床
+            }
+        }
+        const float Half = BoardCells.Size * 0.5f;
+        for (int i = 0; i < cloudSr.Count; i++)
+        {
+            SetActive(cloudSr[i], sky);
+            if (!sky) continue;
+            float size = 1.2f + 0.4f * (i % 3), range = Half - size * 0.75f;
+            float t = Mathf.Repeat(i * 0.37f + clock * (0.012f + 0.005f * (i % 3)), 1f);
+            cloudSr[i].transform.localPosition = new Vector3(Mathf.Lerp(-range, range, t), Mathf.Lerp(-Half + 0.6f, Half - 0.6f, Mathf.Repeat(i * 0.618f + 0.1f, 1f)), cloudSr[i].transform.localPosition.z);
+            cloudSr[i].transform.localScale = new Vector3(size * 1.7f, size * 0.75f, 1f);
+            cloudSr[i].color = new Color(1f, 1f, 1f, 0.55f * Mathf.Clamp01(Mathf.Min(t, 1f - t) * 6f)); // 端では薄くして、盤の外にはみ出して見えないように
+        }
+        if (!sky || m.airborne || !In(m.hover)) return;
+        Vector2 at = LocalOf(m.hover);
+        float left = m.spawnNext >= 0 ? Mathf.Clamp01(gameSystem.RealtimeSecUntil(m.spawnNext) / SkyRules.GiantWaitSec) : 0f;
+        for (int x = m.hover.x - 1; x <= m.hover.x + 1; x++) for (int y = m.hover.y - 1; y <= m.hover.y + 1; y++) Paint(new MatchSquare(x, y), SkyGold, 0.12f + 0.3f * (1f - left));
+        for (int i = 0; i < 3; i++)
+        {
+            float t = Mathf.Repeat(clock * 0.8f + i / 3f, 1f);
+            float size = Mathf.Lerp(3.2f, 0.5f, t) / Width(MagicSprites.CircleWhite);
+            rings.Put(at, size, size, 0f, WithAlpha(Color.white, 0.8f * t));
+        }
+        glows.Put(at, 1.5f + 2.6f * (1f - left), 1.5f + 2.6f * (1f - left), 0f, WithAlpha(Color.white, 0.35f + 0.5f * (1f - left)));
+    }
+
+    // 飛び回っている番人（盤にはいない）：王将の頭の上を舞う絵と、下のマスの影
+    void DrawFlyer(BossState b, MoonState m)
+    {
+        bool on = skyFort && m.airborne && b.hp > 0 && b.ai != null && b.ai.attack == BossAttacks.SkyFly.Id && In(m.hover);
+        if (on)
+        {
+            Vector2 to = LocalOf(m.hover);
+            if (!flyer.gameObject.activeSelf)
+            {
+                flyerPos = LocalOf(new MatchSquare(b.x, b.y));
+                flyer.sprite = MagicSprites.BossSprite(b.id);
+            }
+            float dt = gameSystem.IsTimeStopped ? 0f : Time.deltaTime;
+            flyerPos = Vector2.Lerp(flyerPos, to, 1f - Mathf.Exp(-dt * 5f));
+            Vector2 up = new Vector2(0.18f * Mathf.Sin(clock * 3.1f), 0.85f + 0.12f * Mathf.Sin(clock * 5.3f));
+            Place(flyerShadow, flyerPos, 1.1f, 0f, new Color(0f, 0.1f, 0.25f, 0.5f));
+            flyer.transform.localPosition = new Vector3(flyerPos.x + up.x, flyerPos.y + up.y, -0.22f);
+            flyer.transform.localRotation = Quaternion.Euler(0f, 0f, 180f + 8f * Mathf.Sin(clock * 3.1f + 0.8f));
+            flyer.transform.localScale = Vector3.one * (0.95f + 0.03f * Mathf.Sin(clock * 9f));
+            flyer.color = new Color(1f, 1f, 1f, 0.95f);
+        }
+        SetActive(flyer, on);
+        SetActive(flyerShadow, on);
     }
 
     static void SetActive(Component c, bool on)
@@ -426,10 +544,10 @@ public class MoonFortressView : MonoBehaviour
         SetActive(itemText, item);
         if (!open) return;
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f);
-        Vector2 at = LocalOf(MoonRules.ExitOf(r.floor));
-        Place(portalHole, at, 0.96f, 0f, new Color(0.01f, 0.09f, 0.13f, 0.92f)); // 床は明るいターコイズなので、マスを暗くして目立たせる
-        Place(portal, at, 1.02f / Width(portal.sprite), clock * 70f, Color.Lerp(HoloColor, Color.white, 0.4f * pulse));
-        Place(portalCore, at, 1.2f + 0.3f * pulse, 0f, WithAlpha(HoloColor, 0.55f + 0.4f * pulse));
+        Vector2 at = LocalOf(skyFort ? SkyRules.Exit : MoonRules.ExitOf(r.floor));
+        Place(portalHole, at, 0.96f, 0f, skyFort ? new Color(0.03f, 0.16f, 0.38f, 0.95f) : new Color(0.01f, 0.09f, 0.13f, 0.92f)); // 床は明るいターコイズなので、マスを暗くして目立たせる
+        Place(portal, at, 1.02f / Width(portal.sprite), clock * 70f, Color.Lerp(Theme, Color.white, 0.4f * pulse));
+        Place(portalCore, at, 1.2f + 0.3f * pulse, 0f, WithAlpha(Theme, 0.55f + 0.4f * pulse));
         exitText.transform.localPosition = new Vector3(at.x, at.y - 0.3f, -0.2f);
         exitText.text = "出口";
         if (!item) return;
@@ -463,14 +581,14 @@ public class MoonFortressView : MonoBehaviour
         {
             float beat = 0.5f + 0.5f * Mathf.Sin(clock * 3.2f);
             float hurt = 1f - (float)b.hp / Mathf.Max(1, b.maxHp);
-            Place(coreGlow, center, 3.1f + 0.35f * beat, 0f, WithAlpha(Color.Lerp(HoloColor, WarnColor, hurt * 0.55f), 0.16f + 0.2f * beat));
+            Place(coreGlow, center, 3.1f + 0.35f * beat, 0f, WithAlpha(Color.Lerp(Theme, WarnColor, hurt * 0.55f), 0.16f + 0.2f * beat));
             Place(coreCrack, center, 1.15f, 20f, new Color(0.9f, 1f, 1f, 0.85f * hurt));
             // 沸いてくる守護プログラムへ、動力源からエネルギーが流れる
             foreach (MoonShot s in m.shots)
             {
                 if (s.kind != MoonShotKind.Spawn) continue;
                 float p = Progress(s.since, s.at);
-                PutLine(lines, center, LocalOf(s.to), 0.05f + 0.05f * p, WithAlpha(HoloColor, 0.25f + 0.45f * p));
+                PutLine(lines, center, LocalOf(s.to), 0.05f + 0.05f * p, WithAlpha(Theme, 0.25f + 0.45f * p));
             }
         }
         if (!m.wreck) return;
@@ -478,7 +596,7 @@ public class MoonFortressView : MonoBehaviour
         // 残骸からときどき火花
         if (fx != null && !gameSystem.IsTimeStopped && Random.value < Time.deltaTime * 0.9f)
         {
-            fx.Spark(center + new Vector2(Random.Range(-0.8f, 0.8f), Random.Range(-0.5f, 0.5f)), HoloColor, 0.35f, 5);
+            fx.Spark(center + new Vector2(Random.Range(-0.8f, 0.8f), Random.Range(-0.5f, 0.5f)), Theme, 0.35f, 5);
         }
     }
 
@@ -497,7 +615,7 @@ public class MoonFortressView : MonoBehaviour
             bool giant = PieceRules.IsMoonGiant(p.type);
             float glow = 0.3f + 0.1f * Mathf.Sin(clock * 4f + p.serial * 1.7f);
             float size = giant ? 4.2f : 1.45f;
-            underGlows.Put(p.transform.localPosition, size, size, 0f, WithAlpha(HoloColor, giant ? glow * 0.8f : glow));
+            underGlows.Put(p.transform.localPosition, size, size, 0f, WithAlpha(Theme, giant ? glow * 0.8f : glow));
             if (p.type != PieceType.MoonBit || sr == null) continue;
             Vector2 aim = p.minion.Aim.active && p.minion.Aim.hasCell ? LocalOf(p.minion.Aim.Cell) - (Vector2)p.transform.localPosition : Vector2.down;
             if (aim.sqrMagnitude > 0.01f) sr.transform.localRotation = Quaternion.Euler(0f, 0f, AngleOf(aim) - p.transform.localEulerAngles.z);
@@ -509,6 +627,7 @@ public class MoonFortressView : MonoBehaviour
     {
         foreach (MoonShot s in m.shots)
         {
+            if (gameSystem.RealtimeSecUntil(s.since) > 0f) continue; // まだ予告を始めていない（天空要塞の、順番を待っている天使駒）
             float p = Progress(s.since, s.at);
             switch (s.kind)
             {
@@ -521,7 +640,7 @@ public class MoonFortressView : MonoBehaviour
                     PutArrow(LocalOf(s.from), LocalOf(s.to), SlideColor, 0.9f);
                     break;
                 case MoonShotKind.Spawn:
-                    foreach (MatchSquare c in s.cells) Paint(c, HoloColor, 0.12f + 0.2f * p + 0.1f * pulse);
+                    foreach (MatchSquare c in s.cells) Paint(c, Theme, 0.12f + 0.2f * p + 0.1f * pulse);
                     DrawSpawn(s, p);
                     break;
                 case MoonShotKind.Orb:
@@ -566,7 +685,7 @@ public class MoonFortressView : MonoBehaviour
         float size = (1f + 0.75f * height + (landed ? 0.18f * hot * pulse : 0f)) * 0.8f / Width(MagicSprites.Bomb);
         if (!landed) glows.Put(at, 0.9f, 0.55f, 0f, new Color(0f, 0f, 0f, 0.35f)); // 影
         Vector2 lifted = at + new Vector2(0f, 1.3f * height);
-        glows.Put(lifted, 1.3f + 0.7f * hot, 1.3f + 0.7f * hot, 0f, WithAlpha(Color.Lerp(HoloColor, BombColor, hot), 0.6f));
+        glows.Put(lifted, 1.3f + 0.7f * hot, 1.3f + 0.7f * hot, 0f, WithAlpha(Color.Lerp(Theme, BombColor, hot), 0.6f));
         bombs.Put(lifted, size, size, landed ? 0f : -540f * fly, Color.Lerp(Color.white, Color.Lerp(BombColor, Color.white, pulse), hot));
         float ring = Mathf.Lerp(3.4f, 1f, p) / Width(MagicSprites.CircleWhite);
         rings.Put(to, ring, ring, 0f, WithAlpha(BombColor, 0.35f + 0.45f * p));
@@ -577,14 +696,25 @@ public class MoonFortressView : MonoBehaviour
     {
         bool giant = PieceRules.IsMoonGiant(s.piece);
         Vector2 at = LocalOf(s.to);
+        if (skyFort)
+        {
+            // 天使駒：光の柱の中を、空から舞い降りてくる
+            float drop = 1.1f * (1f - Smooth(p));
+            glows.Put(at + new Vector2(0f, 0.45f), 0.8f, 2.6f, 0f, WithAlpha(Color.white, 0.25f + 0.45f * p));
+            SpriteRenderer angel = ghosts.Put(at + new Vector2(0f, drop), PieceKooni.BoardScale, PieceKooni.BoardScale, 180f, new Color(1f, 1f, 1f, 0.2f + 0.75f * p));
+            angel.sprite = MagicSprites.MoonPieceSprite(s.piece);
+            return;
+        }
         float scale = giant ? 2f : PieceKooni.BoardScale;
         float jitter = Mathf.Sin(clock * 47f) * 0.03f * (1f - p);
         SpriteRenderer g = ghosts.Put(at + new Vector2(jitter, 0f), scale * (1f + 0.25f * (1f - p)), scale, 180f, new Color(1f, 1f, 1f, (0.15f + 0.6f * p) * (0.8f + 0.2f * Mathf.Sin(clock * 31f))));
         g.sprite = MagicSprites.MoonPieceSprite(s.piece);
         float size = giant ? 2.9f : 0.95f;
         float flow = Mathf.Repeat(clock * 0.9f, 0.25f) * size; // 走査線の間隔（絵の 1/8 × 2）ごとに戻す
-        scans.Put(at + new Vector2(0f, flow - 0.125f * size), size, size, 0f, WithAlpha(HoloColor, 0.45f * (1f - 0.5f * p)));
+        scans.Put(at + new Vector2(0f, flow - 0.125f * size), size, size, 0f, WithAlpha(Theme, 0.45f * (1f - 0.5f * p)));
     }
+
+    static float Smooth(float t) => t * t * (3f - 2f * t);
 
     static Color OrbColor(string attack) => attack == "moonFire" ? FireColor : attack == "moonIce" ? IceColor : ShockColor;
 
@@ -655,7 +785,7 @@ public class MoonFortressView : MonoBehaviour
             if (charge > 0f)
             {
                 Vector2 muzzle = shown + new Vector2(Mathf.Cos(bitAngle[i] * Mathf.Deg2Rad), Mathf.Sin(bitAngle[i] * Mathf.Deg2Rad)) * 0.45f;
-                glows.Put(muzzle, 0.2f + 0.7f * charge, 0.2f + 0.7f * charge, 0f, WithAlpha(HoloColor, 0.9f * charge));
+                glows.Put(muzzle, 0.2f + 0.7f * charge, 0.2f + 0.7f * charge, 0f, WithAlpha(Theme, 0.9f * charge));
             }
         }
     }
@@ -700,7 +830,7 @@ public class MoonFortressView : MonoBehaviour
             float size = b.w / 3f * (1.12f + 0.02f * Mathf.Sin(clock * 6f));
             float left = gameSystem.RealtimeSecUntil(m.barrierUntil);
             float blink = left < 2f ? 0.55f + 0.45f * Mathf.Sin(clock * 18f) : 1f; // 消える前に点滅する
-            Color c = Color.Lerp(WarnColor, HoloColor, 0.25f + 0.75f * rate);
+            Color c = Color.Lerp(WarnColor, Theme, 0.25f + 0.75f * rate);
             Place(barrier, body, size, clock * 25f, WithAlpha(c, (0.75f + 0.25f * pulse) * blink));
             Place(barrierScan, body + new Vector2(0f, Mathf.Repeat(clock * 0.8f, 0.25f) * 2.2f - 0.27f), 2.2f, 0f, WithAlpha(c, 0.2f * blink));
             barrierText.transform.localPosition = new Vector3(body.x, body.y - 1.45f, -0.3f);
@@ -716,22 +846,44 @@ public class MoonFortressView : MonoBehaviour
         BossAttackDef atk = BossAttacks.ById(ai.attack);
         if (atk == null || !atk.IsMoon || ai.phase != BossAiState.Acting) return;
         if (atk.Id == "moonLaser") DrawLaser(ai);
+        else if (atk.Id == "skyFlurry") DrawFlurry(ai);
         else if (ai.hasCells && ai.cells != null)
         {
             float p = ai.nextAt >= 0 ? 1f - Mathf.Clamp01(gameSystem.RealtimeSecUntil(ai.nextAt) / 0.9f) : 0f;
             PaintWarn(ai.cells, WarnColor, p, pulse);
-            if (atk.Id == "moonFlash" && ai.cells.Count > 1) PutLine(lines, LocalOf(ai.cells[0]), LocalOf(ai.cells[ai.cells.Count - 1]), 0.04f + 0.08f * p, WithAlpha(Color.white, 0.35f + 0.5f * p));
+            if ((atk.Id == "moonFlash" || atk.Id == "skyFlash") && ai.cells.Count > 1) PutLine(lines, LocalOf(ai.cells[0]), LocalOf(ai.cells[ai.cells.Count - 1]), 0.04f + 0.08f * p, WithAlpha(Color.white, 0.35f + 0.5f * p));
         }
-        if (atk.Id == "moonPhalanx")
+        if (atk.Id == "moonPhalanx" || atk.Id == "skyPhalanx")
         {
             Vector2 dir = new Vector2(b.facingY, b.facingX);
             if (dir.sqrMagnitude < 0.01f) dir = Vector2.down;
             thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 3.5f);
-            spears.Put(body + dir.normalized * (0.1f + 0.9f * thrust), 1.15f, 1.15f, AngleOf(dir) - 90f, new Color(0.75f, 1f, 0.96f, 1f));
+            float size = b.w == 1 ? 1.15f : 2.6f, rest = b.w == 1 ? 0.1f : 0.8f; // 3×3 の体は、体の前に大きく並べる
+            spears.Put(body + dir.normalized * (rest + 0.9f * thrust), size, size, AngleOf(dir) - 90f, skyFort ? Color.white : new Color(0.75f, 1f, 0.96f, 1f));
         }
     }
 
     private float thrust; // 槍衾を突き出している度合い（1 = 突いた瞬間）
+
+    // めった斬り：範囲を赤く光らせ続け、マスごとに斬撃の線が次々に走る
+    void DrawFlurry(BossAiState ai)
+    {
+        if (ai.cells == null) return;
+        foreach (MatchSquare c in ai.cells)
+        {
+            Paint(c, WarnColor, 0.5f + 0.14f * Mathf.Sin(clock * 24f + c.y * 2f));
+            Vector2 at = LocalOf(c);
+            for (int k = 0; k < 3; k++)
+            {
+                float t = Mathf.Repeat(clock * 5f + k / 3f + c.y * 0.21f, 1f);
+                int beat = Mathf.FloorToInt(clock * 5f + k / 3f + c.y * 0.21f) + k * 7 + c.y * 13;
+                float angle = Mathf.Repeat(beat * 137.5f, 180f);
+                Vector2 off = new Vector2(Mathf.Sin(beat * 2.4f), Mathf.Cos(beat * 1.7f)) * 0.2f;
+                lines.Put(at + off, 1.35f * Mathf.Sin(Mathf.PI * Mathf.Sqrt(t)), 0.11f * (1f - t), angle, WithAlpha(k == 0 ? SkyGold : Color.white, 0.95f * (1f - t * 0.5f)));
+            }
+        }
+        if (!gameSystem.IsTimeStopped && ai.cells.Count > 0 && Random.value < Time.deltaTime * 12f) fx.Spark(LocalOf(ai.cells[Random.Range(0, ai.cells.Count)]), Color.white, 0.6f, 4);
+    }
 
     // 月光砲：3 列（または 3 段）をまるごと覆う光の帯。芯は白く、細かく揺らぐ
     void DrawLaser(BossAiState ai)
@@ -787,13 +939,29 @@ public class MoonFortressView : MonoBehaviour
                 plateTween = plate.transform.DOLocalMove(new Vector3(to.x, to.y, plate.transform.localPosition.z), IslandMoveSec).SetEase(IslandEase).SetLink(plate.gameObject);
                 break;
             }
+            case BossEventType.MoonFloor when skyFort:
+                // 第 1 階層：一段に、中央から左右へ順に床が現れる
+                foreach (MatchSquare c in e.Cells)
+                {
+                    Vector2 cell = LocalOf(c);
+                    fx.After(0.07f * Mathf.Abs(c.y - 4), () =>
+                    {
+                        fx.Shockwave(cell, Color.white, 3f, 0.4f);
+                        fx.Spark(cell, SkyGold, 0.9f, 8);
+                    });
+                }
+                break;
+            case BossEventType.WingLost:
+                fx.Spark(LocalOf(e.At), Color.white, 1.5f, 26); // 羽が散る
+                fx.Shockwave(LocalOf(e.At), Color.white, 5f, 0.4f);
+                break;
             case BossEventType.MoonFloor:
             {
                 Vector2 at = LocalOf(e.At);
                 centerPlate.transform.localPosition = new Vector3(at.x, at.y, centerPlate.transform.localPosition.z);
                 centerPlate.transform.localScale = Vector3.zero;
                 centerPlate.transform.DOScale(1f, 0.6f).SetEase(Ease.OutBack).SetDelay(0.5f).SetLink(centerPlate.gameObject);
-                fx.After(0.6f, () => fx.Shockwave(at, HoloColor, 9f, 0.6f));
+                fx.After(0.6f, () => fx.Shockwave(at, Theme, 9f, 0.6f));
                 break;
             }
             case BossEventType.MoonFire:
@@ -825,34 +993,34 @@ public class MoonFortressView : MonoBehaviour
                 break;
             }
             case BossEventType.MoonBarrier:
-                fx.Shockwave(LocalOf(e.At), HoloColor, 10f, 0.5f);
-                fx.StrikeLight(LocalOf(e.At), HoloColor, 0.5f);
+                fx.Shockwave(LocalOf(e.At), Theme, 10f, 0.5f);
+                fx.StrikeLight(LocalOf(e.At), Theme, 0.5f);
                 break;
             case BossEventType.MoonBarrierHit:
-                if (In(e.At)) fx.Spark(LocalOf(e.At), HoloColor, 0.8f, 9);
+                if (In(e.At)) fx.Spark(LocalOf(e.At), Theme, 0.8f, 9);
                 break;
             case BossEventType.MoonBarrierEnd:
                 if (!e.Locked) break;
-                fx.Spark(LocalOf(e.At), HoloColor, 2.6f, 44); // 割れた
+                fx.Spark(LocalOf(e.At), Theme, 2.6f, 44); // 割れた
                 fx.Shockwave(LocalOf(e.At), Color.white, 11f, 0.5f);
                 fx.Shake(18f, 0.45f);
                 break;
             case BossEventType.MoonBody:
-                fx.Shockwave(LocalOf(e.At), HoloColor, 8f, 0.6f);
-                fx.Spark(LocalOf(e.At), HoloColor, 1.6f, 20);
+                fx.Shockwave(LocalOf(e.At), Theme, 8f, 0.6f);
+                fx.Spark(LocalOf(e.At), Theme, 1.6f, 20);
                 break;
             case BossEventType.MoonWarp:
                 OnWarp(b, e);
                 break;
             case BossEventType.MinionSpawned:
-                if (e.Piece is GamePiece mp && PieceRules.IsMoonPiece(mp.type)) fx.Spark(LocalOf(e.At), HoloColor, PieceRules.IsMoonGiant(mp.type) ? 2f : 0.9f, 12);
+                if (e.Piece is GamePiece mp && PieceRules.IsMoonPiece(mp.type)) fx.Spark(LocalOf(e.At), Theme, PieceRules.IsMoonGiant(mp.type) ? 2f : 0.9f, 12);
                 break;
             case BossEventType.FloorOpen:
             {
                 if (e.Cells == null || e.Cells.Count == 0) break;
                 Vector2 at = LocalOf(e.Cells[0]);
-                fx.Shockwave(at, HoloColor, 8f, 0.7f);
-                fx.Spark(at, HoloColor, 1.6f, 24);
+                fx.Shockwave(at, Theme, 8f, 0.7f);
+                fx.Spark(at, Theme, 1.6f, 24);
                 break;
             }
         }
@@ -869,8 +1037,31 @@ public class MoonFortressView : MonoBehaviour
             case MoonRules.OuterBit:
             case MoonRules.KingBit:
             case MoonRules.UnitSnipe:
-                Beam(from, to, 0.16f, HoloColor, 0.28f);
-                fx.Spark(to, HoloColor, e.Hits > 0 ? 1.1f : 0.8f, 10);
+                Beam(from, to, 0.16f, Theme, 0.28f);
+                fx.Spark(to, Theme, e.Hits > 0 ? 1.1f : 0.8f, 10);
+                break;
+            case SkyRules.AngelBow:
+            case "skyBow":
+            {
+                bool big = e.Attack == "skyBow";
+                fx.Arrow(from, to, SkyGold, () =>
+                {
+                    fx.Spark(to, SkyGold, big ? 1.5f : 1f, big ? 20 : 10);
+                    fx.Shockwave(to, Color.white, big ? 5f : 3f, 0.35f);
+                    if (big) fx.Shake(12f, 0.3f);
+                });
+                break;
+            }
+            case SkyRules.UnitSnipe:
+            case SkyRules.CherubShot:
+                Beam(from, to, 0.16f, SkyGold, 0.28f);
+                fx.Spark(to, SkyGold, e.Hits > 0 ? 1.1f : 0.8f, 10);
+                break;
+            case "skyFlash":
+                Beam(from, to, 0.34f, Color.white, 0.4f);
+                Beam(from, to, 0.9f, SkyGold, 0.3f);
+                Dash(from, to);
+                fx.Shake(14f, 0.35f);
                 break;
             case "moonRay":
                 Beam(from, to, 0.55f, LaserColor, 0.45f);
@@ -878,14 +1069,14 @@ public class MoonFortressView : MonoBehaviour
                 fx.Shake(10f, 0.3f);
                 break;
             case "moonCharge":
-                fx.Spark(to, HoloColor, 2.4f, 30);
-                fx.Shockwave(to, HoloColor, 10f, 0.5f);
+                fx.Spark(to, Theme, 2.4f, 30);
+                fx.Shockwave(to, Theme, 10f, 0.5f);
                 fx.Shake(24f, 0.6f);
-                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), HoloColor, 0.7f, 3);
+                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), Theme, 0.7f, 3);
                 break;
             case "moonFlash":
                 Beam(from, to, 0.34f, Color.white, 0.4f);
-                Beam(from, to, 0.9f, HoloColor, 0.3f);
+                Beam(from, to, 0.9f, Theme, 0.3f);
                 Dash(from, to);
                 fx.Shake(9f, 0.25f);
                 break;
@@ -908,27 +1099,30 @@ public class MoonFortressView : MonoBehaviour
                 Vector2 sum = Vector2.zero;
                 foreach (MatchSquare c in e.Cells) sum += LocalOf(c);
                 Vector2 at = sum / e.Cells.Count;
-                fx.Blast(at, HoloColor, 2f);
-                fx.Shockwave(at, HoloColor, 6f, 0.4f);
-                fx.StrikeLight(at, HoloColor, 0.5f);
+                fx.Blast(at, Theme, 2f);
+                fx.Shockwave(at, Theme, 6f, 0.4f);
+                fx.StrikeLight(at, Theme, 0.5f);
                 fx.Shake(18f, 0.4f);
-                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), HoloColor, 0.7f, 4);
+                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), Theme, 0.7f, 4);
                 break;
             }
             case "moonPhalanx":
+            case "skyPhalanx":
                 thrust = 1f;
-                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), HoloColor, 0.7f, 5);
+                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), Theme, 0.7f, 5);
                 break;
             case "moonBash":
+            case "skyBash":
             case MoonRules.Phantom:
-                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), HoloColor, 0.9f, 6);
+                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), Theme, 0.9f, 6);
                 fx.Shake(14f, 0.35f);
                 break;
+            case SkyRules.UnitSword:
             case MoonRules.UnitSword:
             case MoonRules.UnitSpear:
             case MoonRules.UnitShield:
             case MoonRules.Spawn:
-                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), HoloColor, 0.8f, 6);
+                foreach (MatchSquare c in e.Cells) fx.Spark(LocalOf(c), Theme, 0.8f, 6);
                 break;
         }
     }
@@ -954,7 +1148,7 @@ public class MoonFortressView : MonoBehaviour
     {
         for (int i = 0; i < 4; i++)
         {
-            SpriteRenderer sr = NewSprite("FlashGhost", MagicSprites.BossSprite(BossDefs.MoonSentinel.Id), FxOrder + 2, -0.22f);
+            SpriteRenderer sr = NewSprite("FlashGhost", MagicSprites.BossSprite(gameSystem.Boss.id), FxOrder + 2, -0.22f);
             Transform t = sr.transform;
             t.localPosition = new Vector3(from.x, from.y, -0.22f);
             t.localRotation = Quaternion.Euler(0f, 0f, 180f);
@@ -972,15 +1166,15 @@ public class MoonFortressView : MonoBehaviour
         {
             Vector2 at = LocalOf(e.From);
             Stretch(b, at, false, e.Text == "飛び立つ" ? 2.4f : 0f);
-            fx.Spark(at, HoloColor, 1f, 14);
-            fx.Shockwave(at, HoloColor, 4f, 0.35f);
+            fx.Spark(at, Theme, 1f, 14);
+            fx.Shockwave(at, Theme, 4f, 0.35f);
         }
         if (In(e.To))
         {
             Vector2 at = LocalOf(e.To);
             Stretch(b, at, true, e.Text == "降り立つ" ? 2.4f : 0f);
-            fx.Spark(at, HoloColor, 1.2f, 16);
-            fx.Shockwave(at, HoloColor, 5f, 0.4f);
+            fx.Spark(at, Theme, 1.2f, 16);
+            fx.Shockwave(at, Theme, 5f, 0.4f);
         }
     }
 
@@ -994,7 +1188,7 @@ public class MoonFortressView : MonoBehaviour
         t.localRotation = Quaternion.Euler(0f, 0f, 180f);
         t.localPosition = appear ? sky : ground;
         t.localScale = appear ? thin : full;
-        sr.color = appear ? WithAlpha(HoloColor, 0.9f) : Color.white;
+        sr.color = appear ? WithAlpha(Theme, 0.9f) : Color.white;
         t.DOLocalMove(appear ? ground : sky, 0.24f).SetEase(Ease.InQuad).SetLink(sr.gameObject);
         t.DOScale(appear ? full : thin, 0.24f).SetEase(Ease.InQuad).SetLink(sr.gameObject);
         sr.DOFade(0f, 0.12f).SetDelay(0.2f).SetLink(sr.gameObject).OnComplete(() => Destroy(sr.gameObject));

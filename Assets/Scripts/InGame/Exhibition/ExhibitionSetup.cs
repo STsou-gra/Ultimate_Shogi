@@ -121,7 +121,7 @@ public static class ExhibitionSetup
     // 魔法：設定の編成（討伐任務で使える魔法で揃っていれば）。揃っていなければ、討伐任務で使える魔法からランダム
     public static SkillDefinition[] RaidMagicOf(ExhibitionRaidBoss entry, BossDef def)
     {
-        LoadoutPreset preset = entry.loadout;
+        LoadoutPreset preset = entry.LoadoutOf(def);
         string problem = null;
         if (preset != null && preset.IsComplete(out problem))
         {

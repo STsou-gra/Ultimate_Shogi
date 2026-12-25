@@ -237,7 +237,7 @@ public static class CpuEvaluate
         double score = WMoonProgress * (s.raid.floor * 3 + s.raid.switches + (s.raid.gateOpen ? 2 : 0));
         foreach (MoonShot shot in s.boss.moon.shots)
         {
-            if (shot.cells == null) continue;
+            if (shot.cells == null || (s.boss.moon.skyFort > 0 && shot.kind == MoonShotKind.Spawn)) continue; // 天使駒の出現は、駒を傷つけない
             foreach (SnapshotPiece p in s.pieces)
             {
                 if (p.Owner != PlayerType.Player1 || p.IsInvincible || !InCells(shot.cells, p)) continue;

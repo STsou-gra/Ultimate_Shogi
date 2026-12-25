@@ -93,8 +93,8 @@ public partial class BossView
     }
 
     static bool IsJump(string attack) => attack == BossAttacks.MaouJump.Id; // 跳び上がって行き先へ移る攻撃か（大魔王の跳躍）
-    // 低く突っ込んで行き先へ移る攻撃か（飛竜の突進。月面要塞の守護プログラムの突進・番人のシールドバッシュ）
-    static bool IsDash(string attack) => attack == BossAttacks.HiryuDash.Id || attack == BossAttacks.MoonCharge.Id || attack == BossAttacks.MoonBash.Id;
+    // 低く突っ込んで行き先へ移る攻撃か（飛竜の突進。月面要塞の守護プログラムの突進・シールドバッシュ）
+    static bool IsDash(string attack) => attack == BossAttacks.HiryuDash.Id || attack == BossAttacks.MoonCharge.Id || attack == BossAttacks.MoonBash.Id || attack == BossAttacks.SkyBash.Id;
     static float DashEase(float t) => t * (0.45f + 0.55f * t); // 突進：飛び出したあとも加速し続け、いちばん速いところでぶつかる
     static float EaseOut(float t) => 1f - (1f - t) * (1f - t);
     static float Smooth(float t) => t * t * (3f - 2f * t);
@@ -136,7 +136,7 @@ public partial class BossView
             bossPlaced = true;
         }
         bool alive = b.hp > 0 && !b.dormant;
-        hover = b.id == BossDefs.MoonGuardian.Id ? HoverLift + 0.035f * Mathf.Sin(Time.time * 2.1f) : 0f;
+        hover = b.id == BossDefs.MoonGuardian.Id || b.id == BossDefs.SkyGiant.Id ? HoverLift + 0.035f * Mathf.Sin(Time.time * 2.1f) : 0f;
         squashTime = Mathf.Max(0f, squashTime - Time.deltaTime);
         squash = squashTime > 0f ? squashTime / SquashSec : 0f;
         dashAt = -1f;
@@ -398,10 +398,12 @@ public partial class BossView
     {
         s = default;
         if (cells == null || cells.Count == 0) return false;
-        bool spin = attack == BossAttacks.Spin.Id || attack == BossAttacks.MoonSpin.Id || attack == BossAttacks.MoonSpinMove.Id;
+        bool spin = attack == BossAttacks.Spin.Id || attack == BossAttacks.MoonSpin.Id || attack == BossAttacks.MoonSpinMove.Id
+            || attack == BossAttacks.SkySpin.Id || attack == BossAttacks.SkySpinMove.Id;
         if (!spin && attack != BossAttacks.Sweep.Id && attack != BossAttacks.Smash.Id
             && attack != BossAttacks.Greatsword.Id && attack != BossAttacks.MaouSlash.Id && attack != BossAttacks.HiryuTail.Id
-            && attack != BossAttacks.MoonSword.Id && attack != BossAttacks.MoonLongSword.Id) return false;
+            && attack != BossAttacks.MoonSword.Id && attack != BossAttacks.MoonLongSword.Id
+            && attack != BossAttacks.SkySword.Id && attack != BossAttacks.SkyLongSword.Id && attack != BossAttacks.SkyFlurry.Id) return false;
 
         Vector2 center = CenterOf(b, b.x, b.y);
         Vector2 sum = Vector2.zero;
@@ -430,7 +432,7 @@ public partial class BossView
             min = Mathf.Min(min, a);
             max = Mathf.Max(max, a);
         }
-        s.Slam = max - min < 5f;
+        s.Slam = max - min < 5f || attack == BossAttacks.SkyLongSword.Id; // 縦斬り：3×3 の体では幅も広いが、まっすぐ振り下ろす
         s.From = s.Slam ? mid - 55f : mid + Mathf.Min(min - 25f, -60f);
         s.To = s.Slam ? mid : mid + Mathf.Max(max + 25f, 60f);
         s.Dur = s.Slam ? 0.1f : 0.2f;
@@ -469,6 +471,16 @@ public partial class BossView
             }
         }
 
+        else if (alive && ai.phase == BossAiState.Acting && ai.attack == BossAttacks.SkyFlurry.Id && PlanStrike(b, ai.attack, ai.cells, out s))
+        {
+            // めった斬り：左右へ素早く斬り返し続ける（時間停止中は stunClock が止まる）
+            big = 1f;
+            angle = Mathf.Lerp(s.From, s.To, 0.5f + 0.5f * Mathf.Sin(stunClock * 21f));
+            trail = 0.7f;
+            strike = s;
+            strikeColor = AttackColor(ai.attack);
+        }
+
         bool small = b.w == 1; // 月面要塞の番人（1 マス）：武器も小さく、体のすぐ近くから振る
         Vector3 grip = body + (Vector3)(AngleDir(angle) * (small ? 0.2f : WeaponGrip)) + new Vector3(0f, 0f, -0.01f);
         float size = Mathf.Lerp(small ? 0.85f : WeaponRestScale, s.Length * (1f + 0.25f * raise), big);
@@ -479,7 +491,7 @@ public partial class BossView
         // 飛竜のしっぽ：ふだんは見せず、薙ぎ払うときだけ出す
         bool hidden = b.Def != null && b.Def.GroupId == BossDefs.Hiryu.Id;
         clubSr.color = new Color(1f, 1f, 1f, hidden ? alpha * Mathf.Clamp01(big * 3f) : alpha);
-        if (small) clubSr.color = new Color(0.45f, 1f, 0.94f, 0.92f * alpha); // ホログラムの剣
+        if (small) clubSr.color = b.moon.skyFort > 0 ? new Color(1f, 0.93f, 0.68f, alpha) : new Color(0.45f, 1f, 0.94f, 0.92f * alpha); // 金色の剣・ホログラムの剣
 
         bool showTrail = trail > 0.01f;
         trailSr.gameObject.SetActive(showTrail);
@@ -509,7 +521,7 @@ public partial class BossView
         Color color = AttackColor(e.Attack);
         bool dash = IsDash(e.Attack);
         if (IsMoonBody(b) && !dash) return; // 番人の歩み・旋回突撃：地面を踏み鳴らさずに滑る
-        if (e.Attack == BossAttacks.MoonBash.Id)
+        if (e.Attack == BossAttacks.MoonBash.Id || (e.Attack == BossAttacks.SkyBash.Id && b.w == 1))
         {
             // シールドバッシュ：1 マスの体なので、着地の大爆発は出さない（光は MoonFortressView）
             ResetMotion();
@@ -549,7 +561,7 @@ public partial class BossView
             strikeColor = color;
             if (IsMoonBody(b)) HoloSwingFx(center, e.Cells, s);
             else if (s.Slam) SlamFx(center, e.Cells, s, color);
-            else SwingFx(b, center, e.Cells, s, color, e.Attack == BossAttacks.Spin.Id);
+            else SwingFx(b, center, e.Cells, s, color, e.Attack == BossAttacks.Spin.Id || e.Attack == BossAttacks.SkySpin.Id);
             return;
         }
         if (MoonFortressView.Owns(e.Attack)) return; // 月面要塞だけの攻撃は、MoonFortressView が見せる
@@ -631,12 +643,12 @@ public partial class BossView
     // 番人の剣：攻撃の間隔が短いので、火や土を出さず、通ったマスから順に光が弾けるだけにする
     void HoloSwingFx(Vector2 center, List<MatchSquare> cells, WeaponStrike s)
     {
-        strikeColor = MoonFortressView.HoloColor;
+        strikeColor = MoonFortressView.ThemeOf(gameSystem.Boss);
         foreach (MatchSquare c in cells)
         {
             Vector2 at = LocalOf(c), d = at - center;
             float turn = Mathf.Repeat(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - s.From, 360f);
-            attackFx.After(s.Slam ? 0.05f * d.magnitude : s.Dur * Mathf.Clamp01(turn / (s.To - s.From)), () => attackFx.Spark(at, MoonFortressView.HoloColor, 0.8f, 6));
+            attackFx.After(s.Slam ? 0.05f * d.magnitude : s.Dur * Mathf.Clamp01(turn / (s.To - s.From)), () => attackFx.Spark(at, MoonFortressView.ThemeOf(gameSystem.Boss), 0.8f, 6));
         }
         attackFx.Shake(9f, 0.25f);
     }

@@ -251,8 +251,25 @@ public class PieceArtSet : ScriptableObject
             HoloLarge("MoonHiryu", "飛竜", PieceArtMark.DragonWings),
             HoloLarge("Boss_yousaiExHardGuardian", "守護", PieceArtMark.DragonWings),
             HoloLarge("Boss_yousaiExHardSentinel", "番人", PieceArtMark.Kuwagata),
+            // 天空要塞の天使駒（白。翼は翼状態の表示が付けるので、絵には光輪だけ）と、途中の階層の主
+            Raid("SkyAngel",   "弓", 0.88f, PieceArtMark.Halo, SkyColors()),
+            Raid("SkySniper",  "狙", 0.88f, PieceArtMark.Scope, SkyColors()),
+            Raid("SkyWarrior", "剣", 0.88f, PieceArtMark.Halo, SkyColors()),
+            Raid("SkyHisha",   "飛", 0.93f, PieceArtMark.Halo, SkyColors()),
+            Raid("SkyKaku",    "角", 0.93f, PieceArtMark.Halo, SkyColors()),
+            Raid("SkyCherub",  "天", 0.72f, PieceArtMark.Halo, SkyColors()),
+            Boss("yousaiHardGiant",    "天", "天使", PieceArtMark.AngelWings, SkyColors()),
+            Boss("yousaiHardSentinel", "番", "番人", PieceArtMark.AngelWings, SkyColors()),
         };
     }
+
+    // 天使駒の色（天空王と同じ、白い地に金の縁と空の青の文字。飾りの翼は白、光輪は金）
+    static PieceArtColors SkyColors() => new PieceArtColors
+    {
+        outline = Hex(0x4a5a6b), side = Hex(0x9fb3c4), rim = Hex(0xffd35c), line = Hex(0x9db0c0),
+        faceLight = Hex(0xffffff), faceDark = Hex(0xdce7f0), grain = Hex(0xc0d0dd), inkTop = Hex(0x1e78c8), inkBottom = Hex(0x0d4a8c),
+        glow = new Color(0.8f, 0.93f, 1f, 0.8f), ornamentTip = Hex(0xffffff), ornamentBase = Hex(0xcfe3f2), crest = Hex(0xffcf40),
+    };
 
     // ホログラムの色（ターコイズブルー）。面は向こうが少し透ける
     static PieceArtColors HoloColors() => new PieceArtColors
@@ -326,8 +343,8 @@ public enum PieceArtTheme { Wood, Ember, Custom }
 // 文字の下・駒の外に描く飾り。数値で保存しているので末尾に足すこと
 //  Scope：狙撃手の照準。Fuse：火薬の導火線（先端の火花は GameTickEffects が出す）
 //  Horns：肩から伸びる鬼の角。Kuwagata：兜の鍬形と三日月の紋。DemonHorns：外へ反る魔王の角と宝石の紋。Bricks：石積みの目地（防壁）
-//  DragonWings：肩から広がる竜の翼と宝石の紋（飛竜）
-public enum PieceArtMark { None, Scope, Fuse, Horns, Kuwagata, DemonHorns, Bricks, DragonWings }
+//  DragonWings：肩から広がる竜の翼と宝石の紋（飛竜）。AngelWings：羽根を重ねた天使の翼と光輪・宝石の紋。Halo：頂点の後ろの光輪だけ（天使駒。翼は GameTickEffects が付ける）
+public enum PieceArtMark { None, Scope, Fuse, Horns, Kuwagata, DemonHorns, Bricks, DragonWings, AngelWings, Halo }
 
 // 駒ごとの色（theme が Custom のとき）
 [System.Serializable]

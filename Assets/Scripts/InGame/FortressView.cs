@@ -161,9 +161,9 @@ public class FortressView : MonoBehaviour
             {
                 int i = GameHelper.CalcPanelNum(x, y);
                 bool broken = cells.IsBroken(x, y);
-                bool sky = moon && boss != null && boss.IsSky(x, y); // 月面要塞の大空洞（MoonFortressView が描く）
+                bool sky = moon && boss != null && boss.IsSky(x, y); // 月面要塞の大空洞・天空要塞の空（MoonFortressView が描く）
                 bool cellLit = (bossView != null && bossView.IsCellLit(x, y) && !(moon && bossView.IsCellFading(x, y))) || (moonView != null && moonView.IsCellLit(x, y));
-                bool floating = moon && boss != null && boss.moon.sky; // 大空洞の床も、浮いている板として MoonFortressView が描く
+                bool floating = sky || (moon && boss != null && boss.moon.sky && boss.moon.skyFort == 0); // 大空洞の床も、浮いている板として MoonFortressView が描く
                 voidSr[i].gameObject.SetActive(broken && !sky && (sealedFloor || !FortressRules.IsOpen(borrowedFloor, x, y)));
                 floorSr[i].gameObject.SetActive(stage && !broken && !floating && !cellLit); // 攻撃の予告のマスは床を外す（明るい床に赤が埋もれないように）
                 if (stage)

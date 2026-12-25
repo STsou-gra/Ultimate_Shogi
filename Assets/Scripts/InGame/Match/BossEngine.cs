@@ -79,6 +79,9 @@ public interface IBossHost<TPiece> where TPiece : class
     void ShiftCells(List<MatchSquare> from, List<MatchSquare> to); // from[i] のマスの状態と駒を to[i] へ移す（from と to は同じマスの集まり。回り続ける床。マスの効果は発動しない）
     void RestoreTranscendent();                // 先手の超常魔法を、もう一度使えるようにする（回復アイテム）
 
+    // ---- 天空要塞（Match/SkyFortressEngine.cs）
+    bool SetWing(TPiece p, bool on);           // 翼状態にする・翼状態をなくす（鳥の翼はなくならない）。変わったら true
+
     // ---- 通知（演出）
     void Emit(BossEvent e);
 }
@@ -944,7 +947,9 @@ public static class BossEngine<TPiece> where TPiece : class
             int serial = h.SerialOf(q);
             if (ai.breathHits.Exists(r => r.serial == serial)) continue;
             ai.breathHits.Add(new BreathHit { serial = serial, until = h.Now + Ticks(BossAttacks.BreathHitSec) });
-            HitPiece(h, q, atk.Id);
+            string result = HitPiece(h, q, atk.Id);
+            // 天空要塞のめった斬り：防げなかった駒は、翼を失う
+            if (atk.StripsWing && (result == BossEvent.King || result == BossEvent.Endured)) MoonEngine<TPiece>.StripWing(h, q);
             if (h.Boss.hp <= 0) return; // 火薬の爆発でボスが倒れた
         }
     }

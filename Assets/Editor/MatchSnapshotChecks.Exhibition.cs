@@ -74,6 +74,13 @@ public static partial class MatchSnapshotChecks
                     True(System.Array.Exists(b.loadout.ToSlots(), s => s != null && s.Id == id), $"討伐任務のボス「{def.Name}」の魔法に {id} がない（第 4 階層を抜けられない）");
                 }
             }
+            if (b.hardLoadout != null) CheckHardLoadout(b, def, db);
+            if (def.IsFortress)
+            {
+                // 天空要塞（要塞の HARD）：第 1 階層の空を渡るのに、翼かワープが要る
+                True(System.Array.Exists(b.LoadoutOf(BossDefs.YousaiHard).ToSlots(), s => s != null && System.Array.IndexOf(SkyRules.CrossMagic, s.Id) >= 0),
+                    $"討伐任務の「{BossDefs.YousaiHard.Name}」の魔法に、翼もワープもない（第 1 階層を抜けられない）");
+            }
             True(b.forgePicks.Count <= def.ForgeSlots, $"討伐任務のボス「{def.Name}」の錬成駒が {def.ForgeSlots} 種を超えている");
             if (def.IsShogiBoss)
             {
@@ -83,6 +90,18 @@ public static partial class MatchSnapshotChecks
             RaidFormation f = ExhibitionSetup.RaidFormationOf(b, def);
             True(RaidRules.IsValid(f, def), $"討伐任務のボス「{def.Name}」の自動の編成が正しくない：{string.Join("／", RaidRules.Validate(f, def, out _))}");
             True(f.forgePicks.Count == b.forgePicks.Count, $"討伐任務のボス「{def.Name}」の錬成駒のうち、使えないものがある（{string.Join("・", b.forgePicks)}）");
+        }
+    }
+
+    // 難易度 HARD だけの魔法：HARD のあるボスで、全部揃っていて、討伐任務で使える魔法だけ
+    static void CheckHardLoadout(ExhibitionRaidBoss b, BossDef def, SkillDatabase db)
+    {
+        string name = $"討伐任務のボス「{def.Name}」の HARD の魔法";
+        True(def.HasLevels, $"{name}があるのに、難易度がない");
+        True(b.hardLoadout.IsComplete(out string problem), $"{name}が揃っていない（{problem}）");
+        foreach (SkillDefinition s in b.hardLoadout.ToSlots())
+        {
+            True(RaidRules.IsMagicUsable(s.Id) && s.Selectable && db != null && db.allSkills.Contains(s), $"{name}「{s.skillName}」は使えない");
         }
     }
 

@@ -218,10 +218,11 @@ public class GameTickEffects : MonoBehaviour
         {
             if (piece == null) continue;
             bool shielded = piece.hasShield || Time.time < piece.barrierHoldUntil;
-            bool bird = PieceRules.IsWingType(piece.type);
+            bool bird = HasWhiteWings(piece);
+            bool wing = HasMagicWings(piece);
             bool countering = piece.hasCounter || Time.time < piece.counterHoldUntil;
             bool invincible = PieceRules.IsInvincible(piece);
-            bool needsFx = piece.isSpecialReady || piece.hasFuse || piece.hasScope || shielded || countering || invincible || piece.hasPhalanx || piece.isUndead || piece.hasWing || bird;
+            bool needsFx = piece.isSpecialReady || piece.hasFuse || piece.hasScope || shielded || countering || invincible || piece.hasPhalanx || piece.isUndead || wing || bird;
             PieceFx fx;
             if (!pieceFx.TryGetValue(piece, out fx))
             {
@@ -398,7 +399,7 @@ public class GameTickEffects : MonoBehaviour
             if (piece.isUndead) UpdateUndead(piece, fx, dt);
 
             // 翼状態（魔法「翼」。Prototype の Game.tick：ゆっくり羽ばたきながら、羽の光がゆらめく）
-            if (piece.hasWing)
+            if (wing)
             {
                 if (fx.wings == null) CreateWings(piece, fx);
                 if (fx.wings != null)
@@ -437,13 +438,13 @@ public class GameTickEffects : MonoBehaviour
                 if (fx.birdWings == null) CreateBirdWings(piece, fx);
                 if (fx.birdWings != null)
                 {
-                    float f = Mathf.Sin(time * 5f + piece.GetInstanceID() * 0.37f);
+                    float f = Mathf.Sin(time * 5f + piece.GetInstanceID() * 0.37f), size = WhiteWingSize(piece);
                     for (int i = 0; i < 2; i++)
                     {
                         float side = i == 0 ? 1f : -1f;
                         Transform w = fx.birdWingSides[i];
                         w.localRotation = Quaternion.Euler(0f, 0f, side * 0.12f * f * Mathf.Rad2Deg);
-                        w.localScale = new Vector3(side * BirdWingBase, BirdWingBase * (1f - 0.08f * f), 1f);
+                        w.localScale = new Vector3(side * size, size * (1f - 0.08f * f), 1f);
                     }
                 }
             }
@@ -848,8 +849,8 @@ public class GameTickEffects : MonoBehaviour
     {
         if (PieceRules.IsInvincible(piece)) UpdateInvincible(piece, fx, 1f);
         if (DG.Tweening.DOTween.IsTweening(piece.transform)) return;
-        if (PieceRules.IsWingType(piece.type) && fx.birdWings == null) CreateBirdWings(piece, fx);
-        if (piece.hasWing && (fx.wings == null || !fx.wings.gameObject.activeSelf))
+        if (HasWhiteWings(piece) && fx.birdWings == null) CreateBirdWings(piece, fx);
+        if (HasMagicWings(piece) && (fx.wings == null || !fx.wings.gameObject.activeSelf))
         {
             if (fx.wings == null) CreateWings(piece, fx);
             if (fx.wings == null) return;
@@ -866,6 +867,12 @@ public class GameTickEffects : MonoBehaviour
 
     // 鳥の翼の大きさ（Prototype の birdWings の base。持ち駒の枠・隣のマスにはみ出しすぎない）
     private const float BirdWingBase = 0.62f;
+    private const float AngelWingBase = 0.86f; // 天使駒の翼は、鳥より大きい
+
+    // 白い翼を付ける駒か（鳥・天空要塞の天使駒）。天使駒は翼状態だが、味方の魔法「翼」（黄緑の羽）と見分けがつくように白い翼にする
+    static bool HasWhiteWings(GamePiece piece) => PieceRules.IsWingType(piece.type) || PieceRules.IsSkyPiece(piece.type);
+    static bool HasMagicWings(GamePiece piece) => piece.hasWing && !PieceRules.IsSkyPiece(piece.type);
+    static float WhiteWingSize(GamePiece piece) => PieceRules.IsSkyPiece(piece.type) ? AngelWingBase : BirdWingBase;
 
     // 翼（翼状態・鳥）を置く入れ物：駒の本体の中心に置き、Prototype の駒の幅（1 マスの 0.8 倍）が本体の幅に合うように大きさを合わせる
     // （翼の画像は 1 マス = 66px の単位で描いてあるので、駒の本体に対する大きさが Prototype と同じになる）
@@ -918,13 +925,14 @@ public class GameTickEffects : MonoBehaviour
         int order = MinSortingOrder(piece) - 1;
         fx.birdWings = CreateWingRoot(piece, BirdWingsName);
         fx.birdWingSides = new Transform[2];
+        float size = WhiteWingSize(piece);
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? 1f : -1f;
             Transform w = new GameObject(i == 0 ? "Right" : "Left").transform;
             w.SetParent(fx.birdWings, false);
             w.localPosition = new Vector3(side * 0.8f * 0.3f, 0.9f * 0.05f, 0f);
-            w.localScale = new Vector3(side * BirdWingBase, BirdWingBase, 1f);
+            w.localScale = new Vector3(side * size, size, 1f);
             SpriteRenderer glow = CreateChildSprite(w, "Glow", MagicSprites.BirdWingGlow, order, Vector2.one);
             glow.color = WithAlpha(BirdWingGlowColor, 0.8f);
             CreateChildSprite(w, "Face", MagicSprites.BirdWingFace, order, Vector2.one);

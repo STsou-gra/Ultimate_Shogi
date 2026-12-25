@@ -23,6 +23,7 @@ public static class PieceArtPainter
         float around = entry.hologram ? HoloGlowWidth : set.outlineWidth; // ホログラムは飾りの外にも光がある
         foreach (Vector2[] poly in ornaments)
             foreach (Vector2 v in poly) half = Vector2.Max(half, new Vector2(Mathf.Abs(v.x), Mathf.Abs(v.y)) + Vector2.one * (around + 2f * px));
+        if (HasHalo(entry.mark)) half = Vector2.Max(half, HaloCenter(shape, entry.size) + new Vector2(0f, HaloSize.y * entry.size) + Vector2.one * (0.05f + 2f * px));
         if (entry.hologram) half = Vector2.Max(half, new Vector2(shape.Width * 0.5f, shape.Top) + Vector2.one * (HoloGlowWidth + 2f * px));
         int w = Mathf.CeilToInt(half.x * 2f * ppu);
         int h = Mathf.CeilToInt(half.y * 2f * ppu);
@@ -77,6 +78,18 @@ public static class PieceArtPainter
             Color horn = Color.Lerp(pal.ornamentBase, pal.ornamentTip, along);
             horn = Shade(horn, 1f - 0.22f * Mathf.Clamp01(1f + d / 0.02f)); // 縁に近いほど暗く（丸み）
             c = Over(c, horn, Cover(d, px));
+        }
+
+        // 光輪（頂点の後ろ）
+        if (HasHalo(entry.mark))
+        {
+            float d = HaloDistance(p, shape, entry.size);
+            Color shine = pal.crest;
+            shine.a = 0.7f;
+            if (d > 0f) c = Over(c, shine, Mathf.Exp(-d / 0.02f));
+            c = Over(c, pal.outline, Cover(d - 0.01f, px) * 0.9f);
+            c = Over(c, pal.crest, Cover(d, px));
+            c = Over(c, Color.white, Cover(d + 0.012f, px) * 0.8f);
         }
 
         // 外の濃い線 → 側面 → 縁の帯 → 細い線 → 地
@@ -415,6 +428,7 @@ public static class PieceArtPainter
             case PieceArtMark.Kuwagata: return Pair(new Vector2(0.12f, 0.60f), new Vector2(0.40f, 0.60f), new Vector2(0.44f, 0.81f), 0.05f, size);
             case PieceArtMark.DemonHorns: return Pair(new Vector2(0.38f, 0.40f), new Vector2(0.80f, 0.44f), new Vector2(0.52f, 0.80f), 0.10f, size);
             case PieceArtMark.DragonWings: return Wings(size);
+            case PieceArtMark.AngelWings: return Feathers(size);
             default: return new Vector2[0][];
         }
     }
@@ -434,6 +448,64 @@ public static class PieceArtPainter
             left[i] = new Vector2(-right[i].x, right[i].y);
         }
         return new[] { right, left };
+    }
+
+    // 天使の翼：肩から扇のように広がる羽根。長い羽根（風切羽）を下から順に重ね、その上に短い羽根を重ねる（左右 9 枚ずつ）
+    static Vector2[][] Feathers(float size)
+    {
+        List<Vector2[]> list = new List<Vector2[]>();
+        Vector2 root = new Vector2(0.34f, 0.34f);
+        Vector2[] tips =
+        {
+            new Vector2(0.55f, -0.12f), new Vector2(0.69f, 0.00f), new Vector2(0.80f, 0.16f), new Vector2(0.86f, 0.35f), new Vector2(0.86f, 0.56f), new Vector2(0.78f, 0.77f), // 長い羽根
+            new Vector2(0.62f, 0.22f), new Vector2(0.68f, 0.40f), new Vector2(0.64f, 0.58f), // 短い羽根
+        };
+        for (int i = 0; i < tips.Length; i++)
+        {
+            Vector2 bend = Vector2.Lerp(root, tips[i], 0.55f) + new Vector2(0.02f, 0.09f); // 上へふくらむ
+            Vector2[] right = Feather(root, bend, tips[i], i < 6 ? 0.075f : 0.07f, size);
+            Vector2[] left = new Vector2[right.Length];
+            for (int k = 0; k < right.Length; k++) left[k] = new Vector2(-right[k].x, right[k].y);
+            list.Add(right);
+            list.Add(left);
+        }
+        return list.ToArray();
+    }
+
+    // 羽根 1 枚：a → b（曲げる点）→ c の曲線に沿って、先の近くでいちばん太く、先が丸い形
+    static Vector2[] Feather(Vector2 a, Vector2 b, Vector2 c, float width, float size)
+    {
+        const int N = 12;
+        Vector2[] res = new Vector2[N * 2 + 1];
+        for (int i = 0; i < N; i++)
+        {
+            float t = i / (float)N;
+            Vector2 at = (1 - t) * (1 - t) * a + 2 * (1 - t) * t * b + t * t * c;
+            Vector2 dir = ((1 - t) * (b - a) + t * (c - b)).normalized;
+            Vector2 n = new Vector2(-dir.y, dir.x) * width * Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Lerp(0.12f, 1f, t), 1.5f)); // 太さ
+            res[i] = (at + n) * size;
+            res[N * 2 - i] = (at - n) * size;
+        }
+        res[N] = c * size;
+        return res;
+    }
+
+    // ---- 光輪（天使） ----
+
+    static readonly Vector2 HaloSize = new Vector2(0.23f, 0.062f); // 大きさ 1 の駒での、横と縦の半径
+
+    static bool HasHalo(PieceArtMark mark) => mark == PieceArtMark.AngelWings || mark == PieceArtMark.Halo;
+
+    static Vector2 HaloCenter(Shape shape, float size) => shape.Apex + new Vector2(0f, 0.015f * size);
+
+    // 光輪（横長の輪）の太さの縁までの距離（内側が負）
+    static float HaloDistance(Vector2 p, Shape shape, float size)
+    {
+        Vector2 q = p - HaloCenter(shape, size), r = HaloSize * size;
+        float k = new Vector2(q.x / r.x, q.y / r.y).magnitude;
+        if (k < 0.001f) return r.y;
+        float slope = new Vector2(q.x / (r.x * r.x), q.y / (r.y * r.y)).magnitude / k;
+        return Mathf.Abs((k - 1f) / slope) - 0.02f * size;
     }
 
     // a → b（曲げる点）→ c の曲線に沿って、先へ細くなる形を左右に作る。width は根元の太さの半分
@@ -465,7 +537,8 @@ public static class PieceArtPainter
             case PieceArtMark.Kuwagata: // 三日月（上が開く）
                 return Mathf.Max(q.magnitude - 0.075f, 0.062f - (q - new Vector2(0f, 0.035f)).magnitude) * entry.size;
             case PieceArtMark.DemonHorns:
-            case PieceArtMark.DragonWings: // 縦長のひし形の宝石
+            case PieceArtMark.DragonWings:
+            case PieceArtMark.AngelWings: // 縦長のひし形の宝石
                 return (Mathf.Abs(q.x) * 1.5f + Mathf.Abs(q.y) - 0.085f) * 0.55f * entry.size;
             default: // 丸い玉
                 return (q.magnitude - 0.05f) * entry.size;

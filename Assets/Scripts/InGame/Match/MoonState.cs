@@ -99,10 +99,16 @@ public struct MoonUnit
 [System.Serializable]
 public class MoonState
 {
-    public bool sky;                 // 第 3 階層：床と中央のほかはすべて空（要塞の中の大空洞）
+    public bool sky;                 // 床（IsFloor）のほかはすべて空（月面要塞の第 3 階層の大空洞・天空要塞の第 1〜4 階層）
     public int islandStep = -1;      // 回り続ける床が、輪の何番目にいるか（MoonRules.Ring の添字。床がなければ -1）
     public int islandNext = -1;      // 次に 1 マス動く時刻（止まっていれば -1）
     public bool centerFloor;         // 第 3 階層：守護プログラムのいた場所に床が現れた
+
+    // 天空要塞（Match/SkyFortressEngine.cs）：いまの階層（天空要塞でなければ 0。床の形は SkyRules.IsFloor）・第 1 階層で一段に床が現れたか・
+    // 飛んでいる番人のいるあたり／巨天使の沸いてくる空の中央（表示用。なければ None）
+    public int skyFort;
+    public bool skyOpened;
+    public MatchSquare hover = MatchSquare.None;
 
     public bool item;                // 回復アイテムがあるか（出口の右のマス）
     public bool wreck;               // 第 2 階層：動力源の残骸がある
@@ -143,6 +149,7 @@ public class MoonState
     // (x, y) が、第 3 階層の床（回る床・現れた中央の床）か
     public bool IsFloor(int x, int y)
     {
+        if (skyFort > 0) return SkyRules.IsFloor(skyFort, skyOpened, x, y);
         if (islandStep >= 0)
         {
             MatchSquare c = Island;
@@ -177,6 +184,7 @@ public class MoonState
         sb.Append(sky ? 's' : '-').Append(centerFloor ? 'c' : '-').Append(item ? 'i' : '-').Append(wreck ? 'w' : '-').Append(halted ? 'h' : '-').Append(airborne ? 'a' : '-');
         sb.Append(' ').Append(islandStep).Append('/').Append(islandNext).Append(' ').Append(spawnNext).Append('/').Append(spawnSerial).Append(' ').Append(phase);
         sb.Append(' ').Append(forced).Append('/').Append(roamNext).Append('/').Append(count).Append(' ').Append(barrierHp).Append('/').Append(barrierUntil);
+        if (skyFort > 0) sb.Append(" F").Append(skyFort).Append(skyOpened ? 'o' : '-').Append(hover);
         foreach (MoonOuterBit b in bits)
         {
             sb.Append(" B").Append(b.corner).Append(':').Append(b.fireAt).Append(':');

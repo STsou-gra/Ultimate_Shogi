@@ -57,6 +57,7 @@ public partial class BossView : MonoBehaviour
     private SpriteRenderer clubSr;
     private readonly SpriteRenderer[] cellSr = new SpriteRenderer[BoardCells.Size * BoardCells.Size];
     private TextMeshPro label;        // 予告の「技の名前 ＋ 残り秒数」
+    private bool labelLight;          // label がいま白い床用の色か（OnLightFloor）
     private BossAttackDef labelAtk;   // label に今書いてある文字列の元（技・行動中か・残り秒）。同じなら作り直さない
     private bool labelActing;
     private bool labelStunned;
@@ -404,7 +405,7 @@ public partial class BossView : MonoBehaviour
         return atk != null && atk.IsBreath && atk.NoEmbers;
     }
 
-    // 月面要塞の番人が飛び立っていて、盤の上にいないか
+    // 月面要塞・天空要塞の番人が飛び立っていて、盤の上にいないか
     static bool IsFlying(BossState b) => b.moon != null && b.moon.airborne;
 
     // 武器（向きの印）を持つボスか：月面要塞の動力源・浮いている守護プログラムは持たない
@@ -483,7 +484,14 @@ public partial class BossView : MonoBehaviour
             label.text = acting ? $"{atkName}中  <size=140%>{secLeft}</size>" : $"{atkName}  <size=140%>{secLeft}</size>";
             label.fontSize = IsMoonBody(b) && b.w == 1 ? 3.4f : 5.2f; // 番人は 1 マスで攻撃が速いので、盤を隠さないように小さく
         }
-        label.color = Color.Lerp(Color.white, new Color(1f, 0.85f, 0.3f, 1f), pulse);
+        bool light = OnLightFloor;
+        if (light != labelLight)
+        {
+            labelLight = light;
+            PaintOutline(label, light, new Color32(60, 0, 0, 255), 0.28f);
+        }
+        label.color = light ? Color.Lerp(LightFloorText, new Color(0.78f, 0.06f, 0.16f, 1f), pulse) : Color.Lerp(Color.white, new Color(1f, 0.85f, 0.3f, 1f), pulse);
+        label.sortingOrder = TextOrder;
         label.transform.localPosition = new Vector3(Mathf.Clamp(at.x, -2.6f, 2.6f), at.y, -0.2f);
     }
 
@@ -656,8 +664,11 @@ public partial class BossView : MonoBehaviour
                 break;
             case BossEventType.GuardStart:
                 OnBossGuard(gameSystem.Boss);
-                AddPopup(IsMoonBody(gameSystem.Boss) ? BossAttacks.NameOf(e.Attack) : "守備", new MatchSquare(gameSystem.Boss.x + gameSystem.Boss.h / 2, gameSystem.Boss.y + gameSystem.Boss.w / 2), new Color(0.6f, 0.9f, 1f, 1f), IsMoonBody(gameSystem.Boss) ? 5f : 7f);
+                AddPopup(gameSystem.Boss.Def != null && gameSystem.Boss.Def.IsMoon ? BossAttacks.NameOf(e.Attack) : "守備", new MatchSquare(gameSystem.Boss.x + gameSystem.Boss.h / 2, gameSystem.Boss.y + gameSystem.Boss.w / 2), new Color(0.6f, 0.9f, 1f, 1f), IsMoonBody(gameSystem.Boss) ? 5f : 7f);
                 nextHudRefresh = 0f;
+                break;
+            case BossEventType.WingLost:
+                AddPopup("翼を失った！", e.At, new Color(1f, 0.5f, 0.5f, 1f), 4.5f);
                 break;
             case BossEventType.BreathStart:
                 OnBreathStart(gameSystem.Boss, e);
@@ -771,6 +782,22 @@ public partial class BossView : MonoBehaviour
     // 盤のローカル座標（root の中の位置）→ ワールド座標
     Vector3 BoardWorld(Vector3 local) => root != null ? root.TransformPoint(new Vector3(local.x, local.y, 0f)) : local;
 
+    // 文字（技の名前・ダメージ）の描画順。宙に浮いているボスは駒より手前に描くので、浮いている間は文字もその手前に出す
+    int TextOrder => hover > 0f ? AirOrder + 5 : 40;
+
+    // 天空要塞は床が白いので、文字は濃い色に白い縁を付ける（明るい文字は床に溶ける）
+    private static readonly Color LightFloorText = new Color(0.36f, 0.03f, 0.10f, 1f);
+    bool OnLightFloor => gameSystem != null && gameSystem.Boss != null && gameSystem.Boss.moon != null && gameSystem.Boss.moon.skyFort > 0;
+
+    // 文字の縁。白い床の上では、白い縁が字を細くするぶん、字を太らせる
+    static void PaintOutline(TextMeshPro t, bool light, Color32 dark, float width)
+    {
+        t.outlineColor = light ? new Color32(255, 255, 255, 255) : dark;
+        t.outlineWidth = light ? 0.2f : width;
+        t.fontMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, light ? 0.3f : 0f);
+        t.UpdateMeshPadding();
+    }
+
     void AddPopup(string text, MatchSquare at, Color color, float size)
     {
         if (!BoardCells.InBounds(at.x, at.y)) return;
@@ -784,11 +811,11 @@ public partial class BossView : MonoBehaviour
         t.alignment = TextAlignmentOptions.Center;
         t.textWrappingMode = TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
-        t.color = color;
-        t.outlineColor = new Color32(30, 0, 0, 255);
-        t.outlineWidth = 0.3f;
+        bool light = OnLightFloor;
+        t.color = light ? Color.Lerp(color, LightFloorText, 0.6f) : color;
+        PaintOutline(t, light, new Color32(30, 0, 0, 255), 0.3f);
         t.sortingLayerID = layer;
-        t.sortingOrder = 45;
+        t.sortingOrder = TextOrder + 5;
         t.rectTransform.sizeDelta = new Vector2(4f, 1f);
         Vector2 p = GameHelper.CalcPanelLocation(at.x, at.y);
         Popup popup = new Popup { Text = t, From = new Vector3(p.x, p.y + 0.2f, -0.3f), Life = 0.9f };
@@ -879,10 +906,16 @@ public partial class BossView : MonoBehaviour
         return true;
     }
 
-    // 月面要塞の第 1〜4 階層の説明（攻撃の一覧の場所に出す）
-    static void AppendMoonHelp(StringBuilder sb, RaidState r)
+    // 月面要塞・天空要塞の第 1〜4 階層の説明（攻撃の一覧の場所に出す）
+    void AppendMoonHelp(StringBuilder sb, RaidState r)
     {
         const string Gray = "<color=#B0B0BC>", End = "</color>";
+        if (gameSystem.Boss.Def != null && gameSystem.Boss.Def.IsSkyFort)
+        {
+            sb.Append(Gray).Append("使える力：").Append(End).Append("魔法・錬成・持ち駒 <color=#69F0AE>すべて ○</color>\n");
+            sb.Append(Gray).Append(SkyRules.FloorHelp(r)).Append(End);
+            return;
+        }
         if (FortressRules.ExitOpen(r))
         {
             sb.Append(Gray).Append("出口の右の <color=#69F0AE>回復アイテム</color>：王将の HP が全回復し、超常魔法をもう一度使える").Append(End);

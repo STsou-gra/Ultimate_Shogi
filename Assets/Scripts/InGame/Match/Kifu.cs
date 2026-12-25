@@ -132,7 +132,9 @@ public class KifuFile
     //        （形式は同じ）。版 15 までの棋譜は、王将も消失し、旋回突撃が 2 回当たるまま再生する
     // 版 17：討伐任務の敵の巨人型の駒（守護プログラム・幻影のボスの駒）が、攻撃力が決まっている魔法で攻撃力の半分の HP を減らすようになった（形式は同じ）。
     //        版 16 までの棋譜は、何で攻撃しても HP が 1 減るまま再生する
-    public const int Version = 17;
+    // 版 18：天空要塞（要塞の HARD）が、天使駒・巨天使・番人・天空王の新しい 5 階層になった（形式は同じ）。
+    //        版 17 までの棋譜は、要塞と同じ 5 階層のまま再生する（BossDefs.ForKifu）
+    public const int Version = 18;
     public const int OldestVersion = 1;
 
     public string format = Format;

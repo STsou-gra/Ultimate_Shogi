@@ -132,10 +132,16 @@ public static class PieceRules
         return type == PieceType.Giant || IsBossPiece(type) || IsMoonGiant(type);
     }
 
-    // 月面要塞の守護プログラム（ホログラムの駒。ボスの席の手下。動き方は Match/MoonFortressEngine.cs）
+    // 月面要塞の守護プログラム（ホログラムの駒）と、天空要塞の天使駒。どちらもボスの席の手下で、専用のエンジン（Match/MoonFortressEngine.cs・SkyFortressEngine.cs）が動かす
     public static bool IsMoonPiece(PieceType type)
     {
-        return type >= PieceType.MoonGiant && type <= PieceType.MoonHiryu;
+        return type >= PieceType.MoonGiant && type <= PieceType.MoonHiryu || IsSkyPiece(type);
+    }
+
+    // 天空要塞の天使駒（白い駒。どれも翼があり、空の上にもいられる）
+    public static bool IsSkyPiece(PieceType type)
+    {
+        return type >= PieceType.SkyAngel && type <= PieceType.SkyCherub;
     }
 
     // 月面要塞の守護プログラムのうち、3×3 マスを占めて HP のある駒（第 1 階層の巨人・月王が錬成する幻影のボス駒。性能は GiantRules.Spec）

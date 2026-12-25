@@ -47,14 +47,14 @@ static partial class SnapshotSuite
                 Check(d.Level == i && d.GroupId == ids[b] && d.LevelCount == 3 && d.HasLevels && d.Implemented, $"{d.Id}: 難易度・元のボス");
                 Check(BossDefs.ById(d.Id) == d && BossDefs.OfLevel(normal, i) == d && BossDefs.OfLevel(d, 0) == normal, $"{d.Id}: Id と難易度で引ける");
                 Check(BossDefs.Validate(d).Count == 0, $"{d.Id}: 定義の検査に通る（{string.Join("／", BossDefs.Validate(d))}）");
-                // 難易度で変わるのは名前・見た目・速さだけ（月面要塞だけは、階層の中身と月王の攻撃も増える：MoonFortressTests。攻撃の種類・大きさ・勝ちの条件は同じ。HP も同じ：Boss 系の組では赤鬼王の HP を一時的に変えているので TestRaidBalance で確かめる）
+                // 難易度で変わるのは名前・見た目・速さだけ（天空要塞と月面要塞は、階層の中身とボスの攻撃も違う：SkyFortressTests・MoonFortressTests。攻撃の種類・大きさ・勝ちの条件は同じ。HP も同じ：Boss 系の組では赤鬼王の HP を一時的に変えているので TestRaidBalance で確かめる）
                 Check(d.W == normal.W && d.H == normal.H && d.KingMaxHits == normal.KingMaxHits && d.CostLimit == normal.CostLimit, $"{d.Id}: 大きさ・コスト");
-                Check(d.Attacks.Where(a => !BossAttacks.ById(a.Id).IsMoon).Select(a => a.Id).SequenceEqual(normal.Attacks.Select(a => a.Id)) && (d.IsMoon || d.Attacks.Length == normal.Attacks.Length), $"{d.Id}: 攻撃の種類");
+                if (!d.IsSkyFort) Check(d.Attacks.Where(a => !BossAttacks.ById(a.Id).IsMoon).Select(a => a.Id).SequenceEqual(normal.Attacks.Select(a => a.Id)) && (d.IsMoon || d.Attacks.Length == normal.Attacks.Length), $"{d.Id}: 攻撃の種類");
                 Check(d.IsFortress == normal.IsFortress && d.MinionsOutliveBoss == normal.MinionsOutliveBoss, $"{d.Id}: 形式・勝ちの条件");
                 Check(BossDefs.LevelLines(normal, i).Any(), $"{d.Id}: 難易度の説明");
                 if (i == 0) continue;
                 BossDef easier = LevelBosses[b][i - 1];
-                Check(d.TelegraphRate < easier.TelegraphRate && d.CooldownSec <= easier.CooldownSec, $"{d.Id}: 難しいほど攻撃が速い");
+                if (!d.IsSkyFort && !easier.IsSkyFort) Check(d.TelegraphRate < easier.TelegraphRate && d.CooldownSec <= easier.CooldownSec, $"{d.Id}: 難しいほど攻撃が速い");
                 Check(d.Color != easier.Color, $"{d.Id}: 色が違う");
                 // 照準が固まってから着弾するまでの時間は残る（短くした予告が 0 秒や、照準の固定より短くならない）
                 foreach (BossAttackEntry e in d.Attacks)
@@ -111,7 +111,7 @@ static partial class SnapshotSuite
             BossAttackDef atk = BossAttacks.ById(def.Attacks[0].Id);
             using (FixedOn(def, atk.Id))
             {
-                BoardSnapshot s = def.IsMoon ? RaidMAt(FortressRules.BossFloor) : RaidYAt(FortressRules.BossFloor, 1, def);
+                BoardSnapshot s = def.IsSkyFort ? RaidSAt(FortressRules.BossFloor) : def.IsMoon ? RaidMAt(FortressRules.BossFloor) : RaidYAt(FortressRules.BossFloor, 1, def);
                 Check(s.boss.active && s.boss.hp == def.Hp, $"{def.Id}: 最上階にボスが出る");
                 CheckTelegraph(s, def, atk);
             }
@@ -145,7 +145,8 @@ static partial class SnapshotSuite
                 foreach (BossAttackEntry e in levels[i].Attacks)
                 {
                     BossAttackDef atk = BossAttacks.ById(e.Id);
-                    if (atk.IsMoon) { Check(levels[i].TelegraphOf(atk) == atk.TelegraphSec, $"{levels[i].Id} {atk.Id}: 月面要塞だけの攻撃は、予告の秒数をそのまま使う"); continue; }
+                    if (atk.IsMoon) { Check(levels[i].TelegraphOf(atk) == atk.TelegraphSec, $"{levels[i].Id} {atk.Id}: 天空要塞・月面要塞だけの攻撃は、予告の秒数をそのまま使う"); continue; }
+                    if (levels[i].IsSkyFort) { Check(levels[i].TelegraphOf(atk) == SkyRules.AttackSec, $"{levels[i].Id} {atk.Id}: 天空王が使う大魔王の技は、予告 3 秒"); continue; }
                     int want = MatchPolicy.SecToTicks(atk.TelegraphSec * (3 - i) / 3f), got = MatchPolicy.SecToTicks(levels[i].TelegraphOf(atk));
                     Check(got == want, $"{levels[i].Id} {atk.Id}: 予告は NORMAL の {3 - i}/3（{got}・正しくは {want}）");
                 }

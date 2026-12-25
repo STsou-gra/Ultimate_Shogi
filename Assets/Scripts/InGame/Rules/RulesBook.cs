@@ -190,7 +190,36 @@ public static class RulesBook
             if (a == null) continue;
             p.Text($"{a.Name}（重み {entry.Weight}）：{Clean(a.Description)}（NORMAL の予告 {a.TelegraphSec:0.#} 秒）", 3);
         }
+        SkySection(p, BossDefs.YousaiHard);
         MoonSection(p, BossDefs.YousaiExHard);
+    }
+
+    // 天空要塞（要塞の HARD。Match/SkyFortressEngine.cs）：階層の中身がほかの要塞と違う
+    static void SkySection(RulesPage p, BossDef def)
+    {
+        string Shot(float interval, float sec, float locked) => $"{interval:0} 秒休み、{sec:0} 秒かけて駒を狙い撃つ（当たる {locked:0} 秒前に照準が止まる）";
+        p.Text($"{def.NameWithLevel(def.Level)}だけの決まり（上の階層の説明は {def.Name}には当てはまらない）", 1)
+         .Text("魔法と錬成は第 1 階層からすべて使える。編成には「翼」か「ワープ」のどちらかが必要（第 1 階層を抜けるのに使う）。空の敵には「翼」「弓矢」が役に立つ。", 2)
+         .Text("床の外は空：翼状態の駒と鳥だけが入れる。駒・壁・落とし穴は置けない。どの階層も、目標を果たすと一番上の 5一 が出口になる。", 2)
+         .Text($"{SkyRules.FloorTitle(1, def)}：床は中央の 3×3 だけで、王将はその真ん中から始まる。翼の天使駒が {SkyRules.Floor1Angels} 体、1 体ずつ間をあけて沸き、王将へ近づいて弓矢を放つ。{Shot(SkyRules.ShotIntervalSec, SkyRules.ShotSec, SkyRules.ShotLockSec)}。全滅させると一段（1一〜9一）が床になり、ワープか翼で渡る。", 2)
+         .Text($"{SkyRules.FloorTitle(2, def)}：床は「田」の字。4 つの空の真ん中の 1 マスの床に狙撃手の天使駒が 1 体ずつ（{Shot(SkyRules.ShotIntervalSec, SkyRules.ShotSec, SkyRules.ShotLockSec)}）。同時に、剣で斬る戦士の天使駒が {SkyRules.Floor2Warriors} 体沸いて、床を歩いてくる。", 2)
+         .Text($"{SkyRules.FloorTitle(3, def)}：床は「工」の字。翼の飛車と角行の天使駒が {SkyRules.HishaCells.Length} 体ずつ、光る線の上を飛んでくる。全滅させると、空の中から巨天使（3×3・HP {BossDefs.SkyGiant.Hp}）が沸いてくる。", 2)
+         .Text($"{SkyRules.FloorTitle(4, def)}：両端の筋（9筋・1筋の二段〜八段）が空。番人（1 マス・HP {BossDefs.SkySentinel.Hp}）が待ち構えている。", 2)
+         .Text($"{SkyRules.FloorTitle(FortressRules.BossFloor, def)}：9×9 の盤で{def.PieceName}（{def.W}×{def.H} マス・HP {def.Hp}）と戦う。", 2)
+         .Text($"巨天使・番人・{def.PieceName}は、攻撃のあと {SkyRules.BossIntervalSec:0} 秒休み、{SkyRules.AttackSec:0} 秒の予告のあとに攻撃する（弓矢だけは {SkyRules.BowSec:0} 秒で、当たる {SkyRules.BowLockSec:0} 秒前に照準が止まる）。", 2);
+        List<string> shown = new List<string>();
+        foreach (BossDef d in new[] { BossDefs.SkyGiant, BossDefs.SkySentinel, def })
+        {
+            foreach (BossAttackEntry entry in d.Attacks)
+            {
+                BossAttackDef a = BossAttacks.ById(entry.Id);
+                if (a == null || shown.Contains(a.Id)) continue;
+                shown.Add(a.Id);
+                List<string> users = new List<string>();
+                foreach (BossDef u in new[] { BossDefs.SkyGiant, BossDefs.SkySentinel, def }) if (System.Array.Exists(u.Attacks, e => e.Id == a.Id)) users.Add(u.PieceName);
+                p.Text($"{a.Name}（{string.Join("・", users)}）：{Clean(a.Description)}", 3);
+            }
+        }
     }
 
     // 月面要塞（要塞の EX-HARD。Match/MoonFortressEngine.cs）：階層の中身がほかの要塞と違う

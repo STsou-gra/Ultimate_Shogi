@@ -57,6 +57,13 @@ public static class PieceValues
             case PieceType.MoonDaishogun:
             case PieceType.MoonMaou:
             case PieceType.MoonHiryu: return 5;
+            // 天空要塞の天使駒（Match/SkyFortressEngine.cs）
+            case PieceType.SkyCherub: return 1;
+            case PieceType.SkyAngel:
+            case PieceType.SkySniper:
+            case PieceType.SkyWarrior: return 2;
+            case PieceType.SkyHisha:
+            case PieceType.SkyKaku: return 3;
             default: return 0;
         }
     }

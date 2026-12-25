@@ -125,16 +125,19 @@ public static class MoonRules
             case Spawn: return "守護プログラムの出現";
             case KingBit: return "月王のビット";
             case Phantom: return "幻影のボス駒";
-            default: return null;
+            default: return SkyRules.AttackName(id);
         }
     }
 
     // ------------------------------------------------------------
-    //  表示の文言（FortressRules から呼ぶ）
+    //  表示の文言（FortressRules から呼ぶ。天空要塞は SkyRules）
     // ------------------------------------------------------------
+
+    static bool IsSkyFort(BossDef def) => def != null && def.IsSkyFort;
 
     public static string FloorTitle(int floor, BossDef def)
     {
+        if (IsSkyFort(def)) return SkyRules.FloorTitle(floor, def);
         switch (floor)
         {
             case 1: return "第 1 階層　巨人の格納庫";
@@ -150,6 +153,7 @@ public static class MoonRules
     public static string Objective(RaidState r, BossDef def)
     {
         if (r == null) return "";
+        if (IsSkyFort(def)) return SkyRules.Objective(r, def);
         if (r.gateOpen) return $"出口が開いた！ {(r.floor == 3 ? "中央（5五）" : "一番上の 5一")} へ進め（右の回復アイテムで、HP と超常魔法が元に戻る）";
         switch (r.floor)
         {
@@ -164,6 +168,7 @@ public static class MoonRules
 
     public static string UnlockText(int floor, BossDef def)
     {
+        if (IsSkyFort(def)) return SkyRules.UnlockText(floor, def);
         switch (floor)
         {
             case 1: return $"王将 1 枚で{def.Name}に乗り込んだ。魔法も錬成もすべて使える。盤の外のビットの狙撃に気をつけろ";
@@ -187,7 +192,7 @@ public static class MoonRules
     }
 }
 
-public static class MoonEngine<TPiece> where TPiece : class
+public static partial class MoonEngine<TPiece> where TPiece : class // 天空要塞の分は SkyFortressEngine.cs
 {
     static int Ticks(float sec) => MatchPolicy.SecToTicks(sec);
     static bool In(int x, int y) => BoardCells.InBounds(x, y);
@@ -222,10 +227,16 @@ public static class MoonEngine<TPiece> where TPiece : class
             if (h.OwnerOf(q) == PlayerType.Player1) h.ReturnToHand(q);
             else h.Destroy(q);
         }
+        bool sky = b.Def.IsSkyFort;
         b.moon = new MoonState();
+        if (sky)
+        {
+            b.moon.skyFort = floor;
+            b.moon.sky = SkyRules.HasSky(floor);
+        }
         SleepMain(h);
         h.SetFloorCells(MoonRules.OpenCells(false));
-        MatchSquare start = MoonRules.KingStart(floor);
+        MatchSquare start = sky ? SkyRules.KingStart(floor) : MoonRules.KingStart(floor);
         if (king != null && h.IsAlive(king) && (h.XOf(king) != start.x || h.YOf(king) != start.y)) h.Relocate(king, start.x, start.y);
 
         r.floor = floor;
@@ -235,6 +246,12 @@ public static class MoonEngine<TPiece> where TPiece : class
         r.switches = 0;
         r.gateOpen = false;
         r.floorStarted = h.Now;
+        if (sky)
+        {
+            EnterSkyFloor(h, floor);
+            h.Emit(new BossEvent { Type = BossEventType.FloorStart, Hits = floor, Text = MoonRules.Objective(r, b.Def) });
+            return;
+        }
         int n = MoonRules.BitsOn(floor);
         for (int i = 0; i < n; i++)
         {
@@ -332,7 +349,8 @@ public static class MoonEngine<TPiece> where TPiece : class
         TickShots(h);
         TickShock(h);
         if (!m.halted) TickUnits(h);
-        switch (r.floor)
+        if (IsSkyFort(h)) TickSkyFloor(h);
+        else switch (r.floor)
         {
             case 1: TickFloor1(h); break;
             case 2: TickFloor2(h); break;
@@ -355,12 +373,12 @@ public static class MoonEngine<TPiece> where TPiece : class
         MoonState m = b.moon;
         h.Emit(new BossEvent { Type = BossEventType.TelegraphEnd });
         h.Emit(new BossEvent { Type = BossEventType.MoonBodyDown, Text = b.Def.PieceName, At = Center(b), Hits = h.Raid.floor });
-        if (h.Raid.floor == 2)
+        if (h.Raid.floor == 2 && !IsSkyFort(h))
         {
             m.wreck = true;
             m.halted = true; // 残った守護プログラムは、出力が止まって動かなくなる
         }
-        if (h.Raid.floor == 3) m.centerFloor = true;
+        if (h.Raid.floor == 3 && !IsSkyFort(h)) m.centerFloor = true;
         SleepMain(h);
         OpenExit(h);
     }
@@ -377,8 +395,16 @@ public static class MoonEngine<TPiece> where TPiece : class
         m.zones.Clear();
         m.spawnNext = h.Now + Ticks(MoonRules.ExitDelaySec);
         m.islandNext = -1;
-        m.item = true;
+        m.item = !IsSkyFort(h);
+        m.skyOpened = IsSkyFort(h);
         h.SetFloorCells(MoonRules.OpenCells(m.wreck));
+        if (m.skyFort == 1)
+        {
+            // 天空要塞の第 1 階層：一段（9一〜1一）に床が現れる
+            List<MatchSquare> row = new List<MatchSquare>();
+            for (int y = 0; y < BoardCells.Size; y++) row.Add(new MatchSquare(SkyRules.Exit.x, y));
+            h.Emit(new BossEvent { Type = BossEventType.MoonFloor, At = SkyRules.Exit, Cells = row });
+        }
         if (m.centerFloor)
         {
             List<MatchSquare> floor = GiantRules.Cells(4, 4);
@@ -386,11 +412,13 @@ public static class MoonEngine<TPiece> where TPiece : class
         }
         h.Emit(new BossEvent
         {
-            Type = BossEventType.FloorOpen, Hits = r.floor, Cells = new List<MatchSquare> { MoonRules.ExitOf(r.floor) }, Text = MoonRules.Objective(r, h.Boss.Def),
+            Type = BossEventType.FloorOpen, Hits = r.floor, Cells = new List<MatchSquare> { ExitOf(h) }, Text = MoonRules.Objective(r, h.Boss.Def),
         });
     }
 
     // 出口が開いたあと：回復アイテムを取る・次の階層へ
+    static MatchSquare ExitOf(IBossHost<TPiece> h) => IsSkyFort(h) ? SkyRules.Exit : MoonRules.ExitOf(h.Raid.floor);
+
     static void TickExit(IBossHost<TPiece> h)
     {
         RaidState r = h.Raid;
@@ -405,7 +433,7 @@ public static class MoonEngine<TPiece> where TPiece : class
             h.RestoreTranscendent();
             h.Emit(new BossEvent { Type = BossEventType.MoonHeal, Piece = king, At = at });
         }
-        if (at == MoonRules.ExitOf(r.floor) && h.Now >= m.spawnNext) EnterFloor(h, r.floor + 1);
+        if (at == ExitOf(h) && h.Now >= m.spawnNext) EnterFloor(h, r.floor + 1);
     }
 
     // ------------------------------------------------------------
@@ -510,6 +538,7 @@ public static class MoonEngine<TPiece> where TPiece : class
             m.shots.Remove(s);
             switch (s.kind)
             {
+                case MoonShotKind.Spawn when IsSkyFort(h): FireSkySpawn(h, s); break;
                 case MoonShotKind.Spawn: FireSpawn(h, s); break;
                 case MoonShotKind.Slide: FireSlide(h, s, src); break;
                 case MoonShotKind.Giant: FirePhantom(h, s, src); break;
@@ -604,6 +633,7 @@ public static class MoonEngine<TPiece> where TPiece : class
             MoonUnit u = before;
             switch (h.TypeOf(q))
             {
+                case PieceType t when PieceRules.IsSkyPiece(t): TickSkyUnit(h, q, ref u); break;
                 case PieceType.MoonGiant: TickGiant(h, q, ref u); break;
                 case PieceType.MoonSniper: TickSniper(h, q); break;
                 case PieceType.MoonSword:
@@ -845,6 +875,7 @@ public static class MoonEngine<TPiece> where TPiece : class
     {
         if (q == null || h.XOf(q) != s.from.x || h.YOf(q) != s.from.y) return;
         MatchSquare to = s.from;
+        bool CanStop(MatchSquare c) => IsSkyFort(h) ? IsOpenAir(h, c.x, c.y) : IsOpenCell(h, c.x, c.y); // 天使駒は、空の上も飛んで、空の上にも止まれる
         foreach (MatchSquare c in s.cells)
         {
             if (h.CanHitWall(c.x, c.y)) { h.HitWallCell(c.x, c.y, MoonRules.AttackName(s.attack)); break; }
@@ -854,10 +885,10 @@ public static class MoonEngine<TPiece> where TPiece : class
                 if (h.OwnerOf(t) != PlayerType.Player1) break;
                 Strike(h, q, new List<MatchSquare> { c }, s.attack);
                 if (!h.IsAlive(q)) return;
-                if (IsOpenCell(h, c.x, c.y)) to = c;
+                if (CanStop(c)) to = c;
                 break;
             }
-            if (!IsOpenCell(h, c.x, c.y)) break;
+            if (!CanStop(c)) break;
             to = c;
         }
         if (to == s.from) return;
@@ -1139,6 +1170,11 @@ public static class MoonEngine<TPiece> where TPiece : class
     {
         BossState b = h.Boss;
         MoonState m = b.moon;
+        if (IsSkyFort(h))
+        {
+            SkyRoam(h);
+            return;
+        }
         if (b.id != BossDefs.MoonSentinel.Id || b.ai.phase != BossAiState.Cooldown || m.forced.Length > 0 || h.Now < m.roamNext) return;
         m.roamNext = h.Now + Ticks(MoonRules.RoamSec);
         TPiece t = BossEngine<TPiece>.FindKing(h, PlayerType.Player1);
@@ -1165,6 +1201,7 @@ public static class MoonEngine<TPiece> where TPiece : class
     // 今その攻撃を選べるか（届く相手がいない剣・もう張っているバリアなどは選ばない）
     public static bool CanUse(IBossHost<TPiece> h, string id)
     {
+        if (SkyRules.Owns(id)) return CanUseSky(h, id);
         BossState b = h.Boss;
         MoonState m = b.moon;
         switch (id)
@@ -1207,6 +1244,7 @@ public static class MoonEngine<TPiece> where TPiece : class
     // 攻撃の範囲（予告を始めるとき。null なら範囲を出さない）
     public static List<MatchSquare> AttackCells(IBossHost<TPiece> h, BossAttackDef atk)
     {
+        if (SkyRules.Owns(atk.Id)) return SkyAttackCells(h, atk);
         BossState b = h.Boss;
         TPiece king = BossEngine<TPiece>.FindKing(h, PlayerType.Player1);
         int kx = king != null ? h.XOf(king) : 0, ky = king != null ? h.YOf(king) : 4;
@@ -1323,6 +1361,11 @@ public static class MoonEngine<TPiece> where TPiece : class
     // 一発の攻撃（予告が終わったとき）
     public static void Apply(IBossHost<TPiece> h, BossAttackDef atk, List<MatchSquare> cells)
     {
+        if (SkyRules.Owns(atk.Id))
+        {
+            ApplySky(h, atk, cells);
+            return;
+        }
         BossState b = h.Boss;
         MoonState m = b.moon;
         MatchSquare me = Center(b);
@@ -1418,6 +1461,11 @@ public static class MoonEngine<TPiece> where TPiece : class
         BossState b = h.Boss;
         MoonState m = b.moon;
         b.ai.hasData = true;
+        if (SkyRules.Owns(atk.Id))
+        {
+            BeginSkyLasting(h, atk);
+            return;
+        }
         switch (atk.Id)
         {
             case "moonPhalanx":
@@ -1513,6 +1561,11 @@ public static class MoonEngine<TPiece> where TPiece : class
     // 続く行動の毎 tick
     public static void LastingTick(IBossHost<TPiece> h, BossAttackDef atk)
     {
+        if (SkyRules.Owns(atk.Id))
+        {
+            SkyLastingTick(h, atk);
+            return;
+        }
         BossState b = h.Boss;
         MoonState m = b.moon;
         if (b.ai.nextAt < 0 || h.Now < b.ai.nextAt) return;
@@ -1534,6 +1587,11 @@ public static class MoonEngine<TPiece> where TPiece : class
     // 続く行動の終わり
     public static void EndLasting(IBossHost<TPiece> h, BossAttackDef atk)
     {
+        if (SkyRules.Owns(atk.Id))
+        {
+            EndSkyLasting(h, atk);
+            return;
+        }
         BossState b = h.Boss;
         MoonState m = b.moon;
         m.count = 0;

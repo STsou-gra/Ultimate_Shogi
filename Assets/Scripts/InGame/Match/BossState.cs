@@ -362,6 +362,9 @@ public enum BossEventType
     MoonBarrierHit, // バリアがダメージを受けた（Amount・Hp・MaxHp・At）
     MoonBarrierEnd, // バリアが消えた（Locked：壊されたら true・時間切れなら false）
     MoonWarp,       // 番人がワープした・飛び立った・降り立った（From・To・Text）
+
+    // ---- 天空要塞（Match/SkyFortressEngine.cs）
+    WingLost,       // めった斬りを受けた駒が、翼状態を失った（Piece・At）
 }
 
 public class BossEvent
