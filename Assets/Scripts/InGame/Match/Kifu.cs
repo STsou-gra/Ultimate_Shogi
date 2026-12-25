@@ -126,7 +126,9 @@ public class KifuFile
     //        版 12 までの棋譜は、間隔が付くまま再生する
     // 版 14：合戦将棋型のボム・剣・弓矢・破壊砲・狙撃・ブラックホールと、駒が火薬のマスに着いた爆発のボスへのダメージが、
     //        演出の爆発・着弾と同時に当たるようになった（形式は同じ）。版 13 までの棋譜は、発動した時点で当たるまま再生する
-    public const int Version = 14;
+    // 版 15：月面要塞（要塞の EX-HARD）が、守護プログラムとビットの新しい 5 階層になった（形式は同じ）。
+    //        版 14 までの棋譜は、ほかの要塞と同じ 5 階層のまま再生する（BossDefs.ForKifu）
+    public const int Version = 15;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -186,6 +188,8 @@ public class KifuFile
     public bool NoOpeningMoves => version < 13;
     // 合戦将棋型の魔法・狙撃が、発動した時点で当たる決まりの棋譜か（版 13 まで。MatchPolicy.StrikesHitImmediately）
     public bool StrikesHitImmediately => version < 14;
+    // この棋譜のボスの定義（討伐任務・棋士戦でなければ null）
+    public BossDef BossDefinition => config != null ? BossDefs.ForKifu(config.boss, version) : null;
 
     public string ToJson()
     {
@@ -231,7 +235,7 @@ public class KifuFile
         if (k.config.mode == GameModes.BossRaid.Id)
         {
             // 討伐任務：ボスと編成が要る（ボスの戦闘型・編成の決まりに合わないものは再生できない）
-            BossDef boss = BossDefs.ById(k.config.boss);
+            BossDef boss = k.BossDefinition;
             if (boss == null || !boss.Implemented) throw new KifuFormatException($"Unity 版にはまだないボスの棋譜です（{k.config.boss}）");
             if (k.config.ruleset != boss.RulesetId) throw new KifuFormatException($"討伐任務の棋譜の戦闘型が違います（{k.config.ruleset}）");
             List<string> errors = RaidRules.Validate(k.setup, boss, out _);

@@ -214,6 +214,7 @@ public class TutorialBoard
             // 要塞のボス：第 5 階層で、目を覚ましたところから
             s.raid.floor = FortressRules.BossFloor;
             s.raid.floorStarted = s.clock.time;
+            s.raid.moon = def.IsMoon; // 月王（Match/MoonFortressEngine.cs）
             b.ai.until = s.clock.time + MatchPolicy.SecToTicks(FortressRules.WakeSec);
         }
         foreach (PieceSnapshot p in s.pieces) p.serial = p.id;

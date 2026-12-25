@@ -130,6 +130,7 @@ public static class FortressRules
     public static bool ExitOpen(RaidState r)
     {
         if (r == null) return false;
+        if (r.moon) return r.gateOpen;
         switch (r.floor)
         {
             case 1: return r.floorKills >= Floor1Kills;
@@ -179,6 +180,7 @@ public static class FortressRules
 
     public static string FloorTitle(int floor, BossDef def)
     {
+        if (def != null && def.IsMoon) return MoonRules.FloorTitle(floor, def);
         switch (floor)
         {
             case 1: return "第 1 階層　番兵の回廊";
@@ -194,6 +196,7 @@ public static class FortressRules
     public static string Objective(RaidState r, BossDef def)
     {
         if (r == null) return "";
+        if (r.moon) return MoonRules.Objective(r, def);
         bool open = ExitOpen(r);
         switch (r.floor)
         {
@@ -226,6 +229,7 @@ public static class FortressRules
     // 着いたときの案内（解けた封印）
     public static string UnlockText(int floor, BossDef def)
     {
+        if (def != null && def.IsMoon) return MoonRules.UnlockText(floor, def);
         switch (floor)
         {
             case 1: return $"王将 1 枚で{def.Name}に乗り込んだ。魔法と錬成は封印されている（持ち駒は錬成メニューから置ける）";
@@ -255,6 +259,11 @@ public static class FortressEngine<TPiece> where TPiece : class
     {
         BossState b = h.Boss;
         if (b == null || h.Raid == null) return;
+        if (b.Def != null && b.Def.IsMoon)
+        {
+            MoonEngine<TPiece>.Begin(h);
+            return;
+        }
         b.dormant = true;
         EnterFloor(h, 1);
     }

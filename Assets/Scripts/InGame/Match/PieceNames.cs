@@ -28,6 +28,18 @@ public static class PieceNames
             case PieceType.BossDaishogun: return "大将軍";
             case PieceType.BossMaou: return "大魔王";
             case PieceType.BossHiryu: return "飛竜";
+            case PieceType.MoonGiant: return "巨人";
+            case PieceType.MoonSword: return "剣";
+            case PieceType.MoonSniper: return "狙撃";
+            case PieceType.MoonShield: return "盾";
+            case PieceType.MoonSpear: return "槍";
+            case PieceType.MoonRyuou: return "竜王";
+            case PieceType.MoonRyuma: return "竜馬";
+            case PieceType.MoonBit: return "ビット";
+            case PieceType.MoonAkaoni: return "赤鬼王";
+            case PieceType.MoonDaishogun: return "大将軍";
+            case PieceType.MoonMaou: return "大魔王";
+            case PieceType.MoonHiryu: return "飛竜";
             default: return type.ToString();
         }
     }
@@ -58,6 +70,18 @@ public static class PieceNames
             case PieceType.BossDaishogun: return "大将軍";
             case PieceType.BossMaou: return "大魔王";
             case PieceType.BossHiryu: return "飛竜";
+            case PieceType.MoonGiant: return "守護プログラム・巨人";
+            case PieceType.MoonSword: return "守護プログラム・剣";
+            case PieceType.MoonSniper: return "守護プログラム・狙撃手";
+            case PieceType.MoonShield: return "守護プログラム・盾";
+            case PieceType.MoonSpear: return "守護プログラム・槍";
+            case PieceType.MoonRyuou: return "守護プログラム・竜王";
+            case PieceType.MoonRyuma: return "守護プログラム・竜馬";
+            case PieceType.MoonBit: return "月王のビット";
+            case PieceType.MoonAkaoni: return "幻影・赤鬼王";
+            case PieceType.MoonDaishogun: return "幻影・大将軍";
+            case PieceType.MoonMaou: return "幻影・大魔王";
+            case PieceType.MoonHiryu: return "幻影・飛竜";
             default: return type.ToString();
         }
     }
@@ -69,5 +93,7 @@ public static class PieceNames
         PieceType.Bishop, PieceType.Rook, PieceType.King, PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant, PieceType.Kooni,
         PieceType.GunFu, PieceType.GunJu, PieceType.Bouheki, PieceType.Banpei,
         PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu,
+        PieceType.MoonGiant, PieceType.MoonSword, PieceType.MoonSniper, PieceType.MoonShield, PieceType.MoonSpear, PieceType.MoonRyuou, PieceType.MoonRyuma,
+        PieceType.MoonBit, PieceType.MoonAkaoni, PieceType.MoonDaishogun, PieceType.MoonMaou, PieceType.MoonHiryu,
     };
 }

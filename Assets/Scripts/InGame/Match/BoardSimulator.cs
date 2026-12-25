@@ -373,7 +373,7 @@ public static partial class BoardSimulator
             return GiantRules.CanDropAt(type, owner, x, y, (cx, cy) =>
             {
                 SnapshotCell c = s.Cell(cx, cy);
-                return s.At(cx, cy) == null && c.state == CellState.Normal && !c.HasTrap && !s.boss.IsSky(cx, cy) && !s.BossAt(cx, cy) && !s.heldSquares.Contains(new MatchSquare(cx, cy));
+                return s.At(cx, cy) == null && c.state == CellState.Normal && !c.HasTrap && !s.boss.IsSky(cx, cy) && !s.boss.IsIced(cx, cy) && !s.BossAt(cx, cy) && !s.heldSquares.Contains(new MatchSquare(cx, cy));
             }, IsDropLocked(s));
         }
         // 時間停止中、予定の駒が残っているマス

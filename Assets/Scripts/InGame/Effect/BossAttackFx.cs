@@ -94,6 +94,20 @@ public class BossAttackFx : MonoBehaviour
         fx.Burst(pos, smoke);
     }
 
+    // 光の弾け（ホログラム・電気・氷など。火と土は出さない）。power は大きさ（1 = 1 マス）・count は粒の数
+    public void Spark(Vector2 at, Color color, float power, int count)
+    {
+        if (!Ready()) return;
+        Vector3 pos = World(at);
+        Ball(pos, color, 1.3f * power, 0.32f);
+        Ball(pos, Color.white, 0.55f * power, 0.2f);
+        fx.Shockwave(pos, Fade(color, 0.6f), 2.2f * power, 0.3f);
+        PieceFx.BurstOptions sparks = PieceFx.BurstOptions.Default;
+        sparks.count = count; sparks.colors = new[] { color, Color.white, color }; sparks.speed = 260f * PX * Mathf.Sqrt(power);
+        sparks.life = 0.5f; sparks.size = 0.17f; sparks.drag = 0.9f;
+        fx.Burst(pos, sparks);
+    }
+
     // 炎のかたまり（炎の息。膨らむ火の玉と、立ちのぼる火の粉）。size は大きさ（1 = 1 マス）
     public void Flame(Vector2 at, float size)
     {

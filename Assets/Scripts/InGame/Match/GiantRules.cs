@@ -69,11 +69,26 @@ public static class GiantRules
     // 種類ごとの決まり（3×3 の駒でなければ巨人のもの）
     public static GiantSpec Spec(PieceType type)
     {
+        type = BodyOf(type);
         foreach (GiantSpec s in BossSpecs)
         {
             if (s.Type == type) return s;
         }
         return GiantDef;
+    }
+
+    // 月面要塞のホログラムの駒は、もとの駒と同じ性能（巨人・錬成駒のボスの駒）
+    public static PieceType BodyOf(PieceType type)
+    {
+        switch (type)
+        {
+            case PieceType.MoonGiant: return PieceType.Giant;
+            case PieceType.MoonAkaoni: return PieceType.BossAkaoni;
+            case PieceType.MoonDaishogun: return PieceType.BossDaishogun;
+            case PieceType.MoonMaou: return PieceType.BossMaou;
+            case PieceType.MoonHiryu: return PieceType.BossHiryu;
+            default: return type;
+        }
     }
 
     public static int MaxHpOf(PieceType type) => Spec(type).MaxHp;

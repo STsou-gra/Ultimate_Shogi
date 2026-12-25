@@ -193,6 +193,7 @@ public static class CpuEvaluate
         BossState b = s.boss;
         double score = WBossDamage * (b.maxHp - b.hp);
         if (s.FortressFloor == 2) score += FortressRoadScore(s);
+        if (s.raid != null && s.raid.moon) score += MoonScore(s);
         if (!b.IsAlive) return score; // 要塞の第 1〜4 階層は、ボス（大魔王）が眠っている
 
 
@@ -224,6 +225,24 @@ public static class CpuEvaluate
             int dx = System.Math.Max(0, System.Math.Max(b.x - p.x, p.x - (b.x + b.h - 1)));
             int dy = System.Math.Max(0, System.Math.Max(b.y - p.y, p.y - (b.y + b.w - 1)));
             score -= WBossApproach * System.Math.Max(dx, dy);
+        }
+        return score;
+    }
+
+    const double WMoonProgress = 400;   // 月面要塞：階層の中のボス（動力源など）を倒すと HP の項目が 0 に戻るので、進んだ分をそれより大きく足す（とどめをためらわない）
+
+    // 月面要塞（Match/MoonFortressEngine.cs）：進み具合と、守護プログラムの攻撃の予告にいる駒
+    static double MoonScore(BoardSnapshot s)
+    {
+        double score = WMoonProgress * (s.raid.floor * 3 + s.raid.switches + (s.raid.gateOpen ? 2 : 0));
+        foreach (MoonShot shot in s.boss.moon.shots)
+        {
+            if (shot.cells == null) continue;
+            foreach (SnapshotPiece p in s.pieces)
+            {
+                if (p.Owner != PlayerType.Player1 || p.IsInvincible || !InCells(shot.cells, p)) continue;
+                score -= p.type == PieceType.King ? WTelegraphKing : WTelegraph * System.Math.Max(0.5, PieceValue(p)) * (p.shield ? 0.3 : 1);
+            }
         }
         return score;
     }

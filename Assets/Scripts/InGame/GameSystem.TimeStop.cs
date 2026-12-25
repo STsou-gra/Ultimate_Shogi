@@ -664,7 +664,7 @@ public partial class GameSystem
             for (int y = 0; y < BoardCells.Size; y++)
             {
                 BoardCell cell = Cells.At(x, y);
-                if (gameBoard.HasPieceAt(x, y) || cell == null || cell.State != CellState.Normal || cell.HasTrap || ts.IsHeldSquare(x, y)) continue;
+                if (gameBoard.HasPieceAt(x, y) || cell == null || cell.State != CellState.Normal || cell.HasTrap || Cells.NoPlace(x, y) || ts.IsHeldSquare(x, y)) continue;
                 int dx = Mathf.Abs(x - p.X), dy = Mathf.Abs(y - p.Y);
                 int d = Mathf.Max(dx, dy) * 10 + dx + dy;
                 if (d < bestD)

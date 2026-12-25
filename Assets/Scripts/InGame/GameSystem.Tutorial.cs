@@ -61,6 +61,7 @@ public partial class GameSystem
         TutorialStage = board.Stage;
         if ((TutorialFieldFloor > 0 || TutorialStage != null || IsFortress) && FindAnyObjectByType<FortressView>() == null) new GameObject("FortressView").AddComponent<FortressView>();
         if (Boss != null && Boss.skyFrom < BoardCells.Size && FindAnyObjectByType<SkyView>() == null) new GameObject("SkyView").AddComponent<SkyView>();
+        if (Raid != null && Raid.moon && FindAnyObjectByType<MoonFortressView>() == null) new GameObject("MoonFortressView").AddComponent<MoonFortressView>();
         if (!IsRaid || bossHost == null) return;
         foreach (PieceSnapshot p in board.Pieces)
         {

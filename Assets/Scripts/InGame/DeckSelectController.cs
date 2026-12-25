@@ -165,10 +165,10 @@ public class DeckSelectController : MonoBehaviour
         }
     }
 
-    // 必ず入れる魔法（要塞：第 4 階層を抜けるのに使う剣・ワープ。FortressRules.Floor4Magic）
+    // 必ず入れる魔法（要塞：第 4 階層を抜けるのに使う剣・ワープ。FortressRules.Floor4Magic。月面要塞は階層の中身が違うので自由に選べる）
     static IEnumerable<string> RequiredOf(SkillRank rank)
     {
-        return MatchSetup.IsFortress && rank == SkillRank.Normal ? FortressRules.Floor4Magic : null;
+        return MatchSetup.IsFortress && !MatchSetup.Boss.IsMoon && rank == SkillRank.Normal ? FortressRules.Floor4Magic : null;
     }
 
     Seat Current => step >= 0 && step < seats.Count ? seats[step] : null;
@@ -243,7 +243,8 @@ public class DeckSelectController : MonoBehaviour
                 ? $"\n<size=85%>相手は「{opponent.Label}」（{MatchSetup.SideLabel(MatchSetup.CpuSide)}）。魔法は「{opponent.loadout.Label}」の編成で戦います。</size>"
                 : $"\n<size=85%>{MatchSetup.SideLabel(MatchSetup.CpuSide)}の魔法は CPU が自分で選びます。</size>";
         }
-        if (MatchSetup.IsFortress) text += $"\n<size=85%>{MatchSetup.Boss.Name}：剣とワープは第 4 階層を抜けるのに必要なので、はじめから選ばれています（外せません）。魔法は第 4 階層から（剣・ワープだけ）、第 5 階層ですべて使えます。</size>";
+        if (MatchSetup.IsFortress && MatchSetup.Boss.IsMoon) text += $"\n<size=85%>{MatchSetup.Boss.Name}：魔法と錬成は、第 1 階層からすべて使えます。超常魔法は 1 回だけですが、各階層の回復アイテムを取ると、もう一度使えるようになります。</size>";
+        else if (MatchSetup.IsFortress) text += $"\n<size=85%>{MatchSetup.Boss.Name}：剣とワープは第 4 階層を抜けるのに必要なので、はじめから選ばれています（外せません）。魔法は第 4 階層から（剣・ワープだけ）、第 5 階層ですべて使えます。</size>";
         else if (MatchSetup.IsShogiBoss) text += MatchSetup.Formation != null && MatchSetup.Formation.forgePicks.Count > 0
             ? $"\n<size=85%>棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。魔法と錬成（特殊な駒）で戦います（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>"
             : $"\n<size=85%>棋士戦（{KishiLevels.Label(MatchSetup.KishiLevel)}）：あなたの駒は王将 1 枚だけ。錬成もできないので、魔法が唯一の武器です（守りのワープ・壁・盾、攻めの剣・ボム・隕石など）。超常魔法は最初から解放済み。</size>";

@@ -108,7 +108,16 @@ public class BoardCells
     // 翼状態でない駒は空に入れない・通れない・打てない（PieceRules.IsBlockedFor）。GameBoard.Boss を入れたときに合わせる
     public int SkyFrom { get; set; } = Size;
 
-    public bool IsSky(int x, int y) => x >= SkyFrom && InBounds(x, y);
+    // 盤にいるボス（GameBoard.Boss を入れたときに合わせる。いなければ null）。月面要塞の「空」（回り続ける床の外）と氷漬けのマスは、ボスの状態が持つ
+    public BossState Boss { get; set; }
+
+    public bool IsSky(int x, int y) => (x >= SkyFrom && InBounds(x, y)) || (Boss != null && Boss.IsSky(x, y));
+
+    // 氷漬けのマスか（月面要塞の番人の氷。溶けるまで、翼状態の駒も入れない・通れない・打てない）
+    public bool IsIced(int x, int y) => Boss != null && Boss.IsIced(x, y);
+
+    // 駒も壁も落とし穴も置けないマスか（月面要塞の、床の外の空洞と氷漬けのマス）
+    public bool NoPlace(int x, int y) => Boss != null && Boss.NoPlace(x, y);
 
     // 空も地上のマスと同じく炎上し、隕石が激突する決まりか（版 9 までの棋譜の再生。MatchPolicy.SkyActsAsGround）
     public bool SkyActsAsGround { get; set; }

@@ -40,6 +40,7 @@ public partial class BossView : MonoBehaviour
 
     private static readonly Color WarnColor = RuntimeUi.Hex(0xff1744);      // 予告の範囲
     private static readonly Color StepColor = RuntimeUi.Hex(0xff9100);      // 暴れ回りの次の 1 歩
+    private static readonly Color FlashColor = new Color(1f, 0.9f, 0.6f, 1f); // 攻撃した瞬間の光
     private static readonly Color BreathColor = RuntimeUi.Hex(0xff5a00);    // 炎の息を吐いている範囲
     private static readonly Color MinionArrowColor = RuntimeUi.Hex(0xffab40);
     private static readonly Color HarmlessColor = RuntimeUi.Hex(0x536dfe);  // 駒に当てない予告（出陣命令）
@@ -280,6 +281,7 @@ public partial class BossView : MonoBehaviour
             : Vector3.zero;
 
         bool alive = b.hp > 0 && !b.dormant;
+        bool flying = IsFlying(b); // 番人が飛び立っている：盤にいないので、絵も武器も出さない
         // 倒れたときの爆発の途中（大爆発まで）：赤白に光りながら激しく揺れ、少し膨らむ。時間は Time.timeScale に従う
         if (alive) deathTime = -1f;
         else if (deathTime >= 0f) deathTime += Time.deltaTime;
@@ -290,11 +292,12 @@ public partial class BossView : MonoBehaviour
             shake = new Vector3(Mathf.Sin(Time.time * 95f), Mathf.Cos(Time.time * 77f), 0f) * (0.05f + 0.1f * k);
         }
         // 要塞の第 1〜4 階層：大魔王は眠っていて盤にいない（絵を出さない）
-        bossSr.enabled = !b.dormant;
-        clubSr.enabled = !b.dormant;
+        bossSr.enabled = !b.dormant && !flying;
+        clubSr.enabled = !b.dormant && !flying && HasWeapon(b);
         if (shownBossId != b.id)
         {
             // ボスごとの絵（赤鬼王・大将軍）と向きの印（金棒・大剣）
+            if (shownBossId != null) ResetMotion(); // 月面要塞：階層の途中で盤上のボスが替わった
             shownBossId = b.id;
             bossSr.sprite = MagicSprites.BossSprite(b.id);
             clubSr.sprite = MagicSprites.BossWeapon(b.id);
@@ -322,7 +325,7 @@ public partial class BossView : MonoBehaviour
             guardSr.color = gc;
             c = Color.Lerp(Color.white, new Color(0.7f, 0.9f, 1f, 1f), 0.5f);
         }
-        if (raging && breathing) c = Color.Lerp(Color.white, new Color(1f, 0.82f, 0.68f, 1f), 0.4f + 0.6f * pulse); // 炎の息：炎に照らされる
+        if (raging && breathing) c = Color.Lerp(Color.white, IsBeam(ai.attack) ? new Color(0.7f, 1f, 1f, 1f) : new Color(1f, 0.82f, 0.68f, 1f), 0.4f + 0.6f * pulse); // 炎の息：炎に照らされる（月光砲は青白い光）
         else if (raging) c = Color.Lerp(Color.white, new Color(1f, 0.25f, 0.2f, 1f), 0.35f + 0.45f * pulse);
         if ((ai.phase == BossAiState.Resting || ai.phase == BossAiState.Stunned) && alive) c = new Color(0.72f, 0.72f, 0.8f, 1f); // 休憩中・気絶中
         if (flashTime > 0f) c = Color.Lerp(c, new Color(1f, 1f, 0.6f, 1f), flashTime / 0.25f);
@@ -353,6 +356,7 @@ public partial class BossView : MonoBehaviour
     {
         foreach (SpriteRenderer sr in cellSr) sr.gameObject.SetActive(false);
         bool alive = b.hp > 0 && !b.dormant;
+        bool beam = IsBeam(ai.attack); // 月光砲：放っている間の光は MoonFortressView
 
         if (alive && ai.phase == BossAiState.Telegraph && ai.hasCells)
         {
@@ -362,7 +366,7 @@ public partial class BossView : MonoBehaviour
             float a = atk != null && atk.Retarget && !ai.aim.locked ? 0.2f + 0.15f * pulse : 0.28f + 0.3f * pulse;
             foreach (MatchSquare c in ai.cells) Paint(c, warn, a);
         }
-        if (alive && IsBreathing(ai) && ai.cells != null)
+        if (alive && !beam && IsBreathing(ai) && ai.cells != null)
         {
             // 炎の息：吐いている間は範囲じゅうに当たり判定があるので、濃い炎の色で光らせ続ける
             foreach (MatchSquare c in ai.cells) Paint(c, BreathColor, 0.6f + 0.15f * Mathf.Sin(Time.unscaledTime * 13f + c.x * 1.7f + c.y * 2.3f));
@@ -381,7 +385,7 @@ public partial class BossView : MonoBehaviour
         attackFlashTime = Mathf.Max(0f, attackFlashTime - dt);
         if (attackFlashTime > 0f && attackFlashCells != null)
         {
-            foreach (MatchSquare c in attackFlashCells) Paint(c, new Color(1f, 0.9f, 0.6f, 1f), 0.85f * (attackFlashTime / 0.3f));
+            foreach (MatchSquare c in attackFlashCells) Paint(c, FlashColor, 0.85f * (attackFlashTime / 0.3f));
         }
     }
 
@@ -393,6 +397,25 @@ public partial class BossView : MonoBehaviour
         return atk != null && atk.IsBreath;
     }
 
+    // 炎でなく光線を放ち続ける攻撃か（月王の月光砲）
+    static bool IsBeam(string attack)
+    {
+        BossAttackDef atk = BossAttacks.ById(attack);
+        return atk != null && atk.IsBreath && atk.NoEmbers;
+    }
+
+    // 月面要塞の番人が飛び立っていて、盤の上にいないか
+    static bool IsFlying(BossState b) => b.moon != null && b.moon.airborne;
+
+    // 武器（向きの印）を持つボスか：月面要塞の動力源・浮いている守護プログラムは持たない
+    static bool HasWeapon(BossState b) => b.id != BossDefs.MoonCore.Id && b.id != BossDefs.MoonGuardian.Id;
+
+    // 月面要塞の途中の階層の体（動力源・守護プログラム・番人）か
+    static bool IsMoonBody(BossState b) => b != null && b.Def != null && b.Def.IsMoonBody;
+
+    // ボスの絵を描いている位置（盤のローカル座標。浮いているぶんも含む。MoonFortressView のバリア・槍衾用）
+    public Vector3 BodyPosition => bossPos + LiftOffset();
+
     // 攻撃・手下の名前を、ボスの難易度の呼び名に直す（黄鬼王なら「小赤鬼号令」→「小黄鬼号令」）
     static string TextOf(BossState b, string text) => b != null && b.Def != null ? b.Def.TextOf(text) : text;
 
@@ -401,6 +424,13 @@ public partial class BossView : MonoBehaviour
     {
         SpriteRenderer sr = cellSr[GameHelper.CalcPanelNum(x, y)];
         return sr != null && sr.gameObject.activeSelf;
+    }
+
+    // (x, y) の光が、攻撃のあとの消えかけか（月面要塞は、ここで床を戻す。光が消えきるまで床を外していると、下の盤が一瞬見えるので）
+    public bool IsCellFading(int x, int y)
+    {
+        Color c = cellSr[GameHelper.CalcPanelNum(x, y)].color;
+        return c.a < 0.6f && c.r == FlashColor.r && c.g == FlashColor.g && c.b == FlashColor.b;
     }
 
     void Paint(MatchSquare c, Color color, float alpha)
@@ -451,6 +481,7 @@ public partial class BossView : MonoBehaviour
             labelSec = secLeft;
             string atkName = stunned ? "気絶" : TextOf(b, atk.Name);
             label.text = acting ? $"{atkName}中  <size=140%>{secLeft}</size>" : $"{atkName}  <size=140%>{secLeft}</size>";
+            label.fontSize = IsMoonBody(b) && b.w == 1 ? 3.4f : 5.2f; // 番人は 1 マスで攻撃が速いので、盤を隠さないように小さく
         }
         label.color = Color.Lerp(Color.white, new Color(1f, 0.85f, 0.3f, 1f), pulse);
         label.transform.localPosition = new Vector3(Mathf.Clamp(at.x, -2.6f, 2.6f), at.y, -0.2f);
@@ -460,12 +491,13 @@ public partial class BossView : MonoBehaviour
     void UpdateStepArrow(BossState b, BossAiState ai)
     {
         bool moving = ai.phase == BossAiState.Acting || ai.phase == BossAiState.Telegraph;
-        bool show = b.hp > 0 && !b.dormant && moving && !airborne && ai.hasNext && (ai.next.x != b.x || ai.next.y != b.y);
+        bool show = b.hp > 0 && !b.dormant && moving && !airborne && ai.hasNext && (ai.next.x != b.x || ai.next.y != b.y)
+            && ai.attack != BossAttacks.MoonFire.Id && ai.attack != BossAttacks.MoonIce.Id && ai.attack != BossAttacks.MoonBolt.Id && ai.attack != BossAttacks.MoonForge.Id; // 番人の弾・幻影錬成：next は狙ったマスで、体は動かない
         stepArrow.gameObject.SetActive(show);
         if (!show) return;
         Vector3 from = CenterOf(b, b.x, b.y);
         Vector3 to = CenterOf(b, ai.next.x, ai.next.y);
-        PlaceArrow(stepArrow, from, to, 1.6f, StepColor);
+        PlaceArrow(stepArrow, from, to, b.w == 1 ? 0.8f : 1.6f, StepColor);
     }
 
     // 照準（弓：予告の間、照準のマスに十字。軍銃兵：兵から照準のマスへの線と十字。追っている間は黄・固まったら赤で、マスも光る）と、
@@ -614,6 +646,8 @@ public partial class BossView : MonoBehaviour
                 if (e.Result == BossEvent.Guarded) AddPopup("盾", e.At, new Color(0.6f, 0.9f, 1f, 1f), 4.5f);
                 else if (e.Result == BossEvent.Invincible) AddPopup("無敵", e.At, MagicFx.InvincibleColor, 4.5f);
                 break;
+            case BossEventType.MinionSpawned when e.Piece is GamePiece moonPiece && PieceRules.IsMoonPiece(moonPiece.type):
+                break; // 守護プログラム：現れる前から予告が出ている（MoonFortressView）
             case BossEventType.MinionSpawned:
                 AddPopup(e.Piece is GamePiece mp ? TextOf(gameSystem.Boss, PieceNames.Full(mp.type)) : "手下", e.At, new Color(1f, 0.6f, 0.4f, 1f), 3.6f);
                 break;
@@ -622,7 +656,7 @@ public partial class BossView : MonoBehaviour
                 break;
             case BossEventType.GuardStart:
                 OnBossGuard(gameSystem.Boss);
-                AddPopup("守備", new MatchSquare(gameSystem.Boss.x + 1, gameSystem.Boss.y + 1), new Color(0.6f, 0.9f, 1f, 1f), 7f);
+                AddPopup(IsMoonBody(gameSystem.Boss) ? BossAttacks.NameOf(e.Attack) : "守備", new MatchSquare(gameSystem.Boss.x + gameSystem.Boss.h / 2, gameSystem.Boss.y + gameSystem.Boss.w / 2), new Color(0.6f, 0.9f, 1f, 1f), IsMoonBody(gameSystem.Boss) ? 5f : 7f);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.BreathStart:
@@ -656,12 +690,32 @@ public partial class BossView : MonoBehaviour
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.FloorOpen:
-                if (e.Cells != null && e.Cells.Count > 0) AddPopup(e.Hits == 4 ? "門が開いた！" : "出口が開いた！", e.Cells[e.Cells.Count / 2], new Color(0.5f, 1f, 1f, 1f), 5.5f);
+                if (e.Cells != null && e.Cells.Count > 0) AddPopup(e.Hits == 4 && !gameSystem.Raid.moon ? "門が開いた！" : "出口が開いた！", e.Cells[e.Cells.Count / 2], new Color(0.5f, 1f, 1f, 1f), 5.5f);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.FloorProgress:
-                if (BoardCells.InBounds(e.At.x, e.At.y)) AddPopup(e.Text.Contains("スイッチ") ? "ON!" : "復活", e.At, new Color(1f, 0.95f, 0.5f, 1f), 4.5f);
+                if (BoardCells.InBounds(e.At.x, e.At.y)) AddPopup(gameSystem.Raid.moon ? e.Text : e.Text.Contains("スイッチ") ? "ON!" : "復活", e.At, new Color(1f, 0.95f, 0.5f, 1f), 4.5f);
                 nextHudRefresh = 0f;
+                break;
+            // ---- 月面要塞（光や爆発は MoonFortressView）
+            case BossEventType.MoonStun:
+                AddPopup(e.Hits == MoonZoneKind.Ice ? "氷漬け" : "麻痺", e.At, e.Hits == MoonZoneKind.Ice ? new Color(0.7f, 0.95f, 1f, 1f) : new Color(1f, 0.95f, 0.4f, 1f), 4.5f);
+                break;
+            case BossEventType.MoonHeal:
+                AddPopup("HP 全回復！", e.At, new Color(0.45f, 1f, 0.7f, 1f), 6f);
+                nextHudRefresh = 0f;
+                break;
+            case BossEventType.MoonBarrier:
+                AddPopup("バリア展開", e.At, new Color(0.5f, 1f, 0.95f, 1f), 6.5f);
+                break;
+            case BossEventType.MoonBarrierHit:
+                AddPopup($"-{e.Amount}", e.At, new Color(0.5f, 1f, 0.95f, 1f), 6f);
+                break;
+            case BossEventType.MoonBarrierEnd:
+                AddPopup(e.Locked ? "バリア破壊！" : "バリア消滅", e.At, new Color(0.5f, 1f, 0.95f, 1f), e.Locked ? 7f : 5f);
+                break;
+            case BossEventType.MoonWarp:
+                ResetMotion(); // 現れたマスへ、滑らずにすぐ移る
                 break;
         }
     }
@@ -673,6 +727,10 @@ public partial class BossView : MonoBehaviour
         if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
         deathTime = 0f;
         int bx = b.x, by = b.y, w = b.w, h = b.h;
+        // 月面要塞の途中の階層：盤上のボスはすぐに眠った月王に替わるので、倒れた体の絵を残して爆発させる
+        bool body = b.Def != null && b.Def.IsMoonBody;
+        string done = !body ? "討伐！" : b.id == BossDefs.MoonCore.Id ? "大破！" : "撃破！";
+        if (body) LeaveDyingBody(b);
         for (int i = 0; i < DeathSparkSpots.Length; i++)
         {
             // ボスの占めるマス（x は段 h 枚・y は筋 w 枚。CenterOf と同じ）の隅と中央
@@ -693,8 +751,21 @@ public partial class BossView : MonoBehaviour
                 newPieceFx.Explosion(center, 66f * Mathf.Max(w, h) * 1.5f);
                 newPieceFx.Impact(center, Color.white);
             }
-            AddPopup("討伐！", new MatchSquare(bx + h / 2, by + w / 2), new Color(1f, 0.9f, 0.3f, 1f), 9f);
+            AddPopup(done, new MatchSquare(bx + h / 2, by + w / 2), new Color(1f, 0.9f, 0.3f, 1f), 9f);
         }, false).SetLink(gameObject);
+    }
+
+    // 倒れた体の絵の写しを、大爆発まで震わせて、爆発と一緒に消す
+    void LeaveDyingBody(BossState b)
+    {
+        SpriteRenderer sr = NewSprite("DyingBody", bossSr.sprite, bossSr.sortingOrder);
+        Transform t = sr.transform;
+        t.localPosition = bossSr.transform.localPosition;
+        t.localRotation = bossSr.transform.localRotation;
+        t.localScale = bossSr.transform.localScale;
+        t.DOShakePosition(DeathBlastAt, 0.12f, 40, 90f, false, false).SetLink(sr.gameObject);
+        sr.DOColor(new Color(1f, 0.45f, 0.35f, 1f), 0.06f).SetLoops(Mathf.CeilToInt(DeathBlastAt / 0.06f), LoopType.Yoyo).SetLink(sr.gameObject);
+        sr.DOFade(0f, 0.15f).SetDelay(DeathBlastAt).SetLink(sr.gameObject).OnComplete(() => Destroy(sr.gameObject));
     }
 
     // 盤のローカル座標（root の中の位置）→ ワールド座標
@@ -790,6 +861,12 @@ public partial class BossView : MonoBehaviour
 
         StringBuilder sb = hudBuilder;
         sb.Clear();
+        if (r.moon)
+        {
+            AppendMoonHelp(sb, r);
+            listText.text = sb.ToString();
+            return true;
+        }
         string Mark(bool ok) => ok ? "<color=#69F0AE>○</color>" : "<color=#FF8A80>×</color>";
         bool forge = FortressRules.ForgeBlockReason(r.floor) == null;
         bool someMagic = r.floor >= FortressRules.MagicFloor;
@@ -800,6 +877,26 @@ public partial class BossView : MonoBehaviour
         sb.Append("<color=#B0B0BC>持ち駒（倒した番兵の歩など）は錬成メニューから置ける（無料）</color>");
         listText.text = sb.ToString();
         return true;
+    }
+
+    // 月面要塞の第 1〜4 階層の説明（攻撃の一覧の場所に出す）
+    static void AppendMoonHelp(StringBuilder sb, RaidState r)
+    {
+        const string Gray = "<color=#B0B0BC>", End = "</color>";
+        if (FortressRules.ExitOpen(r))
+        {
+            sb.Append(Gray).Append("出口の右の <color=#69F0AE>回復アイテム</color>：王将の HP が全回復し、超常魔法をもう一度使える").Append(End);
+            return;
+        }
+        sb.Append(Gray).Append("使える力：").Append(End).Append("魔法・錬成・持ち駒 <color=#69F0AE>すべて ○</color>\n");
+        int bits = MoonRules.BitsOn(r.floor);
+        sb.Append(Gray).Append($"盤の外のビット {bits} 体：錬成した駒（いなければ王将）を狙う。照準は当たる {MoonRules.BitLockSec:0} 秒前に止まる").Append(End).Append('\n');
+        string foe = r.floor == 1 ? "巨人型（HP 3）：縦に動いて踏みつけ、3×3 のボムを投げる"
+            : r.floor == 2 ? "守護プログラム：剣・狙撃手・盾・槍。動力源を壊すと止まる"
+            : r.floor == 3 ? "床に当てない隕石は、ダメージ 2 倍"
+            : r.switches == 0 ? "竜王型・竜馬型：光る線の上を走ってくる（一撃で倒せる）"
+            : "番人：剣・槍・突進・炎・氷・雷。盾を構えている間はダメージが入らない";
+        sb.Append(Gray).Append(foe).Append(End);
     }
 
     // 自由練習の「だれもいない」：ボスのパネルには、相手がいないことと王将の HP だけを出す
@@ -890,9 +987,10 @@ public partial class BossView : MonoBehaviour
         if (defChanged)
         {
             // 要塞は第 5 階層の名前を肩書きにする
-            string title = def != null && def.IsFortress ? FortressRules.FloorTitle(FortressRules.BossFloor, def) : def != null ? def.Title : null;
+            string title = def != null && def.IsFortress ? FortressRules.FloorTitle(def.IsMoonBody && gameSystem.Raid != null ? gameSystem.Raid.floor : FortressRules.BossFloor, def) : def != null ? def.Title : null;
             if (def != null && !def.IsShogiBoss && def.HasLevels) title = $"{(def.AuraColor != 0 ? $"<color=#{def.AuraColor:X6}>{KishiLevels.Label(def.Level)}</color>" : KishiLevels.Label(def.Level))}　{title}"; // 難易度
             headerText.text = !string.IsNullOrEmpty(title) ? $"【ボス】 {name}　<size=70%>{title}</size>" : $"【ボス】 {name}";
+            if (def != null && def.IsMoonBody && gameSystem.Raid != null) headerText.text = $"【{def.Name}】 {FortressRules.FloorTitle(gameSystem.Raid.floor, def)}\n"; // 第 1・4 階層の始め（RefreshFortressHud）とそろえる
         }
 
         bool endless = gameSystem.TutorialBossEndless;
@@ -926,6 +1024,7 @@ public partial class BossView : MonoBehaviour
             if (dead) stateText.text = soldiers > 0 ? $"<color=#FFD54A>{name}は倒れた！ 残りの兵 {soldiers} 体を全滅させよう</color>" : "討伐成功！";
             else if (timeStopped) stateText.text = "時間停止中";
             else if (resting) stateText.text = "<color=#69F0AE>練習中：ボスは動きません</color>"; // チュートリアル
+            else if (def != null && def.IsMoonBody && def.Attacks.Length == 0) stateText.text = $"<color=#FFD54A>{FortressRules.Objective(gameSystem.Raid, def)}</color>"; // 動力源は攻撃しない
             else if (ai.phase == BossAiState.Telegraph && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」まで {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」中　残り {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Stunned) stateText.text = $"<color=#69F0AE>気絶中！ 攻撃のチャンス</color>　あと {secLeft} 秒";
@@ -952,7 +1051,13 @@ public partial class BossView : MonoBehaviour
             hudListSoldiers = listSoldiers;
             StringBuilder sb = hudBuilder;
             sb.Clear();
-            if (def != null)
+            if (def != null && def.IsMoonBody)
+            {
+                AppendMoonHelp(sb, gameSystem.Raid);
+                listText.text = sb.ToString(); // 体当たりの操作は右の「操作方法」にも出ているので、行があふれないように省く
+                return;
+            }
+            else if (def != null)
             {
                 // 左の列の幅に収まるように、攻撃の名前を続けて並べる。予告・行動中の攻撃は「▶」を付けて赤くし、次の行にその範囲と予告の秒数
                 // （ほかの攻撃の範囲はルール説明の「討伐任務」のページにある）

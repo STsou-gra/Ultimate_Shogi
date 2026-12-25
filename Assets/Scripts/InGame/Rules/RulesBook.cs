@@ -190,6 +190,34 @@ public static class RulesBook
             if (a == null) continue;
             p.Text($"{a.Name}（重み {entry.Weight}）：{Clean(a.Description)}（NORMAL の予告 {a.TelegraphSec:0.#} 秒）", 3);
         }
+        MoonSection(p, BossDefs.YousaiExHard);
+    }
+
+    // 月面要塞（要塞の EX-HARD。Match/MoonFortressEngine.cs）：階層の中身がほかの要塞と違う
+    static void MoonSection(RulesPage p, BossDef def)
+    {
+        p.Text($"{def.NameWithLevel(def.Level)}だけの決まり（上の階層の説明は {def.Name}には当てはまらない）", 1)
+         .Text("魔法と錬成は第 1 階層からすべて使える（必須の魔法もない）。どの階層も 9×9 の盤で戦う。", 2)
+         .Text($"ビット：第 1 階層は 4 体、階層が進むごとに 1 体ずつ減る（第 4 階層は 1 体）。盤の外にいて攻撃できない。{MoonRules.BitIntervalSec:0} 秒ごとに錬成した駒（いなければ王将）を狙い撃つ。" +
+               $"照準は当たる {MoonRules.BitLockSec:0} 秒前に止まるので、赤く固まってから離れればよい。出口が開くと止まる。", 2)
+         .Text("回復アイテム：第 1〜4 階層の出口の右のマス。王将が取ると HP が全回復し、超常魔法をもう一度使える。", 2)
+         .Text($"{MoonRules.FloorTitle(1, def)}：巨人型の守護プログラム（3×3・HP 3）が縦に動いて踏みつけ、ときどき 3×3 のボムを投げる。盤上は {MoonRules.Floor1MaxAlive} 体までで、倒すたびに上から補充される。{MoonRules.Floor1Kills} 体倒すと 5一 が出口になる。", 2)
+         .Text($"{MoonRules.FloorTitle(2, def)}：中央の動力源（3×3・HP {BossDefs.MoonCore.Hp}）を壊すまで、剣・狙撃手・盾・槍の守護プログラムが沸き続ける（盤上は {MoonRules.SpawnMax} 体まで）。壊すと残骸が残り、守護プログラムは止まる（倒さなくてよい）。", 2)
+         .Text($"{MoonRules.FloorTitle(3, def)}：3×3 の床が、中央の守護プログラム（3×3・HP {BossDefs.MoonGuardian.Hp}）のまわりを回り続ける。床の外は空洞で、入れない。細長いレーザーと突進で攻撃してくる。" +
+               $"隕石は、範囲に床が入っていなければ {RaidRules.SkyfallDamageRate} 倍のダメージを与える。倒すと中央に床が現れ、その真ん中が出口になる。", 2)
+         .Text($"{MoonRules.FloorTitle(4, def)}：中央から始まる。盤の端の竜王型 4 体と、四隅の竜馬型 4 体（どれも一撃で倒せる）をすべて倒すと、番人（1 マス・HP {BossDefs.MoonSentinel.Hp}）が現れる。番人を倒すと 5一 が出口になる。", 2);
+        foreach (BossAttackEntry entry in BossDefs.MoonSentinel.Attacks)
+        {
+            BossAttackDef a = BossAttacks.ById(entry.Id);
+            if (a != null) p.Text($"番人の{a.Name}：{Clean(a.Description)}", 3);
+        }
+        p.Text($"氷漬けのマスは {MoonRules.IceSec:0} 秒で溶ける（それまで入れない。中にいた駒も動けない）。電流のマスは {MoonRules.ShockSec:0} 秒残り、触れた駒は {MoonRules.ParalyzeSec:0} 秒しびれて動けない（電流が消えても、しびれは残る）。", 3)
+         .Text($"{MoonRules.FloorTitle(FortressRules.BossFloor, def)}：{def.PieceName}（HP {def.Hp}）は、大魔王の攻撃に加えて次の行動をする。", 2);
+        foreach (BossAttackEntry entry in def.Attacks)
+        {
+            BossAttackDef a = BossAttacks.ById(entry.Id);
+            if (a != null && a.IsMoon) p.Text($"{a.Name}：{Clean(a.Description)}", 3);
+        }
     }
 
     // ------------------------------------------------------------

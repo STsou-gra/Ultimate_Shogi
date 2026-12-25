@@ -958,7 +958,7 @@ static partial class SnapshotSuite
         BoardSnapshot k = RaidWith((PieceType.King, 4, 3));
         Check(BoardSimulator.Apply(k, PMove(k, 4, 3, 4, 2)) && k.boss.hp == 99, $"調整: 王将の体当たりは 1（HP {k.boss.hp}）");
         Check(BossDefs.All.Where(b => b != AKAONI).All(b => b.AllyPieceDamageCap == 0), "調整: ほかのボスには上限がない");
-        Check(LevelBosses.All(l => l.All(b => b.Hp == l[0].Hp && b.AllyPieceDamageCap == l[0].AllyPieceDamageCap)), "調整: 赤鬼王・大将軍・要塞の HP と駒のダメージの上限は 3 難易度とも同じ（暫定）");
+        Check(LevelBosses.All(l => l.All(b => (b.IsMoon ? b.Hp == 300 : b.Hp == l[0].Hp) && b.AllyPieceDamageCap == l[0].AllyPieceDamageCap)), "調整: 赤鬼王・大将軍・要塞の HP と駒のダメージの上限は 3 難易度とも同じ（暫定。月面要塞の月王だけ HP 300）");
         BoardSnapshot d = RaidD();
         Check(DAI.Hp == 100 && d.boss.hp == 100 && d.boss.maxHp == 100, $"調整: 大将軍は HP 100 で始まる（{DAI.Hp}・{d.boss.hp}/{d.boss.maxHp}）");
         FreezeSoldiers(d);

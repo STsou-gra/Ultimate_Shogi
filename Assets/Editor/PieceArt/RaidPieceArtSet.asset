@@ -73,6 +73,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 0.9529412, b: 0.8156863, a: 1}
       ornamentBase: {r: 0.8509804, g: 0.64705884, b: 0.32156864, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: GunFu
     shortText: "\u5175"
     longText: "\u5175"
@@ -97,6 +98,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: GunJu
     shortText: "\u9283"
     longText: "\u9283"
@@ -121,6 +123,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: Bouheki
     shortText: "\u58C1"
     longText: "\u58C1"
@@ -145,6 +148,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: Banpei
     shortText: "\u756A"
     longText: "\u756A"
@@ -169,6 +173,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: Boss_akaoni
     shortText: "\u9B3C"
     longText: "\u9B3C\u738B"
@@ -193,6 +198,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 0.9529412, b: 0.8156863, a: 1}
       ornamentBase: {r: 0.7882353, g: 0.5411765, b: 0.20784314, a: 1}
       crest: {r: 1, g: 0.7607843, b: 0.23921569, a: 1}
+    hologram: 0
   - fileName: Boss_daishogun
     shortText: "\u5C06"
     longText: "\u5927\u5C06"
@@ -217,6 +223,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 0.9411765, b: 0.65882355, a: 1}
       ornamentBase: {r: 0.9411765, g: 0.6901961, b: 0.17254902, a: 1}
       crest: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+    hologram: 0
   - fileName: Boss_yousai
     shortText: "\u9B54"
     longText: "\u9B54\u738B"
@@ -241,6 +248,7 @@ MonoBehaviour:
       ornamentTip: {r: 0.9372549, g: 0.9019608, b: 0.91764706, a: 1}
       ornamentBase: {r: 0.35686275, g: 0.27058825, b: 0.3137255, a: 1}
       crest: {r: 0.8784314, g: 0.2509804, b: 0.9843137, a: 1}
+    hologram: 0
   - fileName: Boss_hiryu
     shortText: "\u7ADC"
     longText: "\u98DB\u7ADC"
@@ -265,6 +273,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 0.67058825, b: 0.5686275, a: 1}
       ornamentBase: {r: 0.6392157, g: 0.08235294, b: 0.08235294, a: 1}
       crest: {r: 1, g: 0.8392157, b: 0, a: 1}
+    hologram: 0
   - fileName: Boss_hiryuHard
     shortText: "\u7ADC"
     longText: "\u98DB\u7ADC"
@@ -289,6 +298,7 @@ MonoBehaviour:
       ornamentTip: {r: 0.7019608, g: 0.8980392, b: 0.9882353, a: 1}
       ornamentBase: {r: 0.003921569, g: 0.34117648, b: 0.60784316, a: 1}
       crest: {r: 1, g: 0.42745098, b: 0, a: 1}
+    hologram: 0
   - fileName: Boss_hiryuExHard
     shortText: "\u7ADC"
     longText: "\u98DB\u7ADC"
@@ -313,6 +323,7 @@ MonoBehaviour:
       ornamentTip: {r: 0.37254903, g: 0.41960785, b: 0.32156864, a: 1}
       ornamentBase: {r: 0.0627451, g: 0.078431375, b: 0.0627451, a: 1}
       crest: {r: 0.7764706, g: 1, b: 0, a: 1}
+    hologram: 0
   - fileName: KooniHard
     shortText: "\u9B3C"
     longText: "\u9B3C"
@@ -337,6 +348,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 0.9843137, b: 0.9019608, a: 1}
       ornamentBase: {r: 0.7882353, g: 0.5411765, b: 0.20784314, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: KooniExHard
     shortText: "\u9B3C"
     longText: "\u9B3C"
@@ -361,6 +373,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5411765, g: 0.56078434, b: 0.59607846, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: GunFuHard
     shortText: "\u5175"
     longText: "\u5175"
@@ -385,6 +398,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: GunFuExHard
     shortText: "\u5175"
     longText: "\u5175"
@@ -409,6 +423,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: GunJuHard
     shortText: "\u9283"
     longText: "\u9283"
@@ -433,6 +448,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: GunJuExHard
     shortText: "\u9283"
     longText: "\u9283"
@@ -457,6 +473,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: BouhekiHard
     shortText: "\u58C1"
     longText: "\u58C1"
@@ -481,6 +498,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: BouhekiExHard
     shortText: "\u58C1"
     longText: "\u58C1"
@@ -505,6 +523,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: BanpeiHard
     shortText: "\u756A"
     longText: "\u756A"
@@ -529,6 +548,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: BanpeiExHard
     shortText: "\u756A"
     longText: "\u756A"
@@ -553,6 +573,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5, g: 0.5, b: 0.5, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: Boss_akaoniHard
     shortText: "\u9B3C"
     longText: "\u9B3C\u738B"
@@ -577,6 +598,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 0.9843137, b: 0.9019608, a: 1}
       ornamentBase: {r: 0.7882353, g: 0.5411765, b: 0.20784314, a: 1}
       crest: {r: 0.827451, g: 0.18431373, b: 0.18431373, a: 1}
+    hologram: 0
   - fileName: Boss_akaoniExHard
     shortText: "\u9B3C"
     longText: "\u9B3C\u738B"
@@ -601,6 +623,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.5411765, g: 0.56078434, b: 0.59607846, a: 1}
       crest: {r: 1, g: 1, b: 1, a: 1}
+    hologram: 0
   - fileName: Boss_daishogunHard
     shortText: "\u5C06"
     longText: "\u5927\u5C06"
@@ -625,6 +648,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 0.9411765, b: 0.65882355, a: 1}
       ornamentBase: {r: 0.9411765, g: 0.6901961, b: 0.17254902, a: 1}
       crest: {r: 1, g: 0.827451, b: 0.36078432, a: 1}
+    hologram: 0
   - fileName: Boss_daishogunExHard
     shortText: "\u5C06"
     longText: "\u5927\u5C06"
@@ -649,6 +673,7 @@ MonoBehaviour:
       ornamentTip: {r: 0.9137255, g: 0.8156863, b: 1, a: 1}
       ornamentBase: {r: 0.48235294, g: 0.18431373, b: 0.72156864, a: 1}
       crest: {r: 0.78039217, g: 0.49019608, b: 1, a: 1}
+    hologram: 0
   - fileName: Boss_yousaiHard
     shortText: "\u5929"
     longText: "\u5929\u738B"
@@ -673,6 +698,7 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.8509804, g: 0.6627451, b: 0.22745098, a: 1}
       crest: {r: 0.16078432, g: 0.7137255, b: 0.9647059, a: 1}
+    hologram: 0
   - fileName: Boss_yousaiExHard
     shortText: "\u6708"
     longText: "\u6708\u738B"
@@ -697,3 +723,329 @@ MonoBehaviour:
       ornamentTip: {r: 1, g: 1, b: 1, a: 1}
       ornamentBase: {r: 0.6627451, g: 0.76862746, b: 0.8, a: 1}
       crest: {r: 1, g: 0.9529412, b: 0.6901961, a: 1}
+    hologram: 0
+  - fileName: MoonSword
+    shortText: "\u5263"
+    longText: "\u5263"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 0
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonSniper
+    shortText: "\u72D9"
+    longText: "\u72D9"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 1
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonShield
+    shortText: "\u76FE"
+    longText: "\u76FE"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 0
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonSpear
+    shortText: "\u69CD"
+    longText: "\u69CD"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 0
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonRyuou
+    shortText: "\u9F8D"
+    longText: "\u9F8D"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 7
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonRyuma
+    shortText: "\u99AC"
+    longText: "\u99AC"
+    size: 0.88
+    textScale: 1
+    promoted: 0
+    theme: 2
+    mark: 3
+    detail: 1
+    innerLine: 0
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonGiant
+    shortText: "\u5DE8"
+    longText: "\u5DE8\u4EBA"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 0
+    detail: 1.6
+    innerLine: 0
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonAkaoni
+    shortText: "\u9B3C"
+    longText: "\u9B3C\u738B"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 3
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonDaishogun
+    shortText: "\u5927"
+    longText: "\u5927\u5C06"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 4
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonMaou
+    shortText: "\u9B54"
+    longText: "\u9B54\u738B"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 5
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: MoonHiryu
+    shortText: "\u98DB"
+    longText: "\u98DB\u7ADC"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 7
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: Boss_yousaiExHardGuardian
+    shortText: "\u5B88"
+    longText: "\u5B88\u8B77"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 7
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1
+  - fileName: Boss_yousaiExHardSentinel
+    shortText: "\u756A"
+    longText: "\u756A\u4EBA"
+    size: 1
+    textScale: 0.9
+    promoted: 0
+    theme: 2
+    mark: 4
+    detail: 1.6
+    innerLine: 1
+    colors:
+      outline: {r: 0.003921569, g: 0.14901961, b: 0.17254902, a: 1}
+      side: {r: 0.011764706, g: 0.28235295, b: 0.30980393, a: 1}
+      rim: {r: 0.41960785, g: 1, b: 0.9411765, a: 1}
+      line: {r: 0.043137256, g: 0.43529412, b: 0.4627451, a: 1}
+      faceLight: {r: 0.12156863, g: 0.76862746, b: 0.7764706, a: 1}
+      faceDark: {r: 0.015686275, g: 0.32156864, b: 0.37254903, a: 1}
+      grain: {r: 0.039215688, g: 0.49803922, b: 0.53333336, a: 1}
+      inkTop: {r: 1, g: 1, b: 1, a: 1}
+      inkBottom: {r: 0.78431374, g: 1, b: 0.98039216, a: 1}
+      glow: {r: 0.2, g: 1, b: 0.92, a: 0.75}
+      ornamentTip: {r: 0.72156864, g: 1, b: 0.98039216, a: 1}
+      ornamentBase: {r: 0.047058824, g: 0.54509807, b: 0.58431375, a: 1}
+      crest: {r: 0.91764706, g: 1, b: 0.99215686, a: 1}
+    hologram: 1

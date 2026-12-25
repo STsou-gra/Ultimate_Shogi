@@ -560,7 +560,9 @@ public class FormationView : MonoBehaviour
     {
         titleText.text = $"討伐任務：{def.NameWithLevel(def.Level)}　{(page == 1 ? "駒の編成と配置" : "錬成駒")}";
         stepText.text = editing != RaidEditTarget.None ? "最終確認から変更" : page == 1 ? "STEP 2 / 3" : "STEP 2 / 3（錬成駒）";
-        guideText.text = def.IsFortress
+        guideText.text = def.IsMoon
+            ? $"{def.Name}には王将 1 枚で乗り込みます（初期配置はありません）。魔法と錬成は最初から使えます。歩と狙撃手はいつでも錬成できます。ほかに錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。"
+            : def.IsFortress
             ? $"{def.Name}には王将 1 枚で乗り込みます（初期配置はありません）。歩と狙撃手は最初から錬成できます（錬成は第 {FortressRules.ForgeFloor} 階層から）。ほかに錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。"
             : def.KingOnlyStart
             ? $"{def.Name}には王将 1 枚で挑みます（初期配置はありません）。対局中にエナジーで錬成できる駒を {def.ForgeSlots} 種まで選んでください（選ばなくてもよい）。{(def.HasSky ? "中立陣地と敵陣は空：鳥は空を飛べます。ほかの駒は味方の陣地にだけ置けます。" : "")}"

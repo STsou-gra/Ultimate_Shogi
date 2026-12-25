@@ -18,11 +18,12 @@ public static partial class MagicSprites
         return def != null ? def.GroupId : bossId;
     }
 
-    // ボスの駒の絵（ボスの Id ごと。難易度違いの定義は Id も絵も別。知らない Id・盤上の絵のない棋士は赤鬼王）
+    // ボスの駒の絵（ボスの Id ごと。難易度違いの定義は Id も絵も別。知らない Id・盤上の絵のない棋士は赤鬼王。月面要塞の動力源だけは駒でなくカプセル）
     public static Sprite BossSprite(string bossId)
     {
         BossDef def = BossDefs.ById(bossId);
-        return RaidPiece(def != null && !def.IsShogiBoss ? "Boss_" + bossId : "Boss_akaoni");
+        if (def == BossDefs.MoonCore) return MoonCore;
+        return RaidPiece(def != null && !def.IsShogiBoss ? "Boss_" + (string.IsNullOrEmpty(def.HashId) ? bossId : def.HashId) : "Boss_akaoni");
     }
 
     // ボスの駒（錬成駒。PieceRules.IsBossPiece）の絵：討伐任務の NORMAL のボスと同じ絵（大魔王の絵のファイル名は yousai）。ほかの種類は null
@@ -34,14 +35,17 @@ public static partial class MagicSprites
             case PieceType.BossDaishogun: return RaidPiece("Boss_daishogun");
             case PieceType.BossMaou: return RaidPiece("Boss_yousai");
             case PieceType.BossHiryu: return RaidPiece("Boss_hiryu");
-            default: return null;
+            default: return PieceRules.IsMoonPiece(type) ? MoonPieceSprite(type) : null; // 月面要塞の巨人型・幻影のボス駒
         }
     }
 
     // 手下（小赤鬼・軍歩兵・軍銃兵・防壁・番兵）の駒の絵。ボスの難易度（BossDef.Level）ごとに色が違う。
     // ファイルの名前は PieceType の名前 ＋ 難易度（NORMAL は付けない）
     static readonly string[] MinionArtSuffix = { "", "Hard", "ExHard" };
-    public static Sprite MinionSprite(PieceType type, int level) => RaidPiece(type + MinionArtSuffix[KishiLevels.Clamp(level)]);
+    public static Sprite MinionSprite(PieceType type, int level)
+    {
+        return PieceRules.IsMoonPiece(type) ? MoonPieceSprite(type) : RaidPiece(type + MinionArtSuffix[KishiLevels.Clamp(level)]); // 守護プログラムの色は 1 種類だけ
+    }
 
     static Sprite RaidPiece(string file)
     {

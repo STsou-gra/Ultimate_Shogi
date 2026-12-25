@@ -35,7 +35,7 @@ public static class MagicKit
         TimeStopState ts = board.TimeStop;
         if (ts != null && (ts.IsHeldSquare(pos.x, pos.y) || ts.HasPendingCell(pos.x, pos.y))) return false;
         BoardCell cell = board.Cells.At(pos.x, pos.y);
-        return cell != null && cell.State == CellState.Normal && !cell.HasTrap;
+        return cell != null && cell.State == CellState.Normal && !cell.HasTrap && !board.Cells.NoPlace(pos.x, pos.y); // 月面要塞の空洞・氷漬けのマスも除く
     }
 
     // 自陣の、駒がいない通常状態（落とし穴なし）のマス（Prototype の ownZoneEmptySquares。アンデッド・パラダイスの復活先）

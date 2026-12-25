@@ -65,7 +65,7 @@ public static class TestBoards
             case PieceType.BossMaou:
             case PieceType.BossHiryu: return obj.AddComponent<PieceGiant>();
             case PieceType.Kooni: return obj.AddComponent<PieceKooni>();
-            default: return obj.AddComponent<PieceSoldier>(); // 軍歩兵・軍銃兵・防壁
+            default: return PieceRules.IsMoonGiant(type) ? obj.AddComponent<PieceGiant>() : (GamePiece)obj.AddComponent<PieceSoldier>(); // 月面要塞の巨人型・幻影／軍歩兵・軍銃兵・防壁・守護プログラム
         }
     }
 }
