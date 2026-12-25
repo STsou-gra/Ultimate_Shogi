@@ -11,38 +11,26 @@ using TMPro;
 //    「クレジット」（CreditsOverlayView。使っているフォント・アイコン・ライブラリとライセンス。パッドの Y・キーボードの C でも開く。ボタンは実行時に「棋譜」のボタンを写して作る）
 //  ・操作：マウス、またはキーボード・パッド（十字キー・← → ↑ ↓ で選ぶ・Enter / Space / A で決定）。一番下のカードから ↓ で下のボタンへ移る。前回選んだモードにカーソルを合わせて開く
 //  ・展示の「討伐任務だけ」（ExhibitionConfig.raidOnly）：討伐任務のカードだけを出し、すぐに遊ぶ・通常対局・棋譜の再生は隠す
-// 画面の部品（ロゴ・火の粉・モードのカード・ボタン）はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ（火の粉・ロゴの光は置かなくてもよい）。
-// モードの説明の行は、戦闘型（BattleRulesets）・ボス（BossDefs）の定義から作る（ボスや戦闘型を足すと自動で変わる）。
-// 選んでいるモードの説明は detail に出す（カードの中に行を置いたときはカードにも入れる）
+// 画面の部品（ロゴ・モードのカード・ボタン）はシーンのヒエラルキーに置いてあり、このクラスは参照して動かすだけ。背景とロゴの動きは TitleMotion。
+// 画面の文字はできるだけ少なくする（モードの説明の文は出さない。遊び方は「ルール」で読める）
 public class TitleView : MonoBehaviour
 {
     public const string SceneName = SceneNames.Title;
 
     const float FocusSlide = -36f; // 選んでいるカードを左へ少し出す
+    const float OnlyCardY = -170f; // カードが 1 枚だけのときの高さ（ロゴの右端に重ならない高さ）
 
     [Header("References（シーンに置いた部品）")]
     [SerializeField] private CanvasGroup group;        // 開く演出（フェードイン）
-    [SerializeField] private RectTransform logo;       // ロゴ（開く演出で少し大きいところから落ち着く）
-    [SerializeField] private Image logoGlow;
-    [SerializeField] private RectTransform embers;     // 火の粉（子の Image を立ちのぼらせる）
     [SerializeField] private TitleModeCard[] cards;    // モードのカード（上（左）から順に）
-    [SerializeField] private TextMeshProUGUI detail;   // 選んでいるモードの説明の行
     [SerializeField] private Button rulesButton;
     [SerializeField] private Button kifuButton;
     [SerializeField] private TextMeshProUGUI message;  // 棋譜の再生の結果など
     [SerializeField] private RulesOverlayView rules;
 
-    class Ember
-    {
-        public RectTransform Rect;
-        public Image Image;
-        public float BaseX, Speed, Phase, Peak, Y;
-    }
-
     // 前回選んだモード（この起動の間だけ覚える。Prototype の showTitle の prev）
     public static string LastMode { get; set; } = "versus";
 
-    readonly List<Ember> emberList = new List<Ember>();
     readonly List<Vector2> cardHome = new List<Vector2>();
     readonly List<float> cardSlide = new List<float>();
     int focus;     // 0〜：カード（とクイックスタート）。FocusCount〜：下のボタン（footer）
@@ -87,7 +75,6 @@ public class TitleView : MonoBehaviour
             TitleModeCard card = cards[i];
             cardHome.Add(card.Rect.anchoredPosition);
             cardSlide.Add(0f);
-            card.SetLines(ModeLines(card.ModeId));
             card.Button.onClick.AddListener(() => Choose(index));
             card.Entered = () =>
             {
@@ -99,7 +86,6 @@ public class TitleView : MonoBehaviour
         if (rulesButton != null) rulesButton.onClick.AddListener(OpenRules);
         if (kifuButton != null) kifuButton.onClick.AddListener(ReplayKifu);
         if (message != null) message.text = KifuSession.LastReplayResult ?? "";
-        CollectEmbers();
         if (!ExhibitionConfig.RaidOnly) BuildQuickStart();
         BuildCredits();
         CollectFooter();
@@ -107,24 +93,6 @@ public class TitleView : MonoBehaviour
         focus = HasQuick ? QuickIndex : Mathf.Max(0, System.Array.FindIndex(cards, c => c.ModeId == LastMode));
         if (group != null) group.alpha = 0f;
         Refresh();
-    }
-
-    // 火の粉：embers の子の Image。置いた位置から上へ流れ、上の端で下へ戻る（速さ・揺れは子の順番ごとに決まった乱数）
-    void CollectEmbers()
-    {
-        if (embers == null) return;
-        for (int i = 0; i < embers.childCount; i++)
-        {
-            Image img = embers.GetChild(i).GetComponent<Image>();
-            if (img == null) continue;
-            int seed = i;
-            float R(int k) => Mathf.Abs(Mathf.Sin(seed * 12.9898f + k * 78.233f) * 43758.5453f) % 1f;
-            emberList.Add(new Ember
-            {
-                Rect = img.rectTransform, Image = img, BaseX = img.rectTransform.anchoredPosition.x, Y = img.rectTransform.anchoredPosition.y,
-                Speed = 22f + R(2) * 54f, Phase = R(3) * Mathf.PI * 2f, Peak = 0.25f + R(4) * 0.5f,
-            });
-        }
     }
 
     // 展示の「討伐任務だけ」：討伐任務のカードだけを残し、ほかのカードは隠す（討伐任務のカードがシーンになければ何もしない）
@@ -137,53 +105,8 @@ public class TitleView : MonoBehaviour
             if (c != null && c != raid) c.gameObject.SetActive(false);
         }
         cards = new[] { raid };
+        raid.Rect.anchoredPosition = new Vector2(raid.Rect.anchoredPosition.x, OnlyCardY);
     }
-
-    // タイトル画面のモードの説明の行（戦闘型・ボスの定義から作る。Prototype の titleModes）
-    public static string[] ModeLines(string modeId)
-    {
-        if (modeId == "raid" && ExhibitionConfig.RaidOnly)
-        {
-            List<string> names = new List<string>();
-            foreach (ExhibitionRaidBoss b in ExhibitionConfig.Current.RaidBosses) names.Add(b.Def.Name);
-            return new[]
-            {
-                $"・ボス：{string.Join("・", names)}",
-                "・ボスを選ぶと、編成はおまかせですぐバトル！",
-                "・王将を動かして駒と魔法で戦い、ボスの HP を削り切れ",
-            };
-        }
-        if (modeId == "raid")
-        {
-            List<string> bosses = new List<string>();
-            List<string> raidRulesets = new List<string>();
-            foreach (BossDef b in BossDefs.All)
-            {
-                if (b == null || !b.Implemented) continue;
-                bosses.Add(b.Name);
-                BattleRuleset r = BattleRulesets.ById(b.RulesetId);
-                string label = r != null ? RulesetLabel(r) : b.RulesetId;
-                if (!raidRulesets.Contains(label)) raidRulesets.Add(label);
-            }
-            return new[]
-            {
-                $"・ボス：{string.Join("・", bosses)}",
-                $"・戦闘型：{string.Join("・", raidRulesets)}",
-                "・駒の編成・錬成駒・魔法で HP を削り切れ（棋士は王将と魔法だけで詰ませろ）",
-            };
-        }
-        List<string> rulesets = new List<string>();
-        foreach (BattleRuleset r in BattleRulesets.All) rulesets.Add(RulesetLabel(r));
-        return new[]
-        {
-            "・2人で対戦（1 台の画面で）／ CPU と対戦",
-            $"・戦闘型：{string.Join("・", rulesets)}",
-            "・魔法スキル・必殺技・駒の錬成で戦う",
-        };
-    }
-
-    // 戦闘型の名前（手番制かリアルタイムか）
-    static string RulesetLabel(BattleRuleset r) => $"{r.Name}（{(r.Realtime ? "リアルタイム" : "手番制")}）";
 
     // ------------------------------------------------------------
     //  毎フレーム
@@ -256,31 +179,10 @@ public class TitleView : MonoBehaviour
 
     Transform UpperTransform(int index) => index < cards.Length ? cards[index].Rect : quickButton.transform;
 
-    // 火の粉・ロゴの光・選んでいるカードの光・開く演出
+    // 開く演出と、選んでいるカードの動き
     void Animate(float dt)
     {
         if (group != null && group.alpha < 1f) group.alpha = Mathf.MoveTowards(group.alpha, 1f, dt * 4f);
-        if (logo != null)
-        {
-            // ロゴが少し大きいところから落ち着く
-            float t = Mathf.Clamp01(time / 0.55f);
-            float s = 1f + 0.5f * (1f - t) * (1f - t);
-            logo.localScale = new Vector3(s, s, 1f);
-        }
-        if (logoGlow != null) logoGlow.color = RuntimeUi.WithAlpha(RuntimeUi.Hex(0xff6f00), 0.26f + 0.1f * Mathf.Sin(time * 2f));
-
-        float h = 1080f;
-        foreach (Ember e in emberList)
-        {
-            e.Y += e.Speed * dt;
-            if (e.Y > h * 0.5f + 20f) e.Y -= h + 40f;
-            e.Rect.anchoredPosition = new Vector2(e.BaseX + Mathf.Sin(time * 0.8f + e.Phase) * 26f, e.Y);
-            float fade = Mathf.Clamp01((h * 0.5f - e.Y) / 180f); // 上の端へ近づくと消えていく
-            Color c = e.Image.color;
-            c.a = e.Peak * (0.55f + 0.45f * Mathf.Sin(time * 3f + e.Phase)) * fade;
-            e.Image.color = c;
-        }
-
         for (int i = 0; i < cards.Length; i++)
         {
             TitleModeCard card = cards[i];
@@ -294,14 +196,13 @@ public class TitleView : MonoBehaviour
             if (on && chosenTime >= 0f) target += 0.07f * Mathf.Clamp01(1f - (time - chosenTime) / 0.25f);
             float scale = Mathf.MoveTowards(card.Rect.localScale.x, target, dt * 0.6f);
             card.Rect.localScale = new Vector3(scale, scale, 1f);
+            card.Animate(time, on);
         }
     }
 
     void Refresh()
     {
         for (int i = 0; i < cards.Length; i++) cards[i].SetFocused(i == focus);
-        if (detail != null && focus < cards.Length) detail.text = string.Join("\n", ModeLines(cards[focus].ModeId));
-        if (detail != null && HasQuick && focus == QuickIndex) detail.text = string.Join("\n", QuickLines());
         if (HasQuick) RuntimeUi.PaintChoice(quickButton, focus == QuickIndex, focus == QuickIndex);
         for (int i = 0; i < footerLooks.Count; i++) PaintFooter(footerLooks[i], i == FooterFocus);
         RuntimeUi.ClearUiSelection();
@@ -374,19 +275,6 @@ public class TitleView : MonoBehaviour
         LoadoutPreset preset = config.DefaultPreset;
         CpuOpponentDef opponent = config.DefaultOpponent;
         return $"おすすめ編成{(preset != null ? $"「{preset.Label}」" : "")}で {(opponent != null ? opponent.Label : "CPU")} とすぐ対局";
-    }
-
-    static string[] QuickLines()
-    {
-        ExhibitionConfig config = ExhibitionConfig.Current;
-        LoadoutPreset preset = config.DefaultPreset;
-        CpuOpponentDef opponent = config.DefaultOpponent;
-        return new[]
-        {
-            $"・相手：{(opponent != null ? opponent.Label : "CPU")}（{(opponent != null ? opponent.Ruleset.Name : BattleRulesets.Honshogi.Name)}）",
-            $"・あなたの魔法：{(preset != null ? preset.Describe() : "おまかせ")}",
-            "・編成を選ばずにすぐ始められます（はじめての方におすすめ）",
-        };
     }
 
     // ------------------------------------------------------------

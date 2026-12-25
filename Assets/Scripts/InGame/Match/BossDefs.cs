@@ -158,7 +158,7 @@ public class BossAttackDef
 {
     public string Id;
     public string Name;
-    public string Summary;        // ボスのパネルの攻撃の一覧に出す短い説明
+    public string Summary;        // 短い説明（今は画面に出していない）
     public string Description;
     public float TelegraphSec;    // 予告の秒数（範囲は予告を始めた時点で確定し、そのあと基本は動かない。0 なら予告なしですぐ始める：守備）
     public float OldTelegraphSec; // 棋譜の版 10 までの予告の秒数（0 なら TelegraphSec と同じ）
@@ -246,7 +246,7 @@ public static class BossAttacks
     // 予告が終わると照準のマス 1 つを射抜く。追っていた駒が途中で消えたら、残っている駒からまた選ぶ（対局の乱数）
     public static readonly BossAttackDef Bow = new BossAttackDef
     {
-        Id = "bow", Name = "弓", Summary = "駒を追う照準1マスを射る（着弾の直前に固まる）",
+        Id = "bow", Name = "弓", Summary = "駒を狙い撃つ（直前に照準が止まる）",
         Description = "プレイヤーの駒を1枚選んで照準で追い、予告が終わると照準のマス1つを射抜く。照準は着弾の少し前に赤く固まる（そこから逃げれば当たらない）。",
         TelegraphSec = 5f, Retarget = true, LockSecBefore = 2f, Color = 0xffca28,
     };
@@ -646,7 +646,7 @@ public static class BossDefs
     public static readonly BossDef Kishi = new BossDef
     {
         Id = "kishi", Name = "棋士", Title = "盤上の求道者",
-        Description = "魔法も錬成も使わず、ただ将棋だけを究めた棋士。本将棋の陣で、ふつうの将棋を指してくる。こちらは王将 1 枚と魔法スキルだけ。魔法を使いこなして、棋士の王将を詰ませ（取れ）。",
+        Description = "魔法も錬成も使わず、ただ将棋だけを究めた棋士。本将棋の陣で、ふつうの将棋を指してくる。こちらは王将 1 枚と魔法スキルだけ。魔法を使いこなして、棋士の王将を討ち取れ。",
         RulesetId = "honshogi",
         IsShogiBoss = true,
         W = 0, H = 0, Hp = 0,
@@ -909,13 +909,13 @@ public static class BossDefs
         return string.Join("・", names);
     }
 
-    // 難易度を選ぶ画面に出す説明（盤上のボス。棋士戦は KishiLevels.Lines）
+    // 難易度ごとの違い。ルール説明に出す（盤上のボス。棋士戦は KishiLevels.Lines）
     public static string[] LevelLines(BossDef def, int level)
     {
         if (def == null) return new string[0];
         if (def.IsShogiBoss) return KishiLevels.Lines(level);
         BossDef d = OfLevel(def, level);
-        List<string> lines = new List<string> { $"HP {d.Hp}", $"攻撃の間隔 {d.CooldownSec:0.#} 秒" + (d.TelegraphRate != 1f ? $"・予告の長さ {d.TelegraphRate * 100f:0}%" : "") };
+        List<string> lines = new List<string> { $"HP {d.Hp}", $"攻撃の間隔 {d.CooldownSec:0.#} 秒" + (d.TelegraphRate >= 1f ? "" : d.TelegraphRate < 0.5f ? "・予告がとても短い" : "・予告が短い") };
         if (d.BreathSec > 0f) lines.Add($"炎の息 {d.BreathSec:0.#} 秒（吐き終わると {d.BreathSec:0.#} 秒間、炎上マス）");
         return lines.ToArray();
     }

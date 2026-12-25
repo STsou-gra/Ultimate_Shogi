@@ -361,7 +361,7 @@ public static class KishiLevels
         }
     }
 
-    // 難易度を選ぶ画面の説明（1 行ずつ）
+    // 難易度ごとの違い（1 行ずつ。ルール説明に使う）
     public static string[] Lines(int level)
     {
         switch (Clamp(level))
@@ -371,7 +371,7 @@ public static class KishiLevels
             case ExHard:
                 return new[] { "棋士の考えは最大", "手番のエナジーは +1 だけ", "5 ターンごとに棋士が援軍の駒を打つ" };
             default:
-                return new[] { "棋士はこちらの魔法を知らない", "手番のエナジーは +3", "錬成も使える（設定による）" };
+                return new[] { "棋士はこちらの魔法を知らない", "手番のエナジーは +3", "錬成も使える" };
         }
     }
 }

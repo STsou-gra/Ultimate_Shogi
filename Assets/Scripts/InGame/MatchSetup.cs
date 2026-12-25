@@ -219,7 +219,7 @@ public static class CpuLevels
     {
         switch (level)
         {
-            case 0: return "合法手からでたらめに選ぶ（動作確認用）";
+            case 0: return "気まぐれに指す";
             case 2: return "相手の応手まで読んで選ぶ（少し考える時間が長い）";
             default: return "1 手先を全部試して、いちばん良い手を選ぶ";
         }

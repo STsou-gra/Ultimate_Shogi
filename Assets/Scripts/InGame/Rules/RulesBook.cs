@@ -139,14 +139,25 @@ public static class RulesBook
         bool forge = here && src.ForgeRecipes != null && src.ForgeRecipes.Count > 0;
         string forgeRule = forge ? "取った駒は持ち駒にならない（エナジーにはなる）が、錬成した駒は盤に置ける（置くと手番を使う）。戦う手段は王将の移動・魔法スキル・錬成。"
             : (here ? "錬成はできず、" : "錬成できるのは NORMAL だけで、") + "取った駒は持ち駒にならない（エナジーにはなる）。戦う手段は王将の移動と魔法スキル。";
-        p.Text($"{Clean(def.Description)}", 1, src.Boss == def ? "この対局" : null)
-         .Text("本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成・必殺技は使わない。取った駒は持ち駒にして打つ）。", 2)
+        p.Text("本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成・必殺技は使わない。取った駒は持ち駒にして打つ）。", 1, here ? "この対局" : null)
          .Text("プレイヤー（先手）の駒は王将 1 枚（5九）だけ。" + forgeRule, 2)
          .Text($"エナジー：先手の手番の始めに +{m.TurnEnergy(PlayerType.Player1)}。駒を取ると、駒の種類に応じて増える（{m.CaptureEnergyText(PlayerType.Player1)}）。超常魔法は最初から解放済み。", 2)
          .Text($"魔法「盾」：王将の盾が割られたら、そのあと {m.KingShieldCooldown} ターンは張り直せない。", 2)
          .Text("棋士は第 1 ターンから敵陣に持ち駒を打てる（打ち込みの禁止がない）。", 2)
          .Text("勝ち：棋士の王将を詰ませる・取る。負け：王将が詰む・取られる。千日手は引き分け。王手の放置もでき、放置した王将は取られる。", 2)
          .Text("魔法スキルのチュートリアルを兼ねる：対局の始めに魔法の使い方の説明が出て、王手をかけられたときなどにヒントが出る。", 2);
+    }
+
+    // ボスの攻撃の名前（説明は出さない）
+    static string AttackNames(BossDef def)
+    {
+        List<string> names = new List<string>();
+        foreach (BossAttackEntry entry in def.Attacks)
+        {
+            BossAttackDef a = BossAttacks.ById(entry.Id);
+            if (a != null) names.Add(def.TextOf(a.Name));
+        }
+        return string.Join("・", names);
     }
 
     // 難易度ごとの違い（名前の変わるボスは名前も。要塞は最上階のボスの名前も）
@@ -165,31 +176,12 @@ public static class RulesBook
     // アドベンチャー形式のボス（要塞。BossDefs.Yousai・Match/FortressEngine.cs）の節
     static void FortressSection(RulesPage p, BossDef def, RulesSources src)
     {
-        p.Text($"{Clean(def.Description)}", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null);
+        p.Text($"王将 1 枚（5九）で始まり、5 つの階層を進む。最上階のボスを倒せば討伐成功。王将の HP は {def.KingMaxHits}。", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null);
         LevelSection(p, def);
-        p.Text($"初期配置はなく、王将 1 枚（5九）で始まる。錬成駒は {def.ForgeSlots} 種まで選べ、歩・狙撃手はいつも錬成できる。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
+        p.Text($"錬成駒は {def.ForgeSlots} 種まで選べ、歩・狙撃手はいつも錬成できる。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
          .Text("階層にないマスは奈落（入れない・置けない・ワープできない）。目標を果たして王将が出口に入ると次の階層へ。そのとき王将以外の駒は持ち駒に戻り、王将は 5九 から。", 2)
          .Text("持ち駒（倒した番兵の歩など）は錬成メニューから無料で置ける（どの階層でも）。錬成は第 3 階層から、魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて使える。", 2)
-         .Text($"番兵：3 秒ごとに十字の方向へ 1 マス動き、隣のプレイヤーの駒を襲う（王将は HP -1）。一撃で倒せる。王将の HP は {def.KingMaxHits}。", 2);
-        for (int f = 1; f < FortressRules.BossFloor; f++)
-        {
-            string text;
-            switch (f)
-            {
-                case 1: text = $"4〜6筋の縦 9 マスの回廊。番兵が合わせて {FortressRules.Floor1Kills} 体（盤上は {FortressRules.Floor1MaxAlive} 体まで。倒すたびにランダムのマスに現れる）。倒すと歩が持ち駒に入る。{FortressRules.Floor1Kills} 体倒すと一段の 3 マスが出口になる。"; break;
-                case 2: text = "回廊の左右に道（8筋・2筋の六段〜四段）があり、上（8四・2四）がスイッチ。道は回廊とつながっていないので、持ち駒の歩を道に置いて進ませる。2 つとも押すと出口が開く。"; break;
-                case 3: text = "2二・8二に動かない番兵、2八・8八に空きマス。錬成が使える：狙撃手を錬成して置き、2 体とも狙撃すると出口が開く。"; break;
-                default: text = "4七〜6九の 3×3 と 4一〜6一。4八〜6八の門の番兵は 3 体同時に倒さないと、すぐ現れ直す。魔法の剣でまとめて斬り、開いた門の先の 5一 へワープで飛ぶ。"; break;
-            }
-            p.Text($"{FortressRules.FloorTitle(f, def)}：{text}", 2);
-        }
-        p.Text($"{FortressRules.FloorTitle(FortressRules.BossFloor, def)}：9×9 の盤で{def.PieceName}（{def.W}×{def.H} マス・HP {def.Hp}）と戦う。すべての力が使える。{def.PieceName}を倒せば討伐成功。", 2);
-        foreach (BossAttackEntry entry in def.Attacks)
-        {
-            BossAttackDef a = BossAttacks.ById(entry.Id);
-            if (a == null) continue;
-            p.Text($"{a.Name}（重み {entry.Weight}）：{Clean(a.Description)}（NORMAL の予告 {a.TelegraphSec:0.#} 秒）", 3);
-        }
+         .Text($"{def.PieceName}の攻撃：{AttackNames(def)}", 2);
         SkySection(p, BossDefs.YousaiHard);
         MoonSection(p, BossDefs.YousaiExHard);
     }
@@ -197,56 +189,20 @@ public static class RulesBook
     // 天空要塞（要塞の HARD。Match/SkyFortressEngine.cs）：階層の中身がほかの要塞と違う
     static void SkySection(RulesPage p, BossDef def)
     {
-        string Shot(float interval, float sec, float locked) => $"{interval:0} 秒休み、{sec:0} 秒かけて駒を狙い撃つ（当たる {locked:0} 秒前に照準が止まる）";
-        p.Text($"{def.NameWithLevel(def.Level)}だけの決まり（上の階層の説明は {def.Name}には当てはまらない）", 1)
+        p.Text($"{def.NameWithLevel(def.Level)}だけの決まり", 1)
          .Text("魔法と錬成は第 1 階層からすべて使える。編成には「翼」か「ワープ」のどちらかが必要（第 1 階層を抜けるのに使う）。空の敵には「翼」「弓矢」が役に立つ。", 2)
-         .Text("床の外は空：翼状態の駒と鳥だけが入れる。駒・壁・落とし穴は置けない。どの階層も、目標を果たすと一番上の 5一 が出口になる。", 2)
-         .Text($"{SkyRules.FloorTitle(1, def)}：床は中央の 3×3 だけで、王将はその真ん中から始まる。翼の天使駒が {SkyRules.Floor1Angels} 体、1 体ずつ間をあけて沸き、王将へ近づいて弓矢を放つ。{Shot(SkyRules.ShotIntervalSec, SkyRules.ShotSec, SkyRules.ShotLockSec)}。全滅させると一段（1一〜9一）が床になり、ワープか翼で渡る。", 2)
-         .Text($"{SkyRules.FloorTitle(2, def)}：床は「田」の字。4 つの空の真ん中の 1 マスの床に狙撃手の天使駒が 1 体ずつ（{Shot(SkyRules.ShotIntervalSec, SkyRules.ShotSec, SkyRules.ShotLockSec)}）。同時に、剣で斬る戦士の天使駒が {SkyRules.Floor2Warriors} 体沸いて、床を歩いてくる。", 2)
-         .Text($"{SkyRules.FloorTitle(3, def)}：床は「工」の字。翼の飛車と角行の天使駒が {SkyRules.HishaCells.Length} 体ずつ、光る線の上を飛んでくる。全滅させると、空の中から巨天使（3×3・HP {BossDefs.SkyGiant.Hp}）が沸いてくる。", 2)
-         .Text($"{SkyRules.FloorTitle(4, def)}：両端の筋（9筋・1筋の二段〜八段）が空。番人（1 マス・HP {BossDefs.SkySentinel.Hp}）が待ち構えている。", 2)
-         .Text($"{SkyRules.FloorTitle(FortressRules.BossFloor, def)}：9×9 の盤で{def.PieceName}（{def.W}×{def.H} マス・HP {def.Hp}）と戦う。", 2)
-         .Text($"巨天使・番人・{def.PieceName}は、攻撃のあと {SkyRules.BossIntervalSec:0} 秒休み、{SkyRules.AttackSec:0} 秒の予告のあとに攻撃する（弓矢だけは {SkyRules.BowSec:0} 秒で、当たる {SkyRules.BowLockSec:0} 秒前に照準が止まる）。", 2);
-        List<string> shown = new List<string>();
-        foreach (BossDef d in new[] { BossDefs.SkyGiant, BossDefs.SkySentinel, def })
-        {
-            foreach (BossAttackEntry entry in d.Attacks)
-            {
-                BossAttackDef a = BossAttacks.ById(entry.Id);
-                if (a == null || shown.Contains(a.Id)) continue;
-                shown.Add(a.Id);
-                List<string> users = new List<string>();
-                foreach (BossDef u in new[] { BossDefs.SkyGiant, BossDefs.SkySentinel, def }) if (System.Array.Exists(u.Attacks, e => e.Id == a.Id)) users.Add(u.PieceName);
-                p.Text($"{a.Name}（{string.Join("・", users)}）：{Clean(a.Description)}", 3);
-            }
-        }
+         .Text("床の外は空：翼状態の駒と鳥だけが入れる。駒・壁・落とし穴は置けない。どの階層も、目標を果たすと一番上の 5一 が出口になる。", 2);
+        foreach (BossDef d in new[] { BossDefs.SkyGiant, BossDefs.SkySentinel, def }) p.Text($"{d.PieceName}の攻撃：{AttackNames(d)}", 2);
     }
 
     // 月面要塞（要塞の EX-HARD。Match/MoonFortressEngine.cs）：階層の中身がほかの要塞と違う
     static void MoonSection(RulesPage p, BossDef def)
     {
-        p.Text($"{def.NameWithLevel(def.Level)}だけの決まり（上の階層の説明は {def.Name}には当てはまらない）", 1)
+        p.Text($"{def.NameWithLevel(def.Level)}だけの決まり", 1)
          .Text("魔法と錬成は第 1 階層からすべて使える（必須の魔法もない）。どの階層も 9×9 の盤で戦う。", 2)
-         .Text($"ビット：第 1 階層は 4 体、階層が進むごとに 1 体ずつ減る（第 4 階層は 1 体）。盤の外にいて攻撃できない。{MoonRules.BitIntervalSec:0} 秒ごとに錬成した駒（いなければ王将）を狙い撃つ。" +
-               $"照準は当たる {MoonRules.BitLockSec:0} 秒前に止まるので、赤く固まってから離れればよい。出口が開くと止まる。", 2)
          .Text("回復アイテム：第 1〜4 階層の出口の右のマス。王将が取ると HP が全回復し、超常魔法をもう一度使える。", 2)
-         .Text($"{MoonRules.FloorTitle(1, def)}：巨人型の守護プログラム（3×3・HP 3）が縦に動いて踏みつけ、ときどき 3×3 のボムを投げる。盤上は {MoonRules.Floor1MaxAlive} 体までで、倒すたびに上から補充される。{MoonRules.Floor1Kills} 体倒すと 5一 が出口になる。", 2)
-         .Text($"{MoonRules.FloorTitle(2, def)}：中央の動力源（3×3・HP {BossDefs.MoonCore.Hp}）を壊すまで、剣・狙撃手・盾・槍の守護プログラムが沸き続ける（盤上は {MoonRules.SpawnMax} 体まで）。壊すと残骸が残り、守護プログラムは止まる（倒さなくてよい）。", 2)
-         .Text($"{MoonRules.FloorTitle(3, def)}：3×3 の床が、中央の守護プログラム（3×3・HP {BossDefs.MoonGuardian.Hp}）のまわりを回り続ける。床の外は空洞で、入れない。細長いレーザーと突進で攻撃してくる。" +
-               $"隕石は、範囲に床が入っていなければ {RaidRules.SkyfallDamageRate} 倍のダメージを与える。倒すと中央に床が現れ、その真ん中が出口になる。", 2)
-         .Text($"{MoonRules.FloorTitle(4, def)}：中央から始まる。盤の端の竜王型 4 体と、四隅の竜馬型 4 体（どれも一撃で倒せる）をすべて倒すと、番人（1 マス・HP {BossDefs.MoonSentinel.Hp}）が現れる。番人を倒すと 5一 が出口になる。", 2);
-        foreach (BossAttackEntry entry in BossDefs.MoonSentinel.Attacks)
-        {
-            BossAttackDef a = BossAttacks.ById(entry.Id);
-            if (a != null) p.Text($"番人の{a.Name}：{Clean(a.Description)}", 3);
-        }
-        p.Text($"氷漬けのマスは {MoonRules.IceSec:0} 秒で溶ける（それまで入れない。中にいた駒も動けない）。電流のマスは {MoonRules.ShockSec:0} 秒残り、触れた駒は {MoonRules.ParalyzeSec:0} 秒しびれて動けない（電流が消えても、しびれは残る）。", 3)
-         .Text($"{MoonRules.FloorTitle(FortressRules.BossFloor, def)}：{def.PieceName}（HP {def.Hp}）は、大魔王の攻撃に加えて次の行動をする。", 2);
-        foreach (BossAttackEntry entry in def.Attacks)
-        {
-            BossAttackDef a = BossAttacks.ById(entry.Id);
-            if (a != null && a.IsMoon) p.Text($"{a.Name}：{Clean(a.Description)}", 3);
-        }
+         .Text($"番人の攻撃：{AttackNames(BossDefs.MoonSentinel)}", 2)
+         .Text($"{def.PieceName}の攻撃：{AttackNames(def)}", 2);
     }
 
     // ------------------------------------------------------------
@@ -316,10 +272,9 @@ public static class RulesBook
                 FortressSection(p, def, src);
                 continue;
             }
-            p.Text($"{Clean(def.Description)}", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null)
-             .Text((def.HasLevels ? $"{def.W}×{def.H} マス。見た目と、行動が終わってから次の攻撃を予告するまでの間隔・予告の長さなどは難易度で変わる（下の予告の秒数は NORMAL のもの）。" : $"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。") +
+            p.Text((def.HasLevels ? $"{def.W}×{def.H} マス。見た目と、行動が終わってから次の攻撃を予告するまでの間隔・予告の長さなどは難易度で変わる。" : $"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。") +
                    (def.KingOnlyStart ? "初期配置はなく、王将 1 枚（5九）で始まり、対局中に錬成した駒を自分で置く。" : $"チームコストの上限 {def.CostLimit}・") +
-                   $"錬成駒 {def.ForgeSlots} 種まで。王将の HP は {def.KingMaxHits}。");
+                   $"錬成駒 {def.ForgeSlots} 種まで。王将の HP は {def.KingMaxHits}。", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null);
             LevelSection(p, def);
             if (def.HasSky)
             {
@@ -328,19 +283,7 @@ public static class RulesBook
                  .Text($"空は炎上しない（炎の息・隕石で炎上するのは地上のマスだけ）。隕石は、範囲に地上のマスが 1 つでもあればふつうに激突する。" +
                        $"範囲がすべて空なら激突せずに落ちていき、駒は消えず、飛んでいるボスに当たると {RaidRules.BossDamage(def, BossHit.OfMeteor(true))} ダメージ（{RaidRules.SkyfallDamageRate} 倍）を与えて {RaidRules.SkyfallStunSec:0} 秒間気絶させる（予告・攻撃の途中なら取り消し）。", 2);
             }
-            foreach (BossAttackEntry entry in def.Attacks)
-            {
-                BossAttackDef a = BossAttacks.ById(entry.Id);
-                if (a == null) continue;
-                string tail = a.Invulnerable ? $"予告なしですぐ構える。{a.DurationSec:0} 秒間、青いバリアが出て「防いだ！」になる。攻撃した駒は跳ね返る"
-                    : a.IsBreath ? $"予告 {a.TelegraphSec:0} 秒 → 難易度ごとの秒数だけ吐き続ける。同じ駒には {BossAttacks.BreathHitSec:0} 秒に 1 回当たる → 範囲が吐いた秒数だけ炎上マスになる"
-                    : a.IsLasting ? $"予告 {a.TelegraphSec:0} 秒（範囲は出ず、ボスが赤く光る）→ {a.DurationSec:0} 秒間、{a.StepSec:0} 秒ごとに 1 マス動く（次の行き先を出す）→ {a.RestSec:0} 秒休む"
-                    : a.Retarget ? $"予告 {a.TelegraphSec:0} 秒。照準は黄色の間は駒を追い、着弾の {a.LockSecBefore:0} 秒前に赤く固まる。追っていた駒が消えたら選び直す"
-                    : a.Harmless ? $"予告 {a.TelegraphSec:0} 秒（青く光る。駒には当たらない）"
-                    : $"予告 {a.TelegraphSec:0} 秒";
-                string note = entry.NoRepeat ? "。2 回続けては使わない" : entry.NeedsPrey ? "。届くところに駒がいるときだけ使う" : "";
-                p.Text($"{a.Name}（重み {entry.Weight}{note}）：{Clean(a.Description)}（{tail}）", 2);
-            }
+            p.Text($"攻撃：{AttackNames(def)}", 2);
             if (def.HasFixedFacing) p.Text("動かず、向きはいつもプレイヤー側（王将が横にいても向きを変えない）。", 2);
             if (def.Enemies != null && def.Enemies.Length > 0)
             {
@@ -352,21 +295,9 @@ public static class RulesBook
                     if (n > 0) army.Add($"{PieceNames.Full(t)} {n}");
                 }
                 p.Text($"陣（対局の始めに並ぶボスの席の駒）… {string.Join("・", army)}。ボスの攻撃はボスの席の駒に当たらない。", 2);
-                if (System.Array.Exists(def.Enemies, e => e.Type == PieceType.GunFu) || System.Array.Exists(def.Attacks, e => e.Id == BossAttacks.Deploy.Id))
-                {
-                    p.Text($"軍歩兵：{MinionRules.StepSec:0} 秒ごとに前（プレイヤー側）へ 1 マス進む（{MinionRules.WarnSec:0} 秒前から次のマスの矢印が出る）。前のマスの駒は攻撃を受け（ボスの攻撃と同じ扱い）、" +
-                           "消えたら進む。ボスの席の駒・ボス・破壊マス・壁に塞がれたら進まず、いちばん手前の段で止まる。成らない。", 2);
-                }
-                if (System.Array.Exists(def.Enemies, e => e.Type == PieceType.GunJu))
-                {
-                    p.Text($"軍銃兵：動かない。{MinionRules.GunnerIntervalSec:0} 秒ごとに、プレイヤーの駒を 1 枚選んで照準で追い（撃つ {MinionRules.GunnerLockSecBefore:0} 秒前に赤く固まる）、" +
-                           "照準のマスを撃つ（ボスの攻撃と同じ扱い。防壁や駒にさえぎられない）。1 回当てれば倒せる。", 2);
-                }
                 if (System.Array.Exists(def.Enemies, e => e.Type == PieceType.Bouheki))
                 {
-                    p.Text($"防壁：動かない障害物で HP {WallRules.MaxHp}（数字で表示）。何で攻撃しても {WallRules.DamagePerHit} 減り、0 で崩れる。入ろうとした駒は跳ね返り" +
-                           "（移動回数・移動のエナジーは数える）、走り駒は止まる。", 2)
-                     .Text("防壁が残っている間、同じ筋で防壁より奥にいる兵は、移動・跳躍の着地・狙撃・魔法・爆発・光線・押し出しのどれも受けない。その筋の防壁を崩せば攻撃できる。", 2);
+                    p.Text($"防壁：HP {WallRules.MaxHp}。残っている間、同じ筋で奥にいる兵には攻撃が届かない。", 2);
                 }
                 p.Text("兵・防壁は取る・狙撃・魔法・爆発で倒せる（持ち駒にはならないが、エナジーになる）。", 2);
             }
@@ -374,16 +305,7 @@ public static class RulesBook
             {
                 List<string> need = new List<string>();
                 foreach (PieceType t in def.ClearRequireNoMinions) need.Add(PieceNames.Full(t));
-                p.Text($"勝ち：HP 0 に加えて、{string.Join("・", need)}を盤上から全滅させる（防壁は残っていてよい）。{def.Name}を倒すと攻撃は止まるが、残った兵は動き・撃ち続ける。", 2);
-            }
-            if (System.Array.Exists(def.Attacks, e => e.Id == BossAttacks.Summon.Id))
-            {
-                p.Text($"小赤鬼：{MinionRules.StepSec:0} 秒ごとに周り 8 マスのどれかへ 1 マス動く（{MinionRules.WarnSec:0} 秒前から行き先の矢印が出る）。隣にプレイヤーの駒がいれば襲い（ボスの攻撃と同じ扱い）、" +
-                       $"いなければ王将へ近づく。普通の駒と同じように取れる（持ち駒にはならない）。盤上は {BossAttacks.SummonMax} 体まで。", 2);
-            }
-            if (System.Array.Exists(def.Attacks, e => e.Id == BossAttacks.Rampage.Id))
-            {
-                p.Text("暴れ回りで踏まれた駒はボスの攻撃を受ける。残った駒（盾・王将）は押し出される。", 2);
+                p.Text($"勝ち：HP 0 に加えて、{string.Join("・", need)}を盤上から全滅させる（防壁は残っていてよい）。", 2);
             }
         }
 
@@ -398,9 +320,8 @@ public static class RulesBook
          .Text("錬成：Y で王将の上に錬成する駒を選ぶ帯が出る（王将は止まる）。帯はコストの安い順で、開いたときはいちばん安い駒が真ん中。LB で左（安い方）・RB で右（高い方）へ動かし、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。選んでいる駒の説明は右下に出る。", 1)
          .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。盾・剣・翼は決定するとすぐ王将にかかる。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）を、壁・隕石・破壊砲・ブラックホールは使うマスを選んで A で発動。ほかの超常魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
          .Text(Pad ? null : $"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。メニューの中は {SeatKeys.Label(k.Left, 0)}・{SeatKeys.Label(k.Right, 0)} で選び、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で戻る。", 1)
-         .Text("画面の左上にボスのパネル（HP・今の行動と残り秒数・王将の耐久・攻撃の一覧・大将軍は残りの兵の数）。")
-         .Text("画面の左に魔法スキル、右に錬成駒の一覧（編成で選んだもの。アイコンとコスト、コストの安い順）。今使えるものは地が赤、使えないものは黒。右の列の錬成駒の一覧の下に操作方法、その下にプレイヤーのパネル（エナジー・今の状況）。")
-         .Text("棋譜・局面：ボスと編成も記録する。棋譜を再生すると同じ戦いになる（行動ごとに盤面を照らし合わせる）。");
+         .Text("画面の左上にボスのパネル（HP・今の行動と残り秒数・王将の耐久・大将軍は残りの兵の数）。")
+         .Text("画面の左に魔法スキル、右に錬成駒の一覧（編成で選んだもの。アイコンとコスト、コストの安い順）。今使えるものは地が赤、使えないものは黒。右の列の錬成駒の一覧の下に操作方法、その下にプレイヤーのパネル（エナジー・今の状況）。");
         return p;
     }
 
@@ -491,8 +412,7 @@ public static class RulesBook
                 for (int lv = 0; lv < r.CpuIntervalSec.Length; lv++) intervals.Add($"Lv{lv} {r.CpuIntervalSec[lv]:0.0} 秒");
                 p.Text($"CPU と対戦：CPU は一定の間隔ごとに 1 回動く（{string.Join("／", intervals)}）。考えている間も時間は進み、決めた手はそのときの盤面で実行できなければ捨てる。{(Pad ? "あなたはコントローラーで自分の席を操作する" : "あなたはキーボード全体で自分の席を操作する")}（「操作」のページ）。");
             }
-            p.Text("棋譜：行動ごとに、行動した側と時刻（tick）も記録する。再生では同じ時刻に同じ順で行動を入れ、行動ごとに盤面を棋譜と照らし合わせる。")
-             .Text("局面の書き出し・読み込み：対局の時間・駒の連打の間隔・炎上の残り・停止世界の経過も書き出す（読み込めるのは同じ戦闘型の対局だけ）。");
+            p.Text("局面の読み込み：同じ戦闘型の対局でだけ読み込める。");
         }
         return p;
     }
@@ -757,6 +677,35 @@ public static class RulesBook
     public static string MagicDescription(SkillDefinition s)
     {
         return s != null ? Clean(s.description) : "";
+    }
+
+    // 討伐任務での魔法のひとこと説明（対局画面の説明欄と、チュートリアルの一覧）。ここにない魔法は null。
+    // 定義の説明文は通常対局の書き方（かける駒を選ぶ・回数やターンの数）で、討伐任務とは決まりが違うので、ここで書き直す。
+    // shogi：棋士戦（手番制。ボスの HP がないので、ダメージは出さない）
+    public static string RaidMagicText(SkillDefinition s, bool shogi)
+    {
+        if (s == null) return null;
+        int damage = shogi ? 0 : RaidRules.MagicBossDamage(s.Id);
+        string hit = damage > 0 ? $"（ボスに {damage} ダメージ）" : "";
+        switch (s.Id)
+        {
+            case "Shield": return "王将への攻撃を 1 回防ぐ";
+            case "Sword": return "向きを決めて、となりの 3 マスを斬る" + hit;
+            case "Wing": return "王将に翼。炎上・落とし穴や、飛竜戦の空の上も進める";
+            case "Bomb": return "向きを決めて、2 マス先の 3×3 を爆発させる" + hit;
+            case "Warp": return "王将が、自陣か中立の空いたマスへ瞬間移動";
+            case "Wall": return "自陣か中立に壁を建てて、通れなくする";
+            case "Bow": return "前か横の、はなれた敵を射抜く" + hit;
+            case "Meteor": return shogi ? "自陣か中立をねらって、3×3 に隕石を落とす" : "3×3 に隕石を落とし、炎上させる" + hit;
+            case "Cannon": return "縦 3 列を、奥まで消し飛ばす" + hit;
+            case "UndeadParadise": return "倒された味方の駒が、アンデッドになって戦う";
+            case "TimeStop":
+                return shogi ? $"時間を止めて、{MatchConfig.TimeStopMoves} 回まで続けて行動できる"
+                             : $"{BattleRulesets.Kassen.Durations.TimeStopSec:0} 秒間、時間を止めて自分だけ動ける";
+            case "BlackHole": return "5×5 の駒を吸いこむ穴をあける" + (shogi ? "" : "（ボスにもダメージを与え続ける）");
+            case "Invincible": return "王将がしばらく無敵。動ける範囲も 2 倍";
+            default: return null;
+        }
     }
 
     public static string MagicTurnLabel(SkillDefinition s)

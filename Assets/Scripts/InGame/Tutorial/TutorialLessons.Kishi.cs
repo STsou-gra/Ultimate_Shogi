@@ -30,7 +30,7 @@ public partial class TutorialLessons
                 $"・{P("交互に 1 手ずつ")}指します。あわてなくて大丈夫\n" +
                 $"・あなたの武器は{A("魔法")}" + (game.ForgeRecipes.Count > 0 ? $"と{A("錬成駒")}" : "") + "\n" +
                 $"・取った駒は{A("エナジー")}になる（持ち駒にはなりません）\n\n" +
-                $"駒の動き方を知らなくても、動けるマスが光るので大丈夫！")),
+                $"動けるマスは光るよ！")),
             new TutorialStep
             {
                 Text = () => $"{MoveKeys} でカーソルを{A("王将")}に合わせて、{Key(SeatAction.Ok)} で選ぼう。",
@@ -133,7 +133,7 @@ public partial class TutorialLessons
             }));
         c.Scenes.Add(Scene(null, Pages(
             RaidSkillPage("討伐任務で使える通常魔法", "（　）はコスト。ボスによって、使う魔法が変わります。", SkillRank.Normal),
-            RaidSkillPage("必殺魔法と超常魔法", "ここぞという場面で使おう。", SkillRank.Ultimate, SkillRank.Transcendent))));
+            RaidSkillPage("必殺魔法と超常魔法", "形勢をひっくり返す大技！", SkillRank.Ultimate, SkillRank.Transcendent))));
         return c;
     }
 
@@ -176,7 +176,6 @@ public partial class TutorialLessons
             Page("勝ち負けとコツ", () =>
                 $"{A("勝ち")}：棋士の王将を{A("取る")}、または{A("詰ませる")}（どう動いても助からない形にする）\n" +
                 $"{P("負け")}：あなたの王将が取られる、または詰む\n\n" +
-                $"コツは 3 つ。\n" +
                 $"　① 赤い枠（{P("王手")}）が出たら、まず逃げるか、盾で防ぐ\n" +
                 $"　② 剣や破壊砲で駒を減らして、エナジーをかせぐ\n" +
                 $"　③ {TimeStopCostText()} たまったら{A("停止世界")}！　一気に進んで王将を取り、{Key(SeatAction.Release)} で時間を動かす\n\n" +

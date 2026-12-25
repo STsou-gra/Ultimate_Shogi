@@ -67,7 +67,9 @@ public class BossSelectView : MonoBehaviour
         }
         AddRankingButton();
         AddTutorialButton();
-        if (notice != null) notice.text = ExhibitionConfig.RaidOnly ? "ボスを選ぶと、おまかせの編成ですぐバトル！" : "";
+        if (notice != null) notice.text = "";
+        Transform guide = transform.root.Find("Box/Guide"); // シーンの説明の文は出さない
+        if (guide != null) guide.gameObject.SetActive(false);
         BossDef last = BossDefs.ById(MatchSetup.LastBossId); // 難易度違いの定義なら、元のボスのカード
         focus = System.Array.FindIndex(cards, c => c.Selectable && last != null && c.BossId == last.GroupId);
         if (focus < 0) focus = Mathf.Max(0, System.Array.FindIndex(cards, c => c.Selectable));
@@ -135,16 +137,16 @@ public class BossSelectView : MonoBehaviour
         {
             list.Add(new RaidTutorialPicker.Choice
             {
-                Boss = BossDefs.Akaoni, Title = "合戦将棋型", Bosses = string.Join("・", kassen), Color = RuntimeUi.Hex(BossDefs.Akaoni.Color),
-                Text = "手番のないリアルタイムの戦い。\n王将を直接動かして、攻撃をよけながら巨大なボスを倒します。",
+                Boss = BossDefs.Akaoni, Title = "合戦将棋型", Bosses = string.Join("・", kassen),
+                Text = "あなたが王将になって動く！\n敵の攻撃をよけて戦おう",
             });
         }
         if (kishi != null)
         {
             list.Add(new RaidTutorialPicker.Choice
             {
-                Boss = kishi, Title = "本将棋型", Bosses = kishi.Name, Color = RuntimeUi.Hex(kishi.Color),
-                Text = "1 手ずつ交互に指す、じっくり考える戦い。\n王将 1 枚と魔法で、20 枚の駒を使う棋士に挑みます。",
+                Boss = kishi, Title = "本将棋型", Bosses = kishi.Name,
+                Text = "本来の将棋に近い操作\n1 手ずつ交互に指す",
             });
         }
         return list;

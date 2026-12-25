@@ -116,7 +116,7 @@ public partial class BossView : MonoBehaviour
     //  HP の文字・バー：hp・maxHp
     //  状態：def（名前）・hp が 0 以下か・残りの兵・時間停止中か・チュートリアルで止まっているか・phase・attack（技）・残り秒
     //  王将：def（KingMaxHits）・raid.kingHits
-    //  攻撃の一覧：def・今の攻撃（hp > 0 で予告・行動中のときの attack。それ以外は null）・残りの兵（MinionsOutliveBoss のときだけ出す）
+    //  勝ちの条件・使える力：def・残りの兵（MinionsOutliveBoss のとき）・出口が開いたか（月面・天空要塞のとき）
     private bool hudShown;            // 一度でも書いたか（Build で false に戻す）
     private BossDef hudDef;
     private int hudHp, hudMaxHp;
@@ -124,8 +124,7 @@ public partial class BossView : MonoBehaviour
     private int hudSoldiers, hudSecLeft;
     private string hudPhase, hudAttack;
     private int hudKingMax, hudKingHits;
-    private string hudListCurrent;
-    private int hudListSoldiers;
+    private int hudListKey;
     private readonly StringBuilder hudBuilder = new StringBuilder();
 
     void Start()
@@ -900,20 +899,18 @@ public partial class BossView : MonoBehaviour
         sb.Append("<color=#B0B0BC>使える力：</color>持ち駒 ").Append(Mark(true))
           .Append("　錬成 ").Append(Mark(forge))
           .Append("　魔法 ").Append(Mark(someMagic)).Append(someMagic && r.floor < FortressRules.BossFloor ? "（剣・ワープ）" : "").Append('\n');
-        sb.Append("<color=#B0B0BC>番兵：3 秒ごとに十字に 1 マス動いて襲ってくる。一撃で倒せる</color>\n");
-        sb.Append("<color=#B0B0BC>持ち駒（倒した番兵の歩など）は錬成メニューから置ける（無料）</color>");
+        sb.Append("<color=#B0B0BC>持ち駒は、錬成メニューから無料で置ける</color>");
         listText.text = sb.ToString();
         return true;
     }
 
-    // 月面要塞・天空要塞の第 1〜4 階層の説明（攻撃の一覧の場所に出す）
+    // 月面要塞・天空要塞の第 1〜4 階層の使える力（敵の攻撃の説明は出さない）
     void AppendMoonHelp(StringBuilder sb, RaidState r)
     {
         const string Gray = "<color=#B0B0BC>", End = "</color>";
         if (gameSystem.Boss.Def != null && gameSystem.Boss.Def.IsSkyFort)
         {
             sb.Append(Gray).Append("使える力：").Append(End).Append("魔法・錬成・持ち駒 <color=#69F0AE>すべて ○</color>\n");
-            sb.Append(Gray).Append(SkyRules.FloorHelp(r)).Append(End);
             return;
         }
         if (FortressRules.ExitOpen(r))
@@ -922,14 +919,6 @@ public partial class BossView : MonoBehaviour
             return;
         }
         sb.Append(Gray).Append("使える力：").Append(End).Append("魔法・錬成・持ち駒 <color=#69F0AE>すべて ○</color>\n");
-        int bits = MoonRules.BitsOn(r.floor);
-        sb.Append(Gray).Append($"盤の外のビット {bits} 体：錬成した駒（いなければ王将）を狙う。照準は当たる {MoonRules.BitLockSec:0} 秒前に止まる").Append(End).Append('\n');
-        string foe = r.floor == 1 ? "巨人型（HP 3）：縦に動いて踏みつけ、3×3 のボムを投げる"
-            : r.floor == 2 ? "守護プログラム：剣・狙撃手・盾・槍。動力源を壊すと止まる"
-            : r.floor == 3 ? "床に当てない隕石は、ダメージ 2 倍"
-            : r.switches == 0 ? "竜王型・竜馬型：光る線の上を走ってくる（一撃で倒せる）"
-            : "番人：剣・槍・突進・炎・氷・雷。盾を構えている間はダメージが入らない";
-        sb.Append(Gray).Append(foe).Append(End);
     }
 
     // 自由練習の「だれもいない」：ボスのパネルには、相手がいないことと王将の HP だけを出す
@@ -1062,7 +1051,7 @@ public partial class BossView : MonoBehaviour
             else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」中　残り {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Stunned) stateText.text = $"<color=#69F0AE>気絶中！ 攻撃のチャンス</color>　あと {secLeft} 秒";
             else if (ai.phase == BossAiState.Resting) stateText.text = $"<color=#69F0AE>攻撃のチャンス！</color>　あと {secLeft} 秒";
-            else stateText.text = $"次の攻撃の予告まで {secLeft} 秒";
+            else stateText.text = $"次の予告まで {secLeft} 秒";
         }
 
         RaidState raid = gameSystem.Raid;
@@ -1075,51 +1064,21 @@ public partial class BossView : MonoBehaviour
             SetKingHp(max - hits, max);
         }
 
-        // 一覧の「▶」は今の攻撃だけに付くので、予告・行動中の攻撃（なければ null）と残りの兵（出すときだけ）を比べる
-        string current = !dead && (ai.phase == BossAiState.Telegraph || ai.phase == BossAiState.Acting) ? ai.attack : null;
-        int listSoldiers = def != null && def.MinionsOutliveBoss ? soldiers : 0;
-        if (defChanged || current != hudListCurrent || listSoldiers != hudListSoldiers)
+        // 攻撃の名前は上の状態の行（stateText）に出る。技の一覧や範囲の説明は出さない
+        int listKey = def == null ? 0 : def.IsMoonBody ? (FortressRules.ExitOpen(raid) ? 1 : 0) : def.MinionsOutliveBoss ? soldiers : 0;
+        if (defChanged || listKey != hudListKey)
         {
-            hudListCurrent = current;
-            hudListSoldiers = listSoldiers;
+            hudListKey = listKey;
             StringBuilder sb = hudBuilder;
             sb.Clear();
             if (def != null && def.IsMoonBody)
             {
                 AppendMoonHelp(sb, gameSystem.Raid);
-                listText.text = sb.ToString(); // 体当たりの操作は右の「操作方法」にも出ているので、行があふれないように省く
+                listText.text = sb.ToString();
                 return;
             }
-            else if (def != null)
-            {
-                // 左の列の幅に収まるように、攻撃の名前を続けて並べる。予告・行動中の攻撃は「▶」を付けて赤くし、次の行にその範囲と予告の秒数
-                // （ほかの攻撃の範囲はルール説明の「討伐任務」のページにある）
-                BossAttackDef currentAtk = null;
-                bool firstName = true;
-                sb.Append("<color=#B0B0BC>攻撃：</color>");
-                foreach (BossAttackEntry entry in def.Attacks)
-                {
-                    BossAttackDef a = BossAttacks.ById(entry.Id);
-                    if (a == null) continue;
-                    bool isCurrent = current != null && current == a.Id;
-                    if (isCurrent) currentAtk = a;
-                    if (!firstName) sb.Append("<color=#6A6A78>・</color>");
-                    firstName = false;
-                    sb.Append(isCurrent ? $"<color=#FF8A80><b>▶{def.TextOf(a.Name)}</b></color>" : $"<color=#E0E0E8>{def.TextOf(a.Name)}</color>");
-                }
-                sb.Append('\n');
-                if (currentAtk != null)
-                {
-                    float teleSec = gameSystem.BossTelegraphSec(def, currentAtk);
-                    string tele = teleSec > 0f ? $"予告 {teleSec:0.#} 秒" : "予告なし";
-                    sb.Append($"<color=#FF8A80>{def.TextOf(currentAtk.Summary)}（{tele}）</color>\n");
-                }
-                if (def.MinionsOutliveBoss) sb.Append($"<color=#FFD54A>勝ち：HP 0 ＋ 兵の全滅（残り {soldiers} 体。防壁は残ってよい）</color>\n");
-            }
-            SeatKeys keys = gameSystem.KeysOf(PlayerType.Player1);
-            string attack = keys != null && keys.DirectKing ? $"{keys.AttackLabel} を押しながら敵の方へ：王将の体当たり" : "駒をボスのマスへ動かすと攻撃（駒は元のマスへ戻る）";
-            sb.Append($"<color=#B0B0BC>{attack}</color>");
-            listText.text = sb.ToString();
+            if (def != null && def.MinionsOutliveBoss) sb.Append($"<color=#FFD54A>{def.PieceName}と兵を全滅させろ！（兵 残り {soldiers}）</color>\n");
+            listText.text = sb.ToString().TrimEnd(); // 体当たりの操作は右の「操作方法」に出ている
         }
     }
 }

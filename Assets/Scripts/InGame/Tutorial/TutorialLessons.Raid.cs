@@ -94,30 +94,8 @@ public partial class TutorialLessons
         lead + "\n\n<size=94%>" + string.Join("\n", ranks.SelectMany(r => SkillsOf(r, game.Policy.HasTurns, true)).Select(s =>
             $"{A(s.skillName)}（{s.cost}）　<size=88%>{RaidSkillText(s)}</size>")) + "</size>");
 
-    // 討伐任務での魔法のひとこと説明（自分の駒にかける魔法は、王将にだけかかる。定義の説明文は基本対戦の書き方なので、ここで書き直す）
-    string RaidSkillText(SkillDefinition s)
-    {
-        bool shogi = game.IsShogiBoss;
-        int damage = shogi ? 0 : RaidRules.MagicBossDamage(s.Id);
-        string hit = damage > 0 ? $"（ボスに {damage} ダメージ）" : "";
-        switch (s.Id)
-        {
-            case "Shield": return "王将への攻撃を 1 回防ぐ";
-            case "Sword": return "向きを決めて、となりの 3 マスを斬る" + hit;
-            case "Wing": return "王将に翼。炎上・落とし穴や、飛竜戦の空の上も進める";
-            case "Bomb": return "向きを決めて、2 マス先の 3×3 を爆発させる" + hit;
-            case "Warp": return "王将が、自陣か中立の空いたマスへ瞬間移動";
-            case "Wall": return "自陣か中立に壁を建てて、通れなくする";
-            case "Bow": return "前か横の、はなれた敵を射抜く" + hit;
-            case "Meteor": return "自陣か中立をねらって、3×3 に隕石を落とす" + hit;
-            case "Cannon": return "縦 3 列を、奥まで消し飛ばす" + hit;
-            case "UndeadParadise": return "倒された味方の駒が、アンデッドになって戦う";
-            case "TimeStop": return shogi ? "時間を止めて、10 回まで続けて行動できる" : "時間を止めて、自分だけ動ける";
-            case "BlackHole": return "5×5 の駒を吸いこむ穴をあける" + (shogi ? "" : "（ボスにもダメージを与え続ける）");
-            case "Invincible": return "王将がしばらく無敵。動ける範囲も 2 倍";
-            default: return Lead(s.description, 40);
-        }
-    }
+    // 討伐任務での魔法のひとこと説明（対局画面の説明欄と同じ文）
+    string RaidSkillText(SkillDefinition s) => RulesBook.RaidMagicText(s, game.IsShogiBoss) ?? Lead(s.description, 40);
 
     // ------------------------------------------------------------
     //  1. 王将の動かし方
@@ -125,7 +103,7 @@ public partial class TutorialLessons
 
     TutorialChapter RaidMoves()
     {
-        TutorialChapter c = new TutorialChapter { Title = "1. 王将の動かし方", Summary = "動く・攻撃する・よける。戦いの基本はこの 3 つ。" };
+        TutorialChapter c = new TutorialChapter { Title = "1. 王将の動かし方", Summary = "動く・攻撃・よける。" };
 
         c.Scenes.Add(Scene(() => TutorialBoard.Raid(0, 4).WithDeck(RaidMagic), Pages(
             Page("討伐任務（合戦将棋型）へようこそ", () =>
@@ -133,11 +111,11 @@ public partial class TutorialLessons
                 $"・あなたが動かすのは{A("王将")}。ほかの駒は{A("味方が自動で")}戦います。\n" +
                 $"・王将の{A("攻撃")}と{A("魔法")}、{A("駒の錬成")}でボスの HP を 0 にしたら勝ち！\n" +
                 $"・赤鬼王・大将軍・要塞・飛竜は、どれもこの操作で戦います。\n\n" +
-                $"説明を読んでいる間は時間が止まるので、落ち着いて読もう。")),
+                $"説明中は時間が止まるよ。")),
             new TutorialStep
             {
                 Text = () => $"{KingKeys} で王将を動かそう。\n{A("斜め")}にも動けて、倒し続けると続けて進みます。\n\n{A("黄色の枠")}のマスまで行ってみよう。",
-                Cells = new[] { V(3, 6) }, Allow = Free, Repeats = true, Done = () => KingAt(3, 6), DoneText = "移動はばっちり！",
+                Cells = new[] { V(3, 6) }, Allow = Free, Repeats = true, Done = () => KingAt(3, 6), DoneText = "いい動き！",
             }));
 
         int hp = 0;
@@ -157,7 +135,7 @@ public partial class TutorialLessons
             {
                 Begin = () => hp = BossHp,
                 Text = () => $"奥にいる大きな鬼が{A("赤鬼王")}。\n前まで進んで、同じ操作で {A("3 回")}攻撃しよう。\n\n与えたダメージ：{A($"{Mathf.Min(3, hp - BossHp)} / 3")}",
-                Allow = Free, Repeats = true, Done = () => BossHp <= hp - 3, DoneText = "攻撃はばっちり！",
+                Allow = Free, Repeats = true, Done = () => BossHp <= hp - 3, DoneText = "ナイス攻撃！",
             }));
 
         c.Scenes.Add(Scene(() => TutorialBoard.Raid(4, 4).WithDeck(RaidMagic).BossTelegraphs("smash", 6f, V(5, 4), V(4, 4), V(3, 4)), Pages(
@@ -303,7 +281,6 @@ public partial class TutorialLessons
             Page("勝ち負けとコツ", () =>
                 $"{A("勝ち")}：ボスの HP を 0 にする\n" +
                 $"{P("負け")}：王将の HP が 0 になる\n\n" +
-                $"コツは 3 つ。\n" +
                 $"　① {P("赤いマス")}が見えたら、攻撃をやめて逃げる\n" +
                 $"　② よけたあとが{A("攻撃のチャンス")}。近づいて攻撃・剣\n" +
                 $"　③ エナジーは{A("ためこまない")}。隕石と停止世界で一気に削る\n\n" +

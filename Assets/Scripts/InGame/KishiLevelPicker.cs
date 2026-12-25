@@ -5,20 +5,17 @@ using UnityEngine.InputSystem;
 using TMPro;
 
 // ボスの難易度を選ぶ小さな画面（NORMAL・HARD・EX-HARD。KishiLevels）。
-// ボス選択の画面（BossSelectView）でボスを選んだあとに重ねて出す。説明は BossDefs.LevelLines。
+// ボス選択の画面（BossSelectView）でボスを選んだあとに重ねて出す。難易度の説明の文は出さない。
 // 難易度で名前の変わるボス（赤鬼王・要塞）は、選んでいる難易度の名前を見出しに出す。
 // 実行時に作る（シーンに部品は置かない）。前に選んだ難易度（MatchSetup.LevelOf）から始め、決めたら覚える（MatchSetup.SetLevel）。
 // 操作：マウス、またはキーボード（← → ↑ ↓・A D W S で選ぶ・Enter で決定・Esc で戻る）、パッド（十字キー・スティックで選んで A、B で戻る）
 public class KishiLevelPicker : MonoBehaviour
 {
-    static readonly Color[] LevelColors = { RuntimeUi.Hex(0x2e7d32), RuntimeUi.Hex(0xe65100), RuntimeUi.Hex(0x6a1b9a) };
-
     BossDef boss;
     Action<int> onPick;
     Action onCancel;
     Button[] buttons;
     TextMeshProUGUI title;
-    TextMeshProUGUI detail;
     Image art;   // 選んでいる難易度のボスの絵（盤上の絵のない棋士は null）
     int focus;
     int openedFrame;
@@ -47,7 +44,7 @@ public class KishiLevelPicker : MonoBehaviour
         RuntimeUi.Stretch(dim.rectTransform, Vector2.zero, Vector2.zero);
 
         Image box = RuntimeUi.CreatePanel("Box", root, RuntimeUi.BoxColor, true);
-        RuntimeUi.Place(box.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1320f, 700f));
+        RuntimeUi.Place(box.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1320f, boss.IsShogiBoss ? 400f : 760f));
 
         title = RuntimeUi.CreateText("Title", box.transform, "", 56f, RuntimeUi.ArcadeYellow, TextAlignmentOptions.Center, RuntimeUi.LoadDisplayFont());
         RuntimeUi.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 40f), new Vector2(1200f, 80f));
@@ -66,19 +63,12 @@ public class KishiLevelPicker : MonoBehaviour
             buttons[i] = b;
         }
 
-        detail = RuntimeUi.CreateText("Detail", box.transform, "", 34f, Color.white, TextAlignmentOptions.Top, font);
-        RuntimeUi.Place(detail.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 330f), new Vector2(1160f, 230f));
-
         if (!boss.IsShogiBoss)
         {
             art = RuntimeUi.CreatePanel("Art", box.transform, Color.white, false);
             art.preserveAspect = true;
             art.raycastTarget = false;
-            RuntimeUi.Place(art.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 320f), new Vector2(240f, 260f));
-            art.rectTransform.anchoredPosition = new Vector2(-490f, art.rectTransform.anchoredPosition.y);
-            // 説明は絵の右に寄せる
-            detail.rectTransform.sizeDelta = new Vector2(940f, detail.rectTransform.sizeDelta.y);
-            detail.rectTransform.anchoredPosition = new Vector2(120f, detail.rectTransform.anchoredPosition.y);
+            RuntimeUi.Place(art.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 320f), new Vector2(400f, 350f));
         }
 
         string keys = PadInput.ShowPadLabelsFor(-1) ? "十字キーで選んで A で決定 ／ B で戻る" : "← → で選んで Enter で決定 ／ Esc で戻る（マウスでも選べます）";
@@ -87,7 +77,7 @@ public class KishiLevelPicker : MonoBehaviour
         Refresh();
     }
 
-    // マウスを乗せたら、その難易度の説明を出す
+    // マウスを乗せたら、その難易度を選んでいる状態にする
     void HoverFocus(Button b, int level)
     {
         UnityEngine.EventSystems.EventTrigger t = b.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
@@ -106,8 +96,6 @@ public class KishiLevelPicker : MonoBehaviour
         BossDef def = BossDefs.OfLevel(boss, focus);
         title.text = $"{def.Name}戦の難易度を選ぶ";
         if (art != null) art.sprite = MagicSprites.BossSprite(def.Id);
-        string head = $"<color=#{ColorUtility.ToHtmlStringRGB(LevelColors[focus])}>■</color> {KishiLevels.Label(focus)}";
-        detail.text = head + "\n" + string.Join("\n", BossDefs.LevelLines(boss, focus));
     }
 
     void Update()

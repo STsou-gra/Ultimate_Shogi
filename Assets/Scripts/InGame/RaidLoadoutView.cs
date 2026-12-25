@@ -505,7 +505,7 @@ public class RaidLoadoutView : MonoBehaviour
                 $"王将の移動　{Key(k.MoveLabel)} でカーソル → 王将で {Key(k.LabelOf(SeatAction.Ok))} → 光っているマスで {Key(k.LabelOf(SeatAction.Ok))}\n" +
                 (forge ? $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n"
                        : $"魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}<size=85%><color=#B0B0BC>（錬成はない）</color></size>\n") +
-                $"<size=90%>選ぶ帯の中：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
+                $"<size=90%>メニュー：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
                 $"取り消し　{Key(k.LabelOf(SeatAction.Cancel))}";
             return;
         }
@@ -513,7 +513,7 @@ public class RaidLoadoutView : MonoBehaviour
             $"王将の移動　{Key(k.KingMoveLabel)}<size=85%>（斜めも）</size>\n" +
             $"体当たり　{Key(k.AttackLabel)} を押しながら敵の方へ\n" +
             $"錬成を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n" +
-            $"<size=90%>選ぶ帯の中：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
+            $"<size=90%>メニュー：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
             $"時間停止の解除　{Key(k.LabelOf(SeatAction.Release))}" +
             (pad ? "" : "\n<size=85%><color=#B0B0BC>一覧の [ ] のキーで、その錬成・魔法を直接選べる</color></size>");
     }
@@ -648,10 +648,10 @@ public class RaidLoadoutView : MonoBehaviour
             magicInfo.cost.text = CostText(skill.cost);
             bool picks = skill.effect != null && skill.effect.TargetCount > 0;
             string how = gameSystem.AutoTargetsKing(skill)
-                ? (skill.effect.AimsDirection ? "対象は王将・決定のあと、発動する向きを選ぶ"
-                    : skill.effect.UsesDestination ? $"対象は王将・決定のあと、{skill.effect.DestinationName}を選ぶ" : "対象は王将・決定するとすぐ発動")
-                : picks ? "決定のあと、使うマスを選ぶ" : "決定するとすぐ発動";
-            magicInfo.body.text = $"{RulesBook.MagicDescription(skill)}\n<color=#B0B0BC><size=90%>{how}</size></color>";
+                ? (skill.effect.AimsDirection ? "決定後、向きを選ぶ"
+                    : skill.effect.UsesDestination ? $"決定後、{skill.effect.DestinationName}を選ぶ" : "決定するとすぐ発動")
+                : picks ? "決定後、マスを選ぶ" : "決定するとすぐ発動";
+            magicInfo.body.text = $"{RulesBook.RaidMagicText(skill, shogi) ?? RulesBook.MagicDescription(skill)}\n<color=#B0B0BC><size=90%>{how}</size></color>";
         }
         if (changed || refresh)
         {
@@ -681,9 +681,12 @@ public class RaidLoadoutView : MonoBehaviour
             forgeInfo.bar.color = ForgeBarColor;
             forgeInfo.title.text = $"<size=70%><color=#FFB74D>錬成駒</color></size>  {PieceNames.Full(recipe.pieceType)}";
             forgeInfo.cost.text = CostText(recipe.cost);
-            int damage = RaidRules.PieceBossDamage(recipe.pieceType, false);
-            forgeInfo.body.text = $"{RulesBook.PieceDescription(recipe.pieceType, recipe)}\n" +
-                                  $"<color=#B0B0BC><size=90%>ボスへの攻撃 {damage} ダメージ・決定のあと、置くマスを選ぶ</size></color>";
+            // 狙撃手は狙撃、火薬は爆発のダメージ（どちらも動いて攻撃しない）。棋士戦はボスの HP がないので出さない
+            int damage = recipe.pieceType == PieceType.Sniper ? RaidRules.SnipeBossDamage
+                : recipe.pieceType == PieceType.Gunpowder ? RaidRules.ExplosionBossDamage
+                : RaidRules.PieceBossDamage(recipe.pieceType, false);
+            forgeInfo.body.text = RulesBook.PieceDescription(recipe.pieceType, recipe) +
+                                  (shogi ? "" : $"\n<color=#B0B0BC><size=90%>ボスに {damage} ダメージ</size></color>");
         }
         if (changed || refresh)
         {

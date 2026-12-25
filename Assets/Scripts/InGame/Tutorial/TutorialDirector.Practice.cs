@@ -83,7 +83,7 @@ public partial class TutorialDirector
                 if (won) waves++;
                 bool again = won && !ForRaid; // 将棋の駒：相手だけ沸き直す
                 string text = won
-                    ? (mate ? "詰み！" : $"{Config.TargetName}を倒した！") + (again ? "\n相手の駒が、すべて沸き直します" : "\n並べ直して、もう一度")
+                    ? (mate ? "詰み！" : $"{Config.TargetName}を倒した！") + (again ? "\n相手の駒が、すべて湧き直します" : "\n並べ直して、もう一度")
                     : (mate ? "あなたの王将が詰んだ……" : "あなたの王将が倒れた……") + "\n並べ直して続けよう";
                 yield return Restart(again ? NextWaveBoard : (System.Func<TutorialBoard>)NewPracticeBoard, text, won);
                 textAt = 0f;
@@ -281,7 +281,7 @@ public partial class TutorialDirector
         string goal = c.HasNobody ? "だれもいない盤です。好きなだけ試せます。"
             : c.HasBoss && c.BossHp == PracticeBossHp.Endless ? $"{c.FoeName}の HP は{Em("無限")}です。与えたダメージの合計が、課題パネルに出ます。"
             : ForRaid ? $"{c.TargetName}を倒すと、また最初から並べ直します。何度でも続きます。"
-            : "相手の王将を倒すと、相手の駒がすべて沸き直します。何度でも続きます。";
+            : "相手の王将を倒すと、相手の駒がすべて湧き直します。何度でも続きます。";
         string king = c.IsRaid && c.KingEndless ? "・あなたの王将は、ボスの攻撃を何回受けても倒れません。\n" : c.HasNobody ? "" : "・あなたの王将が倒れても、並べ直して続けます。\n";
         string keys = !ForRaid
             ? $"T：並べ直す　／　N：キーで使う魔法を次の 5 つに替える（パッドは RT＋LB）　／　M：練習の設定（パッドは RT＋{ViewName}）　／　Y：章を選び直す"

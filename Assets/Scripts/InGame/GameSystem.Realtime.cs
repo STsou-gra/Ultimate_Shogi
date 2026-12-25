@@ -206,8 +206,7 @@ public partial class GameSystem
             UseSeat(s.Owner.Value);
             s.Status = IsRaid
                 ? (Policy.IsPlayerSeat(s.Owner.Value)
-                    ? $"【討伐任務】 {(BossDefinition != null ? BossDefinition.Name : "ボス")}を倒せ！ あなたが動かすのは王将だけ（ほかの駒は味方の CPU）。" +
-                      $"{s.Keys.AttackLabel} を押しながらボスや敵の方へ動かすと体当たりで攻撃。赤く光るマスからは逃げよう（{RealtimeKeyHint(s.Keys)}）"
+                    ? $"{(BossDefinition != null ? BossDefinition.Name : "ボス")}を倒せ！ 赤いマスから逃げろ！"
                     : "【ボス】")
                 : IsCpuSide(s.Owner.Value)
                 ? $"【CPU】 {CpuLevels.Label(MatchSetup.CpuLevel)}が {Policy.Ruleset.CpuIntervalSec[CpuLevels.Clamp(MatchSetup.CpuLevel)]:0.0} 秒ごとに動く"

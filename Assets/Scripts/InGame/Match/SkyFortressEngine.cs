@@ -144,22 +144,9 @@ public static class SkyRules
         {
             case 1: return $"王将 1 枚で{def.Name}に乗り込んだ。魔法も錬成もすべて使える。床の外は空：「翼」「弓矢」が頼りになる";
             case 2: return "狙撃手は、空に囲まれた 1 マスの床にいる";
-            case 3: return "左右の空から、何かが沸いてくる気配がする";
+            case 3: return "左右の空から、何かが湧いてくる気配がする";
             case 4: return "両端の筋は空。番人が待ち構えている";
             case FortressRules.BossFloor: return $"{BossDefs.MainOf(def).PieceName}が目を覚ます";
-            default: return "";
-        }
-    }
-
-    // ボスのパネルに出す、階層の敵の説明
-    public static string FloorHelp(RaidState r)
-    {
-        switch (r.floor)
-        {
-            case 1: return $"天使駒：空から弓矢を放つ。照準は当たる {ShotLockSec:0} 秒前に止まる";
-            case 2: return $"狙撃手：照準は当たる {ShotLockSec:0} 秒前に止まる ／ 戦士：床を歩いて近づき、剣で斬る";
-            case 3: return r.switches == 0 ? "飛車・角行：光る線の上を飛んでくる（一撃で倒せる）" : "めった斬り：受けると翼を失う。盾の間はダメージが入らない";
-            case 4: return "盾を構えている間・飛んでいる間は、ダメージが入らない";
             default: return "";
         }
     }

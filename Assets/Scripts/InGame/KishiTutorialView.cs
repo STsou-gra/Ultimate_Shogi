@@ -138,7 +138,7 @@ public class KishiTutorialView : MonoBehaviour
             (mode.KingShieldCooldown > 0 ? $"\n<color={Accent}>王将の盾</color>は、割られると <color={Accent}>{mode.KingShieldCooldown} ターン</color>張り直せません。" : "") + levelRule));
 
         pages.Add(("魔法スキルとは",
-            $"魔法スキルは、<color={Accent}>エナジーを払って使う特別な行動</color>です。駒が王将 1 枚でも、魔法で守り・攻め・盤面を変えられます。\n\n" +
+            $"魔法スキルは、<color={Accent}>エナジーを払って使う特別な行動</color>です。駒は王将 1 枚。守りも攻めも、魔法しだい！\n\n" +
             $"・エナジーは<color={Accent}>あなたの手番の始めに +{energy}</color>。駒を取るとさらに増えます（{mode.CaptureEnergyText(PlayerType.Player1)}）。今の値は右のパネルに出ます。\n" +
             "・編成で選んだ魔法が画面の左の一覧に並びます（名前とコスト）。<color=#ff6b6b>地が赤い行＝今使える</color>。黒い行はエナジー不足か、今は対象がない魔法です。\n" +
             "・魔法には 3 つのランクがあります：通常魔法・必殺魔法・超常魔法。\n" +
@@ -197,7 +197,7 @@ public class KishiTutorialView : MonoBehaviour
         sb.Append($"\n<color={Pink}>戦い方のヒント</color>\n");
         sb.Append("<size=85%>・王手をかけられたら、王将を逃がすか、ワープ・壁・盾などの魔法で守る。\n");
         sb.Append("・剣・ボム・隕石・破壊砲・ブラックホールで棋士の駒を減らし、守りの薄くなった王将を狙う。\n");
-        sb.Append("・エナジーは毎手番たまる。急がず、ここぞという場面で大きな魔法を使おう。\n");
+        sb.Append("・エナジーは毎手番たまる。ためて、大きな魔法をねらおう。\n");
         sb.Append($"・ルール説明（{RulesKey}）でいつでも魔法の詳しい説明を見られる。</size>");
         return sb.ToString();
     }

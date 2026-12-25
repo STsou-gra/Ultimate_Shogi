@@ -218,7 +218,7 @@ public static class FortressRules
                             : $"狙撃手を錬成して置き、離れたマスの番兵を倒せ（{System.Math.Min(r.floorKills, Floor3Enemies.Length)} / {Floor3Enemies.Length} 体）";
             case 4:
                 return open ? "門が開いた！ 魔法「ワープ」で 5一 へ飛べ"
-                            : "門の番兵 3 体を魔法「剣」で同時に倒せ（1 体ずつだとすぐ現れ直す）";
+                            : "門の番兵 3 体を「剣」でまとめて倒せ！";
             case BossFloor:
                 return $"{def.PieceName}を倒せ！ すべての力（錬成・魔法・必殺技）が使える";
             default:

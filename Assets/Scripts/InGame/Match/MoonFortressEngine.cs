@@ -158,7 +158,7 @@ public static class MoonRules
         switch (r.floor)
         {
             case 1: return $"巨人型の守護プログラムを倒せ（{System.Math.Min(r.floorKills, Floor1Kills)} / {Floor1Kills} 体）";
-            case 2: return "中央の動力源を破壊せよ（壊すまで守護プログラムが沸き続ける）";
+            case 2: return "中央の動力源を破壊せよ（壊すまで守護プログラムが湧き続ける）";
             case 3: return "回り続ける床の上から、中央の守護プログラムを倒せ（床に当てなければ、隕石がよく効く）";
             case 4: return r.switches == 0 ? "竜王型・竜馬型の守護プログラムをすべて倒せ" : "番人を倒せ！";
             case FortressRules.BossFloor: return $"{BossDefs.MainOf(def).PieceName}を倒せ！";

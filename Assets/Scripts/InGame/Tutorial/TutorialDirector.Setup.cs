@@ -116,7 +116,7 @@ public partial class TutorialDirector
                 return (draft.HasNobody ? "だれにもじゃまされずに、魔法や錬成を試せます。動かない駒を、的として置くこともできます。"
                     : draft.HasBoss ? "討伐任務のボスです。本番と同じ攻撃をしてきます。"
                     : draft.Foe == PracticeFoe.Kishi ? "本将棋型のボスです。ふつうの将棋を指してきます。"
-                    : "ふつうの将棋の駒 20 枚です。王将を倒すと、すべて沸き直します。") + "\n<size=85%>相手を変えると、フィールドと配置は、その相手の最初の形になります。</size>";
+                    : "ふつうの将棋の駒 20 枚です。王将を倒すと、すべて湧き直します。") + "\n<size=85%>相手を変えると、フィールドと配置は、その相手の最初の形になります。</size>";
             case 2:
                 return !draft.HasLevel ? "相手がいないので、選べません。" : draft.HasBoss || draft.Foe == PracticeFoe.Kishi
                     ? "難しいほど、攻撃の間隔が短くなるなど、手ごわくなります。" : CpuLevels.Note(draft.Level);

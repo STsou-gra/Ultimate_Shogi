@@ -17,14 +17,12 @@ public class RaidTutorialPicker : MonoBehaviour
         public string Title;    // 型の名前
         public string Bosses;   // この型で戦うボスの名前
         public string Text;     // 説明
-        public Color Color;
     }
 
     IReadOnlyList<Choice> choices;
     Action<BossDef> onPick;
     Action onCancel;
     readonly List<Button> buttons = new List<Button>();
-    TextMeshProUGUI detail;
     int focus;
     int openedFrame;
     bool done;
@@ -63,18 +61,20 @@ public class RaidTutorialPicker : MonoBehaviour
         {
             Choice c = choices[i];
             int index = i;
-            Button b = RuntimeUi.CreateButton($"Choice_{i}", box.transform, RuntimeUi.GrayButton, $"{c.Title}\n<size=58%>{c.Bosses}</size>", 52f, display, out TextMeshProUGUI label);
-            label.richText = true;
+            Button b = RuntimeUi.CreateButton($"Choice_{i}", box.transform, RuntimeUi.GrayButton, c.Title, 64f, display, out TextMeshProUGUI label);
+            RuntimeUi.Place(label.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 28f), new Vector2(w - 40f, 90f));
+            // 説明と戦うボスは、読みやすい書体で型の名前の下に
+            TextMeshProUGUI text = RuntimeUi.CreateText("Text", b.transform, $"{c.Text}\n<size=74%>戦うボス：{c.Bosses}</size>", 35f, Color.white, TextAlignmentOptions.Center, font);
+            text.lineSpacing = 14f;
+            text.raycastTarget = false;
+            RuntimeUi.Place(text.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 125f), new Vector2(w - 20f, 215f));
             RectTransform rt = (RectTransform)b.transform;
-            RuntimeUi.Place(rt, new Vector2(0.5f, 1f), new Vector2(0f, 160f), new Vector2(w, 190f));
+            RuntimeUi.Place(rt, new Vector2(0.5f, 1f), new Vector2(0f, 160f), new Vector2(w, 360f));
             rt.anchoredPosition = new Vector2((i - (choices.Count - 1) / 2f) * (w + gap), rt.anchoredPosition.y); // Place は中央の基準では横のずらしを入れない
             b.onClick.AddListener(() => Pick(index));
             HoverFocus(b, index);
             buttons.Add(b);
         }
-
-        detail = RuntimeUi.CreateText("Detail", box.transform, "", 32f, Color.white, TextAlignmentOptions.Top, font);
-        RuntimeUi.Place(detail.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 385f), new Vector2(1200f, 150f));
 
         Button back = RuntimeUi.CreateButton("Back", box.transform, RuntimeUi.GrayButton, "◀ ボス選択に戻る", 28f, font, out _);
         RuntimeUi.Place((RectTransform)back.transform, new Vector2(0.5f, 0f), new Vector2(0f, 88f), new Vector2(360f, 64f));
@@ -86,7 +86,7 @@ public class RaidTutorialPicker : MonoBehaviour
         Refresh();
     }
 
-    // マウスを乗せたら、その型の説明を出す
+    // マウスを乗せたら、その型を選んでいる状態にする
     void HoverFocus(Button b, int index)
     {
         UnityEngine.EventSystems.EventTrigger t = b.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
@@ -102,7 +102,6 @@ public class RaidTutorialPicker : MonoBehaviour
     void Refresh()
     {
         for (int i = 0; i < buttons.Count; i++) RuntimeUi.PaintChoice(buttons[i], i == focus, i == focus);
-        detail.text = $"<color=#{ColorUtility.ToHtmlStringRGB(choices[focus].Color)}>■</color> {choices[focus].Text}";
     }
 
     void Update()
