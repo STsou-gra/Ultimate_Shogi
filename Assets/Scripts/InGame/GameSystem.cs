@@ -286,6 +286,7 @@ public partial class GameSystem : MonoBehaviour
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;
         match.Policy.MeteorHitsImmediately = IsReplaying && replay.Kifu.MeteorHitsImmediately; // 版 3 まで
         match.Policy.IgnitesImmediately = IsReplaying && replay.Kifu.IgnitesImmediately; // 版 2 までの棋譜は、今までの決まりで再生する
+        match.Policy.StrikesHitImmediately = IsReplaying && replay.Kifu.StrikesHitImmediately; // 版 13 まで：魔法・狙撃は発動した時点で当たる
         Debug.Log($"対局の乱数のシード: {seed}　戦闘型: {ruleset.Name}");
         match.Turn.RoundEnded += OnRoundEnd;
         if (player1 != null) player1.BindEnergy(match.Energy);

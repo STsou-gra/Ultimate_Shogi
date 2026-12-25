@@ -35,7 +35,7 @@ public partial class GameSystem
     // 取りではないので、エナジー・持ち駒化はなし。入った駒も吹き飛ぶ（王将だけは爆発に耐えて、そのマスに残る）。対局が終わったら true
     bool EnterGunpowder(GamePiece piece, int x, int y, bool promote)
     {
-        Explode(x, y, MoveArrivalDelay(piece), piece);
+        Explode(x, y, MoveArrivalDelay(piece), piece, arriving: piece);
 
         // 爆発に耐えた（王将）：火薬が消えたマスへ進む
         if (IsOnBoard(piece) && !gameBoard.HasPieceAt(x, y))
@@ -72,8 +72,9 @@ public partial class GameSystem
     // entering は火薬のマスに入った駒（範囲の外から来ても一緒に吹き飛ぶ）。fxDelay は見た目を始めるまでの秒数。
     // 火薬・爆発スキル共通。王将が消えることはないが、呼び出し側で ResolveKingLoss を呼ぶこと
     // held は盤のデータにはいないが、その場に残っている駒（時間停止の「取られる予定」の駒など。範囲内なら一緒に消失する）。
-    // 時間停止中は爆発の予定にする（火薬はその場に残り、火薬に入った駒はもう動かせない）
-    public void Explode(int cx, int cy, float fxDelay = 0f, GamePiece entering = null, IEnumerable<GamePiece> held = null)
+    // 時間停止中は爆発の予定にする（火薬はその場に残り、火薬に入った駒はもう動かせない）。
+    // arriving は、このマスに着いて爆発させた駒（合戦将棋型では、駒が着いて爆発するまでボスへのダメージを待つ。GameSystem.Strike.cs）
+    public void Explode(int cx, int cy, float fxDelay = 0f, GamePiece entering = null, IEnumerable<GamePiece> held = null, GamePiece arriving = null)
     {
         if (timeStop != null)
         {
@@ -123,13 +124,20 @@ public partial class GameSystem
         }
 
         // 討伐任務：範囲がボスに重なれば、1 回の爆発につき 1 回ダメージ
-        if (Boss != null) HitBossCells(MagicKit.SquareArea(cx, cy, r), BossHit.Explosion);
+        if (Boss != null)
+        {
+            Vector2Int at = new Vector2Int(cx, cy);
+            if (arriving == null || LaunchStrike(StrikeKind.Explosion, at, at, 0, arriving.player) == null)
+            {
+                HitBossCells(MagicKit.SquareArea(cx, cy, r), BossHit.Explosion);
+            }
+        }
         HitWallCells(MagicKit.SquareArea(cx, cy, r), "爆発", fxDelay); // 範囲の壁は 1 回ずつ攻撃を受ける
 
         // 誘爆（MatchConfig.ChainExplosion のときだけ）
         foreach (Vector2Int c in chain)
         {
-            Explode(c.x, c.y, fxDelay + 0.3f);
+            Explode(c.x, c.y, fxDelay + 0.3f, arriving: arriving);
         }
     }
 

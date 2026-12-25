@@ -57,8 +57,14 @@ public class BlackHoleEffect : SkillEffect
     }
 
     // 開いたままにする（このあとは GameSystem.SwallowOpenHoles・TickBlackHoles が飲み込み続ける）
-    BlackHoleField hole = system.OpenBlackHole(c.x, c.y, context.Player);
+    BlackHoleField hole = system.OpenBlackHole(c.x, c.y, context.Player, out bool opening);
     if (context.Fx != null) context.Fx.BlackHole(c, context.Time, hole);
+    if (opening)
+    {
+      // 合戦将棋型：穴が開ききってから飲み込み始める（GameSystem.TickBlackHoles）
+      Debug.Log($"({c.x}, {c.y}) にブラックホールが開き始めた");
+      return;
+    }
     if (system.IsRaid || tl == null)
     {
       if (tl != null) tl.MarkHit(Vector2Int.zero);

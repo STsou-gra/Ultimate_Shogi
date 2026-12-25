@@ -94,24 +94,37 @@ public class BowEffect : SkillEffect
     if (archer == null || tl == null) return;
     // 矢が当たるマス（途中に駒・壁・ボスがあれば、いちばん手前のもの）
     Vector2Int at = MagicKit.BowHitAt(context.GameBoard, archer, context.Destination.Value.x, context.Destination.Value.y);
-    GamePiece target = context.PieceAt(at);
-    bool boss = tl.BossAt(at.x, at.y);
-    bool wall = !boss && tl.CanHitWall(at.x, at.y);
-    if (!boss && !wall && target == null) return;
+    if (!tl.BossAt(at.x, at.y) && !tl.CanHitWall(at.x, at.y) && context.PieceAt(at) == null) return;
+    Vector2Int from = new Vector2Int(archer.X, archer.Y);
 
-    // 1. 弓を引き絞って放つ → 矢が飛ぶ
-    if (context.Fx != null) context.Fx.BowShot(archer, at, context.Destination.Value, tl.Time);
+    // 1. 弓を引き絞って放つ → 矢が飛ぶ。合戦将棋型は、命中の予定を入れて対局の時間で待つ（命中は GameSystem.LandStrikes → Land）
+    MagicStrike strike = context.GameSystem.LaunchStrike(StrikeKind.Bow, at, from, 0, context.Player);
+    if (context.Fx != null) context.Fx.BowShot(archer, from, at, context.Destination.Value, tl.Time, strike);
+    if (strike != null) return;
     tl.Wait(DrawTime + FlightTime);
+    Land(context.GameBoard, context.Player, from, at, tl, context.Fx);
+    tl.Wait(0.4f);
+  }
 
-    // 2. 命中
-    if (boss)
+  // 2. 命中：今の時刻 tl.Time に、矢が届いたマス at にあるもの（ボス・壁・駒）に当てる。BoardSimulator.LandBow と同じ。
+  // 何もなくなっていれば外れ。狙うときに王将には当てられないのと同じで、矢が飛んでいる間に入ってきた王将には当たらない
+  public static void Land(GameBoard board, PlayerType owner, Vector2Int from, Vector2Int at, SpecialContext tl, MagicFx fx)
+  {
+    GamePiece archer = board.GetPieceAt(from.x, from.y); // 射た駒（いなくなっていれば null）
+    if (archer != null && archer.player != owner) archer = null;
+    GamePiece target = board.GetPieceAt(at.x, at.y);
+    if (tl.BossAt(at.x, at.y))
     {
       tl.HitBoss(new[] { at }); // 討伐任務：ボスを射る
-      Debug.Log($"弓矢！ ({archer.X}, {archer.Y}) → ({at.x}, {at.y}) のボスに命中");
+      Debug.Log($"弓矢！ ({from.x}, {from.y}) → ({at.x}, {at.y}) のボスに命中");
     }
-    else if (wall)
+    else if (tl.CanHitWall(at.x, at.y))
     {
       tl.HitWalls(new[] { at }, "弓矢"); // 魔法「壁」を射る（耐久 -1）
+    }
+    else if (target == null || target.type == PieceType.King)
+    {
+      Debug.Log($"弓矢！ ({at.x}, {at.y}) には、もう当たる相手がいなかった");
     }
     else
     {
@@ -123,14 +136,13 @@ public class BowEffect : SkillEffect
       }
       else
       {
-        Vector2Int dir = new Vector2Int(System.Math.Sign(at.x - archer.X), System.Math.Sign(at.y - archer.Y));
-        bool own = target.player == archer.player;
+        Vector2Int dir = new Vector2Int(System.Math.Sign(at.x - from.x), System.Math.Sign(at.y - from.y));
+        bool own = target.player == owner;
         // 味方の駒に当たれば消失、相手の駒は取り（盾・カウンターなどなら防がれる）
         bool pierced = own ? tl.Vanish(target, Reason, dir) : tl.Capture(target, dir, archer);
         Debug.Log($"弓矢！ ({at.x}, {at.y})：{(own ? "味方の" : "")}{name}{(pierced ? "を射抜いた！" : "に当たったが、倒せなかった")}");
       }
     }
-    if (context.Fx != null) context.Fx.BowHit(at, tl.Time);
-    tl.Wait(0.4f);
+    if (fx != null) fx.BowHit(at, tl.Time);
   }
 }

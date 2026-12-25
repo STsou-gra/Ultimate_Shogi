@@ -20,6 +20,10 @@ public static class PieceValues
             case PieceType.Sniper: return 3;
             case PieceType.Bird: return 1;      // Prototype の TORI の value
             case PieceType.Giant: return 5;     // Prototype の KYOJIN の value
+            case PieceType.BossAkaoni: return 10; // ボスの駒（錬成のコストの半分くらい）
+            case PieceType.BossDaishogun: return 10;
+            case PieceType.BossMaou: return 10;
+            case PieceType.BossHiryu: return 10;
             case PieceType.Kooni: return 0;     // ボスの手下（倒したプレイヤーが得る分は MinionGain）
             case PieceType.GunFu: return 0;     // 大将軍の兵・防壁も同じ
             case PieceType.GunJu: return 0;

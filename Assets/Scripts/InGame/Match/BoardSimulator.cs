@@ -269,7 +269,7 @@ public static partial class BoardSimulator
     public static bool CanMoveTo(BoardSnapshot s, SnapshotPiece p, int x, int y)
     {
         if (!BoardCells.InBounds(x, y)) return false;
-        if (p.IsGiant) return GiantMoves(s, p).Contains(new MatchSquare(x, y)); // 巨人：前へまっすぐ 1〜5 マス（移動先は先頭の 1 列の中央）
+        if (p.IsGiant) return GiantRules.IsInReach(p.type, p.Owner, p.x, p.y, x, y) && GiantMoves(s, p).Contains(new MatchSquare(x, y)); // 巨人・ボスの駒（移動先は動く向きの先頭のマス）
         // 駒の動き（GamePiece.CanMove：破壊マス・壁には行けない。翼状態の駒は破壊マスには行ける）。
         // 壁のマスは、攻撃として選べる（GamePiece.CanAttackWall。耐久が 1 減り、元のマスへ跳ね返る）
         bool wall = s.CanAttackWall(p, x, y);
@@ -292,15 +292,16 @@ public static partial class BoardSimulator
     public static List<MatchSquare> GiantMoves(BoardSnapshot s, SnapshotPiece p)
     {
         if (s.timeStopped) return new List<MatchSquare>();
-        return GiantRules.Moves(p.Owner, p.x, p.y,
+        return GiantRules.Moves(p.type, p.Owner, p.x, p.y,
             (x, y) =>
             {
-                if (s.BossAt(x, y)) return GiantRules.Occupant.Enemy; // 討伐任務：先頭の 1 列にボスがいれば、そこまで（攻撃して跳ね返る）
+                if (s.BossAt(x, y)) return GiantRules.Occupant.Solid; // 討伐任務：新しく入るマスにボスがいれば、そこまで（攻撃して跳ね返る）
                 SnapshotPiece q = s.At(x, y);
                 if (q == null) return GiantRules.Occupant.Empty;
                 if (PieceRules.IsExplosive(q.type)) return GiantRules.Occupant.Bomb;
-                if (q.owner != p.owner && s.IsShieldedByWall(x, y)) return GiantRules.Occupant.Own; // 防壁に守られた駒のマスには入れない（味方の駒と同じ扱い）
-                return q.owner == p.owner ? GiantRules.Occupant.Own : GiantRules.Occupant.Enemy;
+                if (q.owner != p.owner && s.IsShieldedByWall(x, y)) return GiantRules.Occupant.Barrier; // 防壁に守られた駒のマスには入れない
+                if (q.owner == p.owner) return GiantRules.Occupant.Own;
+                return q.IsWallPiece ? GiantRules.Occupant.Solid : q.type == PieceType.King ? GiantRules.Occupant.King : GiantRules.Occupant.Enemy;
             },
             (x, y) => s.IsBlockedFor(p, x, y),
             (x, y) => s.IsHazard(x, y),
@@ -369,7 +370,7 @@ public static partial class BoardSimulator
         // 巨人：中央のマスを選ぶ（GiantRules.CanDropAt。9 マスとも空いた通常のマス）
         if (PieceRules.IsGiant(type))
         {
-            return GiantRules.CanDropAt(owner, x, y, (cx, cy) =>
+            return GiantRules.CanDropAt(type, owner, x, y, (cx, cy) =>
             {
                 SnapshotCell c = s.Cell(cx, cy);
                 return s.At(cx, cy) == null && c.state == CellState.Normal && !c.HasTrap && !s.boss.IsSky(cx, cy) && !s.BossAt(cx, cy) && !s.heldSquares.Contains(new MatchSquare(cx, cy));
@@ -765,15 +766,16 @@ public static partial class BoardSimulator
         }
     }
 
-    // 巨人の移動（GameSystem.MoveGiant と同じ。Prototype の play.js の moveGiant）：to は先頭の 1 列の中央のマス。
-    // 先頭の 1 列の相手の駒（火薬を除く）を全部取る。1 つでも取れなければ（巨人が残った）元の位置へ跳ね返る。
-    // 入れたら先頭の 1 列の火薬が爆発し、新しく入ったマスに落とし穴・炎上があれば 1 回の攻撃を受ける（落とし穴は閉じる）。
+    // 巨人・ボスの駒の移動（GameSystem.MoveGiant と同じ。Prototype の play.js の moveGiant）：to は動く向きの先頭のマス。
+    // 攻撃するマス row（GiantRules.HitCells。巨人は先頭の 1 列）の相手の駒（火薬を除く）を全部取る。1 つでも取れなければ（巨人が残った）元の位置へ跳ね返る。
+    // 入れたら止まったマスの火薬が爆発し、新しく入ったマスに落とし穴・炎上があれば 1 回の攻撃を受ける（落とし穴は閉じる）。そのあと追撃（Strike）。
     // 跳ね返っても移動として数える
     static void ApplyGiantMove(BoardSnapshot s, SnapshotPiece p, int tx, int ty)
     {
-        MatchSquare to = GiantRules.CenterAfter(p.Owner, new MatchSquare(tx, ty));
-        List<MatchSquare> row = GiantRules.FrontRow(p.Owner, to.x, to.y);
-        // 討伐任務：先頭の 1 列にボスがいれば、攻撃して跳ね返る（移動として数える）
+        MatchSquare to = GiantRules.CenterAfter(p.x, p.y, new MatchSquare(tx, ty));
+        List<MatchSquare> row = GiantRules.HitCells(p.type, p.x, p.y, new MatchSquare(tx, ty));
+        List<MatchSquare> landing = GiantRules.Cells(to.x, to.y);
+        // 討伐任務：攻撃するマスにボスがいれば、攻撃して跳ね返る（移動として数える）
         foreach (MatchSquare c in row)
         {
             if (!s.BossAt(c.x, c.y)) continue;
@@ -782,7 +784,7 @@ public static partial class BoardSimulator
             return;
         }
         List<SnapshotPiece> occupants = PiecesIn(s, row);
-        // 討伐任務：先頭の 1 列に防壁があれば、どれも攻撃して跳ね返る（移動として数える）
+        // 討伐任務：攻撃するマスに防壁があれば、どれも攻撃して跳ね返る（移動として数える）
         List<SnapshotPiece> walls = occupants.FindAll(q => q.owner != p.owner && q.IsWallPiece);
         bool cellWalls = row.Exists(c => s.CanHitWall(c.x, c.y)); // 魔法「壁」も同じ（一撃で崩す）
         if (walls.Count > 0 || cellWalls)
@@ -804,26 +806,44 @@ public static partial class BoardSimulator
             if (!s.Contains(p)) return;
             if (!blocked)
             {
-                foreach (MatchSquare c in row)
+                foreach (MatchSquare c in landing)
                 {
                     SnapshotPiece q = s.At(c.x, c.y);
-                    if (q != null && !PieceRules.IsExplosive(q.type)) blocked = true;
+                    if (q != null && q != p && !PieceRules.IsExplosive(q.type)) blocked = true;
                 }
             }
             bounced = blocked;
         }
         if (!bounced)
         {
-            List<SnapshotPiece> bombs = occupants.FindAll(q => PieceRules.IsExplosive(q.type) && s.Contains(q));
+            List<SnapshotPiece> bombs = occupants.FindAll(q => PieceRules.IsExplosive(q.type) && s.Contains(q) && landing.Contains(new MatchSquare(q.x, q.y))); // 突進で飛び越えた火薬は爆発しない
             List<MatchSquare> before = p.Footprint();
             foreach (SnapshotPiece b in bombs) Kill(s, b); // 火薬のマスにも重なる（火薬は盤から外れ、すぐに爆発する）
             s.MovePiece(p, to.x, to.y);
-            foreach (SnapshotPiece b in bombs) Explode(s, b.x, b.y, null);
+            foreach (SnapshotPiece b in bombs) Explode(s, b.x, b.y, null, p);
             if (!s.Contains(p)) return;
             List<MatchSquare> entered = p.Footprint().FindAll(c => !before.Contains(c));
             if (!EnterGiantCells(s, p, entered)) return;
+            if (!Strike(s, p)) return;
         }
         p.moveCount++;
+    }
+
+    // ボスの駒 p の追撃（GameSystem.StrikeAfterMove と同じ）：範囲（GiantRules.StrikeCells）の相手の駒を 1 回ずつ攻撃する（ふつうの取りと同じ。
+    // 盾・カウンター・無敵も効く）。王将と火薬には当たらない。討伐任務のボスが範囲に重なれば、1 回だけ攻撃する。残れたら true
+    static bool Strike(BoardSnapshot s, SnapshotPiece p)
+    {
+        List<MatchSquare> cells = GiantRules.StrikeCells(p.type, p.Owner, p.x, p.y);
+        if (cells.Count == 0) return true;
+        foreach (SnapshotPiece q in PiecesIn(s, cells))
+        {
+            if (q.owner == p.owner || !GiantRules.IsStruck(q.type) || !s.Contains(q)) continue;
+            Capture(s, q, p.Owner, p);
+            if (!s.Contains(p)) return false; // 無敵の駒に攻撃を返されて倒れた
+        }
+        MatchSquare at = new MatchSquare(p.x, p.y);
+        if (s.HasBoss && !LaunchStrike(s, StrikeKind.PieceStrike, at, at, (int)p.type, p.Owner)) HitBossCells(s, cells, BossHit.OfPiece(p.type, false));
+        return true;
     }
 
     // 巨人 p が新しく入ったマスの効果（GameSystem.EnterGiantCells と同じ）：落とし穴・炎上のマスが 1 つでもあれば 1 回の攻撃を受ける
@@ -861,7 +881,7 @@ public static partial class BoardSimulator
     // 火薬のマスに入る（GameSystem.EnterGunpowder と同じ）：爆発する。入った駒も吹き飛ぶ（王将は残ってそのマスへ進む）
     static void EnterGunpowder(BoardSnapshot s, SnapshotPiece p, int x, int y, bool promote)
     {
-        Explode(s, x, y, p);
+        Explode(s, x, y, p, p);
         if (s.Contains(p) && s.At(x, y) == null)
         {
             s.MovePiece(p, x, y);
@@ -879,28 +899,36 @@ public static partial class BoardSimulator
         int i = BoardSnapshot.HandIndex(type);
         if (i >= 0 && s.Player(owner).hand[i] > 0) s.Player(owner).hand[i]--;
         SnapshotPiece p = new SnapshotPiece { type = type, owner = (int)owner, x = x, y = y };
-        if (p.IsGiant) p.hp = GiantRules.MaxHp;
+        if (p.IsGiant) p.hp = GiantRules.MaxHpOf(type);
         s.Place(p);
         if (!p.IsGiant) EnterCell(s, p, x, y); // 炎上のマスに打ったら消失する（巨人は通常のマスにしか打てない）
     }
 
-    // 狙撃（GameSystem.ExecuteSnipe と同じ）：火薬なら爆発、それ以外は取り（盾・カウンターなら防がれる）
+    // 狙撃（GameSystem.ExecuteSnipe と同じ）：合戦将棋型は、照準のあと弾が届いた時に当たる（LandStrikes）
     static void ApplySnipe(BoardSnapshot s, SnapshotPiece sniper, int x, int y)
     {
-        if (s.BossAt(x, y))
+        MatchSquare at = new MatchSquare(x, y);
+        if (!LaunchStrike(s, StrikeKind.Snipe, at, new MatchSquare(sniper.x, sniper.y), 0, sniper.Owner)) LandSnipe(s, sniper.Owner, sniper, at);
+    }
+
+    // 弾が at に届いた（GameSystem.LandSnipe と同じ）：火薬なら爆発、それ以外は取り（盾・カウンターなら防がれる）。
+    // 何もいなくなっていれば外れ。入れ替わりに入った王将・自分の駒には当たらない。sniper は撃った駒（いなくなっていれば null）
+    static void LandSnipe(BoardSnapshot s, PlayerType owner, SnapshotPiece sniper, MatchSquare at)
+    {
+        if (s.BossAt(at.x, at.y))
         {
-            DamageBoss(s, BossHit.Snipe, new MatchSquare(x, y)); // 討伐任務：ボスを撃つ
+            DamageBoss(s, BossHit.Snipe, at); // 討伐任務：ボスを撃つ
             return;
         }
-        if (s.CanHitWall(x, y))
+        if (s.CanHitWall(at.x, at.y))
         {
-            s.HitWall(x, y);
+            s.HitWall(at.x, at.y);
             return;
         }
-        SnapshotPiece target = s.At(x, y);
+        SnapshotPiece target = s.At(at.x, at.y);
         if (target == null) return;
-        if (PieceRules.IsExplosive(target.type)) Explode(s, x, y, null);
-        else Capture(s, target, sniper.Owner, sniper);
+        if (PieceRules.IsExplosive(target.type)) Explode(s, at.x, at.y, null);
+        else if (target.type != PieceType.King && target.Owner != owner) Capture(s, target, owner, sniper);
     }
 
     // 取り（GameSystem.CapturePiece と同じ）。取れたら true（盾・カウンターで防がれたら false）。attacker は取ろうとした駒（なければ null）
@@ -1023,13 +1051,14 @@ public static partial class BoardSimulator
     // 巨人への 1 回の攻撃（GameSystem.HitGiant）：HP を 1 減らす。0 になったら true（倒れる）
     static bool HitGiant(SnapshotPiece g)
     {
-        if (g.hp <= 0) g.hp = GiantRules.MaxHp;
+        if (g.hp <= 0) g.hp = GiantRules.MaxHpOf(g.type);
         g.hp--;
         return g.hp <= 0;
     }
 
-    // 爆発（GameSystem.Explode と同じ）：中心の 3×3 の駒と、入った駒（entering）を消失させる。王将は残る
-    static void Explode(BoardSnapshot s, int cx, int cy, SnapshotPiece entering)
+    // 爆発（GameSystem.Explode と同じ）：中心の 3×3 の駒と、入った駒（entering）を消失させる。王将は残る。
+    // arriving は、このマスに着いて爆発させた駒（合戦将棋型では、駒が着いて爆発するまでボスへのダメージを待つ。LandStrikes）
+    static void Explode(BoardSnapshot s, int cx, int cy, SnapshotPiece entering, SnapshotPiece arriving = null)
     {
         // 消す順は GameSystem.Explode と同じ（Prototype の explode：x の大きい方から、y の小さい方から。入った駒は中心のマスの駒の前）
         List<SnapshotPiece> victims = new List<SnapshotPiece>();
@@ -1051,9 +1080,13 @@ public static partial class BoardSimulator
             if (Vanish(s, q) && MatchConfig.ChainExplosion && isOtherBomb) chain.Add(at);
         }
         // 討伐任務：範囲がボスに重なれば、1 回の爆発につき 1 回ダメージ
-        if (s.HasBoss) HitBossCells(s, SquareArea(cx, cy, r), BossHit.Explosion);
+        if (s.HasBoss)
+        {
+            MatchSquare at = new MatchSquare(cx, cy);
+            if (arriving == null || !LaunchStrike(s, StrikeKind.Explosion, at, at, 0, arriving.Owner)) HitBossCells(s, SquareArea(cx, cy, r), BossHit.Explosion);
+        }
         HitWallCells(s, SquareArea(cx, cy, r)); // 範囲の壁は 1 回ずつ攻撃を受ける
-        foreach (MatchSquare c in chain) Explode(s, c.x, c.y, null);
+        foreach (MatchSquare c in chain) Explode(s, c.x, c.y, null, arriving);
     }
 
     // 駒が (x, y) に入ったときのマスの効果（GameSystem.EnterCell と同じ）。そのマスに残れたら true

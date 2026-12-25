@@ -9,11 +9,11 @@ public partial class MagicFx
 {
     public static readonly Color BowColor = Hex(0x1de9b6);
 
-    // aim を狙って弓を引き絞って矢を放つ（BowEffect.DrawTime 秒後に放ち、FlightTime 秒で at に刺さる）。at は aim か、軌道の途中で当たるマス
-    public void BowShot(GamePiece archer, Vector2Int at, Vector2Int aim, float time)
+    // fromCell の駒 archer（いなければ null）が、aim を狙って弓を引き絞って矢を放つ（BowEffect.DrawTime 秒後に放ち、FlightTime 秒で at に刺さる）。
+    // at は aim か、軌道の途中で当たるマス。strike は合戦将棋型の命中の予定（MatchState.Strikes）：対局の時間に合わせて飛び、
+    // 盤面に当たったフレームで刺さる（刺さる演出 BowHit は BowEffect.Land が出す）
+    public void BowShot(GamePiece archer, Vector2Int fromCell, Vector2Int at, Vector2Int aim, float time, MagicStrike strike = null)
     {
-        if (archer == null) return;
-        Vector2Int fromCell = new Vector2Int(archer.X, archer.Y);
         At(time, () =>
         {
             Vector3 from = CellWorld(fromCell.x, fromCell.y);
@@ -32,6 +32,24 @@ public partial class MagicFx
                     .OnKill(() => { if (t != null) t.localScale = baseScale; });
             }
         });
+        if (strike != null && gameSystem != null)
+        {
+            const float total = BowEffect.DrawTime + BowEffect.FlightTime;
+            Transform arrow = null;
+            Vector3 from = CellWorld(fromCell.x, fromCell.y), to = ArrowEnd(fromCell, at, aim);
+            StartCoroutine(FollowStrike(strike, total, p =>
+            {
+                float t = (p * total - BowEffect.DrawTime) / BowEffect.FlightTime; // 引き絞っている間は 0 以下
+                if (t <= 0f) return;
+                if (arrow == null) arrow = CreateArrow(from, to);
+                arrow.position = Vector3.Lerp(ArrowPos(from, from), ArrowPos(to, from), t);
+            }, landed =>
+            {
+                if (arrow != null) Destroy(arrow.gameObject);
+                if (landed && !strike.landed) BowHit(at, 0f); // 飛んでいる間に対局が終わった：見た目だけ
+            }));
+            return;
+        }
         At(time + BowEffect.DrawTime, () => FlyArrow(CellWorld(fromCell.x, fromCell.y), ArrowEnd(fromCell, at, aim)));
     }
 
@@ -46,9 +64,21 @@ public partial class MagicFx
     // 光の尾を引く矢（尾・矢柄・矢じり）が from から to へ一直線に飛ぶ
     void FlyArrow(Vector3 from, Vector3 to)
     {
+        Transform arrow = CreateArrow(from, to);
+        arrow.DOMove(ArrowPos(to, from), BowEffect.FlightTime).SetEase(Ease.Linear)
+            .SetLink(arrow.gameObject)
+            .OnComplete(() => { if (arrow != null) Destroy(arrow.gameObject); });
+    }
+
+    // 矢を描く位置（盤より少し手前。奥行きは放つマス from のもの）
+    static Vector3 ArrowPos(Vector3 p, Vector3 from) => new Vector3(p.x, p.y, from.z - 0.3f);
+
+    // from にある、to を向いた矢
+    Transform CreateArrow(Vector3 from, Vector3 to)
+    {
         Vector3 d = to - from;
         Transform arrow = new GameObject("BowArrow").transform;
-        arrow.position = new Vector3(from.x, from.y, from.z - 0.3f);
+        arrow.position = ArrowPos(from, from);
         arrow.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
 
         SpriteRenderer tail = CreateChild(arrow, MagicSprites.Tail, WithAlpha(BowColor, 0.6f), fxOrder + 3);
@@ -57,10 +87,7 @@ public partial class MagicFx
         shaft.transform.localPosition = new Vector3(-0.4f, 0f, 0f);
         shaft.transform.localScale = new Vector3(0.8f, 0.07f, 1f);
         CreateChild(arrow, MagicSprites.Arrow, Color.white, fxOrder + 5);
-
-        arrow.DOMove(new Vector3(to.x, to.y, from.z - 0.3f), BowEffect.FlightTime).SetEase(Ease.Linear)
-            .SetLink(arrow.gameObject)
-            .OnComplete(() => { if (arrow != null) Destroy(arrow.gameObject); });
+        return arrow;
     }
 
     // 矢が刺さった

@@ -218,6 +218,11 @@ public class BoardSnapshot
     public List<MeteorStrike> meteors = new List<MeteorStrike>();
     // 開いているブラックホール（MatchState.BlackHoles）
     public List<BlackHoleField> blackHoles = new List<BlackHoleField>();
+    // 合戦将棋型：ボム・剣・弓矢・破壊砲・狙撃などが、演出の爆発・着弾の時点で当たる決まりか
+    // （MatchPolicy.DelaysStrikes。false = すぐ当たる：本将棋型・Prototype・版 13 までの棋譜）
+    public bool delaysStrikes;
+    // これから当たる攻撃（MatchState.Strikes）
+    public List<MagicStrike> strikes = new List<MagicStrike>();
     // 合戦将棋型：隕石を発動してから炎上し始めるまでの tick（MatchPolicy.MeteorIgniteTicks。0 = すぐ炎上する：本将棋型・Prototype・版 2 までの棋譜）
     public int meteorIgniteTicks;
     // エナジーの上限（EnergyState.Max。0 = 上限なし：Prototype・版 4 までの棋譜）
@@ -496,13 +501,13 @@ public class BoardSnapshot
         return CanHitWall(x, y) && !IsSkyFor(p, x, y);
     }
 
-    // 駒 p の (x, y) への移動が、壁への攻撃になるか（巨人は先頭の 1 列に壁があるか。GameSystem.AttacksWall と同じ）。
+    // 駒 p の (x, y) への移動が、壁への攻撃になるか（巨人は攻撃するマスに壁があるか。GameSystem.AttacksWall と同じ）。
     // 無敵の駒は壁を一撃で壊してそのまま入るので、跳ね返る攻撃にはならない
     public bool MoveAttacksWall(SnapshotPiece p, int x, int y)
     {
         if (p == null || unbreakableWalls || p.IsInvincible) return false;
         if (!p.IsGiant) return CanHitWall(x, y);
-        return GiantRules.FrontRowAt(p.Owner, new MatchSquare(x, y)).Exists(c => CanHitWall(c.x, c.y));
+        return GiantRules.HitCells(p.type, p.x, p.y, new MatchSquare(x, y)).Exists(c => CanHitWall(c.x, c.y));
     }
 
     // 駒 p が入れない空のマスか（空は翼状態の駒だけが入れる）
@@ -594,7 +599,7 @@ public class BoardSnapshot
             SnapshotPiece old = At(c.x, c.y);
             if (old != null && old != p) Remove(old);
         }
-        if (p.IsGiant && p.hp <= 0) p.hp = GiantRules.MaxHp;
+        if (p.IsGiant && p.hp <= 0) p.hp = GiantRules.MaxHpOf(p.type);
         // 討伐任務：駒の番号を作った順に振る（Prototype の createPiece の id。もう番号のある駒＝対局から写した駒・JSON から読んだ駒はそのまま）
         if (IsRaid && p.serial <= 0) p.serial = raid.nextPieceId++;
         if (!pieces.Contains(p)) pieces.Add(p);
@@ -643,6 +648,7 @@ public class BoardSnapshot
         s.counters = null; // 反撃の予定は 1 つの行動の中だけ（行動と行動のあいだには残らない）
         s.meteors = MeteorStrike.CloneAll(meteors);
         s.blackHoles = BlackHoleField.CloneAll(blackHoles);
+        s.strikes = MagicStrike.CloneAll(strikes);
         s.boss = boss != null ? boss.Clone() : new BossState();
         s.raid = raid != null ? raid.Clone() : new RaidState();
         s.bossEffectActive = false;
@@ -667,6 +673,7 @@ public class BoardSnapshot
             s.grid = null;
             if (s.meteors == null) s.meteors = new List<MeteorStrike>();
             if (s.blackHoles == null) s.blackHoles = new List<BlackHoleField>();
+            if (s.strikes == null) s.strikes = new List<MagicStrike>();
             if (s.boss == null) s.boss = new BossState();
             if (s.boss.ai == null) s.boss.ai = new BossAiState();
             if (s.boss.ai.cells == null) s.boss.ai.cells = new List<MatchSquare>();
@@ -706,6 +713,7 @@ public class BoardSnapshot
         Same(d, "時間（tick / 対局の時間）", $"{clockTick}/{clockTime}", $"{other.clockTick}/{other.clockTime}");
         Same(d, "落下中の隕石", string.Join(" ", meteors), string.Join(" ", other.meteors));
         Same(d, "ブラックホール", string.Join(" ", blackHoles), string.Join(" ", other.blackHoles));
+        Same(d, "これから当たる攻撃", string.Join(" ", strikes), string.Join(" ", other.strikes));
         Same(d, "終局", gameOver, other.gameOver);
         Same(d, "勝者", winner, other.winner);
         Same(d, "モード", mode, other.mode);

@@ -66,9 +66,11 @@ static partial class SnapshotSuite
         ("BossLevels", TestBossLevels),
         ("BossAim", TestBossAim),
         ("BlackHole", TestBlackHole),
+        ("BossPiece", TestBossPiece),
         ("Invincible", TestInvincible),
         ("Wing", TestWing),
         ("Bow", TestBow),
+        ("Strike", TestStrike),
         ("Wall", TestWall),
         ("EditorUi", TestEditorUi),
         ("RaidBalance", TestRaidBalance),
@@ -325,7 +327,7 @@ static partial class SnapshotSuite
             if (a != b) Check(false, $"{label} check {o} rules={a} snap={b}");
         }
         // 巨人がいる局面：王手を防げる手か（詰みの判定）も同じか
-        if (s.pieces.Any(p => p.IsGiant) || s.players.Any(p => p.hand[BoardSnapshot.HandIndex(PieceType.Giant)] > 0))
+        if (s.pieces.Any(p => p.IsGiant) || s.players.Any(p => PieceRules.HandOrder.Any(t => PieceRules.IsGiant(t) && p.hand[BoardSnapshot.HandIndex(t)] > 0)))
         {
             giantPositions++;
             foreach (SnapshotPiece p in s.pieces.ToList())
@@ -347,7 +349,7 @@ static partial class SnapshotSuite
                 }
             }
             foreach (PlayerType o in new[] { P1, P2 })
-                foreach (PieceType t in new[] { PieceType.Giant, PieceType.GoldGeneral })
+                foreach (PieceType t in new[] { PieceType.Giant, PieceType.BossMaou, PieceType.GoldGeneral })
                     for (int x = 0; x < 9; x++) for (int y = 0; y < 9; y++)
                     {
                         if (!BoardSimulator.CanDropTo(s, o, t, x, y)) continue;
@@ -716,7 +718,7 @@ static partial class SnapshotSuite
                 cells++;
                 if (i < 0 || !seen.Add(i) || s.At(c.x, c.y) != p) { Check(false, $"{label}: 駒の位置が壊れた {p.Describe()} ({p.x},{p.y})"); return; }
             }
-            if (p.IsGiant && (p.hp < 1 || p.hp > GiantRules.MaxHp)) Check(false, $"{label}: 巨人の HP {p.hp}");
+            if (p.IsGiant && (p.hp < 1 || p.hp > GiantRules.MaxHpOf(p.type))) Check(false, $"{label}: 巨人の HP {p.hp}");
         }
         int inGrid = s.Grid.Count(q => q != null);
         if (inGrid != cells) Check(false, $"{label}: grid {inGrid} / pieces {s.pieces.Count}（{cells} マス）");

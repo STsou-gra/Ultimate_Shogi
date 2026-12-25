@@ -250,6 +250,8 @@ public partial class TutorialDirector : MonoBehaviour
         holding = true;
         step = null;
         ClearMarks();
+        // 選ぶだけの課題で終わったとき：「OK！」が消えてから、次の説明を開く
+        while (command == Command.None && view.IsOkPlaying) yield return null;
     }
 
     // 課題 1 つ。終わったときの command が None なら達成、それ以外はその指示で抜けた
@@ -312,6 +314,7 @@ public partial class TutorialDirector : MonoBehaviour
         view.ClearCellMarks();
         view.MarkUi(null);
         view.ClearNote();
+        view.PlayOk();
         if (!next.WaitsTurn)
         {
             view.ShowTask(head, Praise(next.DoneText), true);

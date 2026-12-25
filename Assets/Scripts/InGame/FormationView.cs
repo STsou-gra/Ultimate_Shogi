@@ -143,6 +143,7 @@ public class FormationView : MonoBehaviour
             PieceType type = b.Type;
             b.Button.onClick.AddListener(() => SelectPiece(type));
         }
+        AddMissingForgeCards();
         foreach (FormationPieceButton b in forgeCards)
         {
             PieceType type = b.Type;
@@ -154,7 +155,7 @@ public class FormationView : MonoBehaviour
         if (placeManyButton != null) placeManyButton.onClick.AddListener(() => ToggleMode(FormationMode.PlaceMany));
         if (removeManyButton != null) removeManyButton.onClick.AddListener(() => ToggleMode(FormationMode.RemoveMany));
         if (rangeButton != null) rangeButton.onClick.AddListener(() => ToggleMode(FormationMode.Range));
-        if (forgeDescription != null) forgeDescription.text = OriginalPieceNotes();
+        if (forgeDescription != null) forgeDescription.text = OriginalPieceNotes(null);
         backButton.onClick.AddListener(Back);
         nextButton.onClick.AddListener(Next);
         pad = gameObject.AddComponent<PadButtonNavigator>();
@@ -164,6 +165,28 @@ public class FormationView : MonoBehaviour
         PlaceBossLabel();
         Refresh();
     }
+
+    // シーンにカードのない錬成駒（ボスの駒）のカードを、最後のカードを複製して足す。最後の段は、左の列から並べ直す
+    void AddMissingForgeCards()
+    {
+        if (forgeCards == null || forgeCards.Length < 2) return;
+        List<FormationPieceButton> cards = new List<FormationPieceButton>(forgeCards);
+        FormationPieceButton last = cards[cards.Count - 1];
+        foreach (PieceType t in RaidRules.ForgePickTypes)
+        {
+            if (!cards.Exists(c => c.Type == t)) cards.Add(last.CloneFor(t));
+        }
+        if (cards.Count == forgeCards.Length) return;
+        float left = Position(cards[0]).x, pitch = Position(cards[1]).x - left, rowY = Position(last).y;
+        int column = 0;
+        foreach (FormationPieceButton c in cards)
+        {
+            if (Mathf.Approximately(Position(c).y, rowY)) ((RectTransform)c.transform).anchoredPosition = new Vector2(left + pitch * column++, rowY);
+        }
+        forgeCards = cards.ToArray();
+    }
+
+    static Vector2 Position(FormationPieceButton b) => ((RectTransform)b.transform).anchoredPosition;
 
     // ボスの位置の文を、ボスのいるマスの上に重ねる
     void PlaceBossLabel()
@@ -351,8 +374,8 @@ public class FormationView : MonoBehaviour
         return RaidRules.Validate(new RaidFormation { pieces = formation }, def, out cost);
     }
 
-    // オリジナル駒の説明（錬成のレシピの説明。Prototype の origDesc）
-    static string OriginalPieceNotes()
+    // オリジナル駒の説明（錬成のレシピの説明。Prototype の origDesc）。ボスの駒は、カードを押したとき（boss）にその駒の説明だけを出す
+    static string OriginalPieceNotes(PieceType? boss)
     {
         ForgeRecipeBook book = ForgeRecipeBook.LoadDefault();
         if (book == null) return "";
@@ -360,6 +383,7 @@ public class FormationView : MonoBehaviour
         foreach (ForgeRecipe r in book.recipes)
         {
             if (r == null || string.IsNullOrEmpty(r.description)) continue;
+            if (boss.HasValue ? r.pieceType != boss.Value : PieceRules.IsBossPiece(r.pieceType)) continue;
             sb.Append(string.IsNullOrEmpty(r.label) ? PieceNames.Full(r.pieceType) : r.label).Append('：').Append(r.description).Append('\n');
         }
         return sb.ToString().TrimEnd();
@@ -425,6 +449,7 @@ public class FormationView : MonoBehaviour
         if (page != 2) return;
         notice = "";
         bool refused = false;
+        if (forgeDescription != null) forgeDescription.text = OriginalPieceNotes(PieceRules.IsBossPiece(type) ? type : (PieceType?)null);
         if (RaidRules.AutoForgeTypes(formation, def).Contains(type))
         {
             notice = def.IsFortress ? $"{PieceNames.Full(type)}は{def.Name}では最初から錬成できます（選ばなくてよい）。"

@@ -174,7 +174,7 @@ public partial class GameSystem
             foreach (GamePiece q in ts.Held) PieceHeldChanged?.Invoke(q, true, MatchSnapshotIO.IsGrayHeld(ts, q));
             TimeStopUpdated?.Invoke(ts, false);
         }
-        // 落下中の隕石・開いているブラックホールの演出を、読み込んだ続きから出す
+        // 落下中の隕石・飛んでいるボムと矢・開いているブラックホールの演出を、読み込んだ続きから出す
         if (magicFx != null)
         {
             foreach (BlackHoleField f in match.BlackHoles) magicFx.BlackHole(new Vector2Int(f.x, f.y), 0f, f);
@@ -182,6 +182,7 @@ public partial class GameSystem
             {
                 magicFx.MeteorFall(new Vector2Int(m.x, m.y), MagicKit.SquareArea(m.x, m.y, 1), (PlayerType)m.owner, 0f, m);
             }
+            ResumeStrikeFx();
         }
         ShowIdleStatus();
         string when = IsRealtime ? $"{Policy.ProgressLabel}・tick {match.Clock.Tick}" : $"{match.Turn.Label}・{TurnEndAction.SideName(side)}の手番";

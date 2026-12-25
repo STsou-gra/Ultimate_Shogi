@@ -39,6 +39,7 @@ public static class MatchSnapshotIO
             }
             s.meteors = MeteorStrike.CloneAll(match.Meteors);
             s.blackHoles = BlackHoleField.CloneAll(match.BlackHoles);
+            s.strikes = MagicStrike.CloneAll(match.Strikes);
             // モード・ボス・討伐任務（写しを入れる）
             s.mode = match.Mode.Id;
             s.boss = match.Boss != null ? match.Boss.Clone() : new BossState();
@@ -242,6 +243,7 @@ public static class MatchSnapshotIO
         }
 
         match.RestoreMeteors(s.meteors);
+        match.RestoreStrikes(s.strikes);
         match.RestoreBlackHoles(s.blackHoles);
         if (cells != null) cells.BlackHoles = match.BlackHoles;
         match.RestoreRaid(s.boss, s.raid, s.formation);
@@ -288,7 +290,7 @@ public static class MatchSnapshotIO
         piece.cooldownUntilTick = ps.cooldownUntil;
         piece.minion = ps.Minion;
         piece.serial = ps.serial;
-        if (PieceRules.IsGiant(ps.type)) piece.hp = ps.hp > 0 ? System.Math.Min(ps.hp, GiantRules.MaxHp) : GiantRules.MaxHp;
+        if (PieceRules.IsGiant(ps.type)) piece.hp = ps.hp > 0 ? System.Math.Min(ps.hp, GiantRules.MaxHpOf(ps.type)) : GiantRules.MaxHpOf(ps.type);
         if (PieceRules.IsWallPiece(ps.type)) piece.hp = ps.hp > 0 ? System.Math.Min(ps.hp, WallRules.MaxHp) : WallRules.MaxHp;
         piece.UpdateVisual();
     }
@@ -403,6 +405,14 @@ public static class MatchSnapshotIO
                 if (m == null || !ruleset.Realtime || !BoardCells.InBounds(m.x, m.y) || !IsPlayer(m.owner)) return "落下中の隕石の情報が正しくありません";
             }
         }
+        if (s.strikes != null)
+        {
+            foreach (MagicStrike m in s.strikes)
+            {
+                if (m == null || !ruleset.Realtime || !BoardCells.InBounds(m.x, m.y) || !BoardCells.InBounds(m.fromX, m.fromY) || !IsPlayer(m.owner)
+                    || !System.Enum.IsDefined(typeof(StrikeKind), m.kind)) return "これから当たる攻撃の情報が正しくありません";
+            }
+        }
         if (s.blackHoles != null)
         {
             foreach (BlackHoleField f in s.blackHoles)
@@ -449,12 +459,12 @@ public static class MatchSnapshotIO
             if (PieceRules.IsGiant(p.type))
             {
                 // 巨人は 3×3 マス（中央が x・y）。占めるマスが全部盤内で、ほかの駒と重ならないこと。予定の駒にはならない
-                if (p.held) return "巨人は時間停止の予定の駒になりません";
+                if (p.held) return $"{PieceNames.Full(p.type)}は時間停止の予定の駒になりません";
                 if (p.x < GiantRules.Radius || p.x >= BoardCells.Size - GiantRules.Radius || p.y < GiantRules.Radius || p.y >= BoardCells.Size - GiantRules.Radius)
                 {
-                    return $"巨人が盤からはみ出しています（{p.x}, {p.y}）";
+                    return $"{PieceNames.Full(p.type)}が盤からはみ出しています（{p.x}, {p.y}）";
                 }
-                if (p.hp < 0 || p.hp > GiantRules.MaxHp) return $"巨人の HP が正しくありません（{p.hp}）";
+                if (p.hp < 0 || p.hp > GiantRules.MaxHpOf(p.type)) return $"{PieceNames.Full(p.type)}の HP が正しくありません（{p.hp}）";
                 foreach (MatchSquare c in GiantRules.Cells(p.x, p.y))
                 {
                     if (!squares.Add(GameHelper.CalcPanelNum(c.x, c.y))) return $"同じマスに駒が 2 つあります（{c.x}, {c.y}）";

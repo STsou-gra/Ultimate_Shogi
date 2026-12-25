@@ -53,7 +53,7 @@ namespace UnityEngine
     }
 }
 
-public enum PieceType { King, Rook, Bishop, GoldGeneral, SilverGeneral, Knight, Lance, Pawn, Gunpowder, Sniper, Bird, Giant, Kooni, GunFu, GunJu, Bouheki, Banpei }
+public enum PieceType { King, Rook, Bishop, GoldGeneral, SilverGeneral, Knight, Lance, Pawn, Gunpowder, Sniper, Bird, Giant, Kooni, GunFu, GunJu, Bouheki, Banpei, BossAkaoni, BossDaishogun, BossMaou, BossHiryu }
 public enum PlayerType { Player1, Player2 }
 // MatchSnapshot.cs が使う列挙（本体は Match/TimeStopState.cs。Unity の型に依存するので複製している。値を変えたらこちらも合わせる。DefeatKind は MatchState.cs をそのまま使う）
 
@@ -147,7 +147,7 @@ public class GameBoard
     public void Put(GamePiece p)
     {
         p.Cells = Cells;
-        if (p.type != PieceType.Giant) { boardData[GameHelper.CalcPanelNum(p.X, p.Y)] = p; return; }
+        if (!PieceRules.IsGiant(p.type)) { boardData[GameHelper.CalcPanelNum(p.X, p.Y)] = p; return; }
         foreach (MatchSquare c in GiantRules.Cells(p.X, p.Y)) boardData[GameHelper.CalcPanelNum(c.x, c.y)] = p; // 巨人は 3×3（本体の GameBoard と同じ）
     }
 }

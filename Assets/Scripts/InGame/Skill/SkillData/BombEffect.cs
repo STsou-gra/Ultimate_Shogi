@@ -79,23 +79,36 @@ public class BombEffect : SkillEffect
     SpecialContext tl = context.Timeline;
     GameSystem system = context.GameSystem;
     if (caster == null) return;
-    Vector2Int at = context.Destination.Value;
+    Vector2Int at = context.Destination.Value, from = new Vector2Int(caster.X, caster.Y);
     List<Vector2Int> area = MagicKit.SquareArea(at.x, at.y, 1);
-
-    // 範囲の駒（消える前に集める）
-    List<GamePiece> victims = MagicKit.PiecesIn(context.GameBoard, area); // 巨人は 1 回だけ
 
     if (tl == null)
     {
-      foreach (GamePiece q in victims) system.VanishPiece(q, Reason);
+      foreach (GamePiece q in MagicKit.PiecesIn(context.GameBoard, area)) system.VanishPiece(q, Reason); // 巨人は 1 回だけ
       system.HitWallCells(area, Reason);
       return;
     }
 
-    // 1. 投擲：駒から爆弾が放物線を描いて飛ぶ → 2. 着弾と同時に爆発
-    if (context.Fx != null) context.Fx.BombThrow(caster, at, area, tl.Time);
+    // 1. 投擲：駒から爆弾が放物線を描いて飛ぶ。合戦将棋型は、爆発の予定を入れて対局の時間で待つ（爆発は GameSystem.LandStrikes → Land）
+    MagicStrike strike = system.LaunchStrike(StrikeKind.Bomb, at, from, 0, context.Player);
+    if (context.Fx != null) context.Fx.BombThrow(caster, from, at, area, tl.Time, strike);
+    if (strike != null)
+    {
+      Debug.Log($"({at.x}, {at.y}) へボムを投げた（{system.Policy.Ruleset.Durations.BombImpactSec:0.0} 秒後に爆発）");
+      return;
+    }
     tl.Wait(MagicFx.BombFlightTime);
-    if (context.Fx != null) context.Fx.BombBlast(at, area, tl.Time);
+    Land(system, context.GameBoard, at, tl, context.Fx);
+    tl.Wait(0.4f);
+  }
+
+  // 2. 着弾と同時に爆発：今の時刻 tl.Time に、at を中心とした 3×3 の駒・ボス・壁に当てる。BoardSimulator.LandBomb と同じ。
+  // 狙うときに王将を巻き込めないのと同じで、飛んでいる間に範囲へ入ってきた王将は残る
+  public static void Land(GameSystem system, GameBoard board, Vector2Int at, SpecialContext tl, MagicFx fx)
+  {
+    List<Vector2Int> area = MagicKit.SquareArea(at.x, at.y, 1);
+    List<GamePiece> victims = MagicKit.PiecesIn(board, area); // 巨人は 1 回だけ
+    if (fx != null) fx.BombBlast(at, area, tl.Time);
     tl.Wait(0.15f);
 
     // 3. 範囲の駒はすべて消失（取りではないので盾は関係ない。火薬は MatchConfig.ChainExplosion のときだけ誘爆する）。
@@ -104,7 +117,7 @@ public class BombEffect : SkillEffect
     int[] lost = new int[2];
     foreach (GamePiece q in victims)
     {
-      if (!tl.IsAlive(q)) continue;
+      if (!tl.IsAlive(q) || q.type == PieceType.King) continue;
       Vector2Int pos = new Vector2Int(q.X, q.Y);
       if (MatchConfig.ChainExplosion && SpecialContext.IsExplosive(q)) chain.Add(pos);
       PlayerType owner = q.player;
@@ -119,6 +132,5 @@ public class BombEffect : SkillEffect
     Debug.Log(total > 0
       ? $"({at.x}, {at.y}) でボムが炸裂！ 駒 {total} 枚が消失（先手 {lost[0]}・後手 {lost[1]}）"
       : $"({at.x}, {at.y}) でボムが炸裂！ 巻き込まれた駒はなかった");
-    tl.Wait(0.4f);
   }
 }

@@ -10,6 +10,7 @@ public static class PieceRules
         PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral,
         PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook,
         PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant,
+        PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu,
     };
 
     // 他の駒が重なると爆発する（火薬）
@@ -125,15 +126,21 @@ public static class PieceRules
         return System.Math.Max(System.Math.Abs(x - fromX), System.Math.Abs(y - fromY)) == 2;
     }
 
-    // 巨人（3×3 マスを占める駒。GiantRules）
+    // 3×3 マスを占める、HP のある駒（巨人とボスの駒。GiantRules）。巨人の決まり（魔法の起点にできない・時間停止中は動けないなど）は、ボスの駒にも同じように効く
     public static bool IsGiant(PieceType type)
     {
-        return type == PieceType.Giant;
+        return type == PieceType.Giant || IsBossPiece(type);
+    }
+
+    // 討伐任務のボスを錬成駒にしたもの（赤鬼王・大将軍・大魔王・飛竜）。討伐任務で戦うボスそのもの（BossState）とは別
+    public static bool IsBossPiece(PieceType type)
+    {
+        return type == PieceType.BossAkaoni || type == PieceType.BossDaishogun || type == PieceType.BossMaou || type == PieceType.BossHiryu;
     }
 
     public static bool IsGiant(GamePiece p)
     {
-        return p != null && p.type == PieceType.Giant;
+        return p != null && IsGiant(p.type);
     }
 
     // ボスの手下（討伐任務。ボスの席＝後手の駒。Prototype の駒の定義の minion）：ボスの攻撃は当たらず、ボスの AI と一緒に時間で動く。
@@ -151,7 +158,7 @@ public static class PieceRules
         return type == PieceType.Bouheki;
     }
 
-    // 成れる駒か（王将・金将・火薬・狙撃手・鳥・巨人と、ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁）は成らない）
+    // 成れる駒か（王将・金将・火薬・狙撃手・鳥・巨人・ボスの駒と、ボスの席の駒（小赤鬼・軍歩兵・軍銃兵・防壁）は成らない）
     public static bool CanPromote(PieceType type)
     {
         switch (type)
@@ -167,6 +174,10 @@ public static class PieceRules
             case PieceType.GunJu:
             case PieceType.Bouheki:
             case PieceType.Banpei:
+            case PieceType.BossAkaoni:
+            case PieceType.BossDaishogun:
+            case PieceType.BossMaou:
+            case PieceType.BossHiryu:
                 return false;
             default:
                 return true;

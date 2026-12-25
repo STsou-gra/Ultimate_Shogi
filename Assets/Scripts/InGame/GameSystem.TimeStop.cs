@@ -550,7 +550,7 @@ public partial class GameSystem
                 tl.MarkHit(e.HitDirection);
                 if (string.IsNullOrEmpty(e.Reason))
                 {
-                    if (CapturePiece(g, e.ByOwner, e.Piece)) Debug.Log($"({e.At.x}, {e.At.y})：{TurnEndAction.SideName(g.player)}の巨人を倒して取った！");
+                    if (CapturePiece(g, e.ByOwner, e.Piece)) Debug.Log($"({e.At.x}, {e.At.y})：{TurnEndAction.SideName(g.player)}の{PieceNames.Full(g.type)}を倒して取った！");
                 }
                 else
                 {

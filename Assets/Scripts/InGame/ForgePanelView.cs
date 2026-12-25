@@ -14,7 +14,7 @@ using TMPro;
 //                 （GameSystem.BeginSpecial。キーボードなら E）。効果の対象がないときは押せない。
 //                 対象を選ぶ技（天馬跳躍）の対象を選んでいる間は「必殺技をやめる」になる
 //
-// 討伐任務は錬成できる駒が多い（初期配置に置いた駒の種類 ＋ 錬成駒。最大 11 種）ので、6 種以上ならボタンを低く・文字を小さくして並べる
+// 討伐任務は錬成できる駒が多い（初期配置に置いた駒の種類 ＋ 錬成駒。シーンのボタンの 11 種を超えたら、ボタンを複製して足す）ので、6 種以上ならボタンを低く・文字を小さくして並べる
 // （キーは Z・X・C・V・B・N・M・,・.・/・;。SeatKeys.RaidSolo）。局面を読み込んで錬成できる駒が変わったら作り直す
 //
 // スキルボタンのパネル（5 枠）は埋まっているので、画面の右上にパネルを置いて並べる。
@@ -96,20 +96,52 @@ public class ForgePanelView : MonoBehaviour
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
         if (gameSystem == null || panel == null) return;
 
-        for (int i = 0; i < slots.Length; i++)
-        {
-            int index = i;
-            slots[i].button.onClick.AddListener(() =>
-            {
-                if (index < forgeButtons.Count) gameSystem.Forge(forgeButtons[index].recipe);
-            });
-        }
+        for (int i = 0; i < slots.Length; i++) ListenSlot(i);
         snipeButton.onClick.AddListener(OnSnipeClicked);
         specialButton.onClick.AddListener(OnSpecialClicked);
         Setup();
         ready = true;
         gameSystem.Forged += OnForged;
         gameSystem.StateImported += OnStateImported;
+    }
+
+    void ListenSlot(int index)
+    {
+        slots[index].button.onClick.AddListener(() =>
+        {
+            if (index < forgeButtons.Count) gameSystem.Forge(forgeButtons[index].recipe);
+        });
+    }
+
+    // シーンに置いてあるボタンでは足りないとき：最後のボタンを複製して count 個にする
+    void EnsureSlots(int count)
+    {
+        while (slots.Length > 0 && slots.Length < count)
+        {
+            ForgeSlot source = slots[slots.Length - 1];
+            Transform from = source.button.transform;
+            Transform to = Instantiate(from.gameObject, from.parent).transform;
+            to.name = "Forge_" + slots.Length;
+            to.SetSiblingIndex(from.GetSiblingIndex() + 1);
+            System.Array.Resize(ref slots, slots.Length + 1);
+            slots[slots.Length - 1] = new ForgeSlot
+            {
+                button = to.GetComponent<Button>(),
+                layout = Same(source.layout, from, to),
+                icon = Same(source.icon, from, to),
+                label = Same(source.label, from, to),
+                cost = Same(source.cost, from, to),
+            };
+            ListenSlot(slots.Length - 1);
+        }
+    }
+
+    // from の下の部品 part と同じ位置にある、複製 to の部品
+    static T Same<T>(T part, Transform from, Transform to) where T : Component
+    {
+        T[] all = from.GetComponentsInChildren<T>(true);
+        int i = System.Array.IndexOf(all, part);
+        return i >= 0 ? to.GetComponentsInChildren<T>(true)[i] : null;
     }
 
     void OnDestroy()
@@ -312,9 +344,15 @@ public class ForgePanelView : MonoBehaviour
 
         IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
         bool compact = recipes.Count > 5; // 討伐任務：駒の種類が多い
-        float rowHeight = compact ? Mathf.Clamp(600f / recipes.Count, 46f, buttonHeight) : buttonHeight;
+        // 通常対局はパネルのすぐ下にエナジーのゲージがあるので、かからない高さに収める（討伐任務はゲージが別の場所）
+        float spacing = !compact ? 10f : gameSystem.IsRaid && recipes.Count <= 11 ? 6f : 4f;
+        float rowHeight = !compact ? buttonHeight
+            : gameSystem.IsRaid ? Mathf.Clamp(600f / recipes.Count, 40f, buttonHeight)
+            : Mathf.Clamp((RowsHeightAboveGauge + spacing) / recipes.Count - spacing, 30f, buttonHeight);
         float rowFontSize = compact ? 21f : 26f;
-        layout.spacing = compact ? 6f : 10f;
+        oneLine = rowHeight < 50f;
+        layout.spacing = spacing;
+        EnsureSlots(recipes.Count);
 
         int shown = 0;
         for (int i = 0; i < recipes.Count; i++)
@@ -342,7 +380,7 @@ public class ForgePanelView : MonoBehaviour
         slot.layout.preferredHeight = rowHeight;
 
         // 左：駒の画像
-        float iconSize = rowHeight - (rowHeight < buttonHeight ? 8f : 16f);
+        float iconSize = rowHeight - (oneLine ? 4f : rowHeight < buttonHeight ? 8f : 16f);
         slot.icon.gameObject.SetActive(recipe.icon != null);
         slot.icon.sprite = recipe.icon;
         slot.icon.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
@@ -355,11 +393,18 @@ public class ForgePanelView : MonoBehaviour
         slot.label.rectTransform.offsetMin = new Vector2(left, 0f);
         slot.cost.text = RaidLoadoutView.CostText(recipe.cost);
         slot.cost.fontSize = fontSize;
+        // 2 桁のコストは幅を取るので、名前の欄をその分だけ狭める
+        slot.label.rectTransform.offsetMax = new Vector2(-Mathf.Max(LabelRight, slot.cost.preferredWidth + 18f), slot.label.rectTransform.offsetMax.y);
     }
 
-    // 「火薬を錬成」の下の行に小さくキー（[Z]）。欄の幅が狭いので、名前の途中で折り返さないように行を分ける
-    static string ForgeLabel(ForgeRecipe recipe, string key)
+    private const float RowsHeightAboveGauge = 385f; // 通常対局で、錬成ボタンを並べられる高さ（ゲージの上まで）
+    private const float LabelRight = 84f;            // 名前の欄の右の余白（1 桁のコストの分）
+    private bool oneLine;                            // 行が低いので、名前とキーを 1 行に並べる
+
+    // 「火薬を錬成」の下の行に小さくキー（[Z]）。欄の幅が狭いので、名前の途中で折り返さないように行を分ける。行が低いときは「火薬 [Z]」の 1 行
+    string ForgeLabel(ForgeRecipe recipe, string key)
     {
+        if (oneLine) return string.IsNullOrEmpty(key) ? recipe.label : $"{recipe.label} <size=75%>[{key}]</size>";
         return string.IsNullOrEmpty(key) ? $"{recipe.label}を錬成" : $"{recipe.label}を錬成\n<size=75%>[{key}]</size>";
     }
 

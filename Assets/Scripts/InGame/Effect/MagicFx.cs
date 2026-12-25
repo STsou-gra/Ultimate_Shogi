@@ -84,6 +84,7 @@ public partial class MagicFx : MonoBehaviour
             gameSystem.InvincibleGuarded += OnInvincibleGuarded;
             gameSystem.InvincibleEnded += OnInvincibleEnded;
             gameSystem.GiantHit += OnGiantHit;
+            gameSystem.GiantStruck += OnGiantStruck;
             gameSystem.PieceDefeated += OnPieceDefeatedFx;
         }
     }
@@ -103,6 +104,7 @@ public partial class MagicFx : MonoBehaviour
             gameSystem.InvincibleGuarded -= OnInvincibleGuarded;
             gameSystem.InvincibleEnded -= OnInvincibleEnded;
             gameSystem.GiantHit -= OnGiantHit;
+            gameSystem.GiantStruck -= OnGiantStruck;
             gameSystem.PieceDefeated -= OnPieceDefeatedFx;
         }
     }
@@ -231,17 +233,12 @@ public partial class MagicFx : MonoBehaviour
     //  剣
     // ------------------------------------------------------------
 
-    // 構え → 選んだ向きへ斬撃の弧 → 閃光・シェイク・範囲の駒に火花（time は発動からの秒数）。
+    // 構え → 選んだ向きへ斬撃の弧（time は発動からの秒数。振り抜いて当たる演出は SwordHit）。
     // dir は斬る向き（盤の段 x・筋 y。斜めもある）
-    public void SwordSlash(GamePiece caster, Vector2Int dir, List<GamePiece> hits, float time)
+    public void SwordSlash(GamePiece caster, Vector2Int dir, float time)
     {
         if (caster == null) return;
         Vector2 casterLocal = GameHelper.CalcPanelLocation(caster.X, caster.Y);
-        List<Vector3> hitPositions = new List<Vector3>();
-        foreach (GamePiece q in hits)
-        {
-            if (q != null) hitPositions.Add(CellWorld(q.X, q.Y));
-        }
 
         At(time, () =>
         {
@@ -263,7 +260,17 @@ public partial class MagicFx : MonoBehaviour
         // 盤の向き：Unity の X（段）は盤のローカル座標の y、Y（筋）は x（GameHelper.CalcPanelLocation）
         float angle = Mathf.Atan2(dir.x, dir.y);
         At(time + SwordEffect.WindUp, () => Slash(casterLocal, angle, SwordColor, SwordEffect.SweepTime));
-        At(time + SwordEffect.WindUp + SwordEffect.SweepTime, () =>
+    }
+
+    // 剣を振り抜いた：閃光・シェイク・範囲の駒 hits に火花
+    public void SwordHit(List<GamePiece> hits, float time)
+    {
+        List<Vector3> hitPositions = new List<Vector3>();
+        foreach (GamePiece q in hits)
+        {
+            if (q != null) hitPositions.Add(CellWorld(q.X, q.Y));
+        }
+        At(time, () =>
         {
             if (newPieceFx != null) newPieceFx.Flash(SwordColor, 0.3f, 0.25f);
             fx.Shake(14f, 0.4f);
@@ -725,25 +732,39 @@ public partial class MagicFx : MonoBehaviour
         fx.Burst(pos, cloud);
     }
 
-    // 合戦将棋型の隕石：対局の時間（GameSystem.MeteorProgress）に合わせて落とす。一時停止・停止世界の間は空中で止まる。
-    // 盤面に当たったら（strike.landed）同じフレームで着弾する（コルーチンは GameSystem の Update のあとに動く）
+    // 合戦将棋型の隕石：対局の時間（GameSystem.MeteorProgress）に合わせて落とす
     System.Collections.IEnumerator FollowMeteor(MeteorStrike strike, float duration, System.Action<float> fall, System.Action<bool> end)
     {
+        return Follow(() => strike.landed, () => gameSystem.IsMeteorFalling(strike), () => gameSystem.MeteorProgress(strike), duration,
+                      p => fall(p * p), end); // Ease.InQuad と同じ
+    }
+
+    // 合戦将棋型のボム・矢：対局の時間（GameSystem.StrikeProgress）に合わせて飛ばす
+    System.Collections.IEnumerator FollowStrike(MagicStrike strike, float duration, System.Action<float> move, System.Action<bool> end)
+    {
+        return Follow(() => strike.landed, () => gameSystem.IsStrikePending(strike), () => gameSystem.StrikeProgress(strike), duration, move, end);
+    }
+
+    // 飛んでいる演出を、対局の時間の進み具合 progress（0 〜 1）に合わせて動かす。一時停止・停止世界の間は空中で止まる。
+    // 盤面に当たったら（hasLanded）同じフレームで終える（コルーチンは GameSystem の Update のあとに動く）
+    System.Collections.IEnumerator Follow(System.Func<bool> hasLanded, System.Func<bool> isPending, System.Func<float> progress, float duration,
+                                          System.Action<float> move, System.Action<bool> end)
+    {
         float shown = 0f;
-        fall(0f);
+        move(0f);
         while (true)
         {
             yield return null;
-            if (strike.landed) break;
+            if (hasLanded()) break;
             float p;
             if (gameSystem.IsInTurn)
             {
-                if (!gameSystem.IsMeteorFalling(strike))
+                if (!isPending())
                 {
-                    end(false); // 着弾する前に予定が消えた（要塞の階層の移動・局面の読み込み）
+                    end(false); // 当たる前に予定が消えた（要塞の階層の移動・局面の読み込み）
                     yield break;
                 }
-                p = gameSystem.MeteorProgress(strike);
+                p = progress();
             }
             else
             {
@@ -753,7 +774,7 @@ public partial class MagicFx : MonoBehaviour
             }
             if (p <= shown) continue;
             shown = p;
-            fall(p * p); // Ease.InQuad と同じ
+            move(p);
         }
         end(true);
     }

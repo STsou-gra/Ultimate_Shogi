@@ -144,7 +144,8 @@ public static partial class BoardSimulator
         // 要塞：マスを階層の形にする（階層にないマスは破壊。炎上・落とし穴・壁は消す）
         public void SetFloorCells(bool[] open)
         {
-            s.meteors.Clear(); // 前の階層に落ちてくる途中だった隕石は消える
+            s.meteors.Clear(); // 前の階層に落ちてくる途中だった隕石・飛んでいた攻撃は消える
+            s.strikes.Clear();
             s.blackHoles.Clear();
             for (int i = 0; i < s.cells.Length && i < open.Length; i++)
             {

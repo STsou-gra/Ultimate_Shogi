@@ -167,7 +167,7 @@ public partial class TutorialDirector
         b.Pieces.AddRange(Config.Pieces(game.Board).Where(p => p.owner == (int)PlayerType.Player2));
         // 自分の駒：王将から先に場所を決める。相手の初期配置と重なる駒は、近くの空いたマスへ寄せる
         IEnumerable<PieceSnapshot> mine = now.pieces.Where(p => p.owner == (int)PlayerType.Player1 && !p.held && !p.undead)
-            .OrderBy(p => p.type == PieceType.King ? 0 : p.type == PieceType.Giant ? 1 : 2).ThenBy(p => p.x);
+            .OrderBy(p => p.type == PieceType.King ? 0 : PieceRules.IsGiant(p.type) ? 1 : 2).ThenBy(p => p.x);
         foreach (PieceSnapshot p in mine)
         {
             // 相手陣に攻め込んでいる王将は、沸いた駒にすぐ取られてしまうので自陣に戻す
@@ -202,7 +202,7 @@ public partial class TutorialDirector
     // p を置ける、元のマスにいちばん近い空いたマス（同じ近さなら手前の段）。なければ null
     static Vector2Int? NearestFree(TutorialBoard b, PieceSnapshot p)
     {
-        int r = p.type == PieceType.Giant ? GiantRules.Radius : 0;
+        int r = PieceRules.IsGiant(p.type) ? GiantRules.Radius : 0;
         Vector2Int? best = null;
         int bestScore = int.MaxValue;
         for (int x = r; x < BoardCells.Size - r; x++)

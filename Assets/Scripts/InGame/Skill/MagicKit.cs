@@ -108,9 +108,14 @@ public static class MagicKit
     // 盤外・破壊マス（駒のいない）は除く。orient 0（前）は FrontSquares と同じ
     public static List<Vector2Int> SwordSquares(GameBoard board, GamePiece p, int orient)
     {
+        return p == null ? new List<Vector2Int>() : SwordSquares(board, p.player, p.X, p.Y, orient);
+    }
+
+    // (x, y) から見た剣の範囲
+    public static List<Vector2Int> SwordSquares(GameBoard board, PlayerType owner, int x, int y, int orient)
+    {
         List<Vector2Int> result = new List<Vector2Int>();
-        if (p == null) return result;
-        foreach (MatchSquare c in PieceRules.SwordSquares(p.player, p.X, p.Y, orient))
+        foreach (MatchSquare c in PieceRules.SwordSquares(owner, x, y, orient))
         {
             if (!BoardCells.InBounds(c.x, c.y) || (board.Cells.IsBroken(c.x, c.y) && !board.HasPieceAt(c.x, c.y))) continue;
             result.Add(new Vector2Int(c.x, c.y));

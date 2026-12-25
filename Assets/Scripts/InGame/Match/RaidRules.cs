@@ -64,7 +64,7 @@ public static class RaidRules
     public const PieceType KingType = PieceType.King;
 
     // 初期配置のチームコスト（合計がボスの CostLimit 以下になるように並べる。王将は 0。必ず 1 枚だけ）。
-    // 置けない駒は -1（Prototype の TEAM_COST。火薬 3・狙撃手 8・鳥 2 も置ける。巨人・小赤鬼は置けない）
+    // 置けない駒は -1（Prototype の TEAM_COST。火薬 3・狙撃手 8・鳥 2 も置ける。巨人・小赤鬼・ボスの駒は置けない）
     public static int TeamCost(PieceType type)
     {
         switch (type)
@@ -119,15 +119,21 @@ public static class RaidRules
             case PieceType.Sniper: return 5;
             case PieceType.Bird: return 2;
             case PieceType.Giant: return 5;
+            // ボスの駒：切り札なので、上限 50 のエナジーの半分近くを使う
+            case PieceType.BossAkaoni: return 20;
+            case PieceType.BossDaishogun: return 20;
+            case PieceType.BossMaou: return 25;
+            case PieceType.BossHiryu: return 25;
             default: return -1;
         }
     }
 
-    // 錬成駒の編成で選べる駒の種類の全部（オリジナル駒 → 通常の駒の順。Prototype の FORGE_PICK_TYPES）
+    // 錬成駒の編成で選べる駒の種類の全部（オリジナル駒 → 通常の駒 → ボスの駒の順。ボスの駒のほかは Prototype の FORGE_PICK_TYPES）
     public static readonly PieceType[] ForgePickTypes =
     {
         PieceType.Gunpowder, PieceType.Sniper, PieceType.Bird, PieceType.Giant,
         PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook,
+        PieceType.BossAkaoni, PieceType.BossDaishogun, PieceType.BossMaou, PieceType.BossHiryu,
     };
 
     // 初期配置の駒の種類から自動で錬成できる駒の並び（Prototype の HAND_ORDER：飛・角・金・銀・桂・香・歩・火薬・狙撃手・鳥・巨人）
@@ -359,6 +365,12 @@ public static class RaidRules
             case PieceType.Giant:
                 d = 3;
                 break;
+            case PieceType.BossAkaoni:
+            case PieceType.BossDaishogun:
+            case PieceType.BossMaou:
+            case PieceType.BossHiryu:
+                d = 5;
+                break;
             default:
                 d = 1; // 歩・香・王・鳥（と、値を持たない火薬・狙撃手・小赤鬼）
                 break;
@@ -416,7 +428,8 @@ public static class RaidRules
     {
         int baseDamage = BaseBossDamage(hit);
         if (baseDamage <= 0) return 0;
-        if (def != null && def.AllyPieceDamageCap > 0 && hit.kind == BossHitKind.Piece && hit.piece != PieceType.King)
+        // 味方の駒のダメージの上限（赤鬼王）。王将と、コストの高いボスの駒は対象外
+        if (def != null && def.AllyPieceDamageCap > 0 && hit.kind == BossHitKind.Piece && hit.piece != PieceType.King && !PieceRules.IsBossPiece(hit.piece))
         {
             baseDamage = System.Math.Min(baseDamage, def.AllyPieceDamageCap);
         }

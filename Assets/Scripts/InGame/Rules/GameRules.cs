@@ -20,10 +20,10 @@ public class BaseMoveRule : IGameRule
 {
     public bool IsLegalMove(GamePiece piece, int toX, int toY, GameBoard board)
     {
-        // 巨人：前へまっすぐ 1〜5 マス（移動先は先頭の 1 列の中央。GiantRules）。時間停止中は動けない
+        // 巨人・ボスの駒：決まった向きへまっすぐ（移動先は動く向きの先頭のマス。GiantRules）。時間停止中は動けない
         if (PieceRules.IsGiant(piece))
         {
-            if (board.TimeStop != null) return false;
+            if (board.TimeStop != null || !GiantRules.IsInReach(piece.type, piece.player, piece.X, piece.Y, toX, toY)) return false;
             return CheckRules.GiantMoves(board.GetBoardData(), board.Cells, piece, null, board.Boss, true).Contains(new MatchSquare(toX, toY));
         }
 
@@ -80,8 +80,8 @@ public class EmptyCellDropRule : IGameRule
         if (PieceRules.IsGiant(type))
         {
             // 巨人は中央のマスを選ぶ：9 マスとも盤内の、駒のいない通常状態のマス（破壊・炎上・落とし穴・壁・時間停止の予定の駒がない）。
-            // 前へ 1 マスも動けない位置には打てない（序盤の敵陣は EnemyZoneDropLockRule）
-            return GiantRules.CanDropAt(player, toX, toY, (x, y) =>
+            // 巨人は、前へ 1 マスも動けない位置には打てない（序盤の敵陣は EnemyZoneDropLockRule）
+            return GiantRules.CanDropAt(type, player, toX, toY, (x, y) =>
             {
                 BoardCell c = board.Cells.At(x, y);
                 return !board.HasPieceAt(x, y) && c != null && c.State == CellState.Normal && !c.HasTrap && !board.Cells.IsSky(x, y) && !board.BossAt(x, y)
@@ -241,7 +241,7 @@ public class UchifuzumeRule : IGameRule
 /// 火薬のマスに入る手は爆発（3×3 の駒が消える。王将は残る）まで読む（鳥は爆発させずに火薬を取る）。火薬・狙撃手は動けないので利きはない。
 /// 翼状態の駒（PieceRules.HasWing）は炎上・落とし穴で消失せず、走り駒の利きは破壊・炎上・落とし穴・火薬を通り抜ける。
 /// 破壊マスの上の翼の駒には、翼のない駒は利かない（CanMove が PieceRules.IsBlockedFor を見る）。
-/// 巨人（3×3 マス。GiantRules）は、前へ動いたときの先頭の 1 列に利く（王将がいれば王手）。HP が残る巨人のマスへ入る手は跳ね返る（取れない）。
+/// 巨人・ボスの駒（3×3 マス。GiantRules）は、動いたときに攻撃するマスに利く（王将がいれば王手。追撃は王将に当たらないので利きに入らない）。HP が残る巨人のマスへ入る手は跳ね返る（取れない）。
 /// 巨人を動かす手・打つ手（9 マスをふさぐ）も王手を防ぐ手として読む。
 /// 盤面のスナップショットの同じ判定は Match/SnapshotRules.cs（こちらを変えたら、あちらも同じように変えること）
 /// </summary>
@@ -277,8 +277,8 @@ public static class CheckRules
 
         if (PieceRules.IsGiant(piece))
         {
-            // 巨人：先頭の 1 列に相手の最後の王将がいれば、取って勝ち
-            foreach (MatchSquare c in GiantRules.FrontRowAt(piece.player, new MatchSquare(toX, toY)))
+            // 巨人・ボスの駒：攻撃するマスに相手の最後の王将がいれば、取って勝ち
+            foreach (MatchSquare c in GiantRules.HitCells(piece.type, piece.X, piece.Y, new MatchSquare(toX, toY)))
             {
                 GamePiece q = At(cells, c.x, c.y);
                 if (q != null && q.player != piece.player && q.type == PieceType.King && CountKings(cells, q.player) == 1 && !PieceRules.IsInvincible(q)) return true;
@@ -407,13 +407,13 @@ public static class CheckRules
 
             if (PieceRules.IsGiant(piece))
             {
-                // 巨人：前へ動く手（打った歩は先頭の 1 列で取れる）
+                // 巨人・ボスの駒を動かす手（打った歩は攻撃するマスで取れる）
                 if (stopped) continue;
                 foreach (MatchSquare m in GiantMoves(cells, cellStates, piece, pawnBlocker))
                 {
                     bool moved;
                     GamePiece[] gsim = SimulateGiantMove(cells, cellStates, piece, m.x, m.y, out moved);
-                    bool tookPawn = moved && GiantRules.FrontRowAt(piece.player, m).Exists(c => GameHelper.CalcPanelNum(c.x, c.y) == pawn);
+                    bool tookPawn = moved && HitsOrStrikes(piece.type, piece.player, piece.X, piece.Y, m, pawn);
                     if (!IsInCheck(gsim, cellStates, stopped, tookPawn ? null : pawnBlocker, tookPawn ? NONE : pawnAttack, defender)) return true;
                 }
                 continue;
@@ -477,7 +477,7 @@ public static class CheckRules
     static bool GiantSurvives(GamePiece g, int hits)
     {
         if (!PieceRules.IsGiant(g)) return false;
-        int hp = g.hp > 0 ? g.hp : GiantRules.MaxHp;
+        int hp = g.hp > 0 ? g.hp : GiantRules.MaxHpOf(g.type);
         return hp - hits > 0;
     }
 
@@ -547,50 +547,61 @@ public static class CheckRules
 
     // 巨人 g が配列 cells の上で動ける先（GiantRules.Moves。blockers は仮の駒のマス：相手の駒として扱う）。時間停止中かは呼び出し側が見る。
     // 本編の移動（BaseMoveRule・GameSystem）もこれを使う
-    // boss：討伐任務のボス（先頭の 1 列にボスのマスがあれば、そこまで＝攻撃して跳ね返る。なければ null）
+    // boss：討伐任務のボス（新しく入るマスにボスのマスがあれば、そこまで＝攻撃して跳ね返る。なければ null）
     public static List<MatchSquare> GiantMoves(GamePiece[] cells, BoardCells cellStates, GamePiece g, int[] blockers, BossState boss = null, bool attackWalls = false)
     {
-        return GiantRules.Moves(g.player, g.X, g.Y,
+        return GiantRules.Moves(g.type, g.player, g.X, g.Y,
             (x, y) =>
             {
-                if (boss != null && boss.Covers(x, y)) return GiantRules.Occupant.Enemy;
+                if (boss != null && boss.Covers(x, y)) return GiantRules.Occupant.Solid;
                 int i = GameHelper.CalcPanelNum(x, y);
                 GamePiece q = cells[i];
                 if (q == null) return IsBlocker(blockers, i) ? GiantRules.Occupant.Enemy : GiantRules.Occupant.Empty;
                 if (q == g) return GiantRules.Occupant.Empty;
                 if (PieceRules.IsExplosive(q.type)) return GiantRules.Occupant.Bomb;
-                // 討伐任務：防壁に守られた相手の駒のマスには入れない（味方の駒と同じ扱い）
-                if (boss != null && q.player != g.player && IsShieldedByWall(cells, x, y)) return GiantRules.Occupant.Own;
-                return q.player == g.player ? GiantRules.Occupant.Own : GiantRules.Occupant.Enemy;
+                // 討伐任務：防壁に守られた相手の駒のマスには入れない
+                if (boss != null && q.player != g.player && IsShieldedByWall(cells, x, y)) return GiantRules.Occupant.Barrier;
+                if (q.player == g.player) return GiantRules.Occupant.Own;
+                if (boss != null && PieceRules.IsWallPiece(q.type)) return GiantRules.Occupant.Solid;
+                return q.type == PieceType.King ? GiantRules.Occupant.King : GiantRules.Occupant.Enemy;
             },
             (x, y) => PieceRules.IsBlockedFor(cellStates, g, x, y),
             (x, y) => cellStates != null && cellStates.IsHazard(x, y),
             attackWalls ? (x, y) => PieceRules.CanAttackWall(cellStates, g, x, y) : (System.Func<int, int, bool>)null);
     }
 
-    // 駒 piece の (toX, toY) への移動が、壁への攻撃になるか（跳ね返って動かない。巨人は先頭の 1 列に壁があるか）
+    // 駒 piece の (toX, toY) への移動が、壁への攻撃になるか（跳ね返って動かない。巨人は攻撃するマスに壁があるか）
     public static bool AttacksWall(BoardCells cellStates, GamePiece piece, int toX, int toY)
     {
         if (cellStates == null || piece == null || cellStates.WallsUnbreakable || PieceRules.IsInvincible(piece)) return false; // 無敵の駒は壁を一撃で壊して入る
         if (!PieceRules.IsGiant(piece)) return cellStates.CanHitWall(toX, toY);
-        return GiantRules.FrontRowAt(piece.player, new MatchSquare(toX, toY)).Exists(c => cellStates.CanHitWall(c.x, c.y));
+        return GiantRules.HitCells(piece.type, piece.X, piece.Y, new MatchSquare(toX, toY)).Exists(c => cellStates.CanHitWall(c.x, c.y));
     }
 
-    // 巨人 g を移動先 (toX, toY)（先頭の 1 列の中央）へ動かした後の配列（GameSystem.MoveGiant と同じ流れ）：
-    // 先頭の 1 列の相手の駒を取り（盾・HP が残る巨人がいれば跳ね返って動かない）、火薬は爆発、
-    // 新しく入ったマスが落とし穴・炎上なら 1 回の攻撃。moved：動けたか
+    // 巨人・ボスの駒が移動先 to へ動いたとき、攻撃か追撃がマス index（打った歩）に当たるか
+    static bool HitsOrStrikes(PieceType type, PlayerType owner, int cx, int cy, MatchSquare to, int index)
+    {
+        MatchSquare center = GiantRules.CenterAfter(cx, cy, to);
+        return GiantRules.HitCells(type, cx, cy, to).Exists(c => GameHelper.CalcPanelNum(c.x, c.y) == index)
+            || GiantRules.StrikeCells(type, owner, center.x, center.y).Exists(c => GameHelper.CalcPanelNum(c.x, c.y) == index);
+    }
+
+    // 巨人 g を移動先 (toX, toY)（動く向きの先頭のマス）へ動かした後の配列（GameSystem.MoveGiant と同じ流れ）：
+    // 攻撃するマスの相手の駒を取り（盾・HP が残る巨人がいれば跳ね返って動かない）、火薬は爆発、
+    // 新しく入ったマスが落とし穴・炎上なら 1 回の攻撃。最後に追撃。moved：動けたか
     static GamePiece[] SimulateGiantMove(GamePiece[] cells, BoardCells cellStates, GamePiece g, int toX, int toY, out bool moved)
     {
         GamePiece[] sim = (GamePiece[])cells.Clone();
         moved = false;
-        MatchSquare center = GiantRules.CenterAfter(g.player, new MatchSquare(toX, toY));
-        List<MatchSquare> row = GiantRules.FrontRow(g.player, center.x, center.y);
+        MatchSquare center = GiantRules.CenterAfter(g.X, g.Y, new MatchSquare(toX, toY));
+        List<MatchSquare> row = GiantRules.HitCells(g.type, g.X, g.Y, new MatchSquare(toX, toY));
         bool blocked = false;
         List<MatchSquare> bombs = new List<MatchSquare>();
         foreach (MatchSquare c in row)
         {
             GamePiece q = At(sim, c.x, c.y);
             if (q == null) continue;
+            if (!GiantRules.Covers(center.x, center.y, c.x, c.y) && (PieceRules.IsExplosive(q.type) || q.player == g.player)) continue; // 突進で飛び越える
             if (PieceRules.IsExplosive(q.type)) { bombs.Add(c); continue; }
             if (q.player == g.player) { blocked = true; continue; }
             if (q.hasShield || PieceRules.IsInvincible(q) || GiantSurvives(q, 1))
@@ -614,11 +625,31 @@ public static class CheckRules
         bool hazard = false;
         foreach (MatchSquare c in row)
         {
-            if (cellStates != null && cellStates.IsHazard(c.x, c.y)) hazard = true;
+            if (GiantRules.Covers(center.x, center.y, c.x, c.y) && cellStates != null && cellStates.IsHazard(c.x, c.y)) hazard = true;
         }
         if (hazard) hits++;
-        if (!GiantSurvives(g, hits) && hits > 0) RemoveFrom(sim, g);
         moved = true;
+        if (!GiantSurvives(g, hits) && hits > 0)
+        {
+            RemoveFrom(sim, g);
+            return sim;
+        }
+        // 追撃：1 回の攻撃で取れる相手の駒が消える（王将には当たらない）。無敵の駒には、攻撃を返される
+        List<GamePiece> struck = new List<GamePiece>();
+        foreach (MatchSquare c in GiantRules.StrikeCells(g.type, g.player, center.x, center.y))
+        {
+            GamePiece q = At(sim, c.x, c.y);
+            if (q == null || q.player == g.player || !GiantRules.IsStruck(q.type) || struck.Contains(q)) continue;
+            struck.Add(q);
+            if (PieceRules.IsInvincible(q))
+            {
+                hits++;
+                if (GiantSurvives(g, hits)) continue;
+                RemoveFrom(sim, g);
+                break;
+            }
+            if (!Guarded(q) && !GiantSurvives(q, 1) && !PieceRules.IsWallPiece(q.type)) RemoveFrom(sim, q);
+        }
         return sim;
     }
 
@@ -724,14 +755,14 @@ public static class CheckRules
         return true;
     }
 
-    // 巨人 g の先頭の 1 列が、動いたときに to のマスへ届くか（取れる）
+    // 巨人 g の攻撃するマスが、動いたときに to のマスへ届くか（取れる）
     static bool GiantAttacks(GamePiece[] cells, BoardCells cellStates, int[] blockers, GamePiece g, int to)
     {
         int toX, toY;
         GameHelper.CalcPanelPosition(out toX, out toY, to);
         foreach (MatchSquare m in GiantMoves(cells, cellStates, g, blockers))
         {
-            foreach (MatchSquare c in GiantRules.FrontRowAt(g.player, m))
+            foreach (MatchSquare c in GiantRules.HitCells(g.type, g.X, g.Y, m))
             {
                 if (c.x == toX && c.y == toY) return true;
             }

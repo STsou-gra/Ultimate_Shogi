@@ -184,11 +184,13 @@ public class PracticePlacementView : MonoBehaviour
         palette.Clear();
         List<PieceType> types = config.Palette(owner);
         if (tool.HasValue && !types.Contains(tool.Value)) tool = types[0];
+        int columns = types.Count > 15 ? 6 : 5; // 3 段に収める（欄の幅は 824）
+        float pitch = 830f / columns;
         for (int i = 0; i < types.Count; i++)
         {
             PieceType type = types[i];
             Button b = RuntimeUi.CreateButton("Piece_" + type, paletteRoot, RuntimeUi.GrayButton, PieceNames.Full(type), 28f, RuntimeUi.LoadDisplayFont(), out _);
-            RuntimeUi.Place((RectTransform)b.transform, new Vector2(0f, 1f), new Vector2(i % 5 * 166f, i / 5 * 80f), new Vector2(150f, 62f));
+            RuntimeUi.Place((RectTransform)b.transform, new Vector2(0f, 1f), new Vector2(i % columns * pitch, i / columns * 80f), new Vector2(pitch - 16f, 62f));
             b.onClick.AddListener(() => Press(b, () =>
             {
                 tool = type;
@@ -287,7 +289,7 @@ public class PracticePlacementView : MonoBehaviour
         if (type == PieceType.King) pieces.RemoveAll(p => p.type == PieceType.King && p.owner == (int)owner);
         pieces.Add(new PieceSnapshot
         {
-            type = type, owner = (int)owner, x = x, y = y, promoted = up, initial = true, hp = PieceRules.IsGiant(type) ? GiantRules.MaxHp : 0,
+            type = type, owner = (int)owner, x = x, y = y, promoted = up, initial = true, hp = PieceRules.IsGiant(type) ? GiantRules.MaxHpOf(type) : 0,
         });
         isDefault = false;
         Refresh("");

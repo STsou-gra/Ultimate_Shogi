@@ -699,7 +699,7 @@ public partial class GameSystem
     //  2. Time++
     //  3. 毎秒：エナジー +EnergyPerSec（両者）・経過時間の表示
     //  4. 敵陣への打ち込みの解禁（DropLockSec 秒）・隕石の着弾（MeteorImpactSec 秒後。駒・ボスに当たる）・着弾した隕石の着火（MeteorIgniteSec 秒後）・期限切れの炎上の鎮火・
-    //     開いているブラックホール（飲み込む・ボスへダメージ・引き寄せ）
+    //     ボム・弓矢・狙撃などの爆発・着弾（LandStrikes）・開いているブラックホール（飲み込む・ボスへダメージ・引き寄せ）
     //  5. 世界の終わり（WorldEndIntervalSec 秒ごと）・ファランクスとアンデッドの自動行動（AutoActSec 秒ごと。先手 → 後手）
     //  6. 勝敗 → 超常魔法の解放の判定（UnlockCheckSec 秒ごと）
     void RealtimeTick()
@@ -741,6 +741,7 @@ public partial class GameSystem
         }
 
         if (LandMeteors() && ResolveKingLoss()) return;
+        if (LandStrikes() && ResolveKingLoss()) return; // ボム・剣・弓矢・破壊砲・狙撃（GameSystem.Strike.cs）
         if (TickBlackHoles() && ResolveKingLoss()) return; // 超常魔法「ブラックホール」（GameSystem.BlackHole.cs）
         if (Cells != null && Cells.IgniteDue(Policy.Now).Count > 0) boardChangedThisStep = true;
         if (Cells != null && Cells.ExtinguishExpired(Policy.Now).Count > 0) boardChangedThisStep = true;

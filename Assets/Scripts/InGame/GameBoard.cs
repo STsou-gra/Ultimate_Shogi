@@ -336,11 +336,14 @@ public class GameBoard : MonoBehaviour
         int index = GameHelper.CalcPanelNum(x, y);
         if (index == -1) return null;
 
-        GameObject prefab = GetPrefabByType(type);
+        // ボスの駒（赤鬼王など）はプレハブを持たない：同じ仕組みの巨人のプレハブを、絵だけ替えて使う
+        bool bossPiece = PieceRules.IsBossPiece(type);
+        GameObject prefab = GetPrefabByType(bossPiece ? PieceType.Giant : type);
         GamePiece piece;
         if (prefab != null)
         {
             piece = Instantiate(prefab, transform).GetComponent<GamePiece>();
+            if (bossPiece && piece is PieceGiant giant) giant.BecomeBossPiece(type);
         }
         else if (PieceRules.IsMinion(type))
         {
@@ -365,7 +368,7 @@ public class GameBoard : MonoBehaviour
         {
             piece.transform.localRotation = Quaternion.Euler(0, 0, 180);
         }
-        if (PieceRules.IsGiant(piece)) piece.hp = GiantRules.MaxHp; // 巨人は HP 3（局面の読み込みでは ApplyPiece が書き換える）
+        if (PieceRules.IsGiant(piece)) piece.hp = GiantRules.MaxHpOf(type); // 巨人は HP 3、ボスの駒は HP 5（局面の読み込みでは ApplyPiece が書き換える）
         if (PieceRules.IsWallPiece(type)) piece.hp = WallRules.MaxHp; // 防壁も HP 3
         AssignSerial(piece); // 討伐任務：作った順に駒の番号を振る（打った駒・呼び出された手下・アンデッド）
         if (attach) PutCells(piece, x, y);
@@ -387,6 +390,7 @@ public class GameBoard : MonoBehaviour
     // 討伐任務の錬成駒の一覧・選ぶ帯のアイコンに使う（通常の駒の錬成のレシピには絵がないので）
     public Sprite PieceIcon(PieceType type)
     {
+        if (PieceRules.IsBossPiece(type)) return MagicSprites.BossPieceSprite(type);
         GameObject prefab = GetPrefabByType(type);
         SpriteRenderer sr = prefab != null ? prefab.GetComponentInChildren<SpriteRenderer>(true) : null;
         return sr != null ? sr.sprite : null;

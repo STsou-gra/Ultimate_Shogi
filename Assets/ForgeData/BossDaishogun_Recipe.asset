@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a236487169742b6b3ce56f3c66bfc14, type: 3}
+  m_Name: BossDaishogun_Recipe
+  m_EditorClassIdentifier: Assembly-CSharp::ForgeRecipe
+  pieceType: 18
+  label: "\u5927\u5C06\u8ECD"
+  cost: 20
+  icon: {fileID: 21300000, guid: 78d619d8fd6b546bf878c5c1cadf3f59, type: 3}
+  description: "3\xD73\u30DE\u30B9\u30FBHP5\u306E\u5207\u308A\u672D\u3002\u524D\u5F8C\u5DE6\u53F3\u30781\u301C3\u30DE\u30B9\u52D5\u304D\u3001\u65B0\u3057\u304F\u5165\u308B\u30DE\u30B9\u306E\u76F8\u624B\u306E\u99D2\u3092\u307E\u3068\u3081\u3066\u53D6\u308B\u3002\u52D5\u3044\u305F\u3042\u3068\u300C\u5927\u5263\u65AC\u308A\u300D\u3067\u3001\u524D\u65B9\u306E\u6A2A5\xD7\u5965\u884C\u304D2\u30DE\u30B9\u306E\u76F8\u624B\u306E\u99D2\u3082\u653B\u6483\u3059\u308B\uFF08\u738B\u5C06\u306B\u306F\u5F53\u305F\u3089\u306A\u3044\uFF09\u3002"
