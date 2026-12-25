@@ -875,8 +875,9 @@ public partial class GameSystem : MonoBehaviour
         {
             // 討伐任務：ボスのマスへの移動は攻撃。駒の種類のダメージを与えて、元のマスへ跳ね返る。
             // 移動として数え（必殺技のチャージ）、攻撃したマスが敵陣なら成る（Prototype の play.js の attackBoss・movePiece）
-            if (magicFx != null) magicFx.Bounce(piece, targetX, targetY, MoveArrivalDelay(piece) * 0.55f);
-            DamageBoss(BossHit.OfPiece(piece.type, piece.isPromoted), new Vector2Int(targetX, targetY));
+            float bossReach = MoveArrivalDelay(piece) * 0.55f;
+            if (magicFx != null) magicFx.Bounce(piece, targetX, targetY, bossReach);
+            DamageBoss(BossHit.OfPiece(piece.type, piece.isPromoted), new Vector2Int(targetX, targetY), bossReach);
             if (promote) PromotePiece(piece);
             CountMove(piece);
             return ResolveKingLoss();

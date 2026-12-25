@@ -322,7 +322,6 @@ public partial class BossView
                 if (!last) return;
                 attackFx.Flash(color, 0.35f, 0.45f);
                 attackFx.Crack(bossPos, 2.6f, 2f);
-                AddPopup(KishiLevels.Label(b.Def.Level), new MatchSquare(b.x - 1, b.y + 1), color, 11f); // 体の文字と重ならないよう、すぐ手前の段に出す
             });
         }
     }

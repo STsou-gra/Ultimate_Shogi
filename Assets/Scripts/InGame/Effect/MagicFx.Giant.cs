@@ -2,14 +2,14 @@ using DG.Tweening;
 using UnityEngine;
 
 // 錬成駒「巨人」・ボスの駒が攻撃を受けたときの演出（Prototype の view/events.js の giantHit）。MagicFx の続き（partial）
-//  HP が残った … 光の粒・衝撃波・画面シェイク・駒が揺れる・「耐えた！ 残り N」
-//  倒れた     … 同じ演出に「巨人 撃沈！」（続けて取り・消失の演出）
+//  HP が残った … 光の粒・衝撃波・画面シェイク・駒が揺れる（残りの HP は駒の ♥ で分かる）
+//  倒れた     … 同じ演出（続けて取り・消失の演出）
 // ボスの駒の追撃（回転薙ぎ払い・大剣斬り・斬り払い）の演出もここ
+//  当たったことを示す文字・技の名前は出さない
 public partial class MagicFx
 {
     private static readonly Color GiantHitColor = Hex(0xffab40);
     private static readonly Color GiantDustColor = Hex(0x8d6e63);
-    private static readonly Color GiantOutlineColor = Hex(0x3e2723);
 
     void OnGiantHit(GiantHitInfo info)
     {
@@ -34,13 +34,10 @@ public partial class MagicFx
                     .Append(t.DOLocalMove(home + new Vector3(0.12f, 0f, 0f), 0.05f))
                     .Append(t.DOLocalMove(home, 0.4f).SetEase(Ease.OutElastic));
             }
-            Vector3 textPos = pos + ScreenUp * (66f * 1.1f * PX);
-            if (info.Hp > 0) PopText($"耐えた！ 残り {info.Hp}", textPos, 34f, Color.white, GiantHitColor, GiantOutlineColor, 40f, 0.9f);
-            else PopText($"{PieceNames.Full(piece.type)} 撃沈！", textPos, 38f, Color.white, Hex(0xff5252), GiantOutlineColor, 40f, 1.0f);
         });
     }
 
-    // 追撃：技の名前と衝撃波、当たるマスに斬撃の光
+    // 追撃：衝撃波と、当たるマスに斬撃の光
     void OnGiantStruck(GiantStrikeInfo info)
     {
         GamePiece piece = info.Piece;
@@ -52,7 +49,6 @@ public partial class MagicFx
             fx.Shockwave(pos, StrikeColor, 4.6f, 0.4f);
             fx.Shake(9f, 0.25f);
             foreach (MatchSquare c in info.Cells) StrikeCell(piece, c);
-            PopText($"{info.Name}！", pos + ScreenUp * (66f * 1.5f * PX), 36f, Color.white, StrikeColor, GiantOutlineColor, 40f, 0.9f);
         });
     }
 

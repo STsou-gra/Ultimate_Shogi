@@ -99,7 +99,8 @@ public class MoonFortressView : MonoBehaviour
     private SpriteRenderer cavern, plate, centerPlate, wreck, barrier, barrierScan, portal, portalCore, portalHole, itemHole, itemGlow, itemHeart, coreGlow, coreCrack;
     private readonly List<SpriteRenderer> cavernGrid = new List<SpriteRenderer>();
     private readonly List<SpriteRenderer> cavernDust = new List<SpriteRenderer>();
-    private TextMeshPro exitText, itemText, barrierText;
+    private TextMeshPro barrierText;
+    private SpriteRenderer exitDoor;
     private int barrierShown = -1;
     private Tween plateTween;
 
@@ -189,10 +190,9 @@ public class MoonFortressView : MonoBehaviour
         itemHole = NewSprite("ItemCell", MagicSprites.Square, baseOrder + 3, -0.0203f);
         portal = NewSprite("Exit", MagicSprites.CircleWhite, baseOrder + 4, -0.021f);
         portalCore = NewSprite("ExitGlow", MagicSprites.Glow, baseOrder + 4, -0.0205f);
-        exitText = NewText("ExitText", 2.6f, 14);
+        exitDoor = NewSprite("ExitDoor", MagicSprites.DoorOpen, baseOrder + 4, -0.022f);
         itemGlow = NewSprite("ItemGlow", MagicSprites.Glow, baseOrder + 4, -0.0205f);
         itemHeart = NewSprite("Item", MagicSprites.Heart, 9, -0.05f);
-        itemText = NewText("ItemText", 2.2f, 14);
 
         barrier = NewSprite("Barrier", MagicSprites.GuardRing, 122, -0.08f);
         barrierScan = NewSprite("BarrierScan", MagicSprites.MoonScan, 122, -0.081f);
@@ -536,28 +536,24 @@ public class MoonFortressView : MonoBehaviour
         SetActive(portal, open);
         SetActive(portalCore, open);
         SetActive(portalHole, open);
-        SetActive(exitText, open);
+        SetActive(exitDoor, open);
         bool item = open && m.item;
         SetActive(itemHole, item);
         SetActive(itemGlow, item);
         SetActive(itemHeart, item);
-        SetActive(itemText, item);
         if (!open) return;
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f);
         Vector2 at = LocalOf(skyFort ? SkyRules.Exit : MoonRules.ExitOf(r.floor));
         Place(portalHole, at, 0.96f, 0f, skyFort ? new Color(0.03f, 0.16f, 0.38f, 0.95f) : new Color(0.01f, 0.09f, 0.13f, 0.92f)); // 床は明るいターコイズなので、マスを暗くして目立たせる
         Place(portal, at, 1.02f / Width(portal.sprite), clock * 70f, Color.Lerp(Theme, Color.white, 0.4f * pulse));
         Place(portalCore, at, 1.2f + 0.3f * pulse, 0f, WithAlpha(Theme, 0.55f + 0.4f * pulse));
-        exitText.transform.localPosition = new Vector3(at.x, at.y - 0.3f, -0.2f);
-        exitText.text = "出口";
+        Place(exitDoor, at, 0.84f, 0f, Color.white);
         if (!item) return;
         Vector2 to = LocalOf(MoonRules.ItemOf(r.floor));
         float bob = 0.05f * Mathf.Sin(clock * 3f);
         Place(itemHole, to, 0.96f, 0f, new Color(0.01f, 0.12f, 0.08f, 0.92f));
         Place(itemGlow, to, 1.1f + 0.2f * pulse, 0f, WithAlpha(HealColor, 0.55f + 0.3f * pulse));
         Place(itemHeart, to + new Vector2(0f, 0.06f + bob), 0.5f / Width(itemHeart.sprite), 0f, Color.Lerp(HealColor, Color.white, 0.45f + 0.3f * pulse));
-        itemText.transform.localPosition = new Vector3(to.x, to.y - 0.33f, -0.2f);
-        itemText.text = "回復";
     }
 
     static void Place(SpriteRenderer sr, Vector2 at, float scale, float angle, Color color)

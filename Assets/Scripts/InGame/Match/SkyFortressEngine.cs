@@ -126,7 +126,7 @@ public static class SkyRules
     public static string Objective(RaidState r, BossDef def)
     {
         if (r == null) return "";
-        if (r.gateOpen) return r.floor == 1 ? "一段に床が現れた！ ワープか翼で渡って、一番上の 5一 へ進め" : "出口が開いた！ 一番上の 5一 へ進め";
+        if (r.gateOpen) return r.floor == 1 ? $"{FortressRules.DoorOpened(r.floor)} 一段に現れた床へワープか翼で渡って、一番上の 5一 へ進め" : $"{FortressRules.DoorOpened(r.floor)} 一番上の 5一 へ進め";
         switch (r.floor)
         {
             case 1: return $"空を舞う天使駒を倒せ（{r.floorKills} / {Floor1Angels} 体）";

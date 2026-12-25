@@ -45,6 +45,11 @@ public static partial class MatchSnapshotChecks
         }
 
         CheckExhibitionRaid(config, db);
+
+        // 討伐任務だけの展示：駒ごとの必殺技を使わないので、ルール説明にも出さない
+        Equal(!ExhibitionConfig.RaidOnly, ExhibitionConfig.PieceSpecials, "駒ごとの必殺技を使うかの設定");
+        string rules = RulesText(new RulesSources { Magics = db.allSkills, Specials = SpecialMoveBook.LoadDefault() });
+        Equal(ExhibitionConfig.PieceSpecials, rules.Contains("必殺技"), "ルール説明に必殺技のことが出るか");
     }
 
     // 討伐任務だけ（raidOnly）：並べるボスがいて、どのボスも Id が正しく、魔法の編成が揃っていて討伐任務で使える魔法だけ、

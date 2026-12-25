@@ -13,7 +13,7 @@ public partial class GameSystem
 
     // 演出の長さ（秒）。盤面はすぐ変わるので、手番の交代をこの分だけ遅らせて演出を見せる
     public const float SnipeImpactDelay = 0.85f;  // 照準が合ってビームが着弾するまで
-    public const float SnipeAfterDelay = 0.6f;    // 着弾してから手番が替わるまで（「SNIPE!」を見せる）
+    public const float SnipeAfterDelay = 0.6f;    // 着弾してから手番が替わるまで（着弾の火花を見せる）
 
     // 狙撃の対象選択
     private bool isSelectingSnipeTarget { get => Seat.IsSelectingSnipeTarget; set => Seat.IsSelectingSnipeTarget = value; }
@@ -188,7 +188,7 @@ public partial class GameSystem
             string bossName = BossDefinition != null ? BossDefinition.Name : "ボス";
             Debug.Log($"狙撃！ ({from.x}, {from.y}) → ({at.x}, {at.y}) の{bossName}");
             Shoot(PieceType.Kooni, false, false);
-            int dealt = DamageBoss(BossHit.Snipe, at);
+            int dealt = DamageBoss(BossHit.Snipe, at, delay);
             return timeStop != null ? $"【狙撃】 {bossName}を撃ち抜いた！" : $"【狙撃】 {bossName}に命中！（{dealt} ダメージ）";
         }
         if (Cells.CanHitWall(at.x, at.y))
@@ -212,7 +212,7 @@ public partial class GameSystem
 
         string targetName = HandUIManager.GetJapaneseName(target.type);
         Debug.Log($"狙撃！ ({from.x}, {from.y}) → ({at.x}, {at.y}) の {targetName}");
-        // 盾・カウンターで防がれる（「SNIPE!」を出さない）。時間停止中は盾・カウンターの判定も時間が動き出してから
+        // 盾・カウンターで防がれる。時間停止中は盾・カウンターの判定も時間が動き出してから
         bool invincible = !explosive && PieceRules.IsInvincible(target); // 無敵なら、時間停止中でも弾が狙撃手に返る
         bool guarded = invincible || (!explosive && (target.hasShield || target.hasCounter) && timeStop == null);
         bool countered = guarded && target.hasCounter;

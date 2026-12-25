@@ -10,19 +10,19 @@ using TMPro;
 //               始まるときは少しずつ反転し、解除のときはガラスが砕けた瞬間（MagicFx.TimeStopBreakTime）に戻る
 //  ・残り回数 … 画面の上に「時間停止中」・残り回数の円グラフと「残り N 回」・「解除 [Q]」ボタン（発動したプレイヤーが操作できるときだけ押せる）
 //  ・予定の駒 … 取られる予定・消える予定の駒は灰色にして、ほかの駒の下に残す（上に駒が重なっていれば少しずらす）。爆発する予定の火薬は色のまま
-//  ・予定の印 … 爆（爆発。範囲を枠で囲む）・消（消失）・成（成り）・穴／壁／壊／炎（マスの変化。マスを枠で囲む）のバッジ。取りは印を付けない（灰色の駒で分かる）
+//  ・予定の印 … 爆発の範囲と、変わるマス（穴・壁・破壊・炎上で色を変える）を枠で囲む。文字は出さない。取り・消失は灰色の駒で分かる
+//  ・当てた攻撃 … ボス・巨人・防壁・壁に当てた回数だけ、凍りついた火花をそのマスに重ねる（TimeStopView.Hits.cs）
 // 時間停止の決まりと処理は GameSystem.TimeStop.cs。残り回数の表示（TimeStopHud）は Board シーンのスキルボタンのある Canvas に置いてある。
 // 色の反転の板と予定の印は、盤や駒に合わせて実行時に作る
 // GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
 [DefaultExecutionOrder(100)]
-public class TimeStopView : MonoBehaviour
+public partial class TimeStopView : MonoBehaviour
 {
     private const float PX = 1f / 66f; // プロトタイプの1マス(66px) = Unity の1マス
 
     [Header("References (未指定ならシーンから探す)")]
     [SerializeField] private GameSystem gameSystem;
     [SerializeField] private GameBoard gameBoard;
-    [SerializeField] private TMP_FontAsset font; // 予定の印の文字。未指定なら NotoSansJP を Resources から読む
 
     [Header("残り回数と「解除」ボタン（シーンの部品。画面の上）")]
     [SerializeField] private RectTransform hud;
@@ -49,7 +49,6 @@ public class TimeStopView : MonoBehaviour
     private int shownRemaining = -1;
 
     private Transform marksRoot;
-    private readonly List<Transform> markTexts = new List<Transform>();
 
     private class HeldLook
     {
@@ -59,13 +58,10 @@ public class TimeStopView : MonoBehaviour
     }
     private readonly Dictionary<GamePiece, HeldLook> held = new Dictionary<GamePiece, HeldLook>();
 
-    private static Sprite disc;
-
     void Start()
     {
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
         if (gameBoard == null) gameBoard = FindAnyObjectByType<GameBoard>();
-        if (font == null) font = Resources.Load<TMP_FontAsset>("Fonts & Materials/NotoSansJP-Regular SDF");
         cam = Camera.main;
         hud.gameObject.SetActive(false);
         if (gameSystem == null || gameBoard == null) return;
@@ -75,6 +71,9 @@ public class TimeStopView : MonoBehaviour
         marksRoot = new GameObject("TimeStopMarks").transform;
         marksRoot.SetParent(gameBoard.transform, false);
         marksRoot.localPosition = new Vector3(0f, 0f, -0.07f);
+        hitsRoot = new GameObject("TimeStopHits").transform;
+        hitsRoot.SetParent(gameBoard.transform, false);
+        hitsRoot.localPosition = marksRoot.localPosition;
 
         gameSystem.TimeStopStarted += OnStarted;
         gameSystem.TimeStopUpdated += OnUpdated;
@@ -141,6 +140,8 @@ public class TimeStopView : MonoBehaviour
         held.Clear();
         TimeStopState ts = gameSystem.TimeStop;
         SetInverted(ts != null);
+        SyncHits(null, -1, false); // 前の局面の火花を消し、読み込んだ局面の分は演出なしで並べる
+        SyncHits(ts, -1, false);
         RenderMarks(ts, -1);
         RefreshHud(false);
     }
@@ -164,7 +165,6 @@ public class TimeStopView : MonoBehaviour
     void LateUpdate()
     {
         if (cam == null) cam = Camera.main;
-        float camZ = cam != null ? cam.transform.eulerAngles.z : 0f;
 
         // 反転の板はカメラについていく（揺れ・回転しても画面を覆う）
         if (invert != null && invert.gameObject.activeSelf && cam != null)
@@ -172,12 +172,6 @@ public class TimeStopView : MonoBehaviour
             Vector3 c = cam.transform.position;
             float z = gameBoard != null ? gameBoard.transform.position.z - 1f : 0f;
             invert.transform.position = new Vector3(c.x, c.y, z);
-        }
-
-        // 印の文字は画面で上向き
-        foreach (Transform t in markTexts)
-        {
-            if (t != null) t.rotation = Quaternion.Euler(0f, 0f, camZ);
         }
     }
 
@@ -303,117 +297,47 @@ public class TimeStopView : MonoBehaviour
     //  予定の印
     // ------------------------------------------------------------
 
+    // i 番目の予定 e の印を出すか（upto 番目までは処理済みとする）
+    static bool IsMarkShown(TimeStopPending e, int i, int upto)
+    {
+        return i > upto && !TimeStopState.IsUndone(e) && (upto >= 0 || !e.Done);
+    }
+
     // upto 番目までを処理済みとして描く（state が null なら全部消す）
     void RenderMarks(TimeStopState ts, int upto)
     {
         if (marksRoot == null) return;
         for (int i = marksRoot.childCount - 1; i >= 0; i--) Destroy(marksRoot.GetChild(i).gameObject);
-        markTexts.Clear();
+        SyncHits(ts, upto, true);
         if (ts == null) return;
 
         for (int i = 0; i < ts.Pending.Count; i++)
         {
             TimeStopPending e = ts.Pending[i];
-            if (i <= upto || TimeStopState.IsUndone(e)) continue;
-            if (upto < 0 && e.Done) continue;
+            if (!IsMarkShown(e, i, upto) || IsHit(e)) continue; // 当てた攻撃は火花で見せる（SyncHits）
             switch (e.Kind)
             {
-                case TimeStopKind.Capture:
-                    break; // 取りは印を付けない（取られる駒が灰色で残るので、それで分かる）
                 case TimeStopKind.Explode:
                 {
                     int r = MatchConfig.ExplosionRadius;
                     Frame(Mathf.Max(0, e.At.x - r), Mathf.Min(8, e.At.x + r), Mathf.Max(0, e.At.y - r), Mathf.Min(8, e.At.y + r), Hex(0xff6d00), 0.12f, 3f);
-                    Badge(e.At, 1, "爆", Hex(0xff6d00));
                     break;
                 }
-                case TimeStopKind.Vanish:
-                    Badge(e.At, 2, "消", VanishColor(e.Reason));
-                    break;
-                case TimeStopKind.Giant:
-                    // 巨人への攻撃（時間が動き出したら HP が 1 減る）。取りは「撃」、消失はその理由の色
-                    Badge(e.At, 0, "撃", string.IsNullOrEmpty(e.Reason) ? Hex(0xff1744) : VanishColor(e.Reason));
-                    break;
-                case TimeStopKind.Promote:
-                    if (e.Piece != null) Badge(new Vector2Int(e.Piece.X, e.Piece.Y), 3, "成", Hex(0xc62828));
-                    break;
-                case TimeStopKind.Boss:
-                    Badge(e.At, 0, "撃", Hex(0xff1744)); // 討伐任務：ボスへのダメージ（時間が動き出したら入る）
-                    break;
-                case TimeStopKind.Wall:
-                    Badge(e.At, 1, "撃", Hex(0x8d6e63)); // 討伐任務：防壁への攻撃（時間が動き出したら HP が 1 減る）
-                    break;
                 case TimeStopKind.Cell:
                 {
-                    // Prototype の Game.js の予定の印（穴・壁・壊・炎）
-                    string text;
                     Color color;
                     switch (e.CellEffect)
                     {
-                        case TimeStopCellEffect.Trap: text = "穴"; color = Hex(0x7e57c2); break;
-                        case TimeStopCellEffect.Wall: text = "壁"; color = Hex(0xa1887f); break;
-                        case TimeStopCellEffect.WallHit: text = "撃"; color = Hex(0xa1887f); break;
-                        case TimeStopCellEffect.Break: text = "壊"; color = Hex(0x8d6e63); break;
-                        default: text = "炎"; color = Hex(0xff6d00); break;
+                        case TimeStopCellEffect.Trap: color = Hex(0x7e57c2); break;
+                        case TimeStopCellEffect.Wall: color = Hex(0xa1887f); break;
+                        case TimeStopCellEffect.Break: color = Hex(0x212121); break; // 壁（茶）と見分けられるように黒
+                        default: color = Hex(0xff6d00); break;
                     }
                     Frame(e.At.x, e.At.x, e.At.y, e.At.y, color, 0.15f, 2f);
-                    Badge(e.At, 4, text, color);
                     break;
                 }
             }
         }
-    }
-
-    static Color VanishColor(string reason)
-    {
-        switch (reason)
-        {
-            case BoardCells.ReasonBurning: return Hex(0xff6d00);
-            case BoardCells.ReasonTrap: return Hex(0x7e57c2);
-            case BoardCells.ReasonBroken: return Hex(0x8d6e63);
-            case MeteorEffect.Reason: return Hex(0xff5722);
-            case CannonEffect.Reason: return Hex(0x00acc1);
-            default: return Hex(0xff9100);
-        }
-    }
-
-    // マスの角（0 = 左上 / 1 = 右上 / 2 = 左下 / 3 = 右下（画面で）/ 4 = 中央）に丸いバッジと 1 文字
-    void Badge(Vector2Int cell, int corner, string text, Color color)
-    {
-        Vector2 c = GameHelper.CalcPanelLocation(cell.x, cell.y);
-        Vector3 pos = new Vector3(c.x, c.y, 0f);
-        if (corner < 4)
-        {
-            float k = 0.5f - 11f * PX;
-            Vector3 right = ScreenRightLocal() * (corner % 2 == 1 ? k : -k);
-            Vector3 up = ScreenUpLocal() * (corner < 2 ? k : -k);
-            pos += right + up;
-        }
-
-        SpriteRenderer rim = CreateSprite("Badge", Disc, Color.white, markOrder + 1);
-        rim.transform.localPosition = new Vector3(pos.x, pos.y, -0.001f);
-        rim.transform.localScale = Vector3.one * (22f * PX);
-        SpriteRenderer face = CreateSprite("BadgeFace", Disc, color, markOrder + 2);
-        face.transform.localPosition = new Vector3(pos.x, pos.y, -0.002f);
-        face.transform.localScale = Vector3.one * (19f * PX);
-
-        GameObject textObj = new GameObject("BadgeText", typeof(RectTransform));
-        textObj.transform.SetParent(marksRoot, false);
-        textObj.transform.localPosition = new Vector3(pos.x, pos.y, -0.003f);
-        TextMeshPro tmp = textObj.AddComponent<TextMeshPro>();
-        if (font != null) tmp.font = font;
-        tmp.text = text;
-        tmp.fontSize = 12f * 0.153f; // NewPieceFx・BoardCellView と同じ換算
-        tmp.fontStyle = FontStyles.Bold;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.overflowMode = TextOverflowModes.Overflow;
-        tmp.color = Color.white;
-        tmp.outlineColor = new Color32(0, 0, 0, 255);
-        tmp.outlineWidth = 0.2f;
-        tmp.sortingOrder = markOrder + 3;
-        tmp.rectTransform.sizeDelta = new Vector2(0.5f, 0.5f);
-        markTexts.Add(textObj.transform);
     }
 
     // x0〜x1 段・y0〜y1 筋のマスを囲む枠（塗りはうっすら）
@@ -473,31 +397,6 @@ public class TimeStopView : MonoBehaviour
         v = gameBoard != null ? gameBoard.transform.InverseTransformDirection(v) : v;
         v.z = 0f;
         return v.normalized;
-    }
-
-    // 幅 1unit の白い円
-    static Sprite Disc
-    {
-        get
-        {
-            if (disc != null) return disc;
-            const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = x + 0.5f - size * 0.5f, dy = y + 0.5f - size * 0.5f;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(size * 0.5f - d));
-                }
-            }
-            tex.SetPixels(pixels);
-            tex.Apply();
-            disc = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
-            return disc;
-        }
     }
 
     // ------------------------------------------------------------

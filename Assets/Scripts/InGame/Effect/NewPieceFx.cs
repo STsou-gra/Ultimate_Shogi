@@ -9,7 +9,7 @@ using TMPro;
 //  爆発 … 画面の閃光 → 火球 → 衝撃波 2 重 → 火の粉・破片・煙 → 画面シェイク。3×3 の範囲が赤く光る。
 //         巻き込まれた駒は中心から外へ回転しながら吹き飛ぶ（火薬に入った駒は、まず火薬のマスまで進む）
 //  狙撃 … 照準（赤い十字が回転しながら収束 → 点滅してロックオン）→ 狙撃手の反動・銃口の閃光 → 細いビーム →
-//         着弾（火球・衝撃波・火花・煙）→「SNIPE!」。撃たれた駒は着弾と同時に弾き飛ばされる
+//         着弾（火球・衝撃波・火花・煙。文字は出さない）。撃たれた駒は着弾と同時に弾き飛ばされる
 //
 // 盤面のデータはすぐに変わる（駒の GameObject もすぐ破棄される）ので、消えた駒は写しを作って演出する。
 // 見た目の順番は GameSystem から届く ExplosionInfo.Delay・SnipeShot.ImpactDelay で合わせる（手番の交代は GameSystem が待つ）。
@@ -23,7 +23,7 @@ public class NewPieceFx : MonoBehaviour
     [SerializeField] private GameSystem gameSystem;
     [SerializeField] private GameBoard gameBoard;
     [SerializeField] private PieceFx fx;
-    [SerializeField] private TMP_FontAsset font; // 「SNIPE!」などの文字（未指定なら NotoSansJP を Resources から読む）
+    [SerializeField] private TMP_FontAsset font; // PopText の文字（未指定なら NotoSansJP を Resources から読む）
 
     [Header("Sorting")]
     [SerializeField] private int fxOrder = 210;    // 駒(10)・移動中の駒(110)・パーティクル(200)より手前
@@ -185,12 +185,10 @@ public class NewPieceFx : MonoBehaviour
         DOVirtual.DelayedCall(impact, () => SnipeImpact(shot, to), false).SetLink(gameObject);
     }
 
-    // 着弾（火花と「SNIPE!」）
+    // 着弾（火花だけ。当たったことを示す文字は出さない）
     void SnipeImpact(SnipeShot shot, Vector3 to)
     {
         Impact(to, SnipeColor);
-        if (shot.Guarded || shot.Missed) return; // 盾に防がれた・カウンターに無効にされた（盾・カウンターの演出は MagicFx が出す）・外れた
-        PopText("SNIPE!", to + ScreenUpVector * (40f * PX), 44f, Color.white, SnipeColor, Hex(0x2a0000), shot.Explosive ? 70f : 40f, 0.9f);
     }
 
     // 照準マーカー（赤い十字が回転しながら収束 → 点滅してロックオン → 少し残って消える）。lockTime に撃つ

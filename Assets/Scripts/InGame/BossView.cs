@@ -7,7 +7,7 @@ using DG.Tweening;
 
 // 討伐任務のボスの見た目（Prototype の src/view/bossView.js・BossPanel.js）。
 //  ・盤上：ボスの駒（3×3 マスの大きな将棋の駒。動くときは滑らかに追う。赤鬼王・大将軍）・向きの印（金棒／大剣）・攻撃の予告の範囲（赤く光るマス。
-//    駒に当てない出陣命令は青）と「技の名前 ＋ 残り秒数」・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
+//    駒に当てない出陣命令は青。攻撃が近づくほど濃くなる。技の名前・秒数は盤に出さず、パネルだけに出す）・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
 //    手下（小赤鬼・軍歩兵）の次の行き先の矢印（動く 1 秒前から）・弓と軍銃兵の照準（駒を追う間は黄・固まったら赤）・
 //    守備のバリア（青い輪）・気絶（傾いてふらつき、頭の上を星が回る）・ダメージの数字・攻撃が当たった瞬間の光・倒れたときの爆発（小さな爆発が続いてから大爆発して消える）
 //  ・画面の左上（左の列の上。下に魔法の一覧 RaidLoadoutView が続く）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の HP のバー・
@@ -56,12 +56,6 @@ public partial class BossView : MonoBehaviour
     private SpriteRenderer bossSr;
     private SpriteRenderer clubSr;
     private readonly SpriteRenderer[] cellSr = new SpriteRenderer[BoardCells.Size * BoardCells.Size];
-    private TextMeshPro label;        // 予告の「技の名前 ＋ 残り秒数」
-    private bool labelLight;          // label がいま白い床用の色か（OnLightFloor）
-    private BossAttackDef labelAtk;   // label に今書いてある文字列の元（技・行動中か・残り秒）。同じなら作り直さない
-    private bool labelActing;
-    private bool labelStunned;
-    private int labelSec = -1;
     private SpriteRenderer stepArrow; // 暴れ回りの次の 1 歩
     private readonly List<SpriteRenderer> minionArrows = new List<SpriteRenderer>();
     private readonly List<SpriteRenderer> reticles = new List<SpriteRenderer>();   // 弓・軍銃兵の照準
@@ -186,23 +180,6 @@ public partial class BossView : MonoBehaviour
         shotLine = NewSprite("ShotLine", MagicSprites.Square, 14);
         shotLine.gameObject.SetActive(false);
 
-        GameObject labelObj = new GameObject("TelegraphLabel", typeof(RectTransform));
-        labelObj.transform.SetParent(root, false);
-        label = labelObj.AddComponent<TextMeshPro>();
-        if (font != null) label.font = font;
-        label.fontSize = 5.2f;
-        label.fontStyle = FontStyles.Bold;
-        label.alignment = TextAlignmentOptions.Center;
-        label.textWrappingMode = TextWrappingModes.NoWrap;
-        label.overflowMode = TextOverflowModes.Overflow;
-        label.color = Color.white;
-        label.outlineColor = new Color32(60, 0, 0, 255);
-        label.outlineWidth = 0.28f;
-        label.sortingLayerID = layer;
-        label.sortingOrder = 40;
-        label.rectTransform.sizeDelta = new Vector2(6f, 1.2f);
-        label.gameObject.SetActive(false);
-
         hudShown = false;
     }
 
@@ -243,7 +220,6 @@ public partial class BossView : MonoBehaviour
 
         UpdateBoss(b, ai, dt, pulse);
         UpdateCells(b, ai, pulse, dt);
-        UpdateLabel(b, ai, secLeft, pulse);
         UpdateStepArrow(b, ai);
         UpdateMinionArrows();
         UpdateBreath(b, ai);
@@ -363,7 +339,8 @@ public partial class BossView : MonoBehaviour
             // 予告の色：照準が駒を追う攻撃（弓）は追っている間は黄・固まったら赤。駒に当てない行動（出陣命令）は青。それ以外は赤
             BossAttackDef atk = BossAttacks.ById(ai.attack);
             Color warn = atk != null && atk.Retarget ? (ai.aim.locked ? AimLockColor : AimTrackColor) : atk != null && atk.Harmless ? HarmlessColor : WarnColor;
-            float a = atk != null && atk.Retarget && !ai.aim.locked ? 0.2f + 0.15f * pulse : 0.28f + 0.3f * pulse;
+            // 技の名前・秒数は盤に出さないので、攻撃が近づくほど濃くして、いつ来るかを見せる（MoonFortressView.PaintWarn と同じ考え方）
+            float a = atk != null && atk.Retarget && !ai.aim.locked ? 0.2f + 0.15f * pulse : Mathf.Lerp(0.2f, 0.6f, TelegraphProgress(b, ai, atk)) + 0.2f * pulse;
             foreach (MatchSquare c in ai.cells) Paint(c, warn, a);
         }
         if (alive && !beam && IsBreathing(ai) && ai.cells != null)
@@ -387,6 +364,13 @@ public partial class BossView : MonoBehaviour
         {
             foreach (MatchSquare c in attackFlashCells) Paint(c, FlashColor, 0.85f * (attackFlashTime / 0.3f));
         }
+    }
+
+    // 予告の進み具合（0 = 始まったばかり 〜 1 = 攻撃が来る）。時間停止中は止まる
+    float TelegraphProgress(BossState b, BossAiState ai, BossAttackDef atk)
+    {
+        float total = b.Def != null && atk != null ? gameSystem.BossTelegraphSec(b.Def, atk) : 0f;
+        return total > 0f ? 1f - Mathf.Clamp01(gameSystem.RealtimeSecUntil(ai.until) / total) : 1f;
     }
 
     // 炎の息を吐いている途中か
@@ -440,58 +424,6 @@ public partial class BossView : MonoBehaviour
         sr.gameObject.SetActive(true);
         color.a = alpha;
         sr.color = color;
-    }
-
-    // 予告の「技の名前 ＋ 残り秒数」（範囲の中心。範囲を出さない予告・暴れ回りの間はボスの上）
-    void UpdateLabel(BossState b, BossAiState ai, int secLeft, float pulse)
-    {
-        bool alive = b.hp > 0 && !b.dormant;
-        BossAttackDef atk = BossAttacks.ById(ai.attack);
-        bool stunned = IsStunned(b, ai);
-        bool show = stunned, acting = false;
-        Vector3 at = bossPos;
-        if (alive && ai.phase == BossAiState.Telegraph && atk != null)
-        {
-            show = true;
-            if (ai.hasCells && ai.cells.Count > 0)
-            {
-                Vector2 sum = Vector2.zero;
-                foreach (MatchSquare c in ai.cells) sum += GameHelper.CalcPanelLocation(c.x, c.y);
-                at = sum / ai.cells.Count;
-                if (ai.hasNext && IsDash(ai.attack)) at = CenterOf(b, ai.next.x, ai.next.y); // 突進は通り道も範囲なので、行き先に出す
-            }
-        }
-        else if (alive && ai.phase == BossAiState.Acting && atk != null)
-        {
-            show = true;
-            acting = true;
-        }
-        if (!show)
-        {
-            label.gameObject.SetActive(false);
-            return;
-        }
-        label.gameObject.SetActive(true);
-        // 文字列は技・行動中か・残り秒が変わったときだけ作る（色と位置は毎フレーム）
-        if (atk != labelAtk || acting != labelActing || stunned != labelStunned || secLeft != labelSec)
-        {
-            labelStunned = stunned;
-            labelAtk = atk;
-            labelActing = acting;
-            labelSec = secLeft;
-            string atkName = stunned ? "気絶" : TextOf(b, atk.Name);
-            label.text = acting ? $"{atkName}中  <size=140%>{secLeft}</size>" : $"{atkName}  <size=140%>{secLeft}</size>";
-            label.fontSize = IsMoonBody(b) && b.w == 1 ? 3.4f : 5.2f; // 番人は 1 マスで攻撃が速いので、盤を隠さないように小さく
-        }
-        bool light = OnLightFloor;
-        if (light != labelLight)
-        {
-            labelLight = light;
-            PaintOutline(label, light, new Color32(60, 0, 0, 255), 0.28f);
-        }
-        label.color = light ? Color.Lerp(LightFloorText, new Color(0.78f, 0.06f, 0.16f, 1f), pulse) : Color.Lerp(Color.white, new Color(1f, 0.85f, 0.3f, 1f), pulse);
-        label.sortingOrder = TextOrder;
-        label.transform.localPosition = new Vector3(Mathf.Clamp(at.x, -2.6f, 2.6f), at.y, -0.2f);
     }
 
     // 暴れ回りの次の 1 歩の矢印（ボスの中心から行き先の中心へ）。大魔王の進撃・跳躍と飛竜の突進は予告の間、行き先へ
@@ -650,20 +582,20 @@ public partial class BossView : MonoBehaviour
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.HitPiece:
-                if (e.Result == BossEvent.Guarded) AddPopup("盾", e.At, new Color(0.6f, 0.9f, 1f, 1f), 4.5f);
-                else if (e.Result == BossEvent.Invincible) AddPopup("無敵", e.At, MagicFx.InvincibleColor, 4.5f);
+                // 盾が割れる演出は MagicFx（ShieldBroken）。無敵は受け付けなかった光だけ（文字は出さない）
+                if (e.Result == BossEvent.Invincible) HitSpark(e.At, MagicFx.InvincibleColor);
                 break;
             case BossEventType.MinionSpawned when e.Piece is GamePiece moonPiece && PieceRules.IsMoonPiece(moonPiece.type):
                 break; // 守護プログラム：現れる前から予告が出ている（MoonFortressView）
             case BossEventType.MinionSpawned:
-                AddPopup(e.Piece is GamePiece mp ? TextOf(gameSystem.Boss, PieceNames.Full(mp.type)) : "手下", e.At, new Color(1f, 0.6f, 0.4f, 1f), 3.6f);
+                attackFx.Shockwave(GameHelper.CalcPanelLocation(e.At.x, e.At.y), new Color(1f, 0.6f, 0.4f, 1f), 3f, 0.35f); // 手下が現れた：小さな輪だけ（名前は出さない）
                 break;
             case BossEventType.Guarded:
-                AddPopup("防いだ！", e.At, new Color(0.6f, 0.9f, 1f, 1f), 5.5f);
+                // 守備のバリアに当たった：青い火花だけ（文字は出さない。0.1 秒ごとに当たるブラックホールでは出さない）
+                if (e.Source.magic != RaidRules.BlackHoleId) HitSpark(e.At, new Color(0.6f, 0.9f, 1f, 1f));
                 break;
             case BossEventType.GuardStart:
                 OnBossGuard(gameSystem.Boss);
-                AddPopup(gameSystem.Boss.Def != null && gameSystem.Boss.Def.IsMoon ? BossAttacks.NameOf(e.Attack) : "守備", new MatchSquare(gameSystem.Boss.x + gameSystem.Boss.h / 2, gameSystem.Boss.y + gameSystem.Boss.w / 2), new Color(0.6f, 0.9f, 1f, 1f), IsMoonBody(gameSystem.Boss) ? 5f : 7f);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.WingLost:
@@ -678,7 +610,8 @@ public partial class BossView : MonoBehaviour
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.WallHit:
-                AddPopup(e.Hp > 0 ? "-1" : "崩壊！", e.At, new Color(1f, 0.85f, 0.6f, 1f), e.Hp > 0 ? 4.5f : 5.5f);
+                if (e.Hp > 0) AddPopup("-1", e.At, new Color(1f, 0.85f, 0.6f, 1f), 4.5f);
+                else HitSpark(e.At, new Color(1f, 0.85f, 0.6f, 1f)); // 崩れた：火花と煙だけ（文字は出さない）
                 break;
             case BossEventType.GunnerShot:
             {
@@ -695,39 +628,42 @@ public partial class BossView : MonoBehaviour
                 StartDeathBlast(gameSystem.Boss);
                 break;
             case BossEventType.FloorStart:
-                // 要塞：新しい階層（盤の中央に階層の名前）
-                AddPopup(FortressRules.FloorTitle(e.Hits, gameSystem.BossDefinition), new MatchSquare(4, 4), new Color(1f, 0.85f, 0.35f, 1f), 6.5f);
+                // 要塞：新しい階層。今の階層はボスのパネルに出す
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.FloorOpen:
-                if (e.Cells != null && e.Cells.Count > 0) AddPopup(e.Hits == 4 && !gameSystem.Raid.moon ? "門が開いた！" : "出口が開いた！", e.Cells[e.Cells.Count / 2], new Color(0.5f, 1f, 1f, 1f), 5.5f);
+                // 盤の中央に「第 n 階層への扉が開いた！」
+                AddPopup(FortressRules.DoorOpened(e.Hits), new MatchSquare(4, 4), new Color(0.5f, 1f, 1f, 1f), 6.5f, 2f);
                 nextHudRefresh = 0f;
                 break;
             case BossEventType.FloorProgress:
-                if (BoardCells.InBounds(e.At.x, e.At.y)) AddPopup(gameSystem.Raid.moon ? e.Text : e.Text.Contains("スイッチ") ? "ON!" : "復活", e.At, new Color(1f, 0.95f, 0.5f, 1f), 4.5f);
+                // スイッチを押した・番兵が現れ直した：小さな輪だけ（文字は出さない。月面要塞・天空要塞の光は MoonFortressView）
+                if (!gameSystem.Raid.moon && BoardCells.InBounds(e.At.x, e.At.y)) attackFx.Shockwave(GameHelper.CalcPanelLocation(e.At.x, e.At.y), new Color(1f, 0.95f, 0.5f, 1f), 3f, 0.35f);
                 nextHudRefresh = 0f;
                 break;
-            // ---- 月面要塞（光や爆発は MoonFortressView）
-            case BossEventType.MoonStun:
-                AddPopup(e.Hits == MoonZoneKind.Ice ? "氷漬け" : "麻痺", e.At, e.Hits == MoonZoneKind.Ice ? new Color(0.7f, 0.95f, 1f, 1f) : new Color(1f, 0.95f, 0.4f, 1f), 4.5f);
-                break;
+            // ---- 月面要塞（光や爆発、氷漬け・しびれの見た目は MoonFortressView）
             case BossEventType.MoonHeal:
                 AddPopup("HP 全回復！", e.At, new Color(0.45f, 1f, 0.7f, 1f), 6f);
                 nextHudRefresh = 0f;
-                break;
-            case BossEventType.MoonBarrier:
-                AddPopup("バリア展開", e.At, new Color(0.5f, 1f, 0.95f, 1f), 6.5f);
                 break;
             case BossEventType.MoonBarrierHit:
                 AddPopup($"-{e.Amount}", e.At, new Color(0.5f, 1f, 0.95f, 1f), 6f);
                 break;
             case BossEventType.MoonBarrierEnd:
-                AddPopup(e.Locked ? "バリア破壊！" : "バリア消滅", e.At, new Color(0.5f, 1f, 0.95f, 1f), e.Locked ? 7f : 5f);
+                if (e.Locked) AddPopup("バリア破壊！", e.At, new Color(0.5f, 1f, 0.95f, 1f), 7f); // 時間切れで消えたときは出さない
                 break;
             case BossEventType.MoonWarp:
                 ResetMotion(); // 現れたマスへ、滑らずにすぐ移る
                 break;
         }
+    }
+
+    // 攻撃が当たったマスの火花（言葉の代わり）
+    void HitSpark(MatchSquare at, Color color)
+    {
+        if (!BoardCells.InBounds(at.x, at.y)) return;
+        if (newPieceFx == null) newPieceFx = FindAnyObjectByType<NewPieceFx>();
+        if (newPieceFx != null) newPieceFx.Impact(BoardWorld(GameHelper.CalcPanelLocation(at.x, at.y)), color);
     }
 
     // ボスが倒れた：ボスのマスのあちこちで小さな爆発が続き（ボスは赤白に光って激しく揺れる）、DeathBlastAt 秒後に大爆発して消える（「討伐！」）
@@ -797,7 +733,7 @@ public partial class BossView : MonoBehaviour
         t.UpdateMeshPadding();
     }
 
-    void AddPopup(string text, MatchSquare at, Color color, float size)
+    void AddPopup(string text, MatchSquare at, Color color, float size, float life = 0.9f)
     {
         if (!BoardCells.InBounds(at.x, at.y)) return;
         GameObject obj = new GameObject("BossPopup", typeof(RectTransform));
@@ -817,7 +753,7 @@ public partial class BossView : MonoBehaviour
         t.sortingOrder = TextOrder + 5;
         t.rectTransform.sizeDelta = new Vector2(4f, 1f);
         Vector2 p = GameHelper.CalcPanelLocation(at.x, at.y);
-        Popup popup = new Popup { Text = t, From = new Vector3(p.x, p.y + 0.2f, -0.3f), Life = 0.9f };
+        Popup popup = new Popup { Text = t, From = new Vector3(p.x, p.y + 0.2f, -0.3f), Life = life };
         t.transform.localPosition = popup.From;
         popups.Add(popup);
     }
@@ -876,7 +812,7 @@ public partial class BossView : MonoBehaviour
         fortressHudKey = key;
         hudShown = false;
 
-        headerText.text = $"【{def.Name}】 {FortressRules.FloorTitle(r.floor, def)}";
+        headerText.text = $"【{def.Name}】 {FortressRules.FloorHeading(r.floor, def)}";
         hpText.text = $"{def.PieceName} HP {b.maxHp}（第 {FortressRules.BossFloor} 階層で待つ）";
         hpFill.rectTransform.anchorMax = new Vector2(1f, 1f);
         hpFill.rectTransform.offsetMax = new Vector2(-2f, -2f);
@@ -1009,10 +945,10 @@ public partial class BossView : MonoBehaviour
         if (defChanged)
         {
             // 要塞は第 5 階層の名前を肩書きにする
-            string title = def != null && def.IsFortress ? FortressRules.FloorTitle(def.IsMoonBody && gameSystem.Raid != null ? gameSystem.Raid.floor : FortressRules.BossFloor, def) : def != null ? def.Title : null;
+            string title = def != null && def.IsFortress ? FortressRules.FloorHeading(def.IsMoonBody && gameSystem.Raid != null ? gameSystem.Raid.floor : FortressRules.BossFloor, def) : def != null ? def.Title : null;
             if (def != null && !def.IsShogiBoss && def.HasLevels) title = $"{(def.AuraColor != 0 ? $"<color=#{def.AuraColor:X6}>{KishiLevels.Label(def.Level)}</color>" : KishiLevels.Label(def.Level))}　{title}"; // 難易度
             headerText.text = !string.IsNullOrEmpty(title) ? $"【ボス】 {name}　<size=70%>{title}</size>" : $"【ボス】 {name}";
-            if (def != null && def.IsMoonBody && gameSystem.Raid != null) headerText.text = $"【{def.Name}】 {FortressRules.FloorTitle(gameSystem.Raid.floor, def)}\n"; // 第 1・4 階層の始め（RefreshFortressHud）とそろえる
+            if (def != null && def.IsMoonBody && gameSystem.Raid != null) headerText.text = $"【{def.Name}】 {FortressRules.FloorHeading(gameSystem.Raid.floor, def)}\n"; // 第 1・4 階層の始め（RefreshFortressHud）とそろえる
         }
 
         bool endless = gameSystem.TutorialBossEndless;

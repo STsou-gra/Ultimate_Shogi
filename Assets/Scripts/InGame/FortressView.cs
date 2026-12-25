@@ -1,5 +1,4 @@
 using UnityEngine;
-using TMPro;
 
 // 要塞（BossDefs.Yousai。Match/FortressEngine.cs）の盤上の表示。
 //  ・階層にないマス（破壊のマス）を奈落で覆う（第 1〜4 階層。第 5 階層で魔法などで壊れたマスは、ふつうの破壊のマスのまま）
@@ -8,6 +7,7 @@ using TMPro;
 //  ・第 3 階層：狙撃手を置くマス（2八・8八）の目印 ／ 第 4 階層：門の番兵の持ち場
 //  ・天空要塞・月面要塞（難易度違い。BossDef.StageColor）：床に舞台の色を重ね、奈落も舞台の色（天空要塞は明るい空・月面要塞は暗い青緑）でゆらめかせる
 // 月面要塞（RaidState.moon）は階層の中身が違うので、床と奈落だけをここで描き、出口などは MoonFortressView が描く
+// 文字は出さず、マスの色と絵（扉・スイッチ・狙撃手の目印。Effect/FortressSprites.cs）で見せる（何をすればよいかは、ボスのパネルの目標に出る）
 // 毎フレーム GameSystem のマスと RaidState を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // GameSystem.SetupRaid が要塞の対局のときに作る（シーンには置かない）
 [DefaultExecutionOrder(101)]
@@ -26,7 +26,6 @@ public class FortressView : MonoBehaviour
     private BossView bossView;
     private MoonFortressView moonView;
     private GameBoard gameBoard;
-    private TMP_FontAsset font;
     private Transform root;
     private int layer;
     private int baseOrder;
@@ -35,8 +34,7 @@ public class FortressView : MonoBehaviour
     private readonly SpriteRenderer[] voidSr = new SpriteRenderer[Cells];
     private readonly SpriteRenderer[] floorSr = new SpriteRenderer[Cells];   // 舞台の色を重ねる床（舞台の色のない要塞では出さない）
     private readonly SpriteRenderer[] markSr = new SpriteRenderer[Cells];
-    private readonly TextMeshPro[] markText = new TextMeshPro[Cells];
-    private readonly string[] shownText = new string[Cells];
+    private readonly SpriteRenderer[] iconSr = new SpriteRenderer[Cells];
 
     void Start()
     {
@@ -44,7 +42,6 @@ public class FortressView : MonoBehaviour
         bossView = FindAnyObjectByType<BossView>();
         moonView = FindAnyObjectByType<MoonFortressView>();
         gameBoard = FindAnyObjectByType<GameBoard>();
-        font = RuntimeUi.LoadFont();
     }
 
     void OnDestroy()
@@ -88,6 +85,13 @@ public class FortressView : MonoBehaviour
                 m.transform.localScale = new Vector3(0.9f, 0.9f, 1f);
                 m.gameObject.SetActive(false);
                 markSr[i] = m;
+
+                // しかけの絵：マスの印の上、駒（10）の下
+                SpriteRenderer icon = NewSprite($"Icon_{x}_{y}", null, baseOrder + 4);
+                icon.transform.localPosition = new Vector3(at.x, at.y, -0.02f);
+                icon.transform.localScale = new Vector3(0.84f, 0.84f, 1f);
+                icon.gameObject.SetActive(false);
+                iconSr[i] = icon;
             }
         }
     }
@@ -101,30 +105,6 @@ public class FortressView : MonoBehaviour
         sr.sortingLayerID = layer;
         sr.sortingOrder = order;
         return sr;
-    }
-
-    TextMeshPro TextAt(int i, int x, int y)
-    {
-        if (markText[i] != null) return markText[i];
-        GameObject obj = new GameObject($"MarkText_{x}_{y}", typeof(RectTransform));
-        obj.transform.SetParent(root, false);
-        TextMeshPro t = obj.AddComponent<TextMeshPro>();
-        if (font != null) t.font = font;
-        t.fontSize = 2.4f;
-        t.fontStyle = FontStyles.Bold;
-        t.alignment = TextAlignmentOptions.Center;
-        t.textWrappingMode = TextWrappingModes.NoWrap;
-        t.overflowMode = TextOverflowModes.Overflow;
-        t.color = Color.white;
-        t.outlineColor = new Color32(10, 10, 30, 255);
-        t.outlineWidth = 0.25f;
-        t.sortingLayerID = layer;
-        t.sortingOrder = baseOrder + 4;
-        t.rectTransform.sizeDelta = new Vector2(1f, 1f);
-        Vector2 at = GameHelper.CalcPanelLocation(x, y);
-        t.transform.localPosition = new Vector3(at.x, at.y - 0.28f, -0.02f);
-        markText[i] = t;
-        return t;
     }
 
     void Update()
@@ -176,25 +156,25 @@ public class FortressView : MonoBehaviour
                 else voidSr[i].color = VoidColor; // 自由練習で、舞台の色のある盤から替えたとき
 
                 Color mark = Color.clear;
-                string text = null;
+                Sprite icon = null;
                 if (sealedFloor && !moon)
                 {
                     int sw = FortressRules.SwitchAt(floor, x, y);
                     if (FortressRules.IsExit(floor, x, y))
                     {
                         mark = exitOpen ? WithAlpha(ExitOpenColor, 0.3f + 0.35f * pulse) : WithAlpha(ExitClosedColor, 0.22f);
-                        text = exitOpen ? (floor == 4 ? "出口\n<size=70%>ワープ</size>" : "出口") : "閉";
+                        icon = exitOpen ? MagicSprites.DoorOpen : MagicSprites.DoorClosed;
                     }
                     else if (sw >= 0)
                     {
                         bool on = r != null && (r.switches & (1 << sw)) != 0;
                         mark = on ? WithAlpha(SwitchOnColor, 0.45f) : WithAlpha(SwitchColor, 0.25f + 0.35f * pulse);
-                        text = on ? "ON" : "スイッチ";
+                        icon = on ? MagicSprites.SwitchDown : MagicSprites.SwitchUp;
                     }
                     else if (floor == 3 && IsIn(FortressRules.Floor3Pads, x, y))
                     {
                         mark = WithAlpha(PadColor, 0.18f + 0.12f * pulse);
-                        text = "狙撃手";
+                        icon = MagicSprites.SniperPad;
                     }
                     else if (floor == 4 && !(r != null && r.gateOpen) && IsIn(FortressRules.Floor4Guards, x, y))
                     {
@@ -206,17 +186,9 @@ public class FortressView : MonoBehaviour
                 if (m.gameObject.activeSelf != hasMark) m.gameObject.SetActive(hasMark);
                 if (hasMark) m.color = stage ? WithAlpha(mark, Mathf.Min(0.9f, mark.a * 2f)) : mark; // 明るい床でも印が見えるように濃くする
 
-                if (text != null || markText[i] != null)
-                {
-                    TextMeshPro t = TextAt(i, x, y);
-                    bool hasText = text != null;
-                    if (t.gameObject.activeSelf != hasText) t.gameObject.SetActive(hasText);
-                    if (hasText && shownText[i] != text)
-                    {
-                        shownText[i] = text;
-                        t.text = text;
-                    }
-                }
+                SpriteRenderer ic = iconSr[i];
+                if (ic.gameObject.activeSelf != (icon != null)) ic.gameObject.SetActive(icon != null);
+                if (icon != null) ic.sprite = icon;
             }
         }
     }

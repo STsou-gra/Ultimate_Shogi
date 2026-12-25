@@ -261,7 +261,6 @@ public class BasicMoveFx : MonoBehaviour
                 t.DOScale(baseScale, 0.45f).SetEase(Ease.OutBack, 3f).SetId(t)
                     .OnKill(() => { if (t != null) t.localScale = baseScale; }).SetLink(piece.gameObject);
             }
-            if (newPieceFx != null) newPieceFx.PopText("成！", pos + ScreenUp * (36f * PX), 44f, Color.white, Hex(0xff5252), Hex(0x2a0000), 40f, 0.9f);
         }, false).SetLink(gameObject);
     }
 

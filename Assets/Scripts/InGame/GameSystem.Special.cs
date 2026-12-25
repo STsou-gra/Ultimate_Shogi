@@ -34,10 +34,11 @@ public partial class GameSystem
         return SpecialMoveOf(piece.type);
     }
 
-    // 駒の種類の必殺技（なければ null）。棋士戦は駒の必殺技がない（棋士はふつうの将棋だけ。オーラ・「必殺技 解放！」も出ない。GameSystem.ShogiBoss.cs）
+    // 駒の種類の必殺技（なければ null）。棋士戦は駒の必殺技がない（棋士はふつうの将棋だけ。オーラ・「必殺技 解放！」も出ない。GameSystem.ShogiBoss.cs）。
+    // 討伐任務だけの展示（ExhibitionConfig.PieceSpecials）も同じくなし。棋譜の再生では、記録どおりに使えるよう残す
     SpecialMove SpecialMoveOf(PieceType type)
     {
-        if (IsShogiBoss || SpecialMoves == null) return null;
+        if (IsShogiBoss || SpecialMoves == null || (!ExhibitionConfig.PieceSpecials && !IsReplaying)) return null;
         return SpecialMoves.For(type);
     }
 

@@ -154,7 +154,7 @@ public static class MoonRules
     {
         if (r == null) return "";
         if (IsSkyFort(def)) return SkyRules.Objective(r, def);
-        if (r.gateOpen) return $"出口が開いた！ {(r.floor == 3 ? "中央（5五）" : "一番上の 5一")} へ進め（右の回復アイテムで、HP と超常魔法が元に戻る）";
+        if (r.gateOpen) return $"{FortressRules.DoorOpened(r.floor)} {(r.floor == 3 ? "中央（5五）" : "一番上の 5一")} へ進め（右の回復アイテムで、HP と超常魔法が元に戻る）";
         switch (r.floor)
         {
             case 1: return $"巨人型の守護プログラムを倒せ（{System.Math.Min(r.floorKills, Floor1Kills)} / {Floor1Kills} 体）";

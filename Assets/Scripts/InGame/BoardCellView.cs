@@ -8,7 +8,7 @@ using TMPro;
 // destroyed（落とし穴に吸い込まれる）、view/fx.js の fallingTile・implode）
 //
 //  破壊   … 盤のマスが縮みながら抜け落ち、暗い穴（割れた縁）が残る
-//  炎上   … 焦げ跡＋揺らめく炎＋立ち上る火の粉。マスの右上に残りターン数。
+//  炎上   … 焦げ跡＋揺らめく炎＋立ち上る火の粉。マスの右上に残りターン数。消える前（残り 3 から）は炎が小さくなっていく。
 //            合戦将棋型の隕石は着弾してからデータが変わる（BoardCell.IgniteAt）。本将棋型の時間停止の解除・版 2 までの棋譜の再生では
 //            データが演出より先に変わるので、炎は演出の時刻まで待って出す
 //  落とし穴 … 仕掛けたプレイヤーの色で縁取った暗い穴と、回る渦
@@ -223,15 +223,16 @@ public class BoardCellView : MonoBehaviour
                     SpriteRenderer sr = v.fireSprites[i];
                     sr.color = WithAlpha(sr.color, v.fireBaseAlpha[i] * fireAlpha);
                 }
+                // 残り（本将棋型：残りターン ／ 合戦将棋型：残り秒。MatchPolicy.BurnRemaining）。もうすぐ消えるマスは炎を小さくする
+                int remaining = policy != null ? policy.BurnRemaining(cells.At(v.x, v.y)) : cells.BurnRemaining(v.x, v.y, 0);
+                float height = remaining > 0 && remaining < 4 ? 0.3f + 0.175f * remaining : 1f;
                 for (int i = 0; i < v.flames.Count; i++)
                 {
                     Vector3 s = v.flameBaseScale[i];
-                    s.y *= 1f + 0.08f * Mathf.Sin(t * 13f + i * 1.7f);
+                    s.y *= height * (1f + 0.08f * Mathf.Sin(t * 13f + i * 1.7f));
                     v.flames[i].localScale = s;
                 }
 
-                // 残り（本将棋型：残りターン ／ 合戦将棋型：残り秒。MatchPolicy.BurnRemaining）
-                int remaining = policy != null ? policy.BurnRemaining(cells.At(v.x, v.y)) : cells.BurnRemaining(v.x, v.y, 0);
                 if (remaining != v.shownRemaining && v.label != null)
                 {
                     v.shownRemaining = remaining;
@@ -1295,7 +1296,7 @@ public class BoardCellView : MonoBehaviour
     };
 
     // damage 回攻撃された壁のひび
-    static Sprite GetWallCrackSprite(int damage)
+    public static Sprite GetWallCrackSprite(int damage)
     {
         int index = Mathf.Clamp(damage, 1, wallCrackSprites.Length) - 1;
         if (wallCrackSprites[index] != null) return wallCrackSprites[index];

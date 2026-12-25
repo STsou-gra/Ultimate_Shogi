@@ -1132,6 +1132,7 @@ public static partial class MagicSprites
         _ = WingGlow; _ = WingFace; _ = BirdWingGlow; _ = BirdWingFace;
         // 巨人の HP（MagicFx.Giant.cs）・爆弾（MagicFx.Normal.cs）・カウンター（MagicFx.Counter.cs）
         _ = Heart; _ = Bomb; _ = CounterGlow; _ = CounterFace;
+        _ = HitSpark; // 停止世界の中で当てた攻撃の火花（TimeStopView.Hits.cs）
         if (raidBossId == null) return;
         // 討伐任務：ボスと武器・手下・照準・王将の盾・矢印（BossSprites.cs）
         _ = BossSprite(raidBossId); _ = BossWeapon(raidBossId);
@@ -1139,6 +1140,7 @@ public static partial class MagicSprites
         BossDef raidBoss = BossDefs.ById(raidBossId);
         int level = raidBoss != null ? raidBoss.Level : 0;
         foreach (PieceType type in System.Enum.GetValues(typeof(PieceType))) if (PieceRules.IsMinion(type) && !PieceRules.IsMoonPiece(type)) _ = MinionSprite(type, level);
+        if (raidBoss != null && raidBoss.IsFortress) PrewarmFortress(); // 要塞の扉・スイッチ（FortressSprites.cs）
         if (raidBoss != null && raidBoss.IsMoon) PrewarmMoon(); // 月面要塞（MoonSprites.cs）
     }
 

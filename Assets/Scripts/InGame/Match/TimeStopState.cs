@@ -156,6 +156,7 @@ public class TimeStopPending
     public PlayerType ByOwner;     // 取り：取った側
     public string Reason;          // 消失の理由（炎上・落とし穴・隕石 など）
     public Vector2Int HitDirection; // 倒されるときに飛ばされる向き（演出用）
+    public float FxDelay;          // 記録してから、攻撃が届いて見えるまでの秒数（演出用。局面には保存しない）
 
     public TimeStopCellEffect CellEffect; // マスの変化の種類
     public PlayerType CellOwner;          // 落とし穴を仕掛けた・壁を建てたプレイヤー

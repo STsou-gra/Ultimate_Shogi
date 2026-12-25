@@ -97,6 +97,9 @@ public static class RulesBook
 {
     // 操作の案内を Xbox のコントローラーのボタン名で書くか（ふだんはそう。PadInput.AlwaysPadLabels）
     static bool Pad => PadInput.ShowPadLabels;
+    // 駒ごとの必殺技の説明を出すか（討伐任務だけの展示では必殺技を使わないので出さない）
+    static bool Specials => ExhibitionConfig.PieceSpecials;
+    static string Sp(string text) => Specials ? text : ""; // 必殺技のことを書いた部分
     static string Ok => Pad ? "A" : "F";          // 決定
     static string Cancel => Pad ? "B" : "Space";  // 取り消し
 
@@ -139,7 +142,7 @@ public static class RulesBook
         bool forge = here && src.ForgeRecipes != null && src.ForgeRecipes.Count > 0;
         string forgeRule = forge ? "取った駒は持ち駒にならない（エナジーにはなる）が、錬成した駒は盤に置ける（置くと手番を使う）。戦う手段は王将の移動・魔法スキル・錬成。"
             : (here ? "錬成はできず、" : "錬成できるのは NORMAL だけで、") + "取った駒は持ち駒にならない（エナジーにはなる）。戦う手段は王将の移動と魔法スキル。";
-        p.Text("本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成・必殺技は使わない。取った駒は持ち駒にして打つ）。", 1, here ? "この対局" : null)
+        p.Text($"本将棋型（手番あり）。棋士（後手・盤の奥）は本将棋の初期配置の 20 枚で、本将棋のとおりに指す（魔法・錬成{Sp("・必殺技")}は使わない。取った駒は持ち駒にして打つ）。", 1, here ? "この対局" : null)
          .Text("プレイヤー（先手）の駒は王将 1 枚（5九）だけ。" + forgeRule, 2)
          .Text($"エナジー：先手の手番の始めに +{m.TurnEnergy(PlayerType.Player1)}。駒を取ると、駒の種類に応じて増える（{m.CaptureEnergyText(PlayerType.Player1)}）。超常魔法は最初から解放済み。", 2)
          .Text($"魔法「盾」：王将の盾が割られたら、そのあと {m.KingShieldCooldown} ターンは張り直せない。", 2)
@@ -242,12 +245,12 @@ public static class RulesBook
          .Text("攻撃：駒をボスのマスへ動かすと攻撃になり、駒は元のマスへ戻る（移動として数える。攻撃したマスが敵陣なら成れる）。")
          .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
          .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／ボスの駒 {RaidRules.PieceBossDamage(PieceType.BossAkaoni, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.LevelNames(BossDefs.Akaoni)}には、王将とボスの駒以外の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
-         .Text($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
+         .Text($"{Sp($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・")}爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・弓矢 {RaidRules.MagicBossDamage("Bow")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）・ブラックホール {RaidRules.MagicBossDamage(RaidRules.BlackHoleId)}（{MatchConfig.BlackHoleSec:0} 秒間、{MatchConfig.BlackHoleHitSec:0.0} 秒ごと）", 2)
          .Text($"敵の巨人型の駒（3×3 で HP が ♥ の守護プログラム・幻影のボスの駒）は、魔法では攻撃力の半分の HP が減る（切り捨て） … 剣 {RaidRules.GiantDamage(BossHit.OfMagic("Sword"))}・ボム {RaidRules.GiantDamage(BossHit.OfMagic("Bomb"))}・弓矢 {RaidRules.GiantDamage(BossHit.OfMagic("Bow"))}・隕石 {RaidRules.GiantDamage(BossHit.OfMagic("Meteor"))}・破壊砲 {RaidRules.GiantDamage(BossHit.OfMagic("Cannon"))}。それ以外の攻撃では 1 回につき 1", 2)
-         .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}（駒を動かす・必殺技を使うだけでは増えない）。")
+         .Text($"エナジー：1 秒ごとに +{BattleRulesets.Kassen.EnergyPerSec}（駒を動かす{Sp("・必殺技を使う")}だけでは増えない）。")
          .Text($"手下を倒したときのエナジー … {MinionEnergyText()}（取る・狙撃・魔法・爆発など、どの倒し方でも）", 2)
-         .Text("ボスの攻撃：範囲を予告の秒数だけ前から赤く光らせ、技の名前と残り秒数を出す。範囲は予告の始めに決まり、そのあと動かない（弓の照準だけは、固まるまで駒を追う）。")
+         .Text("ボスの攻撃：範囲を予告の秒数だけ前から赤く光らせる（攻撃が近づくほど濃くなる。技の名前と残り秒数は左上のボスのパネル）。範囲は予告の始めに決まり、そのあと動かない（弓の照準だけは、固まるまで駒を追う）。")
          .Text("当たった駒 … 盾があれば盾が割れて残る／火薬は爆発する（ボスにも当たる）／巨人は HP -1／それ以外は撃破（盤から消え、駒の価値ぶんのエナジーを得る。持ち駒にはならない）", 2)
          .Text("王将には HP がある（ボスごと。ボスのパネルにバーで出る）。ボスの攻撃を受けるたびに 1 減り、0 でゲームオーバー（盾があれば盾が先に割れる）。王将が取られる・消失するのも負け。", 2)
          .Text($"停止世界：行動回数の上限がなく、{BattleRulesets.Kassen.Durations.TimeStopSec:0} 秒のあいだ何回でも行動できる。その間ボス・手下は止まり、ボスへのダメージは時間が動き出してから入る。")
@@ -337,7 +340,7 @@ public static class RulesBook
 
         p.Heading("勝ち負け")
          .Text("王手：王将が取られる状態になると「王手」と表示される。王手を放置する手も指せるが、次の手で王将を取られたら負け。")
-         .Text("詰み：王手を外す手（移動・持ち駒を打つ・狙撃）が1つもなければ、その時点で負け。魔法・必殺技・錬成は詰みの判定に含めない。")
+         .Text($"詰み：王手を外す手（移動・持ち駒を打つ・狙撃）が1つもなければ、その時点で負け。魔法{Sp("・必殺技")}・錬成は詰みの判定に含めない。")
          .Text("王将が2枚以上あるとき（王将複製など）は、王手・詰みはない。王将がすべて盤上からいなくなったら負け（取られる・炎上や落とし穴で消失するなど）。")
          .Text("千日手：同じ局面が4回現れたら引き分け。ただし王手をかけ続けていた側は負け。");
 
@@ -370,7 +373,7 @@ public static class RulesBook
             if (r == null || !r.Realtime) continue;
             RulesetDurations d = r.Durations ?? new RulesetDurations();
             p.Heading(r.Name);
-            p.Text("手番がない。両者ともいつでも何度でも行動できる（移動・打つ・必殺技・狙撃・魔法・錬成）。")
+            p.Text($"手番がない。両者ともいつでも何度でも行動できる（移動・打つ{Sp("・必殺技")}・狙撃・魔法・錬成）。")
              .Text(Pad ? "先手・後手がそれぞれのコントローラーで同時に操作する（ボタンは「操作」のページ）。"
                        : "1 台のキーボードを左右に分けて、先手・後手が同時に操作する（キーは「操作」のページ）。自分の駒・持ち駒・魔法のキーを使えば、その人の行動になる。");
             if (r.KingOnlyControl)
@@ -382,14 +385,14 @@ public static class RulesBook
                     allyIntervals.Add($"2人で対戦は {CpuLevels.Label(lv)}（{r.CpuIntervalSec[System.Math.Min(lv, r.CpuIntervalSec.Length - 1)]:0.0} 秒ごと）");
                 }
                 allyIntervals.Add("CPU と対戦は相手の CPU と同じ強さ・間隔");
-                p.Text("プレイヤーが動かせるのは王将だけ（王将の移動・必殺技・狙撃）。王将以外の駒の移動・狙撃と、持ち駒を打つのは、それぞれの席の味方の CPU が一定の間隔ごとに行う（" + string.Join("。", allyIntervals) + "）。", 1)
-                 .Text("味方の CPU は必殺技を使わない。魔法・錬成・時間停止の解除は王将（プレイヤー）だけが使える（味方の CPU はエナジーを使わない）。", 1)
+                p.Text($"プレイヤーが動かせるのは王将だけ（王将の移動{Sp("・必殺技")}・狙撃）。王将以外の駒の移動・狙撃と、持ち駒を打つのは、それぞれの席の味方の CPU が一定の間隔ごとに行う（" + string.Join("。", allyIntervals) + "）。", 1)
+                 .Text($"{Sp("味方の CPU は必殺技を使わない。")}魔法・錬成・時間停止の解除は王将（プレイヤー）だけが使える（味方の CPU はエナジーを使わない）。", 1)
                  .Text($"停止世界：{d.TimeStopSec:0} 秒のあいだ、発動した側の王将だけが何回でも動ける（魔法・錬成も使える）。味方の CPU も止まる。", 1)
                  .Text($"討伐任務も同じく王将だけを動かす（ほかの駒は味方の CPU。討伐任務では同時に {GameModes.BossRaid.AllyPieceActiveMax} 枚までが、それぞれの間隔で動く）。錬成した駒は持ち駒にならず、プレイヤーがすぐ盤上のマスを選んで置く（停止世界の中でも置ける）。", 1);
             }
             p
              .Text($"エナジーは 1 秒ごとに +{r.EnergyPerSec}（取り・取られのエナジーは本将棋型と同じ）。動いた駒は {r.PieceCooldownSec:0.0} 秒だけ次の行動ができない。")
-             .Text("必殺技・魔法の全画面のカットインは出ない（スキルごとの演出は出る）。演出の再生で対局の進行は止まらない。")
+             .Text($"{Sp("必殺技・")}魔法の全画面のカットインは出ない（スキルごとの演出は出る）。演出の再生で対局の進行は止まらない。")
              .Text("勝ち負け：相手の王将をすべて取った（倒した）ら勝ち。詰み・千日手・王手の表示はなく、打ち歩詰めも禁止しない。")
              .Text("ターン数で決まる規則は秒に読み替える：")
              .Text($"敵陣への打ち込み禁止 … 開始から {d.DropLockSec:0} 秒（討伐任務にはない）", 2)
@@ -442,11 +445,11 @@ public static class RulesBook
              : "エナジーは駒錬成と魔法スキルに使う。");
 
         p.Heading("取りと消失")
-         .Text("取り（通常の移動・必殺技・狙撃・剣・弓矢・ファランクスなど）：上のエナジー配分あり。取った駒は持ち駒になる。")
+         .Text($"取り（通常の移動{Sp("・必殺技")}・狙撃・剣・弓矢・ファランクスなど）：上のエナジー配分あり。取った駒は持ち駒になる。")
          .Text("消失（火薬の爆発・爆発・ボム・隕石・破壊砲・炎上・落とし穴・マス破壊など）：エナジーなし。持ち駒にもならない。")
          .Text("王将は爆発（火薬・魔法の「爆発」）では倒せない（範囲にいても残る）。無敵の駒は、取りも消失も受けない。")
          .Text("盾：盾状態の駒（水色の六角形のバリア）は、相手の取りを1回だけ防ぐ（盾は割れる）。消失は防げない。")
-         .Text("通常の移動で盾の駒を取ろうとした駒は、元のマスへ跳ね返る（手番は使う）。必殺技の突進は盾の駒の手前で止まる。", 2);
+         .Text($"通常の移動で盾の駒を取ろうとした駒は、元のマスへ跳ね返る（手番は使う）。{Sp("必殺技の突進は盾の駒の手前で止まる。")}", 2);
         SkillDefinition counterSkill = FindEffect<CounterEffect>(src);
         if (counterSkill != null)
         {
@@ -455,13 +458,13 @@ public static class RulesBook
 
         p.Heading("マスの状態")
          .Text("破壊：穴が開いたマス。移動も通過もできず、持ち駒も打てない。壊れた瞬間にそこにいた駒は消失する。対局終了まで戻らない。")
-         .Text("炎上：入った駒は消失する（打った駒も）。すでにいる駒は無事。右上の数字＝残りターン。時間がたつと元に戻る。")
+         .Text("炎上：入った駒は消失する（打った駒も）。すでにいる駒は無事。右上の数字＝残りターン。時間がたつと元に戻る（消える前は炎が小さくなる）。")
          .Text("討伐任務の王将は、炎上マスに入っても消失せず HP が 1 減る（盾では防げない。盾は割れずに残る）。炎上マスの中を動く間・炎上マスから出るときは減らない。", 2)
          .Text("落とし穴：暗い渦（縁の色＝仕掛けた側）。敵味方問わず、入った駒は消失し、穴も消える。持ち駒は打てない。");
         bool hasWall = FindEffect<WallEffect>(src) != null;
         if (hasWall)
         {
-            p.Text($"壁：石積みの壁（縁の色＝建てた側）。敵味方問わず、通り抜け・打ち込みができず、光線もさえぎる。右下の数字は残りの耐久（建てたときは {MatchConfig.WallHp}）。")
+            p.Text($"壁：石積みの壁（縁の色＝建てた側）。敵味方問わず、通り抜け・打ち込みができず、光線もさえぎる。攻撃されるほどひびが増える。右下の数字は残りの耐久（建てたときは {MatchConfig.WallHp}）。")
              .Text($"どちらの側の攻撃でも 1 回につき耐久が 1 減り、{MatchConfig.WallHp} 回で崩れて通常のマスに戻る。動かした駒は、壁に当たると元のマスに残る。", 2)
              .Text("桂の跳躍は飛び越せ、狙撃はさえぎらない。マスが破壊されると壁ごと崩れ、ブラックホールには飲み込まれる。", 2);
         }
@@ -479,7 +482,7 @@ public static class RulesBook
     // ------------------------------------------------------------
     static RulesPage ForgeAndSpecialPage(RulesSources src)
     {
-        RulesPage p = new RulesPage("錬成・必殺技");
+        RulesPage p = new RulesPage($"錬成{Sp("・必殺技")}");
 
         p.Heading(MatchConfig.ForgeEndsTurn
             ? "駒錬成（画面右上の「駒錬成」パネル。手番を使う）"
@@ -547,6 +550,7 @@ public static class RulesBook
              .Text("そのほか（打ち方・落とし穴と炎上・停止世界・魔法の起点にできないことなど）は巨人と同じ。ただし、横や後ろへも動けるので、相手側の端にも打てる。");
         }
 
+        if (!Specials) return p;
         p.Heading("必殺技")
          .Text("駒ごとに移動回数を数える（通常の移動だけ。打つ・魔法で動かすのは数えない）。必要な回数に達すると駒にオーラが出る。")
          .Text(Pad ? "オーラの出ている自分の駒を選び、「必殺技」（Y）で発動。手番を使う。使うと移動回数は 0 に戻る。"
@@ -809,7 +813,7 @@ public static class RulesBook
     {
         p.Text("カウンター状態ではない自分の駒（王将も可。アンデッドは不可）を1つ選んでカウンター状態にする（駒を囲んで回る赤橙の輪）。")
          .Text("相手の「取り」を1回だけ無効にし、攻撃した駒を元のマスへ戻す：")
-         .Text("移動・必殺技（突進・光線・押し出しの場外）・狙撃・剣・弓矢・ファランクスの槍など。突進技はカウンターの駒の手前で止まる（盾と同じ）。", 2)
+         .Text($"移動{Sp("・必殺技（突進・光線・押し出しの場外）")}・狙撃・剣・弓矢・ファランクスの槍など。{Sp("突進技はカウンターの駒の手前で止まる（盾と同じ）。")}", 2)
          .Text("戻った駒がカウンター状態だった駒の前方1×3マス（左前・前・右前）にいれば、そのマスへ動いて取る（反撃）：")
          .Text("反撃も「取り」なので盾で防がれる（相手がカウンター状態なら、さらに反撃が返ってくる）。移動回数には数えないが、敵陣に入る・出ると成る。", 2)
          .Text("爆発・ボム・隕石・破壊砲などの消失には効かない。停止世界の中での取りも無効にできない（時間が動き出すとそのまま取られる）。")
@@ -820,7 +824,7 @@ public static class RulesBook
     {
         p.Text("自分の駒（王将も可。アンデッドは不可）→ 行き先のマス、の順に選んで瞬間移動させる。")
          .Text("行き先は、駒がいない通常のマス（破壊・炎上・落とし穴のマスは不可）で、自陣か中立。自分の駒が1つでも敵陣にいれば、敵陣のマスも選べる。")
-         .Text("移動ではないので、取り・成り・必殺技の移動回数にはならない。行き所のない駒になるマス（成っていない歩・香の一番奥、桂の奥2段）には飛ばせない。")
+         .Text($"移動ではないので、取り・成り{Sp("・必殺技の移動回数")}にはならない。行き所のない駒になるマス（成っていない歩・香の一番奥、桂の奥2段）には飛ばせない。")
          .Text("停止世界の時間停止中も使える（消失・爆発の予定ができた駒は選べない）。");
     }
 
@@ -864,7 +868,7 @@ public static class RulesBook
     {
         p.Text($"自分の駒（王将も可。火薬・アンデッド・巨人は不可。討伐任務では王将だけ）を1つ選んで、発動したターンを含めて {InvincibleRules.Turns} ターン（合戦将棋型・討伐任務は {InvincibleRules.Turns * BattleRulesets.Kassen.Durations.BurnSecPerTurn:0} 秒）の間、無敵にする（虹色に輝く光）。取られないので、切れるまで盤に残る。")
          .Text("攻撃を受けない：取り・爆発・隕石・破壊砲・炎上・落とし穴・マスの破壊・ボスの攻撃は、どれも効かない。押し出されず、盾・カウンターも減らない。")
-         .Text("攻撃したのが駒（移動・必殺技・狙撃・剣・弓矢・槍など）なら、その駒に返り、攻撃した駒が取られる（その駒の盾・カウンターは効く）。王将で攻撃すると、その王将が取られる。無敵どうしなら何も起こらない。", 2)
+         .Text($"攻撃したのが駒（移動{Sp("・必殺技")}・狙撃・剣・弓矢・槍など）なら、その駒に返り、攻撃した駒が取られる（その駒の盾・カウンターは効く）。王将で攻撃すると、その王将が取られる。無敵どうしなら何も起こらない。", 2)
          .Text("討伐任務では、手下の攻撃は手下に返る。ボス本体には返らない。", 2)
          .Text("移動範囲が2倍になる：ふつうの動きに加えて、同じ動きを同じ向きに2回続けた先にも行ける。")
          .Text("動くと、通ったマスにも攻撃が当たる：相手の駒は全部取り、火薬は爆発させて通り抜ける。走り駒も、相手の駒を貫いて進む（桂馬は跳び越え、1回目に着地するマスにだけ当たる）。", 2)
@@ -876,7 +880,7 @@ public static class RulesBook
     {
         int moves = MatchConfig.TimeStopMoves;
         p.Text($"画面の色が反転して時間が止まり、{moves} 回まで続けて行動できる（同じ駒を何回動かしてもよい）。")
-         .Text("行動＝移動・持ち駒を打つ・魔法・必殺技・狙撃（各1回。錬成は数えない）。2回行動は使えない。相手の駒は動かない。")
+         .Text($"行動＝移動・持ち駒を打つ・魔法{Sp("・必殺技")}・狙撃（各1回。錬成は数えない）。2回行動は使えない。相手の駒は動かない。")
          .Text($"残り回数は画面の上に出る。「解除」ボタン（{(Pad ? "View" : "Q キー")}）で、回数が残っていても終われる。")
          .Text("行動の効果はその場では起こらず「予定」になる（マスの角などに印が付く）：")
          .Text("取り → 相手の駒は灰色になって残る。以降はないものとして扱う（その上を通ったり止まったりできる）。", 2)
@@ -890,7 +894,7 @@ public static class RulesBook
     static void UndeadDetail(RulesPage p)
     {
         p.Text("復活するのは、倒された自分の初期配置の駒（王将以外。取られた駒も消失した駒も）。自陣の空きマスが足りない分は復活しない。")
-         .Text("紫がかった半透明の駒で、緑の鬼火をまとう。持ち主は操作できず、必殺技も使えない。自分の魔法の対象にも選べない。")
+         .Text($"紫がかった半透明の駒で、緑の鬼火をまとう。持ち主は操作でき{(Specials ? "ず、必殺技も使えない" : "ない")}。自分の魔法の対象にも選べない。")
          .Text("持ち主の手番の1手が終わるたび（手番が替わる前）に、全員が自動で1手ずつ動く（相手の王将に近い駒から順に）。")
          .Text("相手の王将を取れる手が最優先。なければ相手の王将に一番近づく手（同じなら相手の駒を取る手）。炎上・落とし穴のマスには入らない。", 2)
          .Text("相手の攻撃は通常どおり受ける。倒されると「成仏」して消える（持ち駒にならず、エナジーも入らない）。");
@@ -926,9 +930,9 @@ public static class RulesBook
          .Text("成る・成らない：十字キーで選んで A")
          .Text("一時停止：Menu。どの戦闘型でも対局中に止められる（オンライン対戦を除く）");
 
-        p.Heading("錬成・必殺技・魔法")
+        p.Heading($"錬成{Sp("・必殺技")}・魔法")
          .Text("駒錬成：LT を押しながら十字キーで駒を選び（錬成のボタンに [LT+A] と出る）、LT を押しながら A")
-         .Text("必殺技：オーラの出ている駒を選んで Y")
+         .Text(Specials ? "必殺技：オーラの出ている駒を選んで Y" : null)
          .Text("狙撃：狙撃手を選んで RB → 撃つ駒で A")
          .Text("魔法：RT を押しながら A・B・X・Y・RB（編成の枠の 1〜5 番目）→ 対象・範囲を A で決定（LB：向きを変える ／ B：やめる）")
          .Text("時間停止の解除：View")
@@ -936,7 +940,7 @@ public static class RulesBook
 
         p.Heading("合戦将棋型の操作（先手・後手が同時に操作する）")
          .Text("2 人で対戦：1 つ目につないだコントローラーが先手、2 つ目が後手。ボタンの割り当てはどちらも上と同じ。CPU と対戦・討伐任務はどのコントローラーでもよい")
-         .Text("基本対戦の合戦将棋型では、選べる駒は王将だけ（王将以外の駒・持ち駒は味方の CPU が動かす。味方の CPU は必殺技を使わない）。魔法・錬成は王将（プレイヤー）だけが使える。")
+         .Text($"基本対戦の合戦将棋型では、選べる駒は王将だけ（王将以外の駒・持ち駒は味方の CPU が動かす{Sp("。味方の CPU は必殺技を使わない")}）。魔法・錬成は王将（プレイヤー）だけが使える。")
          .Text("一時停止：Menu（画面の上の「一時停止」ボタン）。十字キーの上下で「対局に戻る」「ルール説明」「モード選択に戻る」（対局を終了する）を選んで A。B・Menu でも対局に戻る（ルール説明を開いている間も止まる）。");
 
         p.Heading("討伐任務の操作")
@@ -998,11 +1002,11 @@ public static class RulesBook
             }
         }
 
-        p.Heading("錬成・必殺技・魔法")
+        p.Heading($"錬成{Sp("・必殺技")}・魔法")
          .Text(forgeKeys.Count > 0
              ? $"駒錬成：画面右上のボタン（{string.Join("・", forgeKeys)}）"
              : "駒錬成：画面右上のボタン")
-         .Text("必殺技：オーラの出ている駒を選んで E（「必殺技」ボタン）")
+         .Text(Specials ? "必殺技：オーラの出ている駒を選んで E（「必殺技」ボタン）" : null)
          .Text("狙撃：狙撃手を選んで G（「狙撃」ボタン）→ 撃つ駒で F")
          .Text("魔法：画面の魔法ボタンをクリック → 対象・範囲を F で決定（R：向きを変える ／ Space：やめる）")
          .Text("時間停止の解除：Q（「解除」ボタン）");
@@ -1017,7 +1021,7 @@ public static class RulesBook
         {
             p.Sub(k.Name)
              .Text($"カーソル {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)}　決定 {SeatKeys.Label(k.Ok)}　取消 {SeatKeys.Label(k.Cancel)}　持ち駒 {SeatKeys.Label(k.Hand)}", 2)
-             .Text($"必殺技 {SeatKeys.Label(k.Special)}　狙撃 {SeatKeys.Label(k.Snipe)}　範囲の向き {SeatKeys.Label(k.Orient)}　時間停止の解除 {SeatKeys.Label(k.Release)}", 2)
+             .Text($"{Sp($"必殺技 {SeatKeys.Label(k.Special)}　")}狙撃 {SeatKeys.Label(k.Snipe)}　範囲の向き {SeatKeys.Label(k.Orient)}　時間停止の解除 {SeatKeys.Label(k.Release)}", 2)
              .Text($"魔法 {SeatKeys.Label(k.Skills, 0)}〜{SeatKeys.Label(k.Skills, k.Skills.Length - 1)}（編成の枠の順）　錬成 {SeatKeys.Labels(new[] { k.Forge[0] })}・{SeatKeys.Label(k.Forge, 1)}", 2);
         }
         SeatKeys solo = SeatKeys.KassenSolo("CPU と対戦（あなたの席）");
@@ -1033,15 +1037,15 @@ public static class RulesBook
         }
         p.Sub(solo.Name)
          .Text($"キーボード全体を使う：カーソル {SeatKeys.Labels(solo.Up, solo.Left, solo.Down, solo.Right)}　決定 {All(solo.Ok)}　取消 {All(solo.Cancel)}　持ち駒 {SeatKeys.Label(solo.Hand)}", 2)
-         .Text($"必殺技 {SeatKeys.Label(solo.Special)}　狙撃 {SeatKeys.Label(solo.Snipe)}　範囲の向き {SeatKeys.Label(solo.Orient)}　時間停止の解除 {SeatKeys.Label(solo.Release)}　魔法 {SeatKeys.Label(solo.Skills, 0)}〜{SeatKeys.Label(solo.Skills, solo.Skills.Length - 1)}　錬成 {All(solo.Forge)}", 2);
-        p.Text("基本対戦の合戦将棋型では、選べる駒は王将だけ（王将以外の駒・持ち駒は味方の CPU が動かす。味方の CPU は必殺技を使わない）。必殺技・狙撃のキーも王将の分だけ。魔法・錬成は王将（プレイヤー）だけが使える。")
-         .Text("成る・成らない：カーソルのキーで選んで決定。画面のボタン（魔法・錬成・必殺技・狙撃）は、最後にキーを押した側（「操作中」）の分。")
+         .Text($"{Sp($"必殺技 {SeatKeys.Label(solo.Special)}　")}狙撃 {SeatKeys.Label(solo.Snipe)}　範囲の向き {SeatKeys.Label(solo.Orient)}　時間停止の解除 {SeatKeys.Label(solo.Release)}　魔法 {SeatKeys.Label(solo.Skills, 0)}〜{SeatKeys.Label(solo.Skills, solo.Skills.Length - 1)}　錬成 {All(solo.Forge)}", 2);
+        p.Text($"基本対戦の合戦将棋型では、選べる駒は王将だけ（王将以外の駒・持ち駒は味方の CPU が動かす{Sp("。味方の CPU は必殺技を使わない")}）。{Sp("必殺技・")}狙撃のキーも王将の分だけ。魔法・錬成は王将（プレイヤー）だけが使える。")
+         .Text($"成る・成らない：カーソルのキーで選んで決定。画面のボタン（魔法・錬成{Sp("・必殺技")}・狙撃）は、最後にキーを押した側（「操作中」）の分。")
          .Text("一時停止：Esc（画面の上の「一時停止」ボタン）。↑ ↓ で「対局に戻る」「ルール説明」「モード選択に戻る」（対局を終了する）を選んで Enter。Esc でも対局に戻る。");
 
         p.Heading("ゲームパッド（Xbox のコントローラーなど）")
          .Text("キーボードと同時に使える。最後に触ったのがパッドなら、画面のキーの案内もパッドのボタンの名前になる")
          .Text("カーソル：十字キー・左スティック（倒し続けると続けて動く）　決定：A　取消：B", 2)
-         .Text("持ち駒：X　必殺技：Y　狙撃：RB　範囲の向き：LB　時間停止の解除：View", 2)
+         .Text($"持ち駒：X　{Sp("必殺技：Y　")}狙撃：RB　範囲の向き：LB　時間停止の解除：View", 2)
          .Text("魔法：RT を押しながら A・B・X・Y・RB（編成の枠の 1〜5 番目）", 2)
          .Text("錬成：LT を押しながら十字キーでレシピを選び（錬成ボタンに [LT+A] と出る）、LT を押しながら A", 2)
          .Text("成る・成らない：十字キーで選んで A", 2)
@@ -1125,10 +1129,11 @@ public static class RulesBook
         return false;
     }
 
-    // 定義データの説明文を 1 行にそろえる（アセットの改行は詰める）
+    // 定義データの説明文を 1 行にそろえる（アセットの改行は詰める）。必殺技を使わない展示では、必殺技のことも除く
     static string Clean(string text)
     {
         if (string.IsNullOrEmpty(text)) return "";
-        return text.Replace("\r", "").Replace("\n", "").Trim();
+        text = text.Replace("\r", "").Replace("\n", "").Trim();
+        return Specials ? text : text.Replace("（必殺技は使わない）", "").Replace("・必殺技", "");
     }
 }

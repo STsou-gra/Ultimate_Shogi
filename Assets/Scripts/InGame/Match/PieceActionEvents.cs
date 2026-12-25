@@ -40,7 +40,7 @@ public class SnipeShot
     public PieceType TargetType { get; }
     public bool Explosive { get; }   // 撃った駒が火薬（その場で爆発する）
     public float ImpactDelay { get; } // 照準 → ビームが着弾するまでの秒数
-    public bool Guarded { get; }      // 撃った駒が盾・カウンター状態（弾は防がれ・無効にされ、「SNIPE!」は出さない）
+    public bool Guarded { get; }      // 撃った駒が盾・カウンター状態（弾は防がれ・無効にされる）
 
     public SnipeShot(PlayerType owner, GamePiece sniper, Vector2Int from, Vector2Int to, PieceType targetType, bool explosive, float impactDelay, bool guarded = false)
     {

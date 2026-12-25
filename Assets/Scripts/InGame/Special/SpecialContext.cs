@@ -324,7 +324,6 @@ public class SpecialContext
 
         if (!InBounds(tx, ty))
         {
-            if (Fx != null) Fx.PushOut(q, Time);
             if (!Capture(q, dir) && Fx != null) Fx.Bump(q, dir, Time);
             return;
         }

@@ -111,7 +111,7 @@ public partial class GameSystem
         if (cells == null || !cells.CanHitWall(x, y)) return false;
         if (timeStop != null)
         {
-            DeferCell(TimeStopCellEffect.WallHit, x, y, timeStop.Owner, damage);
+            DeferCell(TimeStopCellEffect.WallHit, x, y, timeStop.Owner, damage, fxDelay ?? 0f);
             return true;
         }
         float delay = fxDelay ?? (ActiveSpecial != null ? Mathf.Max(0f, ActiveSpecial.HitTime) : Mathf.Max(captureFxDelay, enterCellFxDelay));

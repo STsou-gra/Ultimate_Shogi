@@ -217,17 +217,6 @@ public class SpecialMoveFx : MonoBehaviour
         });
     }
 
-    // 盤外へ押し出される：「場外！」
-    public void PushOut(GamePiece piece, float time)
-    {
-        if (piece == null) return;
-        Vector3 pos = piece.transform.position;
-        At(time, () =>
-        {
-            if (newPieceFx != null) newPieceFx.PopText("場外！", pos + ScreenUp * (30f * PX), 30f, Color.white, Gold, SpecialMove.Hex(0x2a1a00), 40f, 0.9f);
-        });
-    }
-
     // 金：周囲への衝撃波
     public void Shock(Vector2Int cell, float time)
     {

@@ -7,7 +7,7 @@ using UnityEngine;
 //  ・opponents / defaultOpponent：CPU の対戦相手（クイックスタートの相手。新しい CPU はアセットを足して opponents に入れる）
 //  ・quickStart：タイトル画面に「▶ すぐに遊ぶ」を出す
 //  ・raidOnly / raidBosses：討伐任務だけを遊べるようにする（タイトルは討伐任務のカードだけ、ボス選択は raidBosses のボスだけ。
-//    ボスを選ぶと、おまかせ配置とボスごとの編成ですぐ対局する。ExhibitionSetup.StartRaid）
+//    ボスを選ぶと、おまかせ配置とボスごとの編成ですぐ対局する。ExhibitionSetup.StartRaid）。駒ごとの必殺技もなくなる（PieceSpecials）
 //  ・リセット：スタッフ用の強制リセット（F12・Esc の長押し・パッドの Select+Start の長押し。ExhibitionResetHotkey）
 // アセットが見つからないときは、オフライン専用・プリセットなしの既定で動く（進行不能にしない）
 [CreateAssetMenu(menuName = "UltimateShogi/Exhibition/Exhibition Config")]
@@ -74,6 +74,9 @@ public class ExhibitionConfig : ScriptableObject
 
     // 討伐任務だけか（並べられるボスが 1 体もなければ、今までどおりの画面にする）
     public static bool RaidOnly => Current.raidOnly && Current.RaidBosses.Count > 0;
+
+    // 駒ごとの必殺技（突撃・貫通槍など）を使うか。討伐任務だけの展示では使わない（GameSystem.SpecialMoveOf。ルール説明にも出さない）
+    public static bool PieceSpecials => !RaidOnly;
 
     // 並べるボス（ボスの定義があって選べるものだけ。同じボスは最初の 1 行だけ）
     public List<ExhibitionRaidBoss> RaidBosses

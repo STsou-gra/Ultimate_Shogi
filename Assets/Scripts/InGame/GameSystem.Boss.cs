@@ -399,8 +399,8 @@ public partial class GameSystem
             {
                 CancelFortressInput();
                 string unlock = FortressRules.UnlockText(e.Hits, def);
-                Debug.Log($"[Fortress] {FortressRules.FloorTitle(e.Hits, def)}：{e.Text}");
-                ShowSeatNotice(PlayerType.Player1, $"【{def.Name} {FortressRules.FloorTitle(e.Hits, def)}】 {(string.IsNullOrEmpty(unlock) ? "" : unlock + "\n")}{e.Text}");
+                Debug.Log($"[Fortress] {FortressRules.FloorHeading(e.Hits, def)}：{e.Text}");
+                ShowSeatNotice(PlayerType.Player1, $"【{def.Name} {FortressRules.FloorHeading(e.Hits, def)}】 {(string.IsNullOrEmpty(unlock) ? "" : unlock + "\n")}{e.Text}");
                 FortressChanged?.Invoke(e);
                 break;
             }
@@ -442,8 +442,8 @@ public partial class GameSystem
             case BossEventType.Telegraph:
             {
                 Debug.Log($"[Boss] {boss}：「{attack}」の予告（{e.Sec:0} 秒後。{(e.Cells != null ? $"範囲 {e.Cells.Count} マス" : e.Text)}）");
-                if (def != null && def.IsMoonBody) break; // 月面要塞の番人など：攻撃の間隔が短いので、通知は出さない（盤の上に技の名前が出る）
-                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」が来る！"); // 範囲と残り秒数は盤に出る
+                if (def != null && def.IsMoonBody) break; // 月面要塞の番人など：攻撃の間隔が短いので、通知は出さない（ボスのパネルに技の名前が出る）
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」が来る！"); // 範囲は盤に、残り秒数はボスのパネルに出る
                 break;
             }
             case BossEventType.Attack:
@@ -550,8 +550,9 @@ public partial class GameSystem
     //  ボスへのダメージ（Prototype の damage.js の damageBoss・hitBossCells、context.js の hitBoss）
     // ------------------------------------------------------------
 
-    // ボスにダメージを与える。与えた（時間停止中は予定にした）ダメージを返す
-    public int DamageBoss(BossHit hit, Vector2Int at)
+    // ボスにダメージを与える。与えた（時間停止中は予定にした）ダメージを返す。
+    // fxDelay は攻撃が届くまでの秒数（時間停止中に、当たった火花を出す時刻だけに使う）
+    public int DamageBoss(BossHit hit, Vector2Int at, float fxDelay = 0f)
     {
         BossState b = Boss;
         if (b == null || b.hp <= 0 || bossHost == null) return 0;
@@ -560,7 +561,7 @@ public partial class GameSystem
             // 時間停止中：ダメージの予定にして、時間が動き出してから与える
             int planned = RaidRules.BossDamage(b.Def, hit);
             if (planned <= 0) return 0;
-            AddPending(new TimeStopPending { Kind = TimeStopKind.Boss, BossHit = hit, At = at }, $"{(b.Def != null ? b.Def.Name : "ボス")}に {planned} ダメージ");
+            AddPending(new TimeStopPending { Kind = TimeStopKind.Boss, BossHit = hit, At = at, FxDelay = fxDelay }, $"{(b.Def != null ? b.Def.Name : "ボス")}に {planned} ダメージ");
             return planned;
         }
         return BossEngine<GamePiece>.Damage(bossHost, hit, at);

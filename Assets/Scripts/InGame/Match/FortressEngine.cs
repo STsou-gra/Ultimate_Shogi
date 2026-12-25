@@ -178,6 +178,13 @@ public static class FortressRules
     //  表示（HUD・案内文）。def は要塞の定義（難易度で要塞とボスの名前が変わる）
     // ------------------------------------------------------------
 
+    // 階層の名前（FloorTitle）は仮なので、画面には番号だけを出す（2026-12-26）。名前を決めたら true にする
+    public static readonly bool ShowFloorNames = false;
+
+    // 画面に出す階層の見出し（ボスのパネル・階層に着いたときの通知）
+    public static string FloorHeading(int floor, BossDef def) => ShowFloorNames ? FloorTitle(floor, def) : $"第 {floor} 階層";
+
+    // 名前つきの見出し
     public static string FloorTitle(int floor, BossDef def)
     {
         if (def != null && def.IsMoon) return MoonRules.FloorTitle(floor, def);
@@ -192,6 +199,9 @@ public static class FortressRules
         }
     }
 
+    // floor の階層の出口が開いたときの言葉（階層の名前は入れない）
+    public static string DoorOpened(int floor) => $"第 {floor + 1} 階層への扉が開いた！";
+
     // 今の目標（進み具合つき）
     public static string Objective(RaidState r, BossDef def)
     {
@@ -201,7 +211,7 @@ public static class FortressRules
         switch (r.floor)
         {
             case 1:
-                return open ? "出口が開いた！ 一番上（一段）の 3 マスへ進め"
+                return open ? $"{DoorOpened(r.floor)} 一番上（一段）の 3 マスへ進め"
                             : $"番兵を倒せ（{System.Math.Min(r.floorKills, Floor1Kills)} / {Floor1Kills} 体）。倒すと歩が持ち駒に入る";
             case 2:
             {
@@ -210,17 +220,17 @@ public static class FortressRules
                 {
                     if ((r.switches & (1 << i)) != 0) n++;
                 }
-                return open ? "出口が開いた！ 一番上（一段）の 3 マスへ進め"
+                return open ? $"{DoorOpened(r.floor)} 一番上（一段）の 3 マスへ進め"
                             : $"持ち駒の歩を左右の道に置いて、スイッチを押せ（{n} / {Switches.Length}）";
             }
             case 3:
-                return open ? "出口が開いた！ 一番上（一段）の 3 マスへ進め"
+                return open ? $"{DoorOpened(r.floor)} 一番上（一段）の 3 マスへ進め"
                             : $"狙撃手を錬成して置き、離れたマスの番兵を倒せ（{System.Math.Min(r.floorKills, Floor3Enemies.Length)} / {Floor3Enemies.Length} 体）";
             case 4:
-                return open ? "門が開いた！ 魔法「ワープ」で 5一 へ飛べ"
+                return open ? $"{DoorOpened(r.floor)} 魔法「ワープ」で 5一 へ飛べ"
                             : "門の番兵 3 体を「剣」でまとめて倒せ！";
             case BossFloor:
-                return $"{def.PieceName}を倒せ！ すべての力（錬成・魔法・必殺技）が使える";
+                return $"{def.PieceName}を倒せ！ すべての力が使える";
             default:
                 return "";
         }

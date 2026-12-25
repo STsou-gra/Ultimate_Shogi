@@ -25,7 +25,7 @@ public partial class GameSystem
         {
             if (!BossAt(c.x, c.y)) continue;
             if (magicFx != null) magicFx.Bounce(p, tx, ty, MoveArrivalDelay(p) * 0.55f);
-            DamageBoss(BossHit.OfPiece(p.type, false), new Vector2Int(c.x, c.y));
+            DamageBoss(BossHit.OfPiece(p.type, false), new Vector2Int(c.x, c.y), MoveArrivalDelay(p) * 0.55f);
             CountMove(p);
             return ResolveKingLoss();
         }

@@ -204,6 +204,7 @@ public partial class GameSystem
 
     void AddPending(TimeStopPending e, string label)
     {
+        e.FxDelay = Mathf.Max(e.FxDelay, ActiveSpecial != null ? ActiveSpecial.HitTime : Mathf.Max(captureFxDelay, enterCellFxDelay));
         timeStop.Pending.Add(e);
         Debug.Log($"（時間停止中）({e.At.x}, {e.At.y})：{label}の予定");
         TimeStopUpdated?.Invoke(timeStop, false);
@@ -320,7 +321,7 @@ public partial class GameSystem
     }
 
     // マスの状態の変化の予定（落とし穴・壁の設置・破壊・炎上）
-    void DeferCell(TimeStopCellEffect effect, int x, int y, PlayerType owner, int turns)
+    void DeferCell(TimeStopCellEffect effect, int x, int y, PlayerType owner, int turns, float fxDelay = 0f)
     {
         string label = effect == TimeStopCellEffect.Trap ? "落とし穴の設置"
             : effect == TimeStopCellEffect.Wall ? "壁の設置"
@@ -333,6 +334,7 @@ public partial class GameSystem
             CellOwner = owner,
             Turns = turns,
             At = new Vector2Int(x, y),
+            FxDelay = fxDelay,
         }, label);
     }
 
