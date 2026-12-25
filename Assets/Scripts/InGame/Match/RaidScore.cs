@@ -58,11 +58,12 @@ public static class RaidScores
 
     static RaidRankLimits Sec(int s, int a, int b) => new RaidRankLimits(s * 1000, a * 1000, b * 1000);
 
-    // 盤上のボス：元のボスの Id ごと。NORMAL・HARD・EX-HARD の順（足りない難易度は、最後の値を使う：HP の同じ赤鬼王・大将軍・要塞は 3 難易度とも同じ）
+    // 盤上のボス：元のボスの Id ごと。NORMAL・HARD・EX-HARD の順（足りない難易度は、最後の値を使う：要塞は 3 難易度とも同じ）。
+    // 赤鬼王・大将軍は飛竜と同じ割合で延ばす（HP が同じ 100・200・300。赤鬼王は 5 秒単位に丸めた）
     static readonly Dictionary<string, RaidRankLimits[]> TimeLimits = new Dictionary<string, RaidRankLimits[]>
     {
-        { "akaoni", new[] { Sec(120, 180, 270) } },
-        { "daishogun", new[] { Sec(150, 210, 300) } },
+        { "akaoni", new[] { Sec(120, 180, 270), Sec(190, 285, 405), Sec(265, 385, 540) } },
+        { "daishogun", new[] { Sec(150, 210, 300), Sec(240, 330, 450), Sec(330, 450, 600) } },
         { "yousai", new[] { Sec(300, 420, 600) } },
         { "hiryu", new[] { Sec(150, 210, 300), Sec(240, 330, 450), Sec(330, 450, 600) } },
     };

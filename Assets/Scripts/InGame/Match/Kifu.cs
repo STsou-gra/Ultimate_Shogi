@@ -134,7 +134,9 @@ public class KifuFile
     //        版 16 までの棋譜は、何で攻撃しても HP が 1 減るまま再生する
     // 版 18：天空要塞（要塞の HARD）が、天使駒・巨天使・番人・天空王の新しい 5 階層になった（形式は同じ）。
     //        版 17 までの棋譜は、要塞と同じ 5 階層のまま再生する（BossDefs.ForKifu）
-    public const int Version = 18;
+    // 版 19：黄鬼王・黒鬼王と、大将軍の HARD・EX-HARD の HP が 200・300 になった（形式は同じ）。
+    //        版 18 までの棋譜は、HP 100 のまま再生する（BossDefs.ForKifu）
+    public const int Version = 19;
     public const int OldestVersion = 1;
 
     public string format = Format;

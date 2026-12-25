@@ -310,6 +310,7 @@ public static partial class MatchSnapshotChecks
     // 版 16 から：討伐任務の王将は炎上マスで消失せず HP -1・旋回突撃は 1 歩に 1 回だけ当たる。版 15 までの棋譜は、今までの決まりのまま再生する（KingBurnsAway・OldMoonSpin）。
     // 版 17 から：討伐任務の敵の巨人型の駒は、魔法で攻撃力の半分の HP が減る。版 16 までの棋譜は、何で攻撃しても HP -1 のまま再生する（OldGiantDamage）。
     // 版 18 から：天空要塞が、天使駒・巨天使・番人・天空王の新しい 5 階層になった。版 17 までの棋譜は、要塞と同じ 5 階層のまま再生する（BossDefs.ForKifu）。
+    // 版 19 から：赤鬼王・大将軍の HARD・EX-HARD の HP が 200・300。版 18 までの棋譜は、HP 100 のまま再生する（BossDefs.ForKifu）。
     // 知らないボス・正しくない編成の棋譜は読まない
     public static void CheckRaidKifuVersion2()
     {
@@ -317,7 +318,7 @@ public static partial class MatchSnapshotChecks
         KifuFile k = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, BossDefs.Akaoni.Id, formation);
         k.actions.Add(new KifuEntry { type = MatchActionType.Move, owner = 0, t = 12, from = new MatchSquare(2, 4), to = new MatchSquare(3, 4), hash = "0123abcd" });
         k.endTick = 40;
-        Equal(18, k.version, "新しい棋譜の版");
+        Equal(19, k.version, "新しい棋譜の版");
         True(!k.EnergyUncapped, "新しい棋譜のエナジーに上限がない");
         True(!k.MeteorHitsImmediately, "新しい棋譜の隕石が、発動した時点で当たる決まりになっている");
         True(!k.IgnitesImmediately, "新しい棋譜の隕石がすぐ炎上する決まりになっている");
@@ -332,68 +333,76 @@ public static partial class MatchSnapshotChecks
 
         // 版 1（討伐任務を足す前の棋譜。config.boss・setup がない）も読める
         KifuFile v1 = KifuFile.Create(5u, null, null, BattleRulesets.Honshogi);
-        string old = v1.ToJson().Replace("\"version\": 18", "\"version\": 1");
+        string old = v1.ToJson().Replace("\"version\": 19", "\"version\": 1");
         True(old.Contains("\"version\": 1"), "版 1 の棋譜の JSON を作れない");
         KifuFile readOld = KifuFile.Parse(old);
         True(readOld.config.mode == "versus" && readOld.config.boss == "" && readOld.setup.pieces.Count == 0, "版 1 の棋譜を基本対戦として読めない");
 
-        KifuFile v2 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 2"));
+        KifuFile v2 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 2"));
         True(v2.version == 2 && v2.IgnitesImmediately && readOld.IgnitesImmediately, "版 2 までの棋譜は、隕石がすぐ炎上する決まりで再生する");
 
-        KifuFile v3 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 3"));
+        KifuFile v3 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 3"));
         True(v3.MeteorHitsImmediately && !v3.IgnitesImmediately && v2.MeteorHitsImmediately, "版 3 の棋譜は、隕石が発動した時点で当たり、着弾してから炎上する決まりで再生する");
 
-        KifuFile v4 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 4"));
+        KifuFile v4 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 4"));
         True(v4.EnergyUncapped && !v4.MeteorHitsImmediately && v3.EnergyUncapped, "版 4 までの棋譜は、エナジーの上限なしで再生する");
 
-        KifuFile v5 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 5"));
+        KifuFile v5 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 5"));
         True(v5.MoveEnergy == 2 && !v5.EnergyUncapped && v4.MoveEnergy == 2, "版 5 までの討伐任務の棋譜は、移動ごとの +2 エナジーありで再生する");
         True(back.MoveEnergy == 0 && readOld.MoveEnergy == 0, "新しい棋譜・基本対戦の棋譜は、移動でエナジーが増えない");
         True(v5.OldCaptureEnergy && !v5.EnergyUncapped && v4.OldCaptureEnergy && !k.OldCaptureEnergy, "版 5 までの棋譜は、棋士戦の取った側のエナジーが半分のまま再生する");
 
-        KifuFile v6 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 6"));
+        KifuFile v6 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 6"));
         True(v6.MoveEnergy == 2 && !v6.OldCaptureEnergy, "版 6 の討伐任務の棋譜は、移動ごとの +2 エナジーあり・手下のエナジーありで再生する");
 
-        KifuFile v7 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 7"));
+        KifuFile v7 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 7"));
         True(v7.UnbreakableWalls && v7.MoveEnergy == 0 && v6.UnbreakableWalls && !k.UnbreakableWalls && !back.UnbreakableWalls, "版 7 までの棋譜は、壁が攻撃では壊れないまま再生する");
 
-        KifuFile v8 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 8"));
+        KifuFile v8 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 8"));
         True(v8.DashHitsLandingOnly && !v8.UnbreakableWalls && v7.DashHitsLandingOnly && !k.DashHitsLandingOnly && !back.DashHitsLandingOnly, "版 8 までの棋譜は、飛竜の突進が行き先だけに当たるまま再生する");
 
-        KifuFile v9 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 9"));
+        KifuFile v9 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 9"));
         True(v9.SkyActsAsGround && !v9.DashHitsLandingOnly && v8.SkyActsAsGround && !k.SkyActsAsGround && !back.SkyActsAsGround, "版 9 までの棋譜は、空のマスも地上と同じ決まりで再生する");
 
-        KifuFile v10 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 10"));
+        KifuFile v10 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 10"));
         True(v10.OldBossTelegraph && !v10.SkyActsAsGround && v9.OldBossTelegraph && !k.OldBossTelegraph && !back.OldBossTelegraph, "版 10 までの棋譜は、ボスの攻撃の予告が今までの長さのまま再生する");
 
-        KifuFile v11 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 11"));
+        KifuFile v11 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 11"));
         True(v11.OldBossAim && !v11.OldBossTelegraph && v10.OldBossAim && !k.OldBossAim && !back.OldBossAim, "版 11 までの棋譜は、ボスの攻撃が駒を見ずに行き先・範囲を選ぶまま再生する");
 
-        KifuFile v12 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 12"));
+        KifuFile v12 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 12"));
         True(v12.NoOpeningMoves && !v12.OldBossAim && v11.NoOpeningMoves && !k.NoOpeningMoves && !back.NoOpeningMoves, "版 12 までの棋譜は、対局開始の演出の間に王将が動けない決まりのまま再生する");
 
-        KifuFile v13 = KifuFile.Parse(json.Replace("\"version\": 18", "\"version\": 13"));
+        KifuFile v13 = KifuFile.Parse(json.Replace("\"version\": 19", "\"version\": 13"));
         True(v13.StrikesHitImmediately && !v13.NoOpeningMoves && v12.StrikesHitImmediately && !k.StrikesHitImmediately && !back.StrikesHitImmediately, "版 13 までの棋譜は、ボムや狙撃などが発動した時点で当たる決まりのまま再生する");
 
         BossDef moonDef = BossDefs.ById("yousaiExHard");
         string moonJson = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, moonDef.Id, RaidRules.KingStartFormation(formation, moonDef)).ToJson();
-        KifuFile v14 = KifuFile.Parse(moonJson.Replace("\"version\": 18", "\"version\": 14"));
+        KifuFile v14 = KifuFile.Parse(moonJson.Replace("\"version\": 19", "\"version\": 14"));
         KifuFile moon = KifuFile.Parse(moonJson);
         True(!v14.BossDefinition.IsMoon && v14.BossDefinition.IsFortress && !v14.StrikesHitImmediately && v13.BossDefinition == BossDefs.Akaoni, "版 14 までの棋譜は、月面要塞がほかの要塞と同じ 5 階層のまま再生する");
         True(moon.BossDefinition.IsMoon && moon.BossDefinition == moonDef, "新しい棋譜の月面要塞が、新しい 5 階層になっていない");
-        KifuFile v15 = KifuFile.Parse(moonJson.Replace("\"version\": 18", "\"version\": 15"));
+        KifuFile v15 = KifuFile.Parse(moonJson.Replace("\"version\": 19", "\"version\": 15"));
         True(v15.BossDefinition.IsMoon && v15.KingBurnsAway && v15.OldMoonSpin && v14.KingBurnsAway && !moon.KingBurnsAway && !moon.OldMoonSpin, "版 15 までの棋譜は、王将が炎上マスで消失し、旋回突撃が 2 回当たるまま再生する");
 
-        KifuFile v16 = KifuFile.Parse(moonJson.Replace("\"version\": 18", "\"version\": 16"));
+        KifuFile v16 = KifuFile.Parse(moonJson.Replace("\"version\": 19", "\"version\": 16"));
         True(v16.OldGiantDamage && !v16.KingBurnsAway && !v16.OldMoonSpin && v15.OldGiantDamage && !moon.OldGiantDamage && !k.OldGiantDamage, "版 16 までの棋譜は、敵の巨人型の駒が魔法でも HP 1 しか減らないまま再生する");
 
         BossDef skyDef = BossDefs.ById("yousaiHard");
         string skyJson = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, skyDef.Id, RaidRules.KingStartFormation(formation, skyDef)).ToJson();
-        KifuFile v17 = KifuFile.Parse(skyJson.Replace("\"version\": 18", "\"version\": 17"));
+        KifuFile v17 = KifuFile.Parse(skyJson.Replace("\"version\": 19", "\"version\": 17"));
         True(!v17.BossDefinition.IsMoon && v17.BossDefinition.IsFortress && !v17.OldGiantDamage, "版 17 までの棋譜は、天空要塞が要塞と同じ 5 階層のまま再生する");
         True(KifuFile.Parse(skyJson).BossDefinition == skyDef && skyDef.IsSkyFort, "新しい棋譜の天空要塞が、新しい 5 階層になっていない");
 
-        ExpectKifuError(json.Replace("\"version\": 18", "\"version\": 19"), "知らない版の棋譜を読めてしまう");
+        foreach (BossDef hpDef in new[] { BossDefs.AkaoniHard, BossDefs.AkaoniExHard, BossDefs.DaishogunHard, BossDefs.DaishogunExHard })
+        {
+            string hpJson = KifuFile.Create(77u, null, null, BattleRulesets.Kassen, GameModes.BossRaid, hpDef.Id, formation).ToJson();
+            KifuFile v18 = KifuFile.Parse(hpJson.Replace("\"version\": 19", "\"version\": 18"));
+            True(v18.BossDefinition.Hp == 100 && BossDefs.HashIdOf(v18.BossDefinition.Id) == hpDef.Id, $"版 18 までの棋譜は、{hpDef.Id} の HP が 100 のまま再生する");
+            True(KifuFile.Parse(hpJson).BossDefinition == hpDef, $"新しい棋譜の {hpDef.Id} が、新しい HP になっていない");
+        }
+
+        ExpectKifuError(json.Replace("\"version\": 19", "\"version\": 20"), "知らない版の棋譜を読めてしまう");
         ExpectKifuError(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"nobody\""), "知らないボスの棋譜を読めてしまう");
         KifuFile dai = KifuFile.Parse(json.Replace("\"boss\": \"akaoni\"", "\"boss\": \"daishogun\""));
         Equal("daishogun", dai.config.boss, "大将軍の棋譜のボス");

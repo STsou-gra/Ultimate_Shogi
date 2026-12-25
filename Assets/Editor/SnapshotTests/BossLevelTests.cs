@@ -47,7 +47,7 @@ static partial class SnapshotSuite
                 Check(d.Level == i && d.GroupId == ids[b] && d.LevelCount == 3 && d.HasLevels && d.Implemented, $"{d.Id}: 難易度・元のボス");
                 Check(BossDefs.ById(d.Id) == d && BossDefs.OfLevel(normal, i) == d && BossDefs.OfLevel(d, 0) == normal, $"{d.Id}: Id と難易度で引ける");
                 Check(BossDefs.Validate(d).Count == 0, $"{d.Id}: 定義の検査に通る（{string.Join("／", BossDefs.Validate(d))}）");
-                // 難易度で変わるのは名前・見た目・速さだけ（天空要塞と月面要塞は、階層の中身とボスの攻撃も違う：SkyFortressTests・MoonFortressTests。攻撃の種類・大きさ・勝ちの条件は同じ。HP も同じ：Boss 系の組では赤鬼王の HP を一時的に変えているので TestRaidBalance で確かめる）
+                // 難易度で変わるのは名前・見た目・HP・速さだけ（天空要塞と月面要塞は、階層の中身とボスの攻撃も違う：SkyFortressTests・MoonFortressTests。攻撃の種類・大きさ・勝ちの条件は同じ。HP は、Boss 系の組では赤鬼王の HP を一時的に変えているので TestRaidBalance で確かめる）
                 Check(d.W == normal.W && d.H == normal.H && d.KingMaxHits == normal.KingMaxHits && d.CostLimit == normal.CostLimit, $"{d.Id}: 大きさ・コスト");
                 if (!d.IsSkyFort) Check(d.Attacks.Where(a => !BossAttacks.ById(a.Id).IsMoon).Select(a => a.Id).SequenceEqual(normal.Attacks.Select(a => a.Id)) && (d.IsMoon || d.Attacks.Length == normal.Attacks.Length), $"{d.Id}: 攻撃の種類");
                 Check(d.IsFortress == normal.IsFortress && d.MinionsOutliveBoss == normal.MinionsOutliveBoss, $"{d.Id}: 形式・勝ちの条件");

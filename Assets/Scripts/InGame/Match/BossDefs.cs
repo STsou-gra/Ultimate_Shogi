@@ -66,7 +66,7 @@ public class BossDef
     public bool IsMoonBody;
     // 動かないボスか（動力源・宙に浮く守護プログラム）：ブラックホールに引き寄せられない
     public bool Anchored;
-    // 棋譜のハッシュに入れる Id（空なら Id のまま。棋譜の版 14 までの月面要塞・版 17 までの天空要塞：BossDefs.ForKifu）
+    // 棋譜のハッシュに入れる Id（空なら Id のまま。棋譜の版 14 までの月面要塞・版 17 までの天空要塞・版 18 までの赤鬼王と大将軍の HARD・EX-HARD：BossDefs.ForKifu）
     public string HashId;
     // 盤上のボスで、プレイヤーが王将 1 枚で始まるか（飛竜）。初期配置は選ばず、錬成駒と魔法だけ編成する。錬成は対局の始めから使える
     public bool KingOnlyStart;
@@ -566,20 +566,31 @@ public static class BossDefs
     // （調整したときは席全体で 1.5 秒ごとに 1 手。今は同時に 5 枚まで、1 枚ずつ約 4 秒ごと。GameModeDef.AllyPieceIntervalSec・AllyPieceActiveMax）
     // 開始位置は盤の奥の中央（Prototype の (3,0)〜(5,2) ＝ Unity の段 6〜8・筋 3〜5）
     // 難易度で名前と色が変わる：NORMAL は赤鬼王・HARD は黄鬼王・EX-HARD は黒鬼王（白い稲妻のオーラ）。
-    // 今の難易度の違いは、見た目と攻撃の速さ（行動ペース・予告の長さ）だけ。数値は仮（難易度ごとの攻撃は、これから AkaoniOf の Attacks に足す）
+    // 難易度の違いは、見た目・HP（100・200・300）・攻撃の速さ（行動ペース・予告の長さ）。数値は仮（難易度ごとの攻撃は、これから AkaoniOf の Attacks に足す）
     static readonly string[] AkaoniIds = { "akaoni", "akaoniHard", "akaoniExHard" };
-    public static readonly BossDef Akaoni = AkaoniOf(KishiLevels.Normal, "赤鬼", "紅蓮の大鬼", 5f, 0xd32f2f);
-    public static readonly BossDef AkaoniHard = AkaoniOf(KishiLevels.Hard, "黄鬼", "黄金の大鬼", 3f, 0xf9a825);
-    public static readonly BossDef AkaoniExHard = AkaoniOf(KishiLevels.ExHard, "黒鬼", "漆黒の大鬼", 1f, 0x212121, 0xffffff);
+    public static readonly BossDef Akaoni = AkaoniOf(KishiLevels.Normal, 100, "赤鬼", "紅蓮の大鬼", 5f, 0xd32f2f);
+    public static readonly BossDef AkaoniHard = AkaoniOf(KishiLevels.Hard, 200, "黄鬼", "黄金の大鬼", 3f, 0xf9a825);
+    public static readonly BossDef AkaoniExHard = AkaoniOf(KishiLevels.ExHard, 300, "黒鬼", "漆黒の大鬼", 1f, 0x212121, 0xffffff);
+    // 棋譜の版 18 までの黄鬼王・黒鬼王（HP 100）。古い棋譜の再生だけに使う
+    static readonly BossDef OldAkaoniHard = OldOf(AkaoniOf(KishiLevels.Hard, 100, "黄鬼", "黄金の大鬼", 3f, 0xf9a825));
+    static readonly BossDef OldAkaoniExHard = OldOf(AkaoniOf(KishiLevels.ExHard, 100, "黒鬼", "漆黒の大鬼", 1f, 0x212121, 0xffffff));
 
-    static BossDef AkaoniOf(int level, string oni, string title, float cooldownSec, uint color, uint auraColor = 0)
+    // 古い棋譜の再生だけに使う定義にする：Id を分け、棋譜のハッシュと絵には元の Id を使う
+    static BossDef OldOf(BossDef d)
+    {
+        d.HashId = d.Id;
+        d.Id += "Old";
+        return d;
+    }
+
+    static BossDef AkaoniOf(int level, int hp, string oni, string title, float cooldownSec, uint color, uint auraColor = 0)
     {
         return new BossDef
         {
             Id = AkaoniIds[level], BaseId = level == KishiLevels.Normal ? "" : AkaoniIds[0], Level = level, LevelIds = AkaoniIds,
             Name = oni + "王", Title = title, KooniName = "小" + oni,
             Description = $"金棒を振り回す巨大な{oni}の王。周りを薙ぎ払い、叩きつけ、小{oni}を呼び出し、ときに盤上を暴れ回る。",
-            W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100, AllyPieceDamageCap = 1,
+            W = 3, H = 3, StartX = 6, StartY = 3, Hp = hp, AllyPieceDamageCap = 1,
             CooldownSec = cooldownSec, TelegraphRate = TelegraphRates[level], OldTelegraphRate = OldTelegraphRates[level],
             Attacks = new[]
             {
@@ -600,20 +611,23 @@ public static class BossDefs
     // 勝ちの条件：HP 0 に加えて、軍歩兵・軍銃兵が盤上に 1 体もいないこと（防壁は残っていてよい。大将軍を倒しても兵は動き続ける）。
     // 座標：Prototype の (x, y) は Unity の (8 − y, x)。一段 = 段 8・二段 = 段 7・四段 = 段 5。筋は Prototype の x（6・7・8・0・1・2 の順）
     // 難易度で色が変わる：NORMAL は青・HARD は紫・EX-HARD は黒（紫の稲妻のオーラ）。兵と防壁の色も合わせる。
-    // 今の難易度の違いは、見た目と攻撃の速さ（行動ペース・予告の長さ）だけ。数値は仮
+    // 難易度の違いは、見た目・HP（100・200・300）・攻撃の速さ（行動ペース・予告の長さ）。数値は仮
     static readonly string[] DaishogunIds = { "daishogun", "daishogunHard", "daishogunExHard" };
-    public static readonly BossDef Daishogun = DaishogunOf(KishiLevels.Normal, 10f, 0x3949ab);
-    public static readonly BossDef DaishogunHard = DaishogunOf(KishiLevels.Hard, 7f, 0x8e24aa);
-    public static readonly BossDef DaishogunExHard = DaishogunOf(KishiLevels.ExHard, 4f, 0x212121, 0xb44cff);
+    public static readonly BossDef Daishogun = DaishogunOf(KishiLevels.Normal, 100, 10f, 0x3949ab);
+    public static readonly BossDef DaishogunHard = DaishogunOf(KishiLevels.Hard, 200, 7f, 0x8e24aa);
+    public static readonly BossDef DaishogunExHard = DaishogunOf(KishiLevels.ExHard, 300, 4f, 0x212121, 0xb44cff);
+    // 棋譜の版 18 までの HARD・EX-HARD の大将軍（HP 100）。古い棋譜の再生だけに使う
+    static readonly BossDef OldDaishogunHard = OldOf(DaishogunOf(KishiLevels.Hard, 100, 7f, 0x8e24aa));
+    static readonly BossDef OldDaishogunExHard = OldOf(DaishogunOf(KishiLevels.ExHard, 100, 4f, 0x212121, 0xb44cff));
 
-    static BossDef DaishogunOf(int level, float cooldownSec, uint color, uint auraColor = 0)
+    static BossDef DaishogunOf(int level, int hp, float cooldownSec, uint color, uint auraColor = 0)
     {
         return new BossDef
         {
             Id = DaishogunIds[level], BaseId = level == KishiLevels.Normal ? "" : DaishogunIds[0], Level = level, LevelIds = DaishogunIds,
             Name = "大将軍", Title = "鉄壁の陣の主",
             Description = "陣の奥に構える甲冑の武将。弓と大剣で攻め、守りを固め、軍歩兵を出陣させる。銃兵・防壁・歩兵の陣を崩し、兵を全滅させて大将軍を討て。",
-            W = 3, H = 3, StartX = 6, StartY = 3, Hp = 100,
+            W = 3, H = 3, StartX = 6, StartY = 3, Hp = hp,
             CooldownSec = cooldownSec, TelegraphRate = TelegraphRates[level], OldTelegraphRate = OldTelegraphRates[level],
             HasFixedFacing = true, FixedFacingX = -1, FixedFacingY = 0,
             Attacks = new[]
@@ -820,9 +834,17 @@ public static class BossDefs
         return d;
     }
 
-    // 棋譜の版 version のボス id の定義：月面要塞は版 14 まで、天空要塞は版 17 まで、要塞と同じ仕組みだった
+    // 棋譜の版 version のボス id の定義：月面要塞は版 14 まで、天空要塞は版 17 まで、要塞と同じ仕組みだった。
+    // 赤鬼王・大将軍の HARD・EX-HARD は版 18 まで、HP が 100 だった
     public static BossDef ForKifu(string id, int version)
     {
+        if (version < 19)
+        {
+            if (id == AkaoniHard.Id) return OldAkaoniHard;
+            if (id == AkaoniExHard.Id) return OldAkaoniExHard;
+            if (id == DaishogunHard.Id) return OldDaishogunHard;
+            if (id == DaishogunExHard.Id) return OldDaishogunExHard;
+        }
         if (id == YousaiIds[KishiLevels.Hard] && version < 18) return OldYousaiHard;
         return id == YousaiIds[KishiLevels.ExHard] && version < 15 ? OldYousaiExHard : ById(id);
     }
@@ -876,6 +898,7 @@ public static class BossDefs
         Akaoni, AkaoniHard, AkaoniExHard, Daishogun, DaishogunHard, DaishogunExHard, Kishi,
         Yousai, YousaiHard, YousaiExHard, Hiryu, HiryuHard, HiryuExHard,
         MoonCore, MoonGuardian, MoonSentinel, OldYousaiExHard, SkyGiant, SkySentinel, OldYousaiHard,
+        OldAkaoniHard, OldAkaoniExHard, OldDaishogunHard, OldDaishogunExHard,
     };
 
     // Id からボスの定義を引く（なければ null）

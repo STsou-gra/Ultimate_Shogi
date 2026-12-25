@@ -40,6 +40,16 @@ static partial class SnapshotSuite
             }
         }
 
+        // HP が難易度で増える赤鬼王・大将軍・飛竜は、区切りも難しいほど長い
+        foreach (string id in new[] { "akaoni", "daishogun", "hiryu" })
+        {
+            for (int level = 1; level < KishiLevels.Count; level++)
+            {
+                RaidRankLimits easy = RaidScores.LimitsOf(id, level - 1), hard = RaidScores.LimitsOf(id, level);
+                Check(hard.S > easy.S && hard.A > easy.A && hard.B > easy.B, $"スコア {id} Lv{level}: 区切りは 1 つ下の難易度より長い");
+            }
+        }
+
         // 盤上のボスはタイム、棋士戦はターン数で決まる
         Check(!RaidScores.UsesTurns("akaoni") && RaidScores.UsesTurns("kishi"), "スコア: ターン数で競うのは棋士戦だけ");
         Check(Score("kishi", 0, 10, 9000000).Rank == RaidRank.S, "スコア: 棋士戦のランクに時間は関係ない");
