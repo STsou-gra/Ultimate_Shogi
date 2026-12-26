@@ -11,6 +11,7 @@ using TMPro;
 //      今の局面を書き出す（.json）／局面を読み込んで続きから指す／閉じる
 //  ・閉じる：K・Esc・Space・「閉じる」ボタン・枠の外をクリック。開いている間は対局の操作を受け付けない（IsBlockingInput）。
 //    棋譜の再生も、開いている間は止まる
+//  ・展示の「討伐任務だけ」（ExhibitionConfig.RaidOnly）では使わない：ボタンを出さず、K キーでも開かない
 //  ・再生中は画面の上に「棋譜の再生中 N / M 手」と速さ・「再生を止める」ボタン。終わったら結果を数秒出す
 // 中身の処理は GameSystem.Kifu.cs。部品は Board シーンに置いてある（KifuMenu の子）
 // GameSystem.Start（対局の準備）のあとに Start を呼ぶ（錬成できる駒・対局の状態を読むので）
@@ -109,6 +110,7 @@ public class KifuMenuView : MonoBehaviour
             RuntimeUi.ClearUiSelection();
         });
         toastButton.onClick.AddListener(() => { toastButton.gameObject.SetActive(false); RuntimeUi.ClearUiSelection(); });
+        if (ExhibitionConfig.RaidOnly) kifuButton.gameObject.SetActive(false); // 展示では棋譜を使わない（Open も開かない）
 
         overlayCanvas.gameObject.SetActive(false);
         replayBar.gameObject.SetActive(false);
@@ -160,7 +162,7 @@ public class KifuMenuView : MonoBehaviour
 
     public void Open()
     {
-        if (isOpen || overlayCanvas == null || gameSystem == null) return;
+        if (isOpen || overlayCanvas == null || gameSystem == null || ExhibitionConfig.RaidOnly) return;
         isOpen = true;
         overlayCanvas.gameObject.SetActive(true);
         messageText.text = "";

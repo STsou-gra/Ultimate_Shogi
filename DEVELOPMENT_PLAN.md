@@ -1594,6 +1594,8 @@ GameObject に依存しない対局の状態（`BoardSnapshot`）と、それに
 - 案内の文を足すときは、`KeyHintText.Set` か `PadInput.ShowPadLabels` で両方の文を用意する。「（パッドは …）」と並べて書かない。
 - 展示（`ExhibitionConfig.RaidOnly`）のルール説明は `RaidRulesBook`（遊び方・ボス・魔法・錬成・操作の短い 5 ページ）。全部の決まりは、これまでどおり `RulesBook`。
 - ボスの登場演出も一時停止で止まる（`GameSystem.IsOpeningHeld`）。
+- 展示では、対局中の「棋譜」ボタンを出さず、K キーでも開かない（`KifuMenuView`）。
+- 展示の対局の棋譜は、裏で `Application.persistentDataPath/Kifu` に 1 対局 1 ファイルで残す（`ExhibitionKifuLog`。勝ち win・負け lose・途中で抜けた quit）。対局のシーンを離れるときに書くので、固まった・強制終了した対局は残らない。再生するときは、エディターで `raidOnly` を一時的に外して、タイトルの棋譜の再生から読み込む。
 
 ## 6. 今後実装したいスキル・駒案（たたき台）
 

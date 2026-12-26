@@ -62,6 +62,8 @@ public partial class GameSystem
     private ReplayProgress replay;
     private bool replayDispatching;   // 再生が Dispatch している間（再生中でも、この行動だけは通す）
     private SkillDeck[] requestedDecks;  // 棋譜の再生の編成（編成画面で選んだ編成の代わりに使う）
+    private KifuFile exhibitionKifu;     // 展示で裏に残す、この対局の棋譜（残さないなら null。ExhibitionKifuLog）
+    private string exhibitionBoss;
 
     public bool IsReplaying => replay != null;
     public ReplayProgress Replay => replay;
@@ -141,11 +143,28 @@ public partial class GameSystem
         // 古い版の棋譜を再生しているときは、その版の決まりで進めているので、保存し直しても同じ版にする
         if (IsReplaying && replay.Kifu.version < KifuFile.Version) file.version = replay.Kifu.version;
         KifuSession.SetCurrent(file, null);
+        if (ExhibitionConfig.RaidOnly && !IsReplaying && MatchSetup.Boss != null)
+        {
+            exhibitionKifu = file;
+            exhibitionBoss = $"{MatchSetup.Boss.GroupId}-{KishiLevels.Label(MatchSetup.LevelOf(MatchSetup.Boss))}";
+        }
+    }
+
+    // 展示：この対局の棋譜を裏で残す（ExhibitionKifuLog）。局面を読み込んだ対局（KifuSession.Current が変わっている）は残さない
+    void SaveExhibitionKifu()
+    {
+        KifuFile k = exhibitionKifu;
+        exhibitionKifu = null;
+        if (k == null || k != KifuSession.Current) return;
+        if (match != null && match.Clock != null) k.endTick = match.Clock.Tick;
+        RaidResultInfo raid = currentState == GameState.GameOver ? GameResult.Raid : null;
+        ExhibitionKifuLog.Save(k, exhibitionBoss, raid == null ? "quit" : raid.Cleared ? "win" : "lose");
     }
 
     // シーンを離れる（GameSystem.OnDestroy から）
     void OnDestroyKifu()
     {
+        SaveExhibitionKifu();
         // 再生中にシーンを離れた（タイトルへ・結果画面へ）：速さを元に戻す
         if (replay != null) Time.timeScale = 1f;
     }
