@@ -367,8 +367,17 @@ public class MatchPolicy
         get
         {
             if (!IsRealtime) return match.Turn.Label;
+            return $"{Ruleset.Name}　{ElapsedLabel}";
+        }
+    }
+
+    // 合戦将棋型の経過時間「経過 m:ss」
+    public string ElapsedLabel
+    {
+        get
+        {
             int sec = Clock != null ? (int)TicksToSec(Clock.Time) : 0;
-            return $"{Ruleset.Name}　経過 {sec / 60}:{sec % 60:00}";
+            return $"経過 {sec / 60}:{sec % 60:00}";
         }
     }
 }

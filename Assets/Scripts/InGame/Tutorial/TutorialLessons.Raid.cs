@@ -191,7 +191,7 @@ public partial class TutorialLessons
             Page("攻撃をよける", () =>
                 $"ボスは攻撃の前に、当たる範囲を{P("赤く")}見せます。{A("赤いマスの外")}へ逃げればよけられます。\n\n" +
                 $"・王将の HP は {A(game.BossDefinition.KingMaxHits.ToString())}。当たると 1 減り、0 になると{P("負け")}\n" +
-                $"・今の HP は、左上のボスのパネルに出ます\n\n" +
+                $"・今の HP は、盤のすぐ下の左側に出ます\n\n" +
                 $"赤鬼王が、王将のいるマスをねらっています。横へ逃げよう！")),
             new TutorialStep
             {

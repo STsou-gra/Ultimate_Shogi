@@ -10,8 +10,8 @@ using DG.Tweening;
 //    駒に当てない出陣命令は青。攻撃が近づくほど濃くなる。技の名前・秒数は盤に出さず、パネルだけに出す）・暴れ回りの次の 1 歩の行き先（橙のマスと矢印）・
 //    手下（小赤鬼・軍歩兵）の次の行き先の矢印（動く 1 秒前から）・弓と軍銃兵の照準（駒を追う間は黄・固まったら赤）・
 //    守備のバリア（青い輪）・気絶（傾いてふらつき、頭の上を星が回る）・ダメージの数字・攻撃が当たった瞬間の光・倒れたときの爆発（小さな爆発が続いてから大爆発して消える）
-//  ・画面の左上（左の列の上。下に魔法の一覧 RaidLoadoutView が続く）：ボスのパネル（名前・HP のバー・今の行動と残り秒数・王将の HP のバー・
-//    攻撃の名前の一覧（予告・行動中の攻撃はその範囲も））
+//  ・ボスのパネル＝盤の上の帯：ボスの名前・HP のバー・今の行動と残り秒数。盤の下の帯の左半分：王将の HP のバー（右半分はエナジー。RealtimeHudView）。
+//    寸法は HudBar と同じ。左の列の魔法の一覧の下：補足（使える力・残りの兵など。あるときだけ）
 // 盤上の表示は、毎フレーム GameSystem.Boss（BossState）と駒の MinionData を読んで描く（局面の読み込み・棋譜の再生でもそのまま合う）。
 // 一瞬の演出（ダメージ・攻撃の瞬間）だけ GameSystem.BossEventRaised で受ける。
 // ボスの体の動き（跳躍・1 歩）と武器の振り・攻撃ごとの爆発や砂ぼこりは BossView.Motion.cs（部品は Effect/BossAttackFx.cs）。
@@ -36,6 +36,7 @@ public partial class BossView : MonoBehaviour
     [SerializeField] private Image kingHpBar;            // 王将の HP のバー（地）。HP は KingMaxHits − 被弾の回数（0 で負け）
     [SerializeField] private Image kingHpFill;
     [SerializeField] private TextMeshProUGUI kingHpText;
+    [SerializeField] private GameObject infoPanel;       // 補足の欄（書くことがなければ隠す）
     [SerializeField] private TextMeshProUGUI listText;
 
     private static readonly Color WarnColor = RuntimeUi.Hex(0xff1744);      // 予告の範囲
@@ -842,7 +843,7 @@ public partial class BossView : MonoBehaviour
         if (r.moon)
         {
             AppendMoonHelp(sb, r);
-            listText.text = sb.ToString();
+            SetInfo(sb.ToString());
             return true;
         }
         string Mark(bool ok) => ok ? "<color=#69F0AE>○</color>" : "<color=#FF8A80>×</color>";
@@ -852,7 +853,7 @@ public partial class BossView : MonoBehaviour
           .Append("　錬成 ").Append(Mark(forge))
           .Append("　魔法 ").Append(Mark(someMagic)).Append('\n');
         sb.Append("<color=#B0B0BC>持ち駒は、錬成メニューから置ける</color>");
-        listText.text = sb.ToString();
+        SetInfo(sb.ToString());
         return true;
     }
 
@@ -878,7 +879,14 @@ public partial class BossView : MonoBehaviour
         stateText.text = "<color=#69F0AE>ボスはいません</color>";
         int max = b.Def.KingMaxHits;
         SetKingHp(max - (r != null ? r.kingHits : 0), max);
-        listText.text = "<color=#B0B0BC>好きなだけ、魔法と錬成を試せます。「練習の設定」で相手やフィールドを選べます。</color>";
+        SetInfo("<color=#B0B0BC>好きなだけ、魔法と錬成を試せます。「練習の設定」で相手やフィールドを選べます。</color>");
+    }
+
+    // 補足の欄（左の列）。書くことがなければ欄ごと隠す
+    void SetInfo(string text)
+    {
+        listText.text = text;
+        infoPanel.SetActive(text.Length > 0);
     }
 
     // 王将の HP のバー：HP（KingMaxHits − 被弾の回数）の割合で縮め、1 ずつ区切る。残り 1 で赤
@@ -954,8 +962,8 @@ public partial class BossView : MonoBehaviour
             // 要塞は第 5 階層の名前を肩書きにする
             string title = def != null && def.IsFortress ? FortressRules.FloorHeading(def.IsMoonBody && gameSystem.Raid != null ? gameSystem.Raid.floor : FortressRules.BossFloor, def) : def != null ? def.Title : null;
             if (def != null && !def.IsShogiBoss && def.HasLevels) title = $"{(def.AuraColor != 0 ? $"<color=#{def.AuraColor:X6}>{KishiLevels.Label(def.Level)}</color>" : KishiLevels.Label(def.Level))}　{title}"; // 難易度
-            headerText.text = !string.IsNullOrEmpty(title) ? $"【ボス】 {name}　<size=70%>{title}</size>" : $"【ボス】 {name}";
-            if (def != null && def.IsMoonBody && gameSystem.Raid != null) headerText.text = $"【{def.Name}】 {FortressRules.FloorHeading(gameSystem.Raid.floor, def)}\n"; // 第 1・4 階層の始め（RefreshFortressHud）とそろえる
+            headerText.text = !string.IsNullOrEmpty(title) ? $"{name}　<size=65%>{title}</size>" : name;
+            if (def != null && def.IsMoonBody && gameSystem.Raid != null) headerText.text = $"【{def.Name}】 {FortressRules.FloorHeading(gameSystem.Raid.floor, def)}"; // 第 1・4 階層の始め（RefreshFortressHud）とそろえる
         }
 
         bool endless = gameSystem.TutorialBossEndless;
@@ -1017,11 +1025,11 @@ public partial class BossView : MonoBehaviour
             if (def != null && def.IsMoonBody)
             {
                 AppendMoonHelp(sb, gameSystem.Raid);
-                listText.text = sb.ToString();
+                SetInfo(sb.ToString());
                 return;
             }
             if (def != null && def.MinionsOutliveBoss) sb.Append($"<color=#FFD54A>{def.PieceName}と兵を全滅させろ！（兵 残り {soldiers}）</color>\n");
-            listText.text = sb.ToString().TrimEnd(); // 体当たりの操作は右の「操作方法」に出ている
+            SetInfo(sb.ToString().TrimEnd()); // 体当たりの操作は右の「操作方法」に出ている
         }
     }
 }

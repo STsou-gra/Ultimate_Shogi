@@ -4,10 +4,11 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-// 対局画面の、1 人分のパネル（名前・エナジー・持ち駒・案内文か魔法の一覧・手番）。通常対局の両者と、棋士戦のプレイヤーに使う（RaidLoadoutView が作る）。
-// 見た目は討伐任務の説明欄（MagicInfo。Bar・Title・Cost・Body・State）の複製で、名前のすぐ下に共通のエナジーのゲージを置く。
+// 対局画面の、1 人分の表示：列の中のパネル（名前・持ち駒・案内文か魔法の一覧）と、盤の上下の帯（HudBar。名前・エナジー・手番）。通常対局の両者と、棋士戦のプレイヤーに使う（RaidLoadoutView が作る）。
+// 見た目は討伐任務の説明欄（MagicInfo。Bar・Title・Cost・Body・State）の複製。
+//  ・帯：相手は盤の上・自分は盤の下（合戦将棋型の 2人で対戦は、盤の向きのとおり後手が上・先手が下）
 //  ・自分のパネル（討伐任務のプレイヤーのパネルと同じ場所）：持ち駒と、操作の案内文
-//  ・相手のパネル（討伐任務のボスのパネルと同じ場所）：持ち駒と、編成した魔法（今使えないものは暗い）
+//  ・相手のパネル（左の列の魔法の一覧の上）：持ち駒と、編成した魔法（今使えないものは暗い）
 // 盤上のボスと戦う討伐任務のプレイヤーのパネルは、合戦将棋型の HUD（RealtimeHudView）が出す
 internal class MatchSeatPanel
 {
@@ -22,8 +23,9 @@ internal class MatchSeatPanel
     private readonly Image bar;
     private readonly TextMeshProUGUI title;
     private readonly TextMeshProUGUI body;
-    private readonly TextMeshProUGUI state;
-    private readonly EnergyGaugeView gauge;
+    private readonly TextMeshProUGUI barTitle; // 帯の左：名前
+    private readonly TextMeshProUGUI barState; // 帯の右：手番など
+    private readonly EnergyGaugeView gauge;    // 帯の真ん中：エナジー
     private readonly StringBuilder sb = new StringBuilder();
 
     private PlayerType? side;
@@ -32,8 +34,8 @@ internal class MatchSeatPanel
     private string shownTitle;
     private string shownState;
 
-    // template（説明欄）を複製して、parent いっぱいに置く
-    public MatchSeatPanel(GameSystem game, GameObject template, Transform parent, bool foe)
+    // template（説明欄）を複製して、parent いっぱいに置く。帯は hud（Canvas）の上（onTop）か下に作る
+    public MatchSeatPanel(GameSystem game, GameObject template, Transform parent, Transform hud, bool foe, bool onTop)
     {
         this.game = game;
         this.foe = foe;
@@ -44,20 +46,18 @@ internal class MatchSeatPanel
         bar = Part<Image>(panel, "Bar");
         title = Part<TextMeshProUGUI>(panel, "Title");
         body = Part<TextMeshProUGUI>(panel, "Body");
-        state = Part<TextMeshProUGUI>(panel, "State");
+        Part<TextMeshProUGUI>(panel, "State").gameObject.SetActive(false); // 手番は帯に出す
         TextMeshProUGUI cost = Part<TextMeshProUGUI>(panel, "Cost"); // コストの欄は使わない（名前をその幅まで広げる）
         cost.gameObject.SetActive(false);
         title.rectTransform.offsetMin = new Vector2(12f, title.rectTransform.offsetMin.y);
         title.rectTransform.offsetMax = new Vector2(-12f, title.rectTransform.offsetMax.y);
 
-        gauge = EnergyGaugeView.Create("EnergyGauge", panel.transform, PlayerType.Player1, "エナジー", 19f, title.font);
-        RectTransform rt = gauge.Rect;
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(1f, 1f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.sizeDelta = new Vector2(-28f, 26f);
-        rt.anchoredPosition = new Vector2(0f, -44f);
-        body.rectTransform.offsetMax = new Vector2(body.rectTransform.offsetMax.x, -76f);
+        RectTransform strip = HudBar.Create(foe ? "FoeBar" : "SeatBar", hud, onTop);
+        gauge = HudBar.AddGauge(strip, PlayerType.Player1, title.font, true);
+        barTitle = HudBar.SideText(strip, "Name", true, title.font);
+        barState = HudBar.SideText(strip, "State", false, title.font);
+        body.rectTransform.offsetMin = new Vector2(body.rectTransform.offsetMin.x, 10f);
+        body.rectTransform.offsetMax = new Vector2(body.rectTransform.offsetMax.x, -46f);
         body.enableAutoSizing = true; // 長い案内文は縮めて欄に収める
         body.fontSizeMin = 11f;
         body.fontSizeMax = foe ? 20f : 17f;
@@ -78,8 +78,10 @@ internal class MatchSeatPanel
             bodyKey = 0;
         }
         gauge.Show(game.Match.Energy.Get(who), game.Match.Energy.Max);
-        SetText(title, ref shownTitle, TitleText(who));
-        SetText(state, ref shownState, StateText(who));
+        string name = TitleText(who);
+        if (name != shownTitle) barTitle.text = name;
+        SetText(title, ref shownTitle, name);
+        SetText(barState, ref shownState, StateText(who));
 
         string status = foe ? "" : StatusOf(who);
         int key = BodyKey(who);

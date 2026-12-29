@@ -5,27 +5,28 @@ using DG.Tweening;
 using TMPro;
 
 // 対局画面の左右の列（どのモードも同じ。討伐任務の画面がもとで、通常対局はその派生。操作は GameSystem.DirectKing.cs）。
-//  ・左の列：ボスのパネル（BossView）の下に「魔法スキル」の一覧、その下（左下）に魔法の説明欄
+//  ・盤の上の帯に相手・下の帯に自分の、HP とエナジー（HudBar。討伐任務は BossView・RealtimeHudView、ほかは MatchSeatPanel が出す）
+//  ・左の列：経過時間（RealtimeHudView）の下に「魔法スキル」の一覧、その下にボスの補足（BossView。あるときだけ）、左下に魔法の説明欄
 //  ・右の列：「駒錬成」の一覧、その下に操作方法の欄（一覧の高さに合わせて置き直す）、プレイヤーのパネル（RealtimeHudView が raidSeatSlot へ置き直す）、
 //    右下に錬成駒の説明欄
 //  一覧の 1 行が、編成した魔法・錬成できる駒 1 つ（アイコン・名前・キーボードのキー・コスト）。
 //  今使える（エナジーが足りる・効果の対象がある など）行は地が赤、使えない行は黒。並びはコストの安い順（メニュー・選ぶ帯と同じ）。
 //  メニューで選んでいる行は黄色の枠。行をクリックしても使える（魔法：スキルボタンと同じ・錬成：置くマスの選択へ）
 //  説明欄は、そのメニュー（魔法：X・錬成：Y）を開いている間だけ出す（選んでいるものの名前・コスト・説明・今使えるか）。
-//  一覧・説明欄・ボスとプレイヤーのパネルは、列の中で上から順に重ならない位置に置いてある
+//  一覧・説明欄・プレイヤーのパネルは、列の中で上から順に重ならない位置に置いてある
 //  以前の対局の部品（スキルボタン・錬成パネル・操作の説明など。hiddenInRaid）は、どのモードでも隠す
 // 部品は Board シーンの RaidHud（RaidHudCanvas）に置いてある。行は最大の数（魔法 5・錬成 11）だけ置いてあり、使う数だけ出す。
 // RaidHudCanvas はシーンでは非表示にしてある（エディターで以前の部品と重ならないように）。対局の始めに出す
 //
 // 通常対局も同じ並び。違うところ：
-//  ・ボスのパネルの場所に相手のパネル、プレイヤーのパネルの場所に自分のパネルを出す（MatchSeatPanel。名前・エナジー・持ち駒・手番）
+//  ・左の列の魔法の一覧の上に相手のパネル、プレイヤーのパネルの場所に自分のパネルを出す（MatchSeatPanel。名前・持ち駒など）
 //  ・錬成は全部の種類（15 種）なので、行の代わりに小さいマス（LoadoutCells）で並べる。持ち駒にある駒は枚数を出す（エナジーなしで置ける）
 //  ・本将棋型の 2人で対戦は、手番が替わるたびに、手番の人の側から見た表示に替わる
 //  ・合戦将棋型の 2人で対戦（GameSystem.SplitsHud）は、左の列に先手・右の列に後手の、パネル・魔法・錬成・操作方法を出す
 //    （この部品を複製して、1 つずつ受け持つ。説明欄は操作方法の欄に重ねて出す）
 //
 // 棋士戦（本将棋型の討伐任務）も同じ一覧・説明欄・メニューの操作を使う（ほかのボスと同じ見た目と操作）。違うところ：
-//  ・盤上のボスがいない（ボスのパネルもない）ので、魔法の一覧と説明欄を左の列の上へ詰める
+//  ・経過時間の欄がないので、魔法の一覧と説明欄を左の列の上へ詰める
 //  ・錬成できないとき（HARD 以上・設定で切ったとき）は、錬成の一覧に「棋士戦では錬成できません」の行だけを出す
 //  ・合戦将棋型の HUD（RealtimeHudView）がないので、プレイヤーのパネル（MatchSeatPanel）を RaidSeatSlot にここで作る。
 //    案内文（HandUIManager）は画面の真ん中には出さず、このパネルに出す
@@ -101,7 +102,7 @@ public class RaidLoadoutView : MonoBehaviour
     private PlayerType? fixedSide;
     private PlayerType shownSide;
     private MatchSeatPanel seatPanel; // 自分のパネル（通常対局・棋士戦。盤上のボスと戦う討伐任務は RealtimeHudView が出す）
-    private MatchSeatPanel foePanel;  // 相手のパネル（通常対局。ボスのパネルの場所）
+    private MatchSeatPanel foePanel;  // 相手のパネル（通常対局。左の列の魔法の一覧の上）
 
     // この一覧に出している側（選ぶ帯 DirectMenuPickerView も同じ側のメニューを出す）
     public PlayerType Side => fixedSide ?? gameSystem.HudSide;
@@ -185,6 +186,7 @@ public class RaidLoadoutView : MonoBehaviour
         canvas.gameObject.SetActive(true);
         if (split) ArrangeInColumn(Side == PlayerType.Player2);
         else if (shogi) ArrangeForShogi();
+        else if (!versus) SetTop(MagicList, BelowClock); // 盤上のボスと戦う討伐任務
         if (shogi || versus) AddSeatPanels();
         if (gameSystem.IsTutorial && guide != null) guide.gameObject.SetActive(false); // チュートリアル：操作方法の欄の場所に、課題パネルを出す（TutorialView）
         magicInfo.root.SetActive(false);
@@ -362,9 +364,11 @@ public class RaidLoadoutView : MonoBehaviour
     const float ColumnTop = 16f; // 列の上の余白（錬成の一覧と同じ）
     const float ColumnGap = 14f; // 列の中の部品の間
 
+    const float BelowClock = ColumnTop + RealtimeHudView.ClockHeight + ColumnGap; // 左の列の、経過時間の欄のすぐ下
+
     RectTransform MagicList => (RectTransform)magicRows[0].button.transform.parent;
 
-    // 棋士戦の並び：魔法の一覧と説明欄を左の列の上へ詰める（ボスのパネルがない）
+    // 棋士戦の並び：魔法の一覧と説明欄を左の列の上へ詰める（経過時間の欄がない）
     void ArrangeForShogi()
     {
         SetTop(MagicList, ColumnTop);
@@ -403,7 +407,7 @@ public class RaidLoadoutView : MonoBehaviour
         }
     }
 
-    // 自分のパネル（RaidSeatSlot）と、通常対局の相手のパネル（ボスのパネルの場所）を作る
+    // 自分のパネル（RaidSeatSlot）と、通常対局の相手のパネル（左の列の魔法の一覧の上）を作る
     void AddSeatPanels()
     {
         // 案内文は画面の真ん中ではなく、プレイヤーのパネルに出す（ほかのボスと同じ）
@@ -424,20 +428,21 @@ public class RaidLoadoutView : MonoBehaviour
             seat.anchoredPosition += new Vector2(0f, extra * seat.pivot.y);
             seat.sizeDelta += new Vector2(0f, extra);
         }
-        seatPanel = new MatchSeatPanel(gameSystem, magicInfo.root, slot, false);
+        seatPanel = new MatchSeatPanel(gameSystem, magicInfo.root, slot, canvas.transform, false, split && Side == PlayerType.Player2);
         if (!versus || split) return;
         GameObject foe = new GameObject("FoeSeatSlot", typeof(RectTransform));
         foe.layer = slot.gameObject.layer;
         RectTransform rt = (RectTransform)foe.transform;
         rt.SetParent(canvas.transform, false);
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
-        rt.anchoredPosition = new Vector2(ColumnTop, -ColumnTop);
-        rt.sizeDelta = FoeSlotSize;
-        foePanel = new MatchSeatPanel(gameSystem, magicInfo.root, rt, true);
+        float top = gameSystem.IsRealtime ? BelowClock : ColumnTop; // 合戦将棋型は、上に経過時間の欄がある
+        rt.anchoredPosition = new Vector2(ColumnTop, -top);
+        rt.sizeDelta = new Vector2(358f, FoeSlotBottom - top);
+        foePanel = new MatchSeatPanel(gameSystem, magicInfo.root, rt, canvas.transform, true, true);
     }
 
     const float VersusGuideBottom = 518f; // 通常対局の、操作方法の欄の下端
-    static readonly Vector2 FoeSlotSize = new Vector2(358f, 304f); // ボスのパネル（BossHudCanvas の BossPanel）と同じ
+    const float FoeSlotBottom = 320f;     // 通常対局の、相手のパネルの下端（この下に魔法の一覧）
     // 左下の「棋譜」「ルール」を横に並べて、左の列の説明欄に重ならないようにする
     static void ArrangeCornerButtons()
     {

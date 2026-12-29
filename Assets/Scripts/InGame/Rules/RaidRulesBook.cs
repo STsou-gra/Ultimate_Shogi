@@ -102,7 +102,7 @@ public static class RaidRulesBook
         }
         else if (def.IsFortress)
         {
-            p.Text($"{FortressRules.BossFloor} つの階層をのぼって、最上階のボスを倒す。やることは左上に出る")
+            p.Text($"{FortressRules.BossFloor} つの階層をのぼって、最上階のボスを倒す。やることは画面の上に出る")
              .Text($"錬成は第 {FortressRules.ForgeFloor} 階層、魔法は第 {FortressRules.MagicFloor} 階層から使える", 1, KishiLevels.Label(KishiLevels.Normal))
              .Text("床の外は空。翼で渡って、弓矢で撃ち落とす", 1, KishiLevels.Label(KishiLevels.Hard))
              .Text("盤の外のビットに注意。出口の右に回復アイテムがある", 1, KishiLevels.Label(KishiLevels.ExHard));

@@ -465,7 +465,7 @@ public partial class GameSystem
             {
                 Debug.Log($"[Boss] {boss}：「{attack}」の予告（{e.Sec:0} 秒後。{(e.Cells != null ? $"範囲 {e.Cells.Count} マス" : e.Text)}）");
                 if (def != null && def.IsMoonBody) break; // 月面要塞の番人など：攻撃の間隔が短いので、通知は出さない（ボスのパネルに技の名前が出る）
-                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」が来る！"); // 範囲は盤に、残り秒数はボスのパネルに出る
+                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」が来る！"); // 範囲は盤に、残り秒数は盤の上の帯に出る
                 break;
             }
             case BossEventType.Attack:

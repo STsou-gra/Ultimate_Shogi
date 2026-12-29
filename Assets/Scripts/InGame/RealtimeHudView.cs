@@ -4,9 +4,9 @@ using UnityEngine.EventSystems;
 using TMPro;
 
 // 合戦将棋型の HUD。
-//  ・画面の上：戦闘型と経過時間・「一時停止 [Esc]」ボタン
-//  ・討伐任務：プレイヤーのパネル（エナジー・席の最後の案内文）を、右の列の錬成駒の一覧の下（raidSeatSlot）に出す。
-//    左の列はボスのパネル（BossView）・魔法の一覧と説明欄（RaidLoadoutView）。通常対局の両者のパネルは RaidLoadoutView（MatchSeatPanel）が出す
+//  ・左の列のいちばん上：戦闘型と経過時間・「一時停止 [Esc]」ボタン（合戦将棋型の 2人で対戦は、列が埋まっているので右下）
+//  ・討伐任務：エナジーのゲージを盤の下の帯の右半分に出す（左半分は王将の HP・盤の上の帯はボスの HP。BossView）。
+//    プレイヤーのパネル（席の最後の案内文）は、右の列の錬成駒の一覧の下（raidSeatSlot）に出す。通常対局の両者のパネルは RaidLoadoutView（MatchSeatPanel）が出す
 //  ・止めている間（一時停止・ルール説明を開いている・ウィンドウが非アクティブ）は画面を暗くして理由を出す。
 //    一時停止のときは「対局に戻る」「ルール説明」「モード選択に戻る」のメニュー（PauseMenuView）も出す
 // 部品は Board シーンに置いてある（RealtimeHud の子の RealtimeHudCanvas。ふだんは隠してあり、合戦将棋型の対局で GameSystem が Begin で出す）
@@ -47,7 +47,7 @@ public class RealtimeHudView : MonoBehaviour
         public TextMeshProUGUI Header;
         public TextMeshProUGUI Body;
         public TextMeshProUGUI Status;
-        public EnergyGaugeView Gauge; // エナジー（見出しのすぐ下）
+        public EnergyGaugeView Gauge; // エナジー（盤の下の帯）
 
         // 前回の表示に使った値（同じなら文字列を作り直さない・Outline を書き直さない）
         public bool Shown;            // 一度でも書いたか
@@ -84,22 +84,40 @@ public class RealtimeHudView : MonoBehaviour
         {
             if (raidSeatSlot != null) PlaceForRaid(sentePanel, raidSeatSlot);
             seat = NewSeat(PlayerType.Player1, sentePanel);
-            seat.Gauge = NewGauge(sentePanel);
+            seat.Gauge = HudBar.AddGauge(HudBar.Create("EnergyBar", canvas.transform, false, true), PlayerType.Player1, sentePanel.header.font, false);
         }
-        // 通常対局：盤のいちばん上の段に相手の王将がいるので、上の帯を小さくして盤に重ねない
-        if (gameSystem.IsVersus && clockText.transform.parent is RectTransform clockBar)
-        {
-            clockBar.localScale = Vector3.one * 0.66f;
-            clockBar.anchoredPosition = new Vector2(clockBar.anchoredPosition.x, -5f);
-        }
+        PlaceClock(gameSystem.SplitsHud);
         pauseOverlay.SetActive(false);
         PauseMenuView.Create(gameSystem, transform);
         canvas.gameObject.SetActive(true);
         nextRefresh = 0f; // 中身は次の Update で書く（対局の準備の途中で呼ばれるので）
     }
 
+    public const float ClockHeight = 58f; // 経過時間の欄の高さ（左の列の部品はこの下から並ぶ。RaidLoadoutView）
+
+    // 経過時間と「一時停止」のボタンを、列の幅の欄にして、左の列のいちばん上（bottomRight なら画面の右下）に置く。
+    // 画面の上の真ん中は、相手の HP・エナジーの帯が使う
+    void PlaceClock(bool bottomRight)
+    {
+        RectTransform bar = (RectTransform)clockText.transform.parent;
+        RuntimeUi.Place(bar, bottomRight ? new Vector2(1f, 0f) : new Vector2(0f, 1f), new Vector2(16f, 16f), new Vector2(358f, ClockHeight));
+        RectTransform button = (RectTransform)pauseButton.transform;
+        button.sizeDelta = new Vector2(176f, button.sizeDelta.y);
+        RuntimeUi.Stretch(pauseLabel.rectTransform, new Vector2(8f, 0f), new Vector2(-8f, 0f));
+        pauseLabel.textWrappingMode = TextWrappingModes.NoWrap;
+        pauseLabel.enableAutoSizing = true;
+        pauseLabel.fontSizeMin = 12f;
+        pauseLabel.fontSizeMax = 22f;
+        RuntimeUi.Stretch(clockText.rectTransform, new Vector2(12f, 0f), new Vector2(-190f, 0f));
+        clockText.alignment = TextAlignmentOptions.Center;
+        clockText.enableAutoSizing = true;
+        clockText.fontSizeMin = 14f;
+        clockText.fontSizeMax = 26f;
+        clockText.lineSpacing = -20f;
+    }
+
     // 討伐任務：席のパネルを slot（右の列の錬成駒の一覧と錬成駒の説明欄の間）に置き、狭い幅に合わせて中の文字を詰める。
-    // 左の列はボスのパネル・魔法の一覧・魔法の説明欄で埋まっているので、重ならないように右の列へ移す
+    // 左の列は経過時間・魔法の一覧・魔法の説明欄で埋まっているので、重ならないように右の列へ移す
     static void PlaceForRaid(SeatParts parts, RectTransform slot)
     {
         RectTransform rt = parts.rect;
@@ -109,8 +127,8 @@ public class RealtimeHudView : MonoBehaviour
         rt.anchoredPosition = slot.anchoredPosition;
         rt.sizeDelta = slot.sizeDelta;
         float h = slot.sizeDelta.y;
-        const float statusHeight = 72f; // メニューの案内（選んでいるもの＋操作の 1 行）が 4 行まで入る（長ければ字を縮める）
-        const float bodyTop = GaugeTop + GaugeHeight + 6f; // 本文は 2 行（味方の CPU の説明）まで入る
+        const float statusHeight = 104f; // メニューの案内（選んでいるもの＋操作の 1 行）が 4 行まで入る（長ければ字を縮める）
+        const float bodyTop = 38f; // 本文は 1 行（味方の CPU の説明）
         PlaceTop(parts.header.rectTransform, 5f, 28f);
         PlaceTop(parts.body.rectTransform, bodyTop, h - bodyTop - statusHeight - 8f);
         PlaceTop(parts.status.rectTransform, h - statusHeight - 6f, statusHeight);
@@ -120,24 +138,7 @@ public class RealtimeHudView : MonoBehaviour
         parts.body.fontSize = 16f;
         parts.status.enableAutoSizing = true; // 長い案内は「…」で切らずに縮める
         parts.status.fontSizeMin = 12f;
-        parts.status.fontSizeMax = 16f;
-        parts.status.fontSize = 16f;
-    }
-
-    const float GaugeTop = 35f;    // 討伐任務の席のパネルの上の辺からゲージまで（見出しのすぐ下）
-    const float GaugeHeight = 22f;
-
-    // 討伐任務の席のパネルのゲージ（左右は見出しと同じ幅）
-    static EnergyGaugeView NewGauge(SeatParts parts)
-    {
-        EnergyGaugeView g = EnergyGaugeView.Create("EnergyGauge", parts.rect, PlayerType.Player1, "エナジー", 19f, parts.header.font);
-        RectTransform rt = g.Rect;
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(1f, 1f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.sizeDelta = new Vector2(parts.header.rectTransform.sizeDelta.x, GaugeHeight);
-        rt.anchoredPosition = new Vector2(0f, -GaugeTop);
-        return g;
+        parts.status.fontSizeMax = 20f;
     }
 
     // 上の辺から top の位置に高さ height で置く（左右は親いっぱいのまま）
@@ -191,7 +192,7 @@ public class RealtimeHudView : MonoBehaviour
     void Refresh()
     {
         if (gameSystem.Match == null) return;
-        clockText.text = gameSystem.Policy.ProgressLabel;
+        clockText.text = $"<size=65%>{gameSystem.Policy.Ruleset.Name}</size>\n{gameSystem.Policy.ElapsedLabel}";
         if (seat != null) RefreshSeat(seat);
     }
 
