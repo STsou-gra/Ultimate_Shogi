@@ -434,7 +434,10 @@ public enum BossHitKind
     Magic,      // 魔法（魔法ごとの値）
     Explosion,  // 火薬の爆発
     Snipe,      // 狙撃
-    Phalanx,    // ファランクスの突き
+    Phalanx,    // ファランクスの突き（前の決まり）
+    Bash,       // ファランクス状態の王将の攻撃（今の決まり。2 倍）
+    Counter,    // カウンターの反撃（1.5 倍）
+    Pitfall,    // 落とし穴にはまった
 }
 
 [System.Serializable]
@@ -453,6 +456,9 @@ public struct BossHit
     public static readonly BossHit Explosion = new BossHit { kind = BossHitKind.Explosion };
     public static readonly BossHit Snipe = new BossHit { kind = BossHitKind.Snipe };
     public static readonly BossHit Phalanx = new BossHit { kind = BossHitKind.Phalanx };
+    public static readonly BossHit Bash = new BossHit { kind = BossHitKind.Bash };
+    public static readonly BossHit Counter = new BossHit { kind = BossHitKind.Counter };
+    public static readonly BossHit Pitfall = new BossHit { kind = BossHitKind.Pitfall };
 }
 
 // ボスの動きの通知（演出・テスト用。Prototype の core が積むイベントのうち、ボス・手下の分）
@@ -487,7 +493,7 @@ public enum BossEventType
     FloorOpen,      // 要塞：出口が開いた（Hits：階層。Cells：出口のマス。Text：案内）
     BreathStart,    // 炎の息を吐き始めた（Attack・Cells・Sec：吐き続ける秒数）
     BreathEnd,      // 炎の息を吐き終わって、範囲が炎上した（Attack・Cells：炎上したマス・Sec：炎上する秒数）
-    Stunned,        // 体勢を崩して気絶した（At：ボスの中央のマス・Sec・Until。今の予告・行動は取り消し）
+    Stunned,        // 体勢を崩して気絶した（At：ボスの中央のマス・Sec・Until。Text：落とし穴にはまったときだけ PitfallRules.StuckText。今の予告・行動は取り消し）
     Dragged,        // ボスがブラックホールに引き寄せられて動いた（From・To はボスの位置。攻撃ではないので、踏まれた駒は傷つかない）
 
     // ---- 月面要塞（Match/MoonFortressEngine.cs）
@@ -536,6 +542,7 @@ public class BossEvent
     // ボスの攻撃が駒に当たった結果（Result）
     public const string Guarded = "guarded";   // 盾で防いだ（盾は割れる）
     public const string Invincible = "invincible"; // 無敵で効かない（攻撃したのが手下なら、その手下に返る）
+    public const string Countered = "countered";   // カウンターで無効化した（近くからの攻撃なら、攻撃した側に反撃する）
     public const string King = "king";         // 王将の被弾
     public const string Smashed = "smashed";   // 撃破
     public const string Exploded = "exploded"; // 火薬が爆発

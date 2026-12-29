@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 
 // モードの定義：「誰と戦い、何をすれば勝ちか」（Prototype の src/defs/modes/）。
+// 討伐任務がメインのモードで、基本対戦はその派生：同じ決まり（超常魔法は最初から・魔法は王将だけ・錬成した駒を自分で置くなど）で、ボスの代わりに人・CPU と戦う
 //  ・Versus（基本対戦）   … 2人で対戦・CPU と対戦。両方の席がプレイヤー。王将をすべて倒したら勝ち（本将棋型は詰み・千日手も）
+//  ・VersusOld            … 討伐任務の決まりにそろえる前の基本対戦（版 20 までの棋譜の再生と、Prototype の棋譜のテストだけ。新しい対局には使わない）
 //  ・BossRaid（討伐任務） … プレイヤー 1 人（先手・盤の手前）対 ボス（後手の席。行動するのは Match/BossEngine.cs の AI）。
 //                           ボスの HP を 0 にすれば討伐成功。王将が倒れた・王将の被弾がボスの上限に達したら討伐失敗
 //  ・ShogiRaid（討伐任務・棋士戦）… 本将棋型のボス（棋士。BossDef.IsShogiBoss）。後手の席はボスではなくふつうの将棋の席で、
@@ -72,10 +74,16 @@ public class GameModeDef
     // 棋士の援軍（EX-HARD）：棋士の手番の始めに、この数のターンごとにランダムな駒を 1 枚もらい、ふだんの 1 手とは別に打つ（0 ならなし）
     public int KishiReinforceEvery;
 
+    // 使える魔法を討伐任務の分（RaidRules.IsMagicUsable）に絞るか
+    public bool RestrictsMagic;
+
     // 自分の駒を対象・起点にする魔法（盾・剣・翼・ワープ・ボムなど。SkillEffect.PicksOwnPiece）を、王将だけにかけられるか。
-    // 討伐任務：プレイヤーが動かすのは王将だけなので、魔法も王将だけ。対象の駒は選ばず、決定するとそのまま王将にかかる
+    // 討伐任務と、その決まりを使う基本対戦：魔法は王将の力なので、王将だけ。対象の駒は選ばず、決定するとそのまま王将にかかる
     // （GameSystem.AutoTargetsKing）。テストで Prototype の棋譜（味方の駒にも魔法をかける）を再生するときは false にする
     public bool MagicTargetsKingOnly;
+
+    // 落とし穴・カウンター・ファランクスが今の決まり（BattleMagicRules.cs）で効くか。魔法を王将だけにかける対局は、どれもこの決まり
+    public bool UsesBattleMagicRules => MagicTargetsKingOnly;
 
     // 王将の盾が割れたあと、王将に盾を張り直せないターン数（割れた次の自分の手番から数える。0 なら制限なし）。
     // 棋士戦だけ：盾を毎回張り直すだけで千日手（討伐失敗）に流れるのを防ぐ
@@ -152,9 +160,6 @@ public class GameModeDef
         return !IsSoloKingSeat(owner);
     }
 
-    // 使える魔法を討伐任務の分（RaidRules.IsMagicUsable）に絞るか
-    public bool RestrictsMagic => BossSeat || ShogiBoss;
-
     // 敵陣に持ち駒を打てない期間があるか（基本対戦だけ。開幕に相手の王将のそばへ打ち込むのを防ぐ決まりなので、
     // 討伐任務にはない。棋士戦もふつうの将棋と同じく、ない。チュートリアルも、すぐ試せるようにない）。false なら解禁のお知らせも出ない
     public bool HasDropLock => !BossSeat && !ShogiBoss && !Tutorial;
@@ -166,6 +171,20 @@ public static class GameModes
     {
         Id = "versus",
         Name = "基本対戦",
+        TranscendentUnlockedFromStart = true,
+        KingAttackCooldownSec = 0.5f,
+        PlayerPlacesForgedPieces = true,
+        AllyPieceIntervalSec = 4f,
+        AllyPieceActiveMax = 5,
+        RestrictsMagic = true,
+        MagicTargetsKingOnly = true,
+    };
+
+    // 討伐任務の決まりにそろえる前の基本対戦（KifuFile.OldVersus の棋譜の再生用）
+    public static readonly GameModeDef VersusOld = new GameModeDef
+    {
+        Id = "versusOld",
+        Name = "基本対戦（以前の決まり）",
     };
 
     public static readonly GameModeDef BossRaid = new GameModeDef
@@ -180,6 +199,7 @@ public static class GameModes
         PlayerPlacesForgedPieces = true,
         AllyPieceIntervalSec = 4f,
         AllyPieceActiveMax = 5,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
     };
 
@@ -193,6 +213,7 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 3,
         FullCaptureEnergy = true,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Normal,
@@ -208,6 +229,7 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 2,
         FullCaptureEnergy = true,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Hard,
@@ -222,18 +244,26 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 1,
         FullCaptureEnergy = true,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.ExHard,
         KishiReinforceEvery = 5,
     };
 
-    // チュートリアル（TutorialDirector）。ルールは基本対戦と同じで、勝敗・千日手・敵陣への打ち込みの禁止だけがない
+    // チュートリアル（TutorialDirector）。Tutorial のほかは Versus と同じ決まりにする（勝敗・千日手・敵陣への打ち込みの禁止だけがない）
     public static readonly GameModeDef Tutorial = new GameModeDef
     {
         Id = "tutorial",
         Name = "チュートリアル",
         Tutorial = true,
+        TranscendentUnlockedFromStart = true,
+        KingAttackCooldownSec = 0.5f,
+        PlayerPlacesForgedPieces = true,
+        AllyPieceIntervalSec = 4f,
+        AllyPieceActiveMax = 5,
+        RestrictsMagic = true,
+        MagicTargetsKingOnly = true,
     };
 
     // 討伐任務のチュートリアル（ボス選択から。赤鬼王）。Tutorial のほかは BossRaid と同じ決まりにする（片方を変えたら、もう片方も変える）
@@ -250,6 +280,7 @@ public static class GameModes
         PlayerPlacesForgedPieces = true,
         AllyPieceIntervalSec = 4f,
         AllyPieceActiveMax = 5,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
     };
 
@@ -263,6 +294,7 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 3,
         FullCaptureEnergy = true,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Normal,
@@ -278,6 +310,7 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 2,
         FullCaptureEnergy = true,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.Hard,
@@ -293,6 +326,7 @@ public static class GameModes
         TranscendentUnlockedFromStart = true,
         PlayerTurnEnergy = 1,
         FullCaptureEnergy = true,
+        RestrictsMagic = true,
         MagicTargetsKingOnly = true,
         KingShieldCooldown = 3,
         KishiLevel = KishiLevels.ExHard,
@@ -301,7 +335,7 @@ public static class GameModes
 
     public static readonly IReadOnlyList<GameModeDef> All = new List<GameModeDef>
     {
-        Versus, BossRaid, ShogiRaid, ShogiRaidHard, ShogiRaidExHard, Tutorial, TutorialRaid, TutorialShogiRaid, TutorialShogiRaidHard, TutorialShogiRaidExHard,
+        Versus, VersusOld, BossRaid, ShogiRaid, ShogiRaidHard, ShogiRaidExHard, Tutorial, TutorialRaid, TutorialShogiRaid, TutorialShogiRaidHard, TutorialShogiRaidExHard,
     };
 
     // 棋士戦のチュートリアル・自由練習の難易度のモード

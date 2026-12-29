@@ -28,7 +28,7 @@ public class PhalanxAdvance : TurnEndAction
     public override bool HasWork(GameSystem system, PlayerType owner)
     {
         GameBoard board = system != null ? system.Board : null;
-        if (board == null) return false;
+        if (board == null || !Runs(system)) return false;
         board.Pieces(scratch);
         foreach (GamePiece p in scratch)
         {
@@ -36,6 +36,12 @@ public class PhalanxAdvance : TurnEndAction
         }
         return false;
     }
+
+    // 今の決まりの合戦将棋型では、自動では動かない（王将の攻撃が強くなる。GameSystem.BashAhead）
+    static bool Runs(GameSystem system) => !(system.IsRealtime && system.MagicTargetsKingOnly);
+
+    // 今の決まりの攻撃の名前
+    public const string BashName = "シールドバッシュ";
 
     // HasWork の作業用（メインスレッドの中だけで使う）
     private static readonly List<GamePiece> scratch = new List<GamePiece>();
@@ -62,14 +68,36 @@ public class PhalanxAdvance : TurnEndAction
         foreach (GamePiece p in Pieces(context.Board, context.Owner))
         {
             if (!context.Timeline.IsAlive(p)) continue; // 先に動いた駒の爆発などで消えた
-            Act(context, p);
+            if (context.GameSystem.MagicTargetsKingOnly) March(context, p);
+            else Act(context, p);
             context.GameSystem.ResolveCounters(context.Timeline);
             if (context.GameSystem.IsMatchDecided()) return; // 王将を取った・巻き込んだ・ボスを倒した（勝敗は GameSystem が判定する）
         }
         context.Timeline.Wait(0.2f);
     }
 
-    // 駒 p の自動行動：1 マス前進（塞がっていれば前進しない）→ 前方 1×3 の相手の駒を取る
+    // 今の決まり（本将棋型）：目標（相手の王将 → ボス → 近い敵）へ 1 マス進み、その向きの 3 マスを 2 倍で攻撃する
+    static void March(TurnEndContext context, GamePiece p)
+    {
+        SpecialContext tl = context.Timeline;
+        GameSystem system = context.GameSystem;
+        MatchSquare? goal = system.PhalanxGoal(p);
+        if (!goal.HasValue) return;
+        if (context.Fx != null) context.Fx.PhalanxStep(p, tl.Time);
+        tl.Wait(StepPause);
+        MatchSquare? to = system.PhalanxStep(p, goal.Value);
+        if (to.HasValue)
+        {
+            Debug.Log($"{SideName(p.player)}：ファランクスの{HandUIManager.GetJapaneseName(p.type)}が ({p.X}, {p.Y}) → ({to.Value.x}, {to.Value.y}) へ進む");
+            tl.Afterimage(p, PhalanxColor);
+            if (tl.Step(p, to.Value.x, to.Value.y, PieceMoveStyle.Normal, MoveTime, false) != true) return;
+            tl.Landed(p, 3);
+        }
+        system.BashCells(p, PhalanxRules.Squares(p.player, p.X, p.Y, goal.Value.x - p.X, goal.Value.y - p.Y), tl, ThrustTime);
+        tl.Wait(0.2f);
+    }
+
+    // 前の決まり。駒 p の自動行動：1 マス前進（塞がっていれば前進しない）→ 前方 1×3 の相手の駒を取る
     static void Act(TurnEndContext context, GamePiece p)
     {
         SpecialContext tl = context.Timeline;

@@ -81,6 +81,9 @@ public class MatchAction
     // Move：成るか（成れないときは false、行き所がなくなるときは true でなければ実行できない）
     public bool promote;
 
+    // Move：合戦将棋型のファランクス状態の王将が、進む向きの 3 マスを攻撃しながら動くか（行き先に敵がいるときは、false でも攻撃になる。PhalanxRules）
+    public bool bash;
+
     // Drop：打つ持ち駒／Forge：錬成する駒
     public PieceType piece;
 
@@ -99,9 +102,9 @@ public class MatchAction
     //  作る
     // ------------------------------------------------------------
 
-    public static MatchAction Move(Vector2Int from, Vector2Int to, bool promote)
+    public static MatchAction Move(Vector2Int from, Vector2Int to, bool promote, bool bash = false)
     {
-        return new MatchAction { type = MatchActionType.Move, from = from, to = to, promote = promote };
+        return new MatchAction { type = MatchActionType.Move, from = from, to = to, promote = promote, bash = bash };
     }
 
     public static MatchAction Drop(PieceType piece, Vector2Int to)
@@ -181,6 +184,7 @@ public class MatchAction
             {
                 case MatchActionType.Move:
                     sb.Append('|').Append(Sq(from)).Append('|').Append(Sq(to)).Append('|').Append(promote ? '+' : '-');
+                    if (bash) sb.Append("|b");
                     break;
                 case MatchActionType.Drop:
                     sb.Append('|').Append(piece).Append('|').Append(Sq(to));
@@ -222,7 +226,7 @@ public class MatchAction
         string who = Owner.HasValue ? $"[{(Owner.Value == PlayerType.Player1 ? "先手" : "後手")}] " : "";
         switch (type)
         {
-            case MatchActionType.Move: return $"{who}移動 {from} → {to}{(promote ? " 成" : "")}";
+            case MatchActionType.Move: return $"{who}移動 {from} → {to}{(promote ? " 成" : "")}{(bash ? " 攻撃" : "")}";
             case MatchActionType.Drop: return $"{who}打つ {PieceNames.Full(piece)} {to}";
             case MatchActionType.Special: return $"{who}必殺技 {from}" + (TargetCount > 0 ? $" → {Target}" : "");
             case MatchActionType.Snipe: return $"{who}狙撃 {from} → {Target}";

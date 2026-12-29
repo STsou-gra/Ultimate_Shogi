@@ -49,6 +49,12 @@ public interface IBossHost<TPiece> where TPiece : class
     bool HasWing(TPiece p);                    // 翼状態か（鳥・魔法「翼」。空（BossState.IsSky）に入れる）
     bool IsInvincible(TPiece p);               // 無敵状態か（超常魔法「無敵」）
     bool IsUndead(TPiece p);
+    bool UsesBattleMagicRules { get; }         // 落とし穴・カウンター・ファランクスが今の決まりか（BattleMagicRules.cs）
+    bool HasTrap(int x, int y);                // 落とし穴のマスか
+    void SpringTrap(int x, int y);             // 落とし穴を閉じる
+    bool IsStuck(TPiece p);                    // 落とし穴にはまって動けないか（巨大な駒）
+    bool IsCountering(TPiece p);               // カウンター状態か
+    void CounterTo(TPiece attacker, TPiece p); // カウンター状態の p が攻撃を無効化する。attacker がいれば反撃する
     int HpOf(TPiece p);                        // 巨人の残りの HP
     int SerialOf(TPiece p);                    // 駒の番号（作った順。照準が駒を選ぶ順・追う駒を指す。Prototype の駒の id）
     MinionData GetMinion(TPiece p);
@@ -295,7 +301,39 @@ public static class BossEngine<TPiece> where TPiece : class
         if (b.hp <= 0 && !MinionsOutliveBoss(b)) return;
         TickMinions(h);
         TickAi(h);
+        SpringTraps(h);
     }
+
+    // ボスが落とし穴のマスに入っていれば、はまる：穴は閉じ、1 ダメージを受けて、しばらく動けない（宙に浮いているボスには効かない）。
+    // ボスの駒でない大きなもの（動かないもの）も含めて、毎 tick の終わりに見る（押し出し・引き寄せで入ったときも同じ）
+    internal static void SpringTraps(IBossHost<TPiece> h)
+    {
+        BossState all = h.Boss;
+        if (!h.UsesBattleMagicRules || all == null || !all.active || all.dormant || h.IsOver) return;
+        ForEachBody(h, () =>
+        {
+            BossState b = h.Boss;
+            if (b.hp <= 0 || b.moon.airborne || b.Def == null || b.Def.Floats) return;
+            bool fell = false;
+            for (int x = b.x; x < b.x + b.h; x++)
+            {
+                for (int y = b.y; y < b.y + b.w; y++)
+                {
+                    if (!In(x, y) || !h.HasTrap(x, y)) continue;
+                    h.SpringTrap(x, y);
+                    fell = true;
+                }
+            }
+            if (!fell) return;
+            DamageBody(h, BossHit.Pitfall, BodyCenter(b));
+            if (b.hp > 0) Stun(h, PitfallRules.StuckSec, PitfallRules.StuckText);
+        });
+    }
+
+    static MatchSquare BodyCenter(BossState b) => new MatchSquare(b.x + b.h / 2, b.y + b.w / 2);
+
+    // 手下が避けるマスか：炎上。今の決まりでは、落とし穴は避けずに踏む
+    internal static bool Avoids(IBossHost<TPiece> h, int x, int y) => h.IsHazard(x, y) && !(h.UsesBattleMagicRules && h.HasTrap(x, y));
 
     // ボスの AI の状態機械を 1 tick 進める
     internal static void TickAi(IBossHost<TPiece> h)
@@ -1109,8 +1147,8 @@ public static class BossEngine<TPiece> where TPiece : class
     }
 
     // マスの一覧にいる駒すべて（ボスの手下は除く）にボスの攻撃を当てる（Prototype の ctx.hitCells）。当たった駒の数。
-    // spared には当てない（同じ攻撃をもう受けた駒。なければ null）
-    public static int HitCells(IBossHost<TPiece> h, List<MatchSquare> cells, string attack, TPiece spared = null)
+    // spared には当てない（同じ攻撃をもう受けた駒。なければ null）。striker は攻撃した手下（カウンターの反撃の相手。ボス本体なら null）
+    public static int HitCells(IBossHost<TPiece> h, List<MatchSquare> cells, string attack, TPiece spared = null, TPiece striker = null)
     {
         List<TPiece> hits = new List<TPiece>();
         foreach (MatchSquare c in cells)
@@ -1118,7 +1156,7 @@ public static class BossEngine<TPiece> where TPiece : class
             TPiece q = h.PieceAt(c.x, c.y);
             if (q == null || q == spared || IsMinion(h, q) || hits.Contains(q)) continue; // 巨人は何マス重なっても 1 回
             hits.Add(q);
-            HitPiece(h, q, attack);
+            HitPiece(h, q, attack, null, striker);
         }
         HitWalls(h, cells, attack);
         h.Emit(new BossEvent { Type = BossEventType.Attack, Attack = attack, Cells = new List<MatchSquare>(cells), Hits = hits.Count });
@@ -1132,8 +1170,9 @@ public static class BossEngine<TPiece> where TPiece : class
     // 火薬は爆発（ボスにも当たる）。盾があれば盾が割れて残る。王将は被弾の数が増える（Raid.kingHits）。巨人は HP -1。
     // それ以外は「撃破」：盤から消え、持ち主が駒の価値ぶんのエナジーを得る（誰の持ち駒にもならない）。アンデッドは成仏。
     // 無敵の駒には効かない（王将の被弾も増えず、盾も割れない）。攻撃したのが手下（minion）なら、その手下に返る。ボス本体には返らない
+    // カウンター状態の駒にも効かない。近くからの攻撃なら、攻撃した手下（minion・striker）か、いなければボスに反撃する
     // 戻り値：結果（BossEvent.Guarded など。盤上にいなければ null）
-    public static string HitPiece(IBossHost<TPiece> h, TPiece q, string attack, TPiece minion = null)
+    public static string HitPiece(IBossHost<TPiece> h, TPiece q, string attack, TPiece minion = null, TPiece striker = null)
     {
         if (q == null || !h.IsAlive(q)) return null;
         PieceType type = h.TypeOf(q);
@@ -1141,6 +1180,7 @@ public static class BossEngine<TPiece> where TPiece : class
         string result;
         if (PieceRules.IsExplosive(type)) result = BossEvent.Exploded;
         else if (h.IsInvincible(q)) result = BossEvent.Invincible;
+        else if (h.IsCountering(q) && attack != BossAttacks.BurnId) result = BossEvent.Countered; // 炎上は攻撃ではないので、受ける
         else if (h.HasShield(q) && attack != BossAttacks.BurnId) result = BossEvent.Guarded; // 炎上は盾では防げない
         else if (PieceRules.IsGiant(type)) result = h.HpOf(q) > 1 ? BossEvent.Endured : BossEvent.Smashed;
         else if (type == PieceType.King && raid != null && raid.active) result = BossEvent.King;
@@ -1151,6 +1191,14 @@ public static class BossEngine<TPiece> where TPiece : class
         if (result == BossEvent.Invincible)
         {
             if (minion != null) h.ReflectTo(minion, q);
+            return result;
+        }
+        if (result == BossEvent.Countered)
+        {
+            TPiece by = minion != null ? minion : striker;
+            bool back = CounterRules.CanStrikeBack(attack, minion != null);
+            h.CounterTo(back ? by : null, q);
+            if (back && by == null && h.Boss != null) DamageBody(h, BossHit.Counter, BodyCenter(h.Boss));
             return result;
         }
         if (result == BossEvent.Guarded) { h.BreakShield(q); return result; }
@@ -1593,7 +1641,7 @@ public static class BossEngine<TPiece> where TPiece : class
     {
         foreach (TPiece m in Minions(h))
         {
-            if (!h.IsAlive(m)) continue;
+            if (!h.IsAlive(m) || h.IsStuck(m)) continue;
             switch (MinionRules.PatternOf(h.TypeOf(m)))
             {
                 case MinionPattern.Chase: TickStepper(h, m, false); break;
@@ -1723,7 +1771,7 @@ public static class BossEngine<TPiece> where TPiece : class
         if (!In(x, y) || h.IsBlocked(x, y) || h.Boss.Covers(x, y)) return false;
         TPiece q = h.PieceAt(x, y);
         if (q != null && h.OwnerOf(q) != PlayerType.Player1) return false;
-        return !(safe && q == null && h.IsHazard(x, y));
+        return !(safe && q == null && Avoids(h, x, y));
     }
 
     // 手下 m の次の行き先を決める（動けなければ null）：周り 8 マスのうち、プレイヤーの駒が隣にいればそのどれか（襲う）。
@@ -1824,16 +1872,18 @@ public static class BossEngine<TPiece> where TPiece : class
 
     // ボスが体勢を崩して、sec 秒間気絶する：今の予告・行動は取り消し（炎の息は途中で止まり、範囲は炎上しない）、
     // 気絶が終わったら行動ペースから数え直す。気絶の間にまた当たれば、そこから sec 秒
-    static void Stun(IBossHost<TPiece> h, float sec)
+    // cause は原因（落とし穴だけ。通知の Text に入る）。もっと長く動けない間は、短くしない
+    static void Stun(IBossHost<TPiece> h, float sec, string cause = null)
     {
         BossState b = h.Boss;
         BossAiState ai = b.ai;
+        if (ai.phase == BossAiState.Stunned && ai.until > h.Now + Ticks(sec)) return;
         if (ai.phase == BossAiState.Telegraph) h.Emit(new BossEvent { Type = BossEventType.TelegraphEnd });
         else if (ai.phase == BossAiState.Acting) ai.last = ai.attack;
         MoonEngine<TPiece>.CancelBossShots(b);
         ClearAttack(ai, false);
         Enter(h, BossAiState.Stunned, sec);
-        h.Emit(new BossEvent { Type = BossEventType.Stunned, At = new MatchSquare(b.x + b.h / 2, b.y + b.w / 2), Sec = sec, Until = ai.until });
+        h.Emit(new BossEvent { Type = BossEventType.Stunned, At = BodyCenter(b), Sec = sec, Until = ai.until, Text = cause });
     }
 }
 

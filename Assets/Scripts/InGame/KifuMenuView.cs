@@ -37,6 +37,7 @@ public class KifuMenuView : MonoBehaviour
     // シーンの部品（KifuButtonCanvas（並び順 60：カットインより奥）・KifuOverlayCanvas（1000：いちばん手前）・KifuHudCanvas（450））
     [Header("「棋譜」ボタン")]
     [SerializeField] private Button kifuButton;
+    public RectTransform ButtonRect => (RectTransform)kifuButton.transform; // 画面の左下のボタン（RaidLoadoutView が場所を詰めるのに使う）
     [SerializeField] private TextMeshProUGUI kifuButtonLabel;
 
     [Header("メニュー（開いている間だけ出す）")]
@@ -139,7 +140,9 @@ public class KifuMenuView : MonoBehaviour
         {
             if (!isOpen)
             {
-                if (keyboard[toggleKey].wasPressedThisFrame && !RulesOverlayView.IsBlockingInput) Open();
+                // 合戦将棋型の 2人で対戦では、K は後手の錬成メニューのキーなので、棋譜は左下のボタンだけで開く
+                bool keyTaken = gameSystem != null && gameSystem.SplitsHud;
+                if (keyboard[toggleKey].wasPressedThisFrame && !keyTaken && !RulesOverlayView.IsBlockingInput) Open();
             }
             else if (keyboard[toggleKey].wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)
             {

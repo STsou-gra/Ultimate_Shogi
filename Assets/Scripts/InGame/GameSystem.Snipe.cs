@@ -214,8 +214,9 @@ public partial class GameSystem
         Debug.Log($"狙撃！ ({from.x}, {from.y}) → ({at.x}, {at.y}) の {targetName}");
         // 盾・カウンターで防がれる。時間停止中は盾・カウンターの判定も時間が動き出してから
         bool invincible = !explosive && PieceRules.IsInvincible(target); // 無敵なら、時間停止中でも弾が狙撃手に返る
-        bool guarded = invincible || (!explosive && (target.hasShield || target.hasCounter) && timeStop == null);
-        bool countered = guarded && target.hasCounter;
+        bool countering = !explosive && PieceRules.IsCountering(target);
+        bool guarded = invincible || countering || (!explosive && (target.hasShield || target.hasCounter) && timeStop == null);
+        bool countered = guarded && (countering || target.hasCounter);
         Shoot(target.type, explosive, guarded);
 
         if (explosive)
@@ -225,10 +226,11 @@ public partial class GameSystem
         }
         captureFxDelay = delay;
         isSnipeCapture = true;
-        bool captured = CapturePiece(target, owner, sniper); // 盾・カウンターなら防がれる
+        bool captured = CapturePiece(target, owner, sniper, true); // 盾・カウンターなら防がれる
         isSnipeCapture = false;
         captureFxDelay = 0f;
         return invincible ? $"【狙撃】 無敵の{targetName}が弾をはね返した！"
+            : countering ? $"【狙撃】 {targetName}のカウンターが弾を無効にした！"
             : timeStop != null || captured ? $"【狙撃】 {targetName}を撃ち抜いた！"
             : PieceRules.IsWallPiece(target.type) ? (target.hp > 0 ? $"【狙撃】 {targetName}に命中！（残り HP {target.hp}）" : $"【狙撃】 {targetName}を崩した！")
             : PieceRules.IsGiant(target) ? $"【狙撃】 {targetName}に命中！（残り HP {target.hp}）"

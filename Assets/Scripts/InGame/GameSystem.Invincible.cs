@@ -164,5 +164,6 @@ public partial class GameSystem
             Debug.Log($"({p.X}, {p.Y})：{HandUIManager.GetJapaneseName(p.type)}の無敵が切れた");
             InvincibleEnded?.Invoke(p);
         }
+        ExpireBattleStates(now); // カウンター・落とし穴（GameSystem.BattleMagic.cs）
     }
 }

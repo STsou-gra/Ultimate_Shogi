@@ -17,10 +17,8 @@ using DG.Tweening;
 //  ⑥ それまで出ていなかった「もう一度」「ボス選択へ」「タイトルへ」が、下から出てくる → Ready
 // Ready になるまでボタンは押せない（対局中の A の連打で、結果を見る前に次の対局が始まらないように）。
 // 開いたときに記録を残す（討伐できたときだけ。棋譜の再生・局面の読み込み・デバッグキーを使った対局は残さない）
-public class RaidResultView : MonoBehaviour
+public class RaidResultView : ResultView
 {
-    const float Left = 64f;
-    const float LeftWidth = 1160f;
     const float GaugeHeight = 84f;
     const float GaugeBorder = 4f;
     const string BestTime = "本日のベストタイム！", BestTurns = "本日のベストスコア！";
@@ -31,19 +29,11 @@ public class RaidResultView : MonoBehaviour
     static RaidResultInfo recorded; // 記録を残した結果（同じ結果を二重に残さない）
     static Sprite ring;
 
-    // 演出が終わって、ボタンを押してよいか
-    public bool Ready { get; private set; }
-    // 左から「もう一度」「ボス選択へ」「タイトルへ」（KifuGameOverPanel が動きを付ける）
-    public Button[] Buttons { get; private set; }
-
-    TMP_FontAsset font, display;
-    RectTransform content;      // 揺らす部分（背景は揺らさない）
     RectTransform fill;
     TextMeshProUGUI[] zoneTexts;
     Image rankRing;
     TextMeshProUGUI rankText, bestText;
-    CanvasGroup scoreGroup, bestGroup, buttonGroup;
-    RectTransform buttonRow;
+    CanvasGroup scoreGroup, bestGroup;
     RaidRankingPanel ranking;
 
     RaidResultInfo raid;
@@ -58,8 +48,7 @@ public class RaidResultView : MonoBehaviour
     // labels：ボタンの文字（左から）
     public static RaidResultView Open(RaidResultInfo raid, params string[] labels)
     {
-        Canvas canvas = RuntimeUi.CreateCanvas("RaidResultCanvas", null, 50); // 棋譜の枠（KifuGameOverCanvas：100）より奥
-        RaidResultView v = canvas.gameObject.AddComponent<RaidResultView>();
+        RaidResultView v = Create<RaidResultView>("RaidResultCanvas");
         v.raid = raid;
         v.boss = BossDefs.ById(raid.BossId) ?? BossDefs.Akaoni;
         v.Build(labels);
@@ -135,23 +124,7 @@ public class RaidResultView : MonoBehaviour
         else ranking.SetFooter(noRecord);
 
         // ⑥ ボタン
-        Vector2 home = buttonRow.anchoredPosition;
-        buttonRow.anchoredPosition = home + new Vector2(0f, -200f);
-        buttonRow.gameObject.SetActive(true);
-        buttonGroup.DOFade(1f, 0.35f).SetUpdate(true).SetLink(buttonRow.gameObject);
-        buttonRow.DOAnchorPos(home, 0.45f).SetEase(Ease.OutCubic).SetUpdate(true).SetLink(buttonRow.gameObject);
-        yield return new WaitForSecondsRealtime(0.45f);
-        buttonGroup.interactable = true;
-        buttonGroup.blocksRaycasts = true;
-        Ready = true;
-    }
-
-    static IEnumerator PopIn(CanvasGroup g, float sec)
-    {
-        g.transform.localScale = Vector3.one * 0.7f;
-        g.DOFade(1f, sec * 0.7f).SetUpdate(true).SetLink(g.gameObject);
-        g.transform.DOScale(1f, sec).SetEase(Ease.OutBack).SetUpdate(true).SetLink(g.gameObject);
-        yield return new WaitForSecondsRealtime(sec);
+        yield return ShowButtons();
     }
 
     // 虹色に光りながら、前後（大きく・小さく）する
@@ -178,18 +151,8 @@ public class RaidResultView : MonoBehaviour
 
     void Build(string[] labels)
     {
-        font = RuntimeUi.LoadFont();
-        display = RuntimeUi.LoadDisplayFont();
         List<RaidScoreEntry> before = RaidScoreStore.Today(boss.Id, raid.Level);
         PrepareScore(before);
-
-        // 背景（下の結果画面の部品を隠す）
-        Image back = RuntimeUi.CreatePanel("Back", transform, RuntimeUi.ArcadeInk, false);
-        RuntimeUi.Stretch(back.rectTransform, Vector2.zero, Vector2.zero);
-
-        content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
-        content.SetParent(transform, false);
-        content.sizeDelta = new Vector2(1920f, 1080f); // 画面の比率が違っても、真ん中の 1920×1080 に置く
 
         BuildHeader();
         float up = best != null ? 0f : 45f; // 「本日のベスト」がないときは、その分だけ上へ詰める
@@ -229,11 +192,7 @@ public class RaidResultView : MonoBehaviour
 
     void BuildHeader()
     {
-        SlantGraphic band = new GameObject("Band", typeof(RectTransform)).AddComponent<SlantGraphic>();
-        band.transform.SetParent(content, false);
-        band.color = raid.Cleared ? RuntimeUi.ArcadeYellow : RuntimeUi.Hex(0x3a3a46);
-        band.raycastTarget = false;
-        At(band.rectTransform, -400f, 48f, 1560f, 150f); // 左は画面の外まで（揺れても端が見えないように）
+        BuildBand(raid.Cleared ? RuntimeUi.ArcadeYellow : RuntimeUi.Hex(0x3a3a46));
 
         if (boss.IsShogiBoss)
         {
@@ -372,59 +331,6 @@ public class RaidResultView : MonoBehaviour
             TextMeshProUGUI limit = Label("Limit", RaidScores.LimitLabel(boss.Id, at[i - 1]), 28f, Color.white, TextAlignmentOptions.Center, font);
             At(limit.rectTransform, x - 140f, top + GaugeHeight + 18f, 280f, 40f);
         }
-    }
-
-    void BuildButtons(string[] labels)
-    {
-        const float Gap = 24f;
-        buttonGroup = Group("Buttons", Left, 944f, LeftWidth, 88f);
-        buttonGroup.interactable = false;
-        buttonGroup.blocksRaycasts = false;
-        buttonRow = (RectTransform)buttonGroup.transform;
-        float w = (LeftWidth - Gap * (labels.Length - 1)) / labels.Length;
-        Buttons = new Button[labels.Length];
-        for (int i = 0; i < labels.Length; i++)
-        {
-            Button b = RuntimeUi.CreateButton($"Button_{i}", buttonRow, RuntimeUi.ArcadeOff, labels[i], 38f, font, out _);
-            RectTransform rt = (RectTransform)b.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
-            rt.sizeDelta = new Vector2(w, 88f);
-            rt.anchoredPosition = new Vector2((w + Gap) * i + w * 0.5f, 0f);
-            RuntimeUi.PaintChoice(b, false, false);
-            Buttons[i] = b;
-        }
-        buttonRow.gameObject.SetActive(false);
-    }
-
-    // ------------------------------------------------------------
-    //  部品
-    // ------------------------------------------------------------
-
-    // 1920×1080 の画面の左上から (x, y) に、w × h で置く（拡大・縮小の中心は真ん中）
-    static void At(RectTransform rt, float x, float y, float w, float h)
-    {
-        rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(w, h);
-        rt.anchoredPosition = new Vector2(x + w * 0.5f, -(y + h * 0.5f));
-    }
-
-    // はじめは透明の入れ物
-    CanvasGroup Group(string name, float x, float y, float w, float h)
-    {
-        CanvasGroup g = new GameObject(name, typeof(RectTransform)).AddComponent<CanvasGroup>();
-        g.transform.SetParent(content, false);
-        At((RectTransform)g.transform, x, y, w, h);
-        g.alpha = 0f;
-        return g;
-    }
-
-    TextMeshProUGUI Label(string name, string text, float size, Color color, TextAlignmentOptions align, TMP_FontAsset f)
-    {
-        TextMeshProUGUI t = RuntimeUi.CreateText(name, content, text, size, color, align, f);
-        if (f == display) t.fontStyle = FontStyles.Normal;
-        t.textWrappingMode = TextWrappingModes.NoWrap;
-        return t;
     }
 
     // ランクの丸（白い輪。色は Image で付ける）

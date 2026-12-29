@@ -113,7 +113,7 @@ public static class CpuEvaluate
             double sign = p.Owner == me ? 1 : -1;
             score += sign * PieceValue(p);
             if (p.shield) score += sign * WShield;
-            if (p.counter) score += sign * WCounter;
+            if (p.counter || p.IsCountering) score += sign * WCounter;
             if (p.IsInvincible) score += sign * WInvincible;
             if (p.phalanx) score += sign * WPhalanx;
             if (IsSpecialReady(s, p)) score += sign * WSpecial;
@@ -154,7 +154,7 @@ public static class CpuEvaluate
         double best = 0;
         foreach (SnapshotPiece p in s.pieces)
         {
-            if (p.Owner != waiting || p.shield || p.counter || p.IsInvincible) continue;
+            if (p.Owner != waiting || p.shield || p.counter || p.RepelsAttack) continue;
             if (p.IsGiant && p.hp > 1) continue; // 巨人は HP 1 のときだけ取られる
             bool attacked = false;
             foreach (MatchSquare c in p.Footprint())
@@ -226,7 +226,7 @@ public static class CpuEvaluate
                 SkyBody o = b.moon.bodies[i];
                 hit = o.hp > 0 && IsBossDanger(o.ai) && InCells(o.ai.cells, p);
             }
-            if (hit && !p.IsInvincible)
+            if (hit && !p.RepelsAttack)
             {
                 score -= p.type == PieceType.King ? WTelegraphKing : WTelegraph * System.Math.Max(0.5, PieceValue(p)) * (p.shield ? 0.3 : 1);
             }
@@ -254,7 +254,7 @@ public static class CpuEvaluate
             if (shot.cells == null || (s.boss.moon.skyFort > 0 && shot.kind == MoonShotKind.Spawn)) continue; // 天使駒の出現は、駒を傷つけない
             foreach (SnapshotPiece p in s.pieces)
             {
-                if (p.Owner != PlayerType.Player1 || p.IsInvincible || !InCells(shot.cells, p)) continue;
+                if (p.Owner != PlayerType.Player1 || p.RepelsAttack || !InCells(shot.cells, p)) continue;
                 score -= p.type == PieceType.King ? WTelegraphKing : WTelegraph * System.Math.Max(0.5, PieceValue(p)) * (p.shield ? 0.3 : 1);
             }
         }
@@ -312,6 +312,6 @@ public static class CpuEvaluate
             if (king != null) return false; // 王将が 2 枚以上：1 枚取られても負けではない
             king = p;
         }
-        return king != null && !king.IsInvincible && attacks[GameHelper.CalcPanelNum(king.x, king.y)];
+        return king != null && !king.IsInvincible && !king.IsCountering && attacks[GameHelper.CalcPanelNum(king.x, king.y)];
     }
 }

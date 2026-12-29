@@ -6,6 +6,7 @@ using UnityEngine.InputSystem;
 
 // チュートリアルの進行役。GameSystem.SetupTutorial が付ける。
 //  ・章の選択 → 章（説明ページ → 局面 → 課題 …）を順に → 最後まで終えたら自由練習
+//  ・課題の始めに、することを画面中央に大きく出し、そのあとは動かしている駒のそばに出す（TutorialGuideView）
 //  ・課題の間は、課題で使う行動だけを通す（Allows・CanUseMagic・CanForge）。違う行動は実行せず、案内を出す
 //  ・T：やり直す（局面を並べ直す）　N：この課題をとばす　M：章を選ぶ（パッドは View でやり直す）
 //  ・討伐任務のチュートリアル（ボス選択から。GameSystem.IsRaidTutorial）：N・M は錬成のキーなので、T・Y・U・I を使う（ReadKeys）。
@@ -85,8 +86,8 @@ public partial class TutorialDirector : MonoBehaviour
             case MatchActionType.Forge: return step.Forge.Contains(a.piece);
             case MatchActionType.Magic: return !step.MagicSelectOnly && step.Magic.Contains(a.skill) && (step.Allow == null || step.Allow(a));
             case MatchActionType.ReleaseTimeStop: return true;
-            // 討伐任務の錬成は、作った駒をすぐ置く（錬成と「打つ」が続けて来る）
-            case MatchActionType.Drop: return (step.Allow != null && step.Allow(a)) || (game.IsRaidTutorial && step.Forge.Contains(a.piece));
+            // 錬成は、作った駒をすぐ置く（錬成と「打つ」が続けて来る）
+            case MatchActionType.Drop: return (step.Allow != null && step.Allow(a)) || step.Forge.Contains(a.piece);
             default: return step.Allow != null && step.Allow(a);
         }
     }
@@ -106,13 +107,17 @@ public partial class TutorialDirector : MonoBehaviour
     bool IsHumanAction(MatchAction a)
     {
         if (a.type == MatchActionType.Magic || a.type == MatchActionType.Forge) return true;
-        if (a.type == MatchActionType.Drop) return game.IsRaidTutorial; // 討伐任務は、錬成した駒をプレイヤーが置く
+        if (a.type == MatchActionType.Drop) return true; // 錬成した駒・持ち駒はプレイヤーが置く
         GamePiece p = a.from.IsOnBoard ? game.Board.GetPieceAt(a.from.x, a.from.y) : null;
         return p != null && p.type == PieceType.King;
     }
 
     // 今の課題で、type の行動をした回数（TutorialLessons の達成の条件に使う）
     public int Did(MatchActionType type) => stepActions.Count(a => a.type == type);
+
+    // 今の課題を始めてからの秒数（一時停止・大きな表示の間は進まない）
+    public float StepSeconds => clock - stepStartedAt;
+    private float stepStartedAt;
 
     // ------------------------------------------------------------
     //  全体の流れ
@@ -190,10 +195,10 @@ public partial class TutorialDirector : MonoBehaviour
             items.Add(new TutorialView.MenuItem { Label = chapters[i].Title, Choose = () => picked = index });
         }
         items.Add(new TutorialView.MenuItem { Label = "自由練習", Choose = () => picked = chapters.Count });
-        if (game.IsRaidTutorial) items.Add(new TutorialView.MenuItem { Label = "◀ ボス選択に戻る", Choose = () => game.LeaveTutorial() });
+        items.Add(new TutorialView.MenuItem { Label = $"◀ {game.LeaveLabel}", Choose = () => game.LeaveTutorial() });
         view.OpenMenu($"チュートリアル　{LessonName}", items, focus, i => i < chapters.Count
             ? chapters[i].Summary + (i == 0 ? "\n<color=" + TutorialView.Accent + ">はじめての人は、ここから順に進めよう。</color>" : "\n<size=85%>選んだところから、最後まで続けて進みます。</size>")
-            : i == chapters.Count ? PracticeSummary : "チュートリアルを終わって、ボスを選ぶ画面に戻ります。");
+            : i == chapters.Count ? PracticeSummary : "チュートリアルを終わります。");
         while (picked < 0) yield return null;
         view.CloseMenu();
     }
@@ -228,10 +233,14 @@ public partial class TutorialDirector : MonoBehaviour
 
         ShowLessonButtons();
         int s = 0;
+        int introduced = -1; // 中央に大きく出した課題の番号（やり直しでは、もう出さない）
         while (s < scene.Steps.Count)
         {
             command = Command.None;
-            yield return PlayStep(scene.Steps[s], scene.Steps.Count > 1 ? $"{head}　課題 {s + 1}/{scene.Steps.Count}" : head);
+            // 選ぶだけの課題の続き（holding でない）は、操作の流れを切らないように、はじめから駒のそばに出す
+            bool intro = holding && s > introduced;
+            introduced = Mathf.Max(introduced, s);
+            yield return PlayStep(scene.Steps[s], scene.Steps.Count > 1 ? $"{head}　課題 {s + 1}/{scene.Steps.Count}" : head, intro);
             game.TutorialBossActs = false;
             if (scene.Steps[s].RealAllies) game.UseTutorialScript();
             if (command == Command.Skip || command == Command.Chapters) break;
@@ -255,7 +264,8 @@ public partial class TutorialDirector : MonoBehaviour
     }
 
     // 課題 1 つ。終わったときの command が None なら達成、それ以外はその指示で抜けた
-    IEnumerator PlayStep(TutorialStep next, string head)
+    // intro：始めに、することを画面中央に大きく出す（その間、対局は止まる）
+    IEnumerator PlayStep(TutorialStep next, string head, bool intro)
     {
         stepActions.Clear();
         rejected = false;
@@ -268,6 +278,14 @@ public partial class TutorialDirector : MonoBehaviour
         view.MarkCells(next.Cells);
         view.MarkUi(next.Ui);
         game.RefreshTutorialButtons();
+        stepStartedAt = clock;
+        if (intro)
+        {
+            view.ShowTask(head, next.Text(), false, next.GoalText());
+            view.PlayIntro();
+            while (view.IsIntroPlaying) yield return null;
+            stepStartedAt = clock;
+        }
         holding = false;
         float textAt = 0f;
 
@@ -275,8 +293,8 @@ public partial class TutorialDirector : MonoBehaviour
         {
             if (Time.unscaledTime >= textAt)
             {
-                view.ShowTask(head, next.Text(), false); // キーの名前（キーボード・パッド）が変わっても追いつくように、ときどき書き直す
-                textAt = Time.unscaledTime + 0.25f;
+                view.ShowTask(head, next.Text(), false, next.GuideText()); // 操作の段階・キーの名前（キーボード・パッド）が変わっても追いつくように、ときどき書き直す
+                textAt = Time.unscaledTime + 0.1f;
             }
             if (command != Command.None) yield break;
             if (next.Done())
@@ -317,12 +335,12 @@ public partial class TutorialDirector : MonoBehaviour
         view.PlayOk();
         if (!next.WaitsTurn)
         {
-            view.ShowTask(head, Praise(next.DoneText), true);
+            view.ShowTask(head, Praise(next.DoneText), true, PraiseGuide(next.DoneText));
             yield return new WaitForSecondsRealtime(QuickDoneSeconds); // メニューの章は一時停止・ルール説明の間も次の案内を出すので、止まらない時計で待つ
             yield break;
         }
         holding = true;
-        view.ShowTask(head, Praise(next.DoneText), true);
+        view.ShowTask(head, Praise(next.DoneText), true, PraiseGuide(next.DoneText));
         yield return Wait(DoneSeconds + next.DoneText.Length * 0.03f);
         if (!game.TutorialDefeated.HasValue)
         {
@@ -332,11 +350,13 @@ public partial class TutorialDirector : MonoBehaviour
     }
 
     static string Praise(string text) => $"<size=120%><color={TutorialView.Green}>◎ {text}</color></size>";
+    static string PraiseGuide(string text) => $"<color={TutorialView.Green}>{text}</color>";
 
     IEnumerator Miss(string head, string text)
     {
         holding = true;
-        view.ShowTask(head, $"<color={TutorialView.Pink}>{text}</color>", false);
+        string pink = $"<color={TutorialView.Pink}>{text}</color>";
+        view.ShowTask(head, pink, false, pink);
         yield return Wait(MissSeconds);
         command = Command.Retry;
     }
@@ -405,10 +425,8 @@ public partial class TutorialDirector : MonoBehaviour
         game.TutorialOpponentPlays(a);
     }
 
-    // 課題パネルのボタンのキー（左上・右上・左下・右下の順）。討伐任務は Z〜/ が錬成のキーなので、使わないキーにする
-    private static readonly Key[] NormalKeys = { Key.T, Key.N, Key.M, Key.Y };
-    private static readonly Key[] RaidKeys = { Key.T, Key.Y, Key.U, Key.I };
-    private Key[] PanelKeys => game.IsRaidTutorial ? RaidKeys : NormalKeys;
+    // 課題パネルのボタンのキー（左上・右上・左下・右下の順）。Z〜/・N・M などは錬成のキーなので、使わないキーにする
+    private static readonly Key[] PanelKeys = { Key.T, Key.Y, Key.U, Key.I };
 
     // 課題パネルのボタン（キーは PanelKeys の順）。pad はパッドのボタンの名前（なければ ""）
     TutorialView.PanelButton PanelButton(int index, string label, System.Action press, string pad = "")
@@ -418,14 +436,13 @@ public partial class TutorialDirector : MonoBehaviour
 
     void ShowLessonButtons()
     {
-        bool raid = game.IsRaidTutorial;
         List<TutorialView.PanelButton> list = new List<TutorialView.PanelButton>
         {
-            PanelButton(0, "やり直す", () => command = Command.Retry, raid ? "" : ViewName),
+            PanelButton(0, "やり直す", () => command = Command.Retry),
             PanelButton(1, "とばす", () => command = Command.Skip),
             PanelButton(2, "章を選ぶ", () => command = Command.Chapters),
+            PanelButton(3, "メニュー", OpenLessonMenu, ViewName),
         };
-        if (raid) list.Add(PanelButton(3, "メニュー", OpenRaidMenu, ViewName));
         view.SetPanelButtons(list);
     }
 
@@ -440,26 +457,20 @@ public partial class TutorialDirector : MonoBehaviour
         bool padView = !game.IsTimeStopped && !wasTimeStopped && PadInput.Pressed(PadInput.Button.View);
         Keyboard k = Keyboard.current;
         int key = k == null ? -1 : System.Array.FindIndex(PanelKeys, x => k[x].wasPressedThisFrame);
-        if (padView) key = game.IsRaidTutorial ? 3 : practicing && PadInput.Held(PadInput.Button.RT) ? 2 : 0;
+        if (padView) key = 3;
         if (key == 0) command = Command.Retry;
-        else if (key == 3 && game.IsRaidTutorial) OpenRaidMenu();
+        else if (key == 3) OpenLessonMenu();
         else if (practicing)
         {
-            if (game.IsRaidTutorial)
-            {
-                if (key == 1) OpenSetupInPractice();
-                else if (key == 2) ToggleFoeMoves();
-            }
-            else if (key == 1 || PadInput.Held(PadInput.Button.RT) && PadInput.Pressed(PadInput.Button.LB)) NextKeyMagic();
-            else if (key == 2) OpenSetupInPractice();
-            else if (key == 3) command = Command.Chapters;
+            if (key == 1) OpenSetupInPractice();
+            else if (key == 2) ToggleFoeMoves();
         }
         else if (key == 1) command = Command.Skip;
         else if (key == 2) command = Command.Chapters;
     }
 
     // 討伐任務のチュートリアルのメニュー（パッドの View・キーボードの I・課題パネルのボタン）。開いている間、対局は止まる
-    void OpenRaidMenu()
+    void OpenLessonMenu()
     {
         if (view.IsModalOpen || holding) return;
         List<TutorialView.MenuItem> items = new List<TutorialView.MenuItem>();

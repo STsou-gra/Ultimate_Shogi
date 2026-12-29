@@ -139,7 +139,7 @@ public class BowEffect : SkillEffect
         Vector2Int dir = new Vector2Int(System.Math.Sign(at.x - from.x), System.Math.Sign(at.y - from.y));
         bool own = target.player == owner;
         // 味方の駒に当たれば消失、相手の駒は取り（盾・カウンターなどなら防がれる）
-        bool pierced = own ? tl.Vanish(target, Reason, dir) : tl.Capture(target, dir, archer);
+        bool pierced = own ? tl.Vanish(target, Reason, dir) : tl.Capture(target, dir, archer, true);
         Debug.Log($"弓矢！ ({at.x}, {at.y})：{(own ? "味方の" : "")}{name}{(pierced ? "を射抜いた！" : "に当たったが、倒せなかった")}");
       }
     }

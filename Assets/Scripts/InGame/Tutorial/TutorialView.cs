@@ -7,7 +7,8 @@ using TMPro;
 // チュートリアルの画面。見せるのと、押されたことを伝えるだけ（進め方は TutorialDirector）。
 //  ・説明ページ … 画面中央。→・F・Enter（パッド A）で次へ、← で前へ。開いている間、対局は止まる
 //  ・選択メニュー … 章の選択・魔法の入れ替え。↑↓ で選んで F・Enter（A）で決定
-//  ・課題パネル … 右下（「基本操作方法」の上）。今やることと、[T] やり直す などのボタン
+//  ・吹き出し … 動かしている駒のそば。次にすること 1 つだけ。課題の始めは、画面中央に大きく出す（TutorialGuideView）
+//  ・課題パネル … 右下（「基本操作方法」の上）。くわしい手順と、[T] やり直す などのボタン
 //  ・「OK！」… 課題を達成したとき、画面中央に出す（TutorialOkFx）
 //  ・印 … 盤のマスの枠（MarkCells）と、押すボタンの枠（MarkUi）
 // シーンに部品を置かず、実行時に作る（KishiTutorialView と同じ）
@@ -99,6 +100,8 @@ public class TutorialView : MonoBehaviour
         canvasRect = (RectTransform)canvas.transform;
         BuildPanel();
         BuildUiMark();
+        guide = gameObject.AddComponent<TutorialGuideView>();
+        guide.Bind(system, canvas);
         BuildModal();
         BuildMenu();
         okFx = gameObject.AddComponent<TutorialOkFx>();
@@ -108,6 +111,11 @@ public class TutorialView : MonoBehaviour
     private TutorialOkFx okFx;
     public bool IsOkPlaying => okFx.IsPlaying;
     public void PlayOk() => okFx.Play();
+
+    // 駒のそばの吹き出し
+    private TutorialGuideView guide;
+    public bool IsIntroPlaying => guide.IsIntroPlaying;
+    public void PlayIntro() => guide.PlayIntro();
 
     void OnDestroy()
     {
@@ -294,9 +302,12 @@ public class TutorialView : MonoBehaviour
     //  課題パネル
     // ------------------------------------------------------------
 
-    public void ShowTask(string head, string body, bool done)
+    // guideText：駒のそばの吹き出しの文（null・空なら出さない。自由練習など）
+    public void ShowTask(string head, string body, bool done, string guideText = null)
     {
         panelWanted = true;
+        guideWanted = guideText ?? "";
+        guideDone = done;
         panelBand.color = done ? RuntimeUi.Hex(0x1b7f4b) : RuntimeUi.ArcadeRed;
         panelHead.text = head;
         panelBody.text = body;
@@ -305,10 +316,23 @@ public class TutorialView : MonoBehaviour
     public void HideTask()
     {
         panelWanted = false;
+        guideWanted = "";
         panelNote.text = "";
     }
 
-    // 課題パネルの下に、少しの間だけ出す案内（違う行動をしたとき）
+    private string guideWanted = "";
+    private bool guideDone;
+
+    // 吹き出し：違う行動をしたときの案内（ShowNote）が出ている間は、その文を上に足して、枠を赤くする
+    void UpdateGuide(bool visible, bool ok)
+    {
+        bool noted = panelNote.text != "" && guideWanted != "";
+        guide.Show(noted ? $"<size=80%><color={Pink}>{panelNote.text}</color></size>\n{guideWanted}" : guideWanted,
+            guideDone ? RuntimeUi.Hex(0x69f0ae) : noted ? RuntimeUi.ArcadeRed : RuntimeUi.ArcadeYellow);
+        guide.Tick(visible, ok);
+    }
+
+    // 課題パネルの下と吹き出しに、少しの間だけ出す案内（違う行動をしたとき）
     public void ShowNote(string text)
     {
         panelNote.text = text;
@@ -346,12 +370,11 @@ public class TutorialView : MonoBehaviour
         }
     }
 
-    // 討伐任務：右下は錬成駒の説明欄・右の列の下はエナジーの欄なので、操作方法の欄の場所（錬成の一覧のすぐ下）に課題パネルを置く
+    // 右下は錬成駒の説明欄・右の列の下はエナジーの欄なので、操作方法の欄の場所（錬成の一覧のすぐ下）に課題パネルを置く
     private RaidLoadoutView loadout;
 
-    void PlacePanelForRaid()
+    void PlacePanel()
     {
-        if (!gameSystem.IsRaidTutorial) return;
         if (loadout == null) loadout = FindAnyObjectByType<RaidLoadoutView>();
         if (loadout == null || !loadout.TryGetGuideArea(out float top, out float bottom)) return;
         RectTransform rt = (RectTransform)panel.transform;
@@ -410,6 +433,7 @@ public class TutorialView : MonoBehaviour
     {
         ClearCellMarks();
         if (cells == null || gameSystem.Board == null) return;
+        guide.SetCells(new List<Vector2Int>(cells));
         if (frameSprite == null) frameSprite = CreateFrameSprite(64, 7);
         foreach (Vector2Int c in cells)
         {
@@ -431,6 +455,7 @@ public class TutorialView : MonoBehaviour
             if (sr != null) Destroy(sr.gameObject);
         }
         cellMarks.Clear();
+        if (guide != null) guide.SetCells(null);
     }
 
     // target が返す部品を枠で囲む（null なら消す。部品が作り直されても追えるように、毎フレーム聞く）
@@ -513,15 +538,16 @@ public class TutorialView : MonoBehaviour
         bool covered = IsCovered;
         SetActive(modal, IsPageOpen && !covered);
         SetActive(menu, IsMenuOpen && !covered);
-        PlacePanelForRaid();
+        PlacePanel();
         if (labelsPad != PadInput.ShowPadLabels) RefreshButtonLabels();
         SetActive(panel, panelWanted && !IsPageOpen && !IsMenuOpen && !KifuMenuView.IsOpenAny);
         UpdateMarks(!IsPageOpen && !IsMenuOpen && !covered);
         if (panelNote.text != "" && Time.unscaledTime > noteUntil) panelNote.text = "";
-        if (covered || Time.frameCount <= openedFrame + 1) return;
-
         Keyboard k = Keyboard.current;
         bool ok = (k != null && (k.fKey.wasPressedThisFrame || k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) || PadInput.MenuOk;
+        // 一時停止の間も出す（メニューの章の案内）。ただし課題の始めの大きな表示は、止めている間は進めない
+        UpdateGuide(panel.activeSelf && !(covered && IsIntroPlaying) && !RulesOverlayView.IsBlockingInput, ok);
+        if (covered || Time.frameCount <= openedFrame + 1) return;
         bool left = (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) || PadInput.MenuLeft;
         bool right = (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) || PadInput.MenuRight;
         if (IsPageOpen)

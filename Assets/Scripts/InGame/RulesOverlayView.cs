@@ -42,6 +42,7 @@ public class RulesOverlayView : MonoBehaviour
 
     [Header("Parts")]
     [SerializeField] private Button openButton;
+    public RectTransform ButtonRect => (RectTransform)openButton.transform; // 画面の左下のボタン（RaidLoadoutView が場所を詰めるのに使う）
     [SerializeField] private TextMeshProUGUI openLabel;
     [SerializeField] private Canvas overlayCanvas;
     [SerializeField] private CanvasGroup overlayGroup;
@@ -273,7 +274,7 @@ public class RulesOverlayView : MonoBehaviour
             src.Mode = gameSystem.Match != null ? gameSystem.Policy.Mode : null;
             // 討伐任務：この対局のボスと、プレイヤーの席の錬成のキー（Z〜;）
             src.Boss = gameSystem.BossDefinition ?? gameSystem.ShogiBossDefinition;
-            if (gameSystem.IsRaid && !PadInput.ShowPadLabels) src.ForgeKeyLabel = i => SeatKeys.Label(gameSystem.KeysOf(PlayerType.Player1).Forge, i);
+            if (!PadInput.ShowPadLabels) src.ForgeKeyLabel = i => SeatKeys.Label(gameSystem.KeysOf(PlayerType.Player1).Forge, i);
         }
         else
         {

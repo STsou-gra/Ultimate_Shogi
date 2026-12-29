@@ -29,7 +29,7 @@ public static class SnapshotRules
         if (front == NONE) return false;
         SnapshotPiece king = cells[front];
         if (king == null || king.Owner != opponent || king.type != PieceType.King) return false;
-        if (king.shield || king.IsInvincible) return false; // 盾・無敵の王将は歩で取れないので、王手にならない
+        if (king.shield || king.RepelsAttack) return false; // 盾・無敵の王将は歩で取れないので、王手にならない
 
         int pawn = GameHelper.CalcPanelNum(x, y);
         return !CanEscapePawnCheck(cells, s, pawn, front, opponent);
@@ -53,14 +53,14 @@ public static class SnapshotRules
             foreach (MatchSquare c in GiantRules.HitCells(piece.type, piece.x, piece.y, new MatchSquare(toX, toY)))
             {
                 SnapshotPiece q = At(cells, c.x, c.y);
-                if (q != null && q.owner != piece.owner && q.type == PieceType.King && CountKings(cells, q.Owner) == 1 && !q.IsInvincible) return true;
+                if (q != null && q.owner != piece.owner && q.type == PieceType.King && CountKings(cells, q.Owner) == 1 && !q.RepelsAttack) return true;
             }
             return !IsInCheck(SimulateGiantMove(cells, s, piece, toX, toY, out _), s, null, NONE, piece.Owner);
         }
 
         // 相手の最後の王将を取る手は、その時点で勝ちなので指せる
         SnapshotPiece target = cells[to];
-        if (target != null && target.owner != piece.owner && target.type == PieceType.King && CountKings(cells, target.Owner) == 1 && !target.IsInvincible) return true;
+        if (target != null && target.owner != piece.owner && target.type == PieceType.King && CountKings(cells, target.Owner) == 1 && !target.RepelsAttack) return true;
         // 無敵の駒は、通るマスにいる王将も取る
         if (piece.IsInvincible)
         {
@@ -89,7 +89,7 @@ public static class SnapshotRules
         if (s.CanHitWall(targetX, targetY)) return !IsInCheck(cells, s, null, NONE, sniper.Owner); // 壁を撃っても、王手は防げない
         if (target == NONE || cells[target] == null) return true;
         SnapshotPiece[] sim = (SnapshotPiece[])cells.Clone();
-        if (sim[target].IsInvincible)
+        if (sim[target].RepelsAttack)
         {
             if (DiesByReflection(sniper, sim[target])) RemoveFrom(sim, sniper); // 無敵の駒を撃つと、狙撃手に返る
         }
@@ -189,19 +189,19 @@ public static class SnapshotRules
     // piece が target のマスへ入ろうとして跳ね返るか（HP が残る相手の巨人・無敵の相手の駒）
     static bool Bounces(SnapshotPiece piece, SnapshotPiece target)
     {
-        return target != null && target.owner != piece.owner && (GiantSurvives(target, 1) || target.IsInvincible);
+        return target != null && target.owner != piece.owner && (GiantSurvives(target, 1) || target.RepelsAttack);
     }
 
     // 取りを 1 回防ぐ駒か（盾・カウンター・無敵）
     static bool Guarded(SnapshotPiece p)
     {
-        return p.shield || p.counter || p.IsInvincible;
+        return p.shield || p.counter || p.RepelsAttack;
     }
 
     // piece が無敵の相手の駒 target を攻撃すると、反射で取られるか
     static bool DiesByReflection(SnapshotPiece piece, SnapshotPiece target)
     {
-        return target != null && target.owner != piece.owner && target.IsInvincible && !Guarded(piece) && !GiantSurvives(piece, 1);
+        return target != null && target.owner != piece.owner && target.RepelsAttack && !Guarded(piece) && !GiantSurvives(piece, target.IsCountering ? CounterRules.Damage : 1);
     }
 
     // 巨人 g が hits 回の攻撃を受けても残るか（巨人でなければ false）
@@ -267,7 +267,7 @@ public static class SnapshotRules
     // 巨人 g が配列 cells の上で動ける先（GiantRules.Moves。blockers は仮の駒のマス：相手の駒として扱う）
     static List<MatchSquare> GiantMovesOn(SnapshotPiece[] cells, BoardSnapshot s, SnapshotPiece g, int[] blockers)
     {
-        if (s.timeStopped) return new List<MatchSquare>();
+        if (s.timeStopped || g.stuckUntil > 0) return new List<MatchSquare>(); // 時間停止中・落とし穴にはまっている間は動けない
         return GiantRules.Moves(g.type, g.Owner, g.x, g.y,
             (x, y) =>
             {
@@ -310,7 +310,7 @@ public static class SnapshotRules
             if (!GiantRules.Covers(center.x, center.y, c.x, c.y) && (PieceRules.IsExplosive(q.type) || q.owner == g.owner)) continue; // 突進で飛び越える
             if (PieceRules.IsExplosive(q.type)) { bombs.Add(c); continue; }
             if (q.owner == g.owner) { blocked = true; continue; }
-            if (q.shield || q.IsInvincible || GiantSurvives(q, 1))
+            if (q.shield || q.RepelsAttack || GiantSurvives(q, 1))
             {
                 blocked = true;
                 if (DiesByReflection(g, q)) RemoveFrom(sim, g);
@@ -409,7 +409,7 @@ public static class SnapshotRules
 
         int king = FindKing(cells, player);
         if (king == NONE) return false;
-        if (cells[king].shield || cells[king].IsInvincible) return false; // 盾の王将は、次の取りを 1 回防ぐので王手ではない（詰みもない）。無敵の王将も同じ
+        if (cells[king].shield || cells[king].RepelsAttack) return false; // 盾の王将は、次の取りを 1 回防ぐので王手ではない（詰みもない）。無敵の王将も同じ
         if (king == blockerAttack) return true;
 
         PlayerType attacker = BoardZones.Opponent(player);

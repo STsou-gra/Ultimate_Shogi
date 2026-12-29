@@ -9,13 +9,10 @@ using UnityEngine;
 //    超常魔法も何度でも使える（TutorialBoard.WithEverything）
 //  ・相手がボス・棋士：倒しても倒れても、両軍を並べ直して続ける
 //  ・相手が将棋の駒（魔法・錬成は使わない）：王将を倒すと、相手の駒がすべて沸き直す（自分の駒と持ち駒はそのまま。エナジーは 50 に戻る）
-//  ・キー（課題パネルのボタン）… 討伐任務の操作の対局は T：並べ直す　Y：練習の設定　U：相手を動かす・止める　I：メニュー、
-//    通常対戦の操作の対局は T：並べ直す　N：キーで使う魔法を替える　M：練習の設定　Y：章を選ぶ
+//  ・キー（課題パネルのボタン）… T：並べ直す　Y：練習の設定　U：相手を動かす・止める　I：メニュー
 public partial class TutorialDirector
 {
-    private List<string> allMagic;         // 使える魔法の全部（先頭の 5 つは、課題で使った魔法）
-    private int keyPage;                   // 通常対戦：キー（1〜5・RT ＋ ボタン）で使う魔法を、5 つずつ何回替えたか
-    private PracticeMagicList magicList;   // 通常対戦：全部の魔法の一覧（討伐任務は、いつもの一覧に全部出る）
+    private List<string> allMagic;         // 使える魔法の全部（課題で使った魔法が先頭）
     private int waves;                     // 倒した王将・ボスの数
     private int damageTotal, damageLast;   // ボスに与えたダメージ（並べ直すまでの合計・最後の 1 回）
     private int kingHitTotal;              // 王将がボスの攻撃を受けた回数（並べ直すまで）
@@ -38,10 +35,8 @@ public partial class TutorialDirector
             if (PracticeSetup.Apply(draft)) while (true) yield return null; // 読み直しを待つ
         }
         waves = 0;
-        if (allMagic == null) allMagic = TutorialLessons.AllMagic(ForRaid ? TutorialLessons.RaidDeck(game.IsShogiBoss) : TutorialBoard.DefaultDeck, game.Policy.HasTurns, ForRaid);
-        keyPage = 0;
+        if (allMagic == null) allMagic = TutorialLessons.AllMagic(TutorialLessons.RaidDeck(!game.IsRealtime), game.Policy.HasTurns);
         yield return LoadBoard(NewPracticeBoard);
-        ShowMagicList(true);
         view.OpenPages($"チュートリアル（{game.Policy.Ruleset.Name}）", new[] { new TutorialPage("自由練習", PracticeText) }, "はじめる ▶");
         while (view.IsPageOpen) yield return null;
 
@@ -93,25 +88,18 @@ public partial class TutorialDirector
         practicing = false;
         holding = true;
         game.BossEventRaised -= CountDamage;
-        ShowMagicList(false);
         game.UseTutorialScript();
     }
 
     void ShowPracticeButtons()
     {
-        List<TutorialView.PanelButton> buttons = new List<TutorialView.PanelButton> { PanelButton(0, "並べ直す", () => command = Command.Retry, ForRaid ? "" : ViewName) };
-        if (ForRaid)
+        List<TutorialView.PanelButton> buttons = new List<TutorialView.PanelButton>
         {
-            buttons.Add(PanelButton(1, "練習の設定", OpenSetupInPractice));
-            buttons.Add(PanelButton(2, "相手の動き", ToggleFoeMoves));
-            buttons.Add(PanelButton(3, "メニュー", OpenRaidMenu, ViewName));
-        }
-        else
-        {
-            buttons.Add(PanelButton(1, "キーの魔法", NextKeyMagic, "RT+LB"));
-            buttons.Add(PanelButton(2, "練習の設定", OpenSetupInPractice, "RT+" + ViewName));
-            buttons.Add(PanelButton(3, "章を選ぶ", () => command = Command.Chapters));
-        }
+            PanelButton(0, "並べ直す", () => command = Command.Retry),
+            PanelButton(1, "練習の設定", OpenSetupInPractice),
+            PanelButton(2, "相手の動き", ToggleFoeMoves),
+            PanelButton(3, "メニュー", OpenLessonMenu, ViewName),
+        };
         view.SetPanelButtons(buttons);
     }
 
@@ -123,18 +111,6 @@ public partial class TutorialDirector
             damageTotal += e.Amount;
         }
         else if (e.Type == BossEventType.KingHit) kingHitTotal++;
-    }
-
-    // 通常対戦：左の列を、全部の魔法の一覧に替える（false なら、いつものスキルボタンに戻す）
-    void ShowMagicList(bool on)
-    {
-        if (ForRaid) return;
-        if (magicList == null)
-        {
-            magicList = gameObject.AddComponent<PracticeMagicList>();
-            magicList.Bind(game);
-        }
-        magicList.Show(on);
     }
 
     IEnumerator Restart(System.Func<TutorialBoard> board, string text, bool good)
@@ -154,14 +130,14 @@ public partial class TutorialDirector
     TutorialBoard NewPracticeBoard()
     {
         damageTotal = damageLast = kingHitTotal = 0;
-        return Config.BuildBoard(game.Board, PracticeDeck);
+        return Config.BuildBoard(game.Board, allMagic);
     }
 
     // 相手の駒だけを初期配置から並べ直した局面。自分の駒と持ち駒は今のまま
     TutorialBoard NextWaveBoard()
     {
         MatchSnapshot now = game.ExportState();
-        TutorialBoard b = Config.EmptyBoard(PracticeDeck);
+        TutorialBoard b = Config.EmptyBoard(allMagic);
         foreach (HandCount h in now.Player(PlayerType.Player1).hand) b.Hand[h.piece] = h.count;
 
         b.Pieces.AddRange(Config.Pieces(game.Board).Where(p => p.owner == (int)PlayerType.Player2));
@@ -224,7 +200,7 @@ public partial class TutorialDirector
     }
 
     // ------------------------------------------------------------
-    //  相手の強さ・キーで使う魔法
+    //  相手の強さ
     // ------------------------------------------------------------
 
     string MovesLabel => Config.FoeMoves ? "動く" : "動かない";
@@ -241,26 +217,6 @@ public partial class TutorialDirector
         Config.FoeMoves = !Config.FoeMoves;
         ApplyOpponent();
         view.ShowNote($"相手の動き：{MovesLabel}");
-    }
-
-    // 通常対戦：キー（1〜5・RT ＋ ボタン）で使う 5 つの魔法を、次の 5 つに替える（魔法はどれも、左の一覧のクリックでも使える）
-    void NextKeyMagic()
-    {
-        if (ForRaid || view.IsModalOpen || holding) return;
-        keyPage = (keyPage + 1) % Mathf.CeilToInt(allMagic.Count / (float)SkillRanks.SlotCount);
-        game.SetTutorialDeck(PracticeDeck);
-        string keys = game.KeysOf(PlayerType.Player1).SkillLabel(0).Length > 0 && !PadInput.ShowPadLabels ? "1〜5 のキー" : "RT ＋ ボタン";
-        view.ShowNote($"{keys}：{string.Join("・", PracticeDeck.Take(SkillRanks.SlotCount).Select(id => TutorialLessons.FindSkill(id).skillName))}");
-    }
-
-    // 練習の編成：使える魔法の全部。先頭の 5 つがキーで使える魔法
-    List<string> PracticeDeck
-    {
-        get
-        {
-            int from = keyPage * SkillRanks.SlotCount;
-            return allMagic.Skip(from).Concat(allMagic.Take(from)).ToList();
-        }
     }
 
     // ------------------------------------------------------------
@@ -283,10 +239,7 @@ public partial class TutorialDirector
             : ForRaid ? $"{c.TargetName}を倒しても、また最初から戦えます。"
             : "相手の王将を倒すと、相手の駒がまた並びます。";
         string king = c.IsRaid && c.KingEndless ? "・あなたの王将は倒れません。\n" : c.HasNobody ? "" : "・あなたの王将が倒れても、続けられます。\n";
-        string keys = !ForRaid
-            ? PadInput.ShowPadLabels ? $"{ViewName}：並べ直す　／　RT＋LB：使う魔法を次の 5 つに替える　／　RT＋{ViewName}：練習の設定"
-                : "T：並べ直す　／　N：使う魔法を次の 5 つに替える　／　M：練習の設定　／　Y：章を選び直す"
-            : PadInput.ShowPadLabels ? $"{ViewName}：メニュー（並べ直す・練習の設定・相手を止める・{game.LeaveLabel}）"
+        string keys = PadInput.ShowPadLabels ? $"{ViewName}：メニュー（並べ直す・練習の設定・相手を止める・{game.LeaveLabel}）"
             : "T：並べ直す　／　Y：練習の設定　／　U：相手を止める・動かす　／　I：メニュー";
         return $"何度でも、好きなだけ試せます。\n\n" +
                $"相手：{Em(FoeLabel)}\nフィールド：{Em(c.FieldName)}\n\n" +
@@ -303,6 +256,6 @@ public partial class TutorialDirector
         if (c.HasBoss) text += $"与えたダメージ：{Em(damageTotal.ToString())}{(damageLast > 0 ? $"（最後は {damageLast}）" : "")}\n";
         if (c.IsRaid && c.KingEndless) text += $"受けた攻撃：{Em(kingHitTotal.ToString())} 回\n";
         if (!c.HasNobody && !(c.HasBoss && c.BossHp == PracticeBossHp.Endless)) text += $"倒した回数：{Em(waves.ToString())}\n";
-        return text + $"<size=85%>終わる：{(ForRaid ? "「メニュー」" : TutorialLessons.PauseKey)} →「{game.LeaveLabel}」</size>";
+        return text + $"<size=85%>終わる：「メニュー」 →「{game.LeaveLabel}」</size>";
     }
 }

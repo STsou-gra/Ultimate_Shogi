@@ -86,6 +86,7 @@ public partial class MagicFx : MonoBehaviour
             gameSystem.GiantHit += OnGiantHit;
             gameSystem.GiantStruck += OnGiantStruck;
             gameSystem.PieceDefeated += OnPieceDefeatedFx;
+            ListenBattleMagic(true);
         }
     }
 
@@ -106,6 +107,7 @@ public partial class MagicFx : MonoBehaviour
             gameSystem.GiantHit -= OnGiantHit;
             gameSystem.GiantStruck -= OnGiantStruck;
             gameSystem.PieceDefeated -= OnPieceDefeatedFx;
+            ListenBattleMagic(false);
         }
     }
 

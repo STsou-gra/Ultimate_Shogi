@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 展示（試遊）用の対局の始め方。データは ExhibitionConfig（おすすめ編成・CPU の対戦相手）から読み、ここには書かない。
-//  ・StartQuickMatch：おすすめ編成（defaultPreset）で、既定の相手（defaultOpponent）とすぐ対局する（タイトル画面の「▶ すぐに遊ぶ」）
+//  ・StartQuickRaid：討伐任務のはじめのボス（raidBosses の 1 行目）と、おまかせの編成ですぐ対局する（タイトル画面の「▶ すぐに遊ぶ」）
 //  ・CpuSlots：CPU の魔法スキル編成（相手の定義に編成があればそれ、なければ今までどおりランダム）
 public static class ExhibitionSetup
 {
@@ -19,43 +19,21 @@ public static class ExhibitionSetup
         return CpuLoadout.Choose(all, GameRng.NewSeed());
     }
 
-    // おすすめ編成で CPU とすぐ対局する（編成の画面を通らない）。始められなければ理由（始めたら null）
-    public static string StartQuickMatch()
+    // 「すぐに遊ぶ」の相手：討伐任務のはじめのボス（いなければ null）
+    public static ExhibitionRaidBoss QuickBoss
     {
-        ExhibitionConfig config = ExhibitionConfig.Current;
-        CpuOpponentDef opponent = config.DefaultOpponent;
-        LoadoutPreset preset = config.DefaultPreset;
-
-        MatchSetup.SetVsCpuOpponent(opponent);
-        MatchSetup.Seed = null;
-        TitleView.LastMode = "versus";
-
-        SkillDatabase database = SkillDatabase.LoadDefault();
-        IEnumerable<SkillDefinition> all = database != null ? database.allSkills : null;
-
-        // 人の編成：おすすめ編成（揃っていなければランダム。展示の進行は止めない）
-        SkillDefinition[] human;
-        string problem = null;
-        if (preset != null && preset.IsComplete(out problem)) human = preset.ToSlots();
-        else
+        get
         {
-            Debug.LogWarning(preset == null
-                ? "おすすめ編成（ExhibitionConfig.defaultPreset）がないので、人の魔法はランダムに選びます。"
-                : $"おすすめ編成「{preset.Label}」が揃っていない（{problem}）ので、人の魔法はランダムに選びます。");
-            human = CpuLoadout.Choose(all, GameRng.NewSeed());
+            List<ExhibitionRaidBoss> bosses = ExhibitionConfig.Current.RaidBosses;
+            return bosses.Count > 0 ? bosses[0] : null;
         }
-        SkillDefinition[] cpu = CpuSlots(all);
+    }
 
-        PlayerType humanSide = MatchSetup.HumanSide;
-        DeckTransferManager.Player1SelectedDeck = DeckOf(humanSide == PlayerType.Player1 ? human : cpu);
-        DeckTransferManager.Player2SelectedDeck = DeckOf(humanSide == PlayerType.Player1 ? cpu : human);
-        Debug.Log($"クイックスタート：{(opponent != null ? opponent.Label : "CPU")}（{MatchSetup.Ruleset.Name}）・あなたの編成 {CpuLoadout.Describe(human)}・CPU の編成 {CpuLoadout.Describe(cpu)}");
-
-        GameResult.Winner = null;
-        GameResult.IsDraw = false;
-        GameResult.Raid = null;
-        SceneTransition.Load(SceneNames.Match);
-        return null;
+    // メインの討伐任務をすぐ始める（ボス選択・編成の画面を通らない）
+    public static void StartQuickRaid()
+    {
+        MatchSetup.LastBossId = QuickBoss.bossId;
+        StartRaid(QuickBoss);
     }
 
     // ------------------------------------------------------------
@@ -134,15 +112,14 @@ public static class ExhibitionSetup
             ? $"討伐任務（展示）の {def.Name} に魔法の編成がないので、魔法はランダムに選びます。"
             : $"討伐任務（展示）の {def.Name} の魔法の編成「{preset.Label}」が使えない（{problem}）ので、魔法はランダムに選びます。");
         SkillDatabase database = SkillDatabase.LoadDefault();
-        List<SkillDefinition> usable = new List<SkillDefinition>();
-        if (database != null)
-        {
-            foreach (SkillDefinition s in database.allSkills)
-            {
-                if (s != null && s.Selectable && RaidRules.IsMagicUsable(s.Id)) usable.Add(s);
-            }
-        }
-        return CpuLoadout.Choose(usable, GameRng.NewSeed());
+        return CpuLoadout.Choose(database != null ? database.allSkills : null, GameRng.NewSeed());
+    }
+
+    // おすすめ編成（既定）の編成。揃っていなければ null
+    public static SkillDeck DefaultDeck()
+    {
+        LoadoutPreset preset = ExhibitionConfig.Current.DefaultPreset;
+        return preset != null && preset.IsComplete(out _) ? DeckOf(preset.ToSlots()) : null;
     }
 
     static SkillDeck DeckOf(SkillDefinition[] slots)

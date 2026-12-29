@@ -29,6 +29,7 @@ public sealed class CpuSearch : ICpuThinker
         public double TimeLimitMs = 1500; // 考える時間の上限（Now で測る）
         public int Top = 10;              // Lv2 で応手まで読む手の数
         public bool AllowWait;            // 何もしない（待機）も候補に入れる。待機がいちばん良ければ Result は null（合戦将棋型だけ。Lv0 は待機しない）
+        public double Lv0WaitChance;      // Lv0（でたらめに選ぶ）が、何もしない（待機）を選ぶ割合（0〜1。合戦将棋型の CPU の王将の側だけ）
         public System.Func<double> Now;   // 経過時間（ミリ秒）を返す関数。省略すると Stopwatch
     }
 
@@ -105,7 +106,7 @@ public sealed class CpuSearch : ICpuThinker
         }
         if (o.Level <= 0)
         {
-            Result = rng.Pick(legal);
+            Result = o.Lv0WaitChance > 0 && rng.Next() < o.Lv0WaitChance ? null : rng.Pick(legal);
             yield break;
         }
         List<MatchAction> tried = Candidates(legal);

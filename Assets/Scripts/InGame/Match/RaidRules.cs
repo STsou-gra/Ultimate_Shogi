@@ -357,6 +357,10 @@ public static class RaidRules
         return res;
     }
 
+    // 基本対戦で錬成できる駒：討伐任務の決まり（初期配置の駒の種類 ＋ 錬成駒）を、本将棋の初期配置と、錬成駒に選べる全部の種類で使う
+    // （編成の画面がないので、両方の席とも全種類）
+    public static List<RaidForgeOption> VersusForgeRecipes() => ForgeRecipes(KishiFormation(ForgePickTypes));
+
     // ------------------------------------------------------------
     //  ボスへのダメージ（1 か所で計算する。Prototype の damage.js）
     // ------------------------------------------------------------
@@ -431,6 +435,9 @@ public static class RaidRules
             case BossHitKind.Explosion: return ExplosionBossDamage;
             case BossHitKind.Snipe: return SnipeBossDamage;
             case BossHitKind.Phalanx: return PhalanxBossDamage;
+            case BossHitKind.Bash: return PieceBossDamage(PieceType.King, false) * PhalanxRules.DamageRate;
+            case BossHitKind.Counter: return CounterRules.Damage;
+            case BossHitKind.Pitfall: return PitfallRules.Damage;
             default: return 0;
         }
     }
@@ -456,8 +463,12 @@ public static class RaidRules
     // 敵の巨人型の駒が 1 回の攻撃で減る HP。攻撃力が決まっている魔法（MagicBossDamages）は攻撃力の半分（切り捨て・1 以上）、それ以外の攻撃は 1
     public static int GiantDamage(BossHit hit)
     {
+        if (IsKingArt(hit)) return BaseBossDamage(hit); // シールドバッシュ・カウンターは、そのままのダメージ
         return hit.kind == BossHitKind.Magic ? System.Math.Max(1, BaseBossDamage(hit) / GiantMagicDivisor) : 1;
     }
+
+    // ファランクス・カウンターで強くなった王将の攻撃か（どのモードでも、巨人にそのままのダメージが入る）
+    public static bool IsKingArt(BossHit hit) => hit.kind == BossHitKind.Bash || hit.kind == BossHitKind.Counter;
 
     // 攻撃の名前（ログ・ルール説明用）
     public static string HitLabel(BossHit hit)
@@ -470,6 +481,9 @@ public static class RaidRules
             case BossHitKind.Explosion: return "爆発";
             case BossHitKind.Snipe: return "狙撃";
             case BossHitKind.Phalanx: return "ファランクスの槍";
+            case BossHitKind.Bash: return "シールドバッシュ";
+            case BossHitKind.Counter: return "カウンター";
+            case BossHitKind.Pitfall: return "落とし穴";
             default: return "";
         }
     }
@@ -478,14 +492,10 @@ public static class RaidRules
     //  討伐任務で使える魔法（魔法の Id = SkillDefinition.Id）
     // ------------------------------------------------------------
 
-    // Prototype の定義の modes：盾・壁・剣・ワープ・ボム・翼・ファランクス・隕石・破壊砲と、超常魔法の停止世界・アンデッド・パラダイス
-    // （魔力の火花は動作確認用。編成では選べない）。落とし穴・カウンター・天変地異・世界の終わりは使えない。
-    // Unity にしかない魔法のうち、2回行動・駒入替・爆発・王将複製も使えない（弓矢と、超常魔法のブラックホール・無敵は使える）。
-    // Prototype と違い、ファランクスは外す：討伐任務の魔法は王将だけにかかり（GameModeDef.MagicTargetsKingOnly）、
-    // ファランクスは王将以外の盾の駒にしかかけられないので、使える場面がない
+    // 天変地異・世界の終わり・2回行動・駒入替・爆発・王将複製は使えない（魔力の火花は動作確認用で、編成では選べない）
     static readonly HashSet<string> RaidMagicIds = new HashSet<string>
     {
-        "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", BlackHoleId, "Invincible", "TestSpark",
+        "Shield", "Wall", "Pitfall", "Counter", "Sword", "Warp", "Bomb", "Bow", "Wing", "Phalanx", "Meteor", "Cannon", "TimeStop", "UndeadParadise", BlackHoleId, "Invincible", "TestSpark",
     };
 
     public static bool IsMagicUsable(string skillId)

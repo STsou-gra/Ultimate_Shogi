@@ -22,7 +22,9 @@ public class TutorialPage
 // 課題 1 つ
 public class TutorialStep
 {
-    public System.Func<string> Text;                       // 課題パネルの文
+    public System.Func<string> Text;                       // 課題パネルの文（くわしい手順）
+    public System.Func<string> Guide;                      // 駒のそばの吹き出しの文：次にすること 1 つだけ（null なら Text の最初の段落。空なら出さない）
+    public bool GuideAsGoal;                               // 始めの大きな表示にも Guide を使う（Text の最初の段落が、説明だけのとき）
     public System.Func<bool> Done;                         // 達成したか（毎フレーム見る）
     public string DoneText = "できた！";                   // 達成したときの文
 
@@ -43,6 +45,22 @@ public class TutorialStep
     public bool BossActs;                                  // 討伐任務：ボスと手下を動かす課題か
     public bool RealAllies;                                // 合戦将棋型：味方の駒を本番と同じ CPU に任せる課題か（false なら台本）
     public bool WaitsTurn = true;                          // 達成したあと、自分の番に戻ってから次へ進むか（選ぶだけの課題は false）
+
+    public string GuideText() => Guide != null ? Guide() : GoalText();
+
+    // 課題の始めに、画面中央に大きく出す文：Text の最初の段落（手順の ① や、小さい字の補足は除く）
+    public string GoalText()
+    {
+        if (GuideAsGoal && Guide != null) return Guide();
+        string text = Text();
+        int end = text.Length;
+        foreach (string mark in new[] { "\n\n", "\n①", "\n<size" })
+        {
+            int at = text.IndexOf(mark, System.StringComparison.Ordinal);
+            if (at >= 0 && at < end) end = at;
+        }
+        return text.Substring(0, end);
+    }
 }
 
 // 場面

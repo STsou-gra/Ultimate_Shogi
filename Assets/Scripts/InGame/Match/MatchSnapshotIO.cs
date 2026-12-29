@@ -149,6 +149,8 @@ public static class MatchSnapshotIO
             wing = piece.hasWing,
             counter = piece.hasCounter,
             invincibleUntil = piece.invincibleUntil,
+            counterUntil = piece.counterUntil,
+            stuckUntil = piece.stuckUntil,
             held = held,
             hp = PieceRules.IsGiant(piece.type) || PieceRules.IsWallPiece(piece.type) ? piece.hp : 0,
             cooldownUntil = piece.cooldownUntilTick,
@@ -234,7 +236,10 @@ public static class MatchSnapshotIO
             PlayerSnapshot p = s.Player(owner);
             if (p == null) continue;
             match.Energy.Restore(owner, p.energy);
-            match.RestoreTranscendent(owner, p.transcendentUnlocked, p.transcendentUsed);
+            // 以前の基本対戦（解放の条件があった）で保存した局面も、今の決まり（最初から解放済み）で読む
+            GameModeDef mode = match.Mode;
+            bool fromStart = mode.TranscendentUnlockedFromStart && !mode.BossSeat && !mode.ShogiBoss && !mode.Tutorial;
+            match.RestoreTranscendent(owner, p.transcendentUnlocked || fromStart, p.transcendentUsed);
             match.RestoreWorldEnd(owner, p.worldEndSince >= 0 ? p.worldEndSince : (int?)null);
             match.RestoreKingShield(owner, p.kingShieldReadyTurn);
             List<FallenPieceRecord> fallen = new List<FallenPieceRecord>();
@@ -287,6 +292,8 @@ public static class MatchSnapshotIO
         piece.hasWing = ps.wing;
         piece.hasCounter = ps.counter;
         piece.invincibleUntil = ps.invincibleUntil;
+        piece.counterUntil = ps.counterUntil;
+        piece.stuckUntil = ps.stuckUntil;
         piece.cooldownUntilTick = ps.cooldownUntil;
         piece.minion = ps.Minion;
         piece.serial = ps.serial;

@@ -94,6 +94,8 @@ public partial class GameSystem
                 wing = p.hasWing,
                 counter = p.hasCounter,
                 invincibleUntil = p.invincibleUntil,
+                counterUntil = p.counterUntil,
+                stuckUntil = p.stuckUntil,
                 initial = p.IsInitial,
                 frozen = IsFrozenInTimeStop(p),
                 pendingPromote = timeStop != null && timeStop.HasPendingPromote(p),

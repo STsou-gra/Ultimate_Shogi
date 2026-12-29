@@ -4,7 +4,8 @@ using UnityEngine.UI;
 using DG.Tweening;
 using TMPro;
 
-// 王将の上に出す選ぶ帯（討伐任務の王将の直接操作。GameSystem.DirectKing.cs の錬成メニュー（Y）・魔法メニュー（X））。
+// 王将の上に出す選ぶ帯（どのモードでも。GameSystem.DirectKing.cs の錬成メニュー（Y）・魔法メニュー（X））。
+//  ・だれのメニューを出すかは、同じ部品の一覧（RaidLoadoutView.Side）と同じ。合戦将棋型の 2人で対戦は、先手・後手の帯が 1 本ずつ（RaidLoadoutView が複製する）
 //  ・選んでいる駒・魔法を真ん中に大きく、左右に 2 つずつ並べる（コストの安い順。左ほど安く、右ほど高い）。端より先は出さない
 //  ・LB で左、RB で右へ 1 つ動く（帯が滑る）。開いたときは、いちばん安いものが真ん中
 //  ・カード 1 枚：アイコン・名前・コスト。今使えるものは地が赤、使えないものは黒（左右の一覧 RaidLoadoutView と同じ色）。真ん中は黄色の枠
@@ -49,6 +50,9 @@ public class DirectMenuPickerView : MonoBehaviour
 
     const int Center = 2;
 
+    // 出している帯（出していなければ null。チュートリアルの吹き出しが、重ならないようによける）
+    public RectTransform OpenBand => panel != null && panel.gameObject.activeInHierarchy ? panel : null;
+
     private readonly List<int> order = new List<int>(); // コストの安い順の番号（錬成：ForgeRecipes の番号・魔法：編成の枠の番号）
     private readonly int[] shownItem = new int[5];       // カードに出している番号（-1 = 出さない）
     private readonly int[] shownUsable = new int[5];     // -1 = まだ書いていない・0 = 使えない・1 = 使える
@@ -60,12 +64,15 @@ public class DirectMenuPickerView : MonoBehaviour
     private float nextRefresh;
     private RectTransform canvasRect;
     private Tween slide;
+    private RaidLoadoutView loadout;
+    private PlayerType side; // このフレームに出しているメニューの持ち主
 
     void Start()
     {
         if (gameSystem == null) gameSystem = FindAnyObjectByType<GameSystem>();
         if (gameBoard == null) gameBoard = FindAnyObjectByType<GameBoard>();
-        Canvas c = panel.GetComponentInParent<Canvas>(true); // RaidHudCanvas はシーンでは非表示（討伐任務の始めに出る）
+        loadout = GetComponent<RaidLoadoutView>();
+        Canvas c = panel.GetComponentInParent<Canvas>(true); // RaidHudCanvas はシーンでは非表示（対局の始めに出る）
         canvasRect = c != null ? (RectTransform)c.rootCanvas.transform : null;
         panel.gameObject.SetActive(false);
     }
@@ -73,8 +80,9 @@ public class DirectMenuPickerView : MonoBehaviour
     void LateUpdate()
     {
         if (gameSystem == null || canvasRect == null) return;
-        GamePiece king = gameSystem.FocusDirectKing;
-        bool show = king != null && gameSystem.IsDirectPickerOpen;
+        side = loadout != null ? loadout.Side : gameSystem.HudSide;
+        GamePiece king = gameSystem.MenuKingOf(side);
+        bool show = king != null && gameSystem.IsPickerOpenFor(side);
         if (panel.gameObject.activeSelf != show)
         {
             panel.gameObject.SetActive(show);
@@ -92,11 +100,11 @@ public class DirectMenuPickerView : MonoBehaviour
             return;
         }
 
-        DirectMenu menu = gameSystem.FocusDirectMenu;
+        DirectMenu menu = gameSystem.DirectMenuOf(side);
         bool forge = menu == DirectMenu.Forge;
         if (forge) gameSystem.GetForgeMenuOrder(order);
-        else gameSystem.GetSkillMenuOrder(PlayerType.Player1, order);
-        int pick = forge ? gameSystem.FocusForgeMenuIndex : gameSystem.FocusSkillMenuIndex;
+        else gameSystem.GetSkillMenuOrder(side, order);
+        int pick = forge ? gameSystem.ForgeMenuIndexOf(side) : gameSystem.SkillMenuIndexOf(side);
         int pos = order.IndexOf(pick);
 
         bool menuChanged = menu != shownMenu;
@@ -127,7 +135,7 @@ public class DirectMenuPickerView : MonoBehaviour
     void Fill(bool forge, int pos)
     {
         IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
-        SkillDeck deck = gameSystem.GetSkillDeck(PlayerType.Player1);
+        SkillDeck deck = gameSystem.GetSkillDeck(side);
         for (int k = 0; k < cards.Length; k++)
         {
             int at = pos + k - Center;
@@ -142,7 +150,8 @@ public class DirectMenuPickerView : MonoBehaviour
                 ForgeRecipe r = recipes[order[at]];
                 RaidLoadoutView.SetPieceIcon(card.icon, card.glyph, r, gameBoard);
                 card.label.text = r.label;
-                card.cost.text = RaidLoadoutView.CostText(r.cost);
+                int hand = gameSystem.PlaceableHandOf(side, r);
+                card.cost.text = hand > 0 ? RaidLoadoutView.HandText(hand) : RaidLoadoutView.CostText(r.cost);
             }
             else
             {
@@ -158,12 +167,12 @@ public class DirectMenuPickerView : MonoBehaviour
     void RefreshUsable(bool forge)
     {
         IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
-        SkillDeck deck = gameSystem.GetSkillDeck(PlayerType.Player1);
+        SkillDeck deck = gameSystem.GetSkillDeck(side);
         for (int k = 0; k < cards.Length; k++)
         {
             int item = shownItem[k];
             if (item < 0) continue;
-            bool ok = forge ? gameSystem.IsForgeUsable(recipes[item]) : gameSystem.IsSkillUsable(deck.skills[item]);
+            bool ok = forge ? gameSystem.IsForgeUsable(side, recipes[item]) : gameSystem.IsSkillUsable(side, deck.skills[item]);
             int usable = ok ? 1 : 0;
             if (usable == shownUsable[k]) continue;
             shownUsable[k] = usable;
@@ -180,7 +189,7 @@ public class DirectMenuPickerView : MonoBehaviour
     // 見出し（何番目か）・左右のキー（端では薄くする）・下の操作の案内（キーが変わったときも書き直す）
     void WriteTexts(bool forge, int pos, bool force)
     {
-        SeatKeys k = gameSystem.KeysOf(PlayerType.Player1);
+        SeatKeys k = gameSystem.KeysOf(side);
         if (k == null) return;
         bool pad = k.ShowsPad;
         if (!force && k == shownKeys && pad == shownPad) return;
@@ -222,6 +231,7 @@ public class DirectMenuPickerView : MonoBehaviour
         float half = 0.5f * (gameBoard != null ? Mathf.Abs(gameBoard.transform.lossyScale.y) : 1f); // 1 マス = 盤の 1
         Vector3 at = king.transform.position;
         if (!ToCanvas(cam, at + Vector3.up * half, out Vector2 top) || !ToCanvas(cam, at - Vector3.up * half, out Vector2 bottom)) return;
+        if (top.y < bottom.y) (top, bottom) = (bottom, top); // 本将棋型の後手の手番：盤が回っているので、画面の上下が逆
 
         Rect area = canvasRect.rect;
         Vector2 size = panel.rect.size;

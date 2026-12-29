@@ -46,6 +46,7 @@ public static partial class BoardSimulator
     // 駒 p が連打の間隔のために、まだ行動できないか（MatchPolicy.IsCoolingDown）
     public static bool IsCoolingDown(BoardSnapshot s, SnapshotPiece p)
     {
+        if (p != null && p.stuckUntil > 0) return true; // 落とし穴にはまっている（どちらの戦闘型でも）
         return s.IsRealtime && p != null && p.cooldownUntil > s.clockTick;
     }
 
@@ -53,10 +54,12 @@ public static partial class BoardSimulator
     static int PieceCooldownTicks(BoardSnapshot s) => s.IsRealtime ? Ticks(s.Ruleset.PieceCooldownSec) : 0;
 
     // 行動した駒が次の行動をできるようになるまでの tick（MatchPolicy.CooldownTicksAfter）
-    static int CooldownTicksAfter(BoardSnapshot s, bool kingAttack)
+    static int CooldownTicksAfter(BoardSnapshot s, bool kingAttack, bool phalanx = false)
     {
         int cd = PieceCooldownTicks(s);
-        return s.IsRealtime && kingAttack ? System.Math.Max(cd, Ticks(s.Mode.KingAttackCooldownSec)) : cd;
+        if (!s.IsRealtime || !kingAttack) return cd;
+        cd = System.Math.Max(cd, Ticks(s.Mode.KingAttackCooldownSec));
+        return phalanx ? System.Math.Max(1, cd / PhalanxRules.IntervalDivisor) : cd;
     }
 
     // 連打の間隔を付けない行動か（MatchPolicy.WaivesKingCooldown：討伐任務の、対局開始の演出の間の王将の移動）
@@ -109,11 +112,11 @@ public static partial class BoardSimulator
 
     // 行動のあと（GameSystem.AfterRealtimeAction・Prototype の afterRealtimeAction）。piece は動いた駒（移動・必殺技・狙撃。なければ null）。
     // kingAttack は王将の攻撃だったか（IsKingAttack。間隔が長くなる）
-    static void AfterRealtimeAction(BoardSnapshot s, SnapshotPiece piece, MatchActionType type, PlayerType me, bool kingAttack)
+    static void AfterRealtimeAction(BoardSnapshot s, SnapshotPiece piece, MatchActionType type, PlayerType me, bool kingAttack, bool phalanx = false)
     {
         bool forge = type == MatchActionType.Forge;
         s.moveNumber++;
-        int cd = CooldownTicksAfter(s, kingAttack);
+        int cd = CooldownTicksAfter(s, kingAttack, phalanx);
         if (piece != null && WaivesKingCooldown(s, type, piece.type, kingAttack)) cd = 0;
         if (cd > 0 && piece != null && s.Contains(piece)) piece.cooldownUntil = s.clockTick + cd;
 

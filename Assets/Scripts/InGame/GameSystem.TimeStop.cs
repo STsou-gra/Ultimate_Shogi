@@ -569,7 +569,7 @@ public partial class GameSystem
                 // 討伐任務：防壁への攻撃（先に崩れていれば何もしない）
                 if (!IsOnBoard(e.Target)) return;
                 tl.MarkHit(Vector2Int.zero);
-                HitWall(e.Target, e.Reason);
+                RunAsAttack(e.BossHit, () => HitWall(e.Target, e.Reason));
                 tl.Wait(0.08f);
                 return;
 

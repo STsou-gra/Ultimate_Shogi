@@ -37,11 +37,6 @@ public partial class GameSystem
         match.UnlockTranscendentFromStart(PlayerType.Player1);
         StartCoroutine(CountShogiPlayTime());
 
-        // 錬成・魔法はほかのボスと同じメニュー（Y で錬成・X で魔法 → LB・RB で選んで A。GameSystem.DirectKing.cs）。王将はカーソルで動かす（本将棋型のまま）
-        sharedSeat = new InputSeat(null, SeatKeys.ShogiRaid);
-        sceneCursor.Bind(this, sharedSeat);
-        seat = sharedSeat;
-
         // 棋士戦のチュートリアルでは、説明は TutorialDirector が出す（重ならないように、対局中の助言は付けない）
         if (!IsReplaying && !IsTutorial && FindAnyObjectByType<KishiTutorialView>() == null) gameObject.AddComponent<KishiTutorialView>().Bind(this, def);
         Debug.Log($"討伐任務（棋士戦）：{def.Name}。プレイヤーは王将 1 枚と魔法だけ（錬成なし・取った駒は持ち駒にならない）。" +

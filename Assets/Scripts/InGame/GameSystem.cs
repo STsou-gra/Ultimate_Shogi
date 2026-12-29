@@ -15,7 +15,7 @@ public partial class GameSystem : MonoBehaviour
 
     // 操作する席（InputSeat.cs）。選択の状態（選んでいる駒・持ち駒・成りの確認・対象選択など）は席ごとに持つ。
     // 本将棋型は共通の席 1 つ、合戦将棋型は先手・後手の席 2 つ（GameSystem.Realtime.cs が切り替える）
-    private InputSeat sharedSeat = new InputSeat(null, SeatKeys.Shared); // 棋士戦は SeatKeys.ShogiRaid に替える（GameSystem.ShogiBoss.cs）
+    private InputSeat sharedSeat = new InputSeat(null, SeatKeys.ShogiRaid); // 棋士戦も通常対局も、錬成・魔法は討伐任務のメニュー（GameSystem.DirectKing.cs）
     private InputSeat seat;
     InputSeat Seat => seat ?? sharedSeat;
     private GameCursor gameCursor => Seat.Cursor != null ? Seat.Cursor : sceneCursor;
@@ -305,18 +305,21 @@ public partial class GameSystem : MonoBehaviour
         gameRules.Add(new EnemyZoneDropLockRule(match.Policy)); // 期間は戦闘型で違う（第10ターンまで／開始から60秒）
         gameRules.Add(new UchifuzumeRule(match.Policy)); // 他のルールを満たした手だけを調べるので最後に置く（合戦将棋型は詰みがないので禁止しない）
 
-        // デッキの初期化
+        // デッキの初期化（編成を決めずに Board シーンを直接開いたときは、おすすめ編成を使う）
         if (DeckTransferManager.Player1SelectedDeck != null && player1 != null)
         {
             player1.SetSkillDeck(DeckTransferManager.Player1SelectedDeck);
         }
+        else if (IsVersus && !IsReplaying && player1 != null) player1.SetSkillDeck(ExhibitionSetup.DefaultDeck() ?? GetSkillDeck(PlayerType.Player1));
         if (DeckTransferManager.Player2SelectedDeck != null && player2 != null)
         {
             player2.SetSkillDeck(DeckTransferManager.Player2SelectedDeck);
         }
+        else if (IsVersus && !IsReplaying && player2 != null) player2.SetSkillDeck(ExhibitionSetup.DefaultDeck() ?? GetSkillDeck(PlayerType.Player2));
         ApplyRequestedDecks();        // 棋譜の再生では、その編成を使う
         if (raidBoss != null && mode.ShogiBoss) SetupShogiBoss(raidBoss, raidFormation); // 棋士戦：本将棋の初期配置（先手は王将だけ）。GameSystem.ShogiBoss.cs
         else if (raidBoss != null) SetupRaid(raidBoss, raidFormation); // 討伐任務：ボスを置き、編成を自陣に並べる（後手の席は魔法を持たない）
+        else SetupVersusRecipes(); // 基本対戦：錬成できる駒は討伐任務の決まり。GameSystem.Boss.cs
         BeginKifuRecording(seed);     // 棋譜の記録（KifuSession.Current）
 
         // CPU と対戦（MatchSetup。オンライン対戦では使わない）
@@ -475,7 +478,7 @@ public partial class GameSystem : MonoBehaviour
             }
         }
 
-        // 棋士戦：錬成・魔法はほかのボスと同じメニュー（Y で錬成・X で魔法 → LB・RB で選んで A）。王将はこの下のふつうの操作で動かす
+        // 錬成・魔法は討伐任務のメニュー（Y で錬成・X で魔法 → LB・RB で選んで A。持ち駒も錬成メニューから置く）。駒はこの下のふつうの操作で動かす
         if (UsesShogiRaidMenus(Seat) && !isSelectingHand && !isDroppingHand && HandleShogiRaidMenuInput()) return;
 
         if (IsSelectingSkillTarget)
@@ -492,7 +495,7 @@ public partial class GameSystem : MonoBehaviour
 
         // 錬成のキー操作（Z・X …：レシピの順。ボタンでも錬成できる）
         HandleForgeKeys(keys);
-        if (Seat.Menu == DirectMenu.ForgePlace) return; // 棋士戦：置くマスの選択を始めた（続きは次のフレームから）
+        if (Seat.Menu == DirectMenu.ForgePlace) return; // 置くマスの選択を始めた（続きは次のフレームから）
 
         if (isSelectingHand)
         {
@@ -667,8 +670,8 @@ public partial class GameSystem : MonoBehaviour
                 ShowMovablePanels(selectedPiece); // 移動可能なマスを光らせる
                 if (PieceRules.IsSniper(piece.type) && Hud != null)
                 {
-                    // 狙撃手は動けない。「狙撃」ボタン（または G・もう一度 F）で狙撃の対象選択へ
-                    Hud.SetStatusText("【狙撃手】 狙撃: G / もう一度 F /「狙撃」ボタン (取消: Space)");
+                    // 狙撃手は動けない。G・もう一度 F で狙撃の対象選択へ
+                    Hud.SetStatusText("【狙撃手】 狙撃: G / もう一度 F (取消: Space)");
                 }
                 else if (GetSpecialMove(piece) != null && Hud != null)
                 {
@@ -843,9 +846,9 @@ public partial class GameSystem : MonoBehaviour
         Debug.Log($"{player} に追加行動権が与えられました。");
     }
 
-    void ExecuteLocalMove(GamePiece piece, int targetX, int targetY, bool promote)
+    void ExecuteLocalMove(GamePiece piece, int targetX, int targetY, bool promote, bool bash = false)
     {
-        if (ApplyMove(piece, targetX, targetY, promote)) return; // 対局が終わった
+        if (ApplyMove(piece, targetX, targetY, promote, bash)) return; // 対局が終わった
 
         selectedPiece = null;
         gameBoard.AllDeactivePanel();
@@ -857,9 +860,10 @@ public partial class GameSystem : MonoBehaviour
 
     // 駒の移動（相手の駒がいれば取り）。盤面のデータを変え、見た目の移動を始める。
     // カウンターに取りを無効にされたら、最後に反撃する（Prototype の play.js の move）。対局が終わったら true
-    bool ApplyMove(GamePiece piece, int targetX, int targetY, bool promote)
+    // bash はファランクス状態の王将の、3 マスの攻撃（MatchAction.bash）
+    bool ApplyMove(GamePiece piece, int targetX, int targetY, bool promote, bool bash = false)
     {
-        if (MovePieceCore(piece, targetX, targetY, promote))
+        if (MovePieceCore(piece, targetX, targetY, promote, bash))
         {
             ClearCounters();
             return true;
@@ -869,9 +873,23 @@ public partial class GameSystem : MonoBehaviour
         return ResolveKingLoss();
     }
 
-    bool MovePieceCore(GamePiece piece, int targetX, int targetY, bool promote)
+    bool MovePieceCore(GamePiece piece, int targetX, int targetY, bool promote, bool bash)
     {
         if (PieceRules.IsGiant(piece)) return MoveGiant(piece, targetX, targetY); // 巨人：前へまっすぐ（移動先は先頭の 1 列の中央）
+        if (IsBash(piece, targetX, targetY, bash))
+        {
+            // 合戦将棋型のファランクス：進む向きの 3 マスを攻撃してから、行き先が空いていれば進む（GameSystem.BattleMagic.cs）
+            float bashReach = MoveArrivalDelay(piece) * 0.55f;
+            if (BashAhead(piece, targetX, targetY, bashReach))
+            {
+                if (IsOnBoard(piece))
+                {
+                    if (magicFx != null) magicFx.Bounce(piece, targetX, targetY, bashReach);
+                    CountMove(piece);
+                }
+                return ResolveKingLoss();
+            }
+        }
         if (PieceRules.IsInvincible(piece)) PassThrough(piece, targetX, targetY); // 無敵の駒：通ったマスにも攻撃が当たる（GameSystem.Invincible.cs）
         if (BossAt(targetX, targetY))
         {
@@ -926,7 +944,7 @@ public partial class GameSystem : MonoBehaviour
             float reach = MoveArrivalDelay(piece) * 0.55f; // 盾の駒にはバリアの手前でぶつかる
             captureFxDelay = reach;
             // 無敵の駒に攻撃すると、攻撃した駒が倒れる：倒れる前に跳ね返りを始めておく（取られた駒の写しが続きを演じる。MagicFx.ContinueBounce）
-            bool reflected = PieceRules.IsInvincible(targetPiece);
+            bool reflected = PieceRules.RepelsAttack(targetPiece); // カウンターの反撃も同じ
             if (reflected && magicFx != null) magicFx.Bounce(piece, targetX, targetY, reach);
             bool captured = CapturePiece(targetPiece, piece.player, piece);
             captureFxDelay = 0f;
@@ -1404,6 +1422,7 @@ public partial class GameSystem : MonoBehaviour
 
         // 先手の番ならターン数を進める → エナジー +PointsPerTurn
         match.Turn.BeginTurn();
+        EndCountersOf(side); // 本将棋型：カウンターは、使った側の次の手番が来るまで（GameSystem.BattleMagic.cs）
         turnNotice = "";
         if (match.Turn.MoveNumber <= 1) PlayOpening();
         else if (basicMoveFx != null) basicMoveFx.TurnStarted(side);
@@ -1598,6 +1617,8 @@ public partial class GameSystem : MonoBehaviour
             if (piece.hasWing) sb.Append('w');    // 翼状態（魔法「翼」。〃。鳥は駒の種類でわかる）
             if (piece.hasCounter) sb.Append('c'); // カウンター状態（〃）
             if (PieceRules.IsInvincible(piece)) sb.Append('i').Append(InvincibleRemaining(piece)); // 無敵状態（残りのターン数も。残りが違えば別の局面）
+            if (PieceRules.IsCountering(piece)) sb.Append('r'); // 今の決まりのカウンター状態（次の自分の手番まで。〃）
+            if (piece.stuckUntil > 0) sb.Append('g').Append(piece.stuckUntil - match.Turn.TurnNumber); // 落とし穴にはまっている（〃。残りのターン数も）
             if (PieceRules.IsGiant(piece)) sb.Append('h').Append(piece.hp); // 巨人の HP（〃。巨人は占める 9 マス全部に入る）
         }
         foreach (Player p in new[] { player1, player2 })
@@ -1634,7 +1655,7 @@ public partial class GameSystem : MonoBehaviour
         return currentState == GameState.Player1Turn;
     }
 
-    Player PlayerOf(PlayerType type)
+    internal Player PlayerOf(PlayerType type)
     {
         return type == PlayerType.Player1 ? player1 : player2;
     }

@@ -28,8 +28,8 @@ public class TitleView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI message;  // 棋譜の再生の結果など
     [SerializeField] private RulesOverlayView rules;
 
-    // 前回選んだモード（この起動の間だけ覚える。Prototype の showTitle の prev）
-    public static string LastMode { get; set; } = "versus";
+    // 前回選んだモード（はじめはメインの討伐任務。この起動の間だけ覚える。Prototype の showTitle の prev）
+    public static string LastMode { get; set; } = "raid";
 
     readonly List<Vector2> cardHome = new List<Vector2>();
     readonly List<float> cardSlide = new List<float>();
@@ -40,7 +40,7 @@ public class TitleView : MonoBehaviour
     float chosenTime = -1f; // 決定した瞬間の演出
     bool leaving;
 
-    // 展示のクイックスタート（ExhibitionConfig.quickStart）：「▶ すぐに遊ぶ」のボタン。カーソルの位置は cards.Length（カードの次）
+    // クイックスタート（ExhibitionConfig.quickStart。討伐任務のはじめのボスへ）：「▶ すぐに遊ぶ」のボタン。カーソルの位置は cards.Length（カードの次）
     Button quickButton;
     TextMeshProUGUI quickSub;
     bool HasQuick => quickButton != null;
@@ -89,7 +89,7 @@ public class TitleView : MonoBehaviour
         if (!ExhibitionConfig.RaidOnly) BuildQuickStart();
         BuildCredits();
         CollectFooter();
-        // 展示：はじめは「▶ すぐに遊ぶ」にカーソル（Enter 1 回で対局が始まる）
+        // はじめは「▶ すぐに遊ぶ」にカーソル（Enter 1 回で対局が始まる）
         focus = HasQuick ? QuickIndex : Mathf.Max(0, System.Array.FindIndex(cards, c => c.ModeId == LastMode));
         if (group != null) group.alpha = 0f;
         Refresh();
@@ -238,14 +238,14 @@ public class TitleView : MonoBehaviour
     }
 
     // ------------------------------------------------------------
-    //  展示のクイックスタート（ExhibitionConfig）
+    //  クイックスタート（ExhibitionConfig）
     // ------------------------------------------------------------
 
-    // 題字の下（画面の左下の空き）に「▶ すぐに遊ぶ」を置く。設定・相手・おすすめ編成がなければ出さない
+    // 題字の下（画面の左下の空き）に「▶ すぐに遊ぶ」を置く。設定・ボスがなければ出さない
     void BuildQuickStart()
     {
         ExhibitionConfig config = ExhibitionConfig.Current;
-        if (!config.quickStart || config.DefaultOpponent == null || cards.Length == 0) return;
+        if (!config.quickStart || ExhibitionSetup.QuickBoss == null || cards.Length == 0) return;
         Canvas canvas = cards[0].Rect.GetComponentInParent<Canvas>();
         if (canvas == null) return;
         Transform root = canvas.rootCanvas.transform;
@@ -253,7 +253,7 @@ public class TitleView : MonoBehaviour
         quickButton = RuntimeUi.CreateButton("QuickStart", root, RuntimeUi.ArcadeYellow, "▶ すぐに遊ぶ", 54f, RuntimeUi.LoadDisplayFont(), out label);
         RuntimeUi.Place((RectTransform)quickButton.transform, Vector2.zero, new Vector2(150f, 205f), new Vector2(600f, 118f));
         label.rectTransform.offsetMin = new Vector2(8f, 34f);
-        quickSub = RuntimeUi.CreateText("Sub", quickButton.transform, QuickSubLine(config), 22f, Color.white, TextAlignmentOptions.Center, RuntimeUi.LoadFont());
+        quickSub = RuntimeUi.CreateText("Sub", quickButton.transform, QuickSubLine(), 22f, Color.white, TextAlignmentOptions.Center, RuntimeUi.LoadFont());
         RuntimeUi.Stretch(quickSub.rectTransform, new Vector2(8f, 6f), new Vector2(-8f, -80f));
         quickSub.enableAutoSizing = true;
         quickSub.fontSizeMin = 14f;
@@ -270,11 +270,10 @@ public class TitleView : MonoBehaviour
         trigger.triggers.Add(enter);
     }
 
-    static string QuickSubLine(ExhibitionConfig config)
+    static string QuickSubLine()
     {
-        LoadoutPreset preset = config.DefaultPreset;
-        CpuOpponentDef opponent = config.DefaultOpponent;
-        return $"おすすめ編成{(preset != null ? $"「{preset.Label}」" : "")}で {(opponent != null ? opponent.Label : "CPU")} とすぐ対局";
+        BossDef boss = ExhibitionSetup.QuickBoss.Def;
+        return $"討伐任務「{boss.NameWithLevel(boss.Level)}」に、おまかせ編成ですぐ挑戦";
     }
 
     // ------------------------------------------------------------
@@ -291,7 +290,7 @@ public class TitleView : MonoBehaviour
         {
             if (message != null) message.text = "";
             leaving = true;
-            ExhibitionSetup.StartQuickMatch();
+            ExhibitionSetup.StartQuickRaid();
             return;
         }
         string mode = cards[index].ModeId;

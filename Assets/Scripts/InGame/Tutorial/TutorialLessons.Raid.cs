@@ -5,13 +5,14 @@ using UnityEngine;
 // チュートリアルの内容：討伐任務の合戦将棋型（ボス選択の「チュートリアル」。相手は赤鬼王）。
 // 王将の直接操作（移動・攻撃・よける）→ エナジーと魔法 → 錬成と味方の駒 → 勝ち方 → メニュー。
 // ボスは、よける課題（BossActs）と仕上げの腕だめしのほかは動かない。
-// 討伐任務の両方の型（赤鬼王・棋士）で使う部品もここに置く（棋士戦の課題は TutorialLessons.Kishi.cs）
+// どのモードの課題でも使う部品（魔法・錬成のメニューの手順と吹き出し）もここに置く（棋士戦の課題は TutorialLessons.Kishi.cs、通常対局は Honshogi・Kassen）
 public partial class TutorialLessons
 {
     // 課題と自由練習の始めの編成。展示のおまかせの編成（ExhibitionConfig）と同じ魔法で覚えてもらう
     private static readonly string[] RaidMagic = { "Shield", "Sword", "Bomb", "Meteor", "TimeStop" };
     private static readonly string[] KishiMagic = { "Shield", "Sword", "Warp", "Cannon", "TimeStop" };
-    public static string[] RaidDeck(bool shogi) => shogi ? KishiMagic : RaidMagic;
+    public static string[] RaidDeck(bool shogi) => shogi ? KishiMagic : RaidMagic; // shogi：本将棋型（棋士戦・通常対局）
+    string[] LessonDeck => RaidDeck(!game.IsRealtime);
 
     // 錬成できる駒（右の一覧）。少なくして、一覧の下に課題パネルを置けるようにする
     private static readonly PieceType[] RaidForge = { PieceType.Sniper, PieceType.Gunpowder, PieceType.Bird, PieceType.Giant };
@@ -61,6 +62,50 @@ public partial class TutorialLessons
     // メニューから魔法 skillId を選ぶ手順
     string MagicHow(string skillId) => $"① {Key(SeatAction.MagicMenu)}：魔法メニュー\n② {MenuCycle}：{A($"「{NameOf(skillId)}」")}を選ぶ\n③ {Key(SeatAction.Ok)}：決定";
 
+    // 吹き出しの文：魔法 skillId を使うまでの、次の 1 操作。aim は対象を選んでいるとき、after は使ったあとの文
+    System.Func<string> MagicGuide(string skillId, System.Func<string> aim = null, string after = "") => () =>
+    {
+        if (director.Did(MatchActionType.Magic) > 0) return after;
+        if (game.IsSelectingSkillTarget) return aim != null ? aim() : "";
+        string name = A($"「{NameOf(skillId)}」");
+        switch (game.FocusDirectMenu)
+        {
+            case DirectMenu.None: return $"{Key(SeatAction.MagicMenu)} で魔法メニューを開こう";
+            case DirectMenu.Magic: return PickedMagic == skillId ? $"{Key(SeatAction.Ok)} で{name}に決定！" : $"{MenuCycle} で{name}を選ぼう";
+            default: return $"{Key(SeatAction.Cancel)} で錬成メニューを閉じよう";
+        }
+    };
+
+    // 魔法メニューで、真ん中に出ている魔法の Id
+    string PickedMagic
+    {
+        get
+        {
+            int slot = game.FocusSkillMenuIndex;
+            SkillDefinition s = slot >= 0 ? game.GetSkillDeck(Me).skills[slot] : null;
+            return s != null ? s.Id : "";
+        }
+    }
+
+    // 吹き出しの文：type の駒を錬成して置くまでの、次の 1 操作
+    System.Func<string> ForgeGuide(PieceType type) => () =>
+    {
+        string name = A($"「{PieceNames.Full(type)}」");
+        switch (game.FocusDirectMenu)
+        {
+            case DirectMenu.None: return $"{Key(SeatAction.ForgeMenu)} で錬成メニューを開こう";
+            case DirectMenu.ForgePlace: return $"{A("光っているマス")}を選んで {Key(SeatAction.Ok)} で置こう";
+            case DirectMenu.Forge:
+                int pick = game.FocusForgeMenuIndex;
+                bool picked = pick >= 0 && game.ForgeRecipes[pick] != null && game.ForgeRecipes[pick].pieceType == type;
+                return picked ? $"{Key(SeatAction.Ok)} で{name}に決定！" : $"{MenuCycle} で{name}を選ぼう";
+            default: return $"{Key(SeatAction.Cancel)} で魔法メニューを閉じよう";
+        }
+    };
+
+    // 腕だめしの吹き出しは、戦うじゃまにならないように、始めだけ出す
+    string AtFirst(string text) => director.StepSeconds < 5f ? text : "";
+
     // 魔法メニューを開く → 閉じる（取り消す）
     TutorialStep OpenMagicStep() => new TutorialStep
     {
@@ -72,6 +117,7 @@ public partial class TutorialLessons
     TutorialStep CloseMagicStep() => new TutorialStep
     {
         Text = () => $"{MenuCycle} で魔法を選べます。\n\n使うのをやめたいときは {Key(SeatAction.Cancel)}。\n{A("取り消して")}、メニューを閉じてみよう。",
+        Guide = () => $"{Key(SeatAction.Cancel)} で{A("取り消して")}みよう",
         Allow = game.IsRealtime ? Free : (System.Func<MatchAction, bool>)null, Repeats = true, WaitsTurn = false, DoneText = "取り消せた！\nエナジーは減りません",
         Done = () => game.FocusDirectMenu == DirectMenu.None, Hint = "まだ使わずに、閉じてみよう",
     };
@@ -82,20 +128,20 @@ public partial class TutorialLessons
         Text = () => game.FocusDirectMenu == DirectMenu.ForgePlace
             ? $"{A("光っているマス")}に置けます。\n{place}\n\n{MoveOrKing} で選んで {Key(SeatAction.Ok)}。\n<size=85%>{Key(SeatAction.Cancel)}：駒の選び直し</size>"
             : $"{A($"「{PieceNames.Full(type)}」")}（コスト {ForgeCost(type)}）を作って置こう。\n\n① {Key(SeatAction.ForgeMenu)}：錬成メニュー\n② {MenuCycle}：「{PieceNames.Full(type)}」を選ぶ\n③ {Key(SeatAction.Ok)}：決定 → 置くマスへ",
-        Forge = new[] { type }, Ui = ForgeRow(type), Cells = cells, Repeats = true,
+        Guide = ForgeGuide(type), Forge = new[] { type }, Ui = ForgeRow(type), Cells = cells, Repeats = true,
         Allow = a => (game.IsRealtime && a.type == MatchActionType.Move) || (a.type == MatchActionType.Drop && where(a)),
         Done = () => OnBoard(Me, type), DoneText = "置けた！", Hint = place,
     };
 
     string MoveOrKing => game.IsRealtime ? KingKeys : MoveKeys;
 
-    // 討伐任務で使える魔法の一覧（ほかのボスのおまかせの編成に入っている魔法も、ここで見せる）
+    // 使える魔法の一覧（ほかのボスのおまかせの編成に入っている魔法も、ここで見せる）
     TutorialPage RaidSkillPage(string title, string lead, params SkillRank[] ranks) => Page(title, () =>
-        lead + "\n\n<size=94%>" + string.Join("\n", ranks.SelectMany(r => SkillsOf(r, game.Policy.HasTurns, true)).Select(s =>
+        lead + "\n\n<size=94%>" + string.Join("\n", ranks.SelectMany(r => SkillsOf(r, game.Policy.HasTurns)).Select(s =>
             $"{A(s.skillName)}（{s.cost}）　<size=88%>{RaidSkillText(s)}</size>")) + "</size>");
 
-    // 討伐任務での魔法のひとこと説明（対局画面の説明欄と同じ文）
-    string RaidSkillText(SkillDefinition s) => RulesBook.RaidMagicText(s, game.IsShogiBoss) ?? Lead(s.description, 40);
+    // 魔法のひとこと説明（対局画面の説明欄と同じ文）
+    string RaidSkillText(SkillDefinition s) => RulesBook.RaidMagicText(s, !game.IsRealtime, game.IsVersus) ?? Lead(s.description, 40);
 
     // ------------------------------------------------------------
     //  1. 王将の動かし方
@@ -114,7 +160,8 @@ public partial class TutorialLessons
                 $"説明中は時間が止まるよ。")),
             new TutorialStep
             {
-                Text = () => $"{KingKeys} で王将を動かそう。\n{A("斜め")}にも動けます。\n\n{A("黄色の枠")}のマスまで行ってみよう。",
+                Text = () => $"{KingKeys} で\n王将を動かそう。{A("斜め")}にも動けます。\n\n{A("黄色の枠")}のマスまで行ってみよう。",
+                Guide = () => $"{KingKeys} で\n{A("黄色の枠")}まで動こう",
                 Cells = new[] { V(3, 6) }, Allow = Free, Repeats = true, Done = () => KingAt(3, 6), DoneText = "いい動き！",
             }));
 
@@ -128,6 +175,7 @@ public partial class TutorialLessons
             new TutorialStep
             {
                 Text = () => $"目の前の{A("小赤鬼")}を倒そう。\n\n{AttackKeys} を押しながら {A("上")}へ進む。",
+                Guide = () => $"{AttackKeys} を{A("押しながら")} {A("上")}で攻撃！",
                 Cells = new[] { V(4, 4) }, Allow = Free, Repeats = true, Done = () => !OnBoard(Foe, PieceType.Kooni),
                 DoneText = $"倒した！\nエナジー +{GameModes.BossRaid.MinionEnergy(PieceType.Kooni)}",
             },
@@ -135,6 +183,7 @@ public partial class TutorialLessons
             {
                 Begin = () => hp = BossHp,
                 Text = () => $"奥にいる大きな鬼が{A("赤鬼王")}。\n前まで進んで、同じ操作で {A("3 回")}攻撃しよう。\n\n与えたダメージ：{A($"{Mathf.Min(3, hp - BossHp)} / 3")}",
+                Guide = () => $"{AttackKeys} を{A("押しながら")}進んで攻撃！\nあと {A(Mathf.Max(0, 3 - (hp - BossHp)).ToString())} 回",
                 Allow = Free, Repeats = true, Done = () => BossHp <= hp - 3, DoneText = "ナイス攻撃！",
             }));
 
@@ -148,6 +197,7 @@ public partial class TutorialLessons
             {
                 BossActs = true,
                 Text = () => $"{P("赤いマス")}に「ぶっ叩き」が来る！\n{KingKeys} で、{A("横へ逃げよう")}。",
+                Guide = () => MyKing != null && MyKing.Y != 4 ? $"{A("よし！")}　攻撃が終わるまで待とう" : $"{P("赤いマス")}に攻撃が来る！\n{A("横へ")}逃げよう",
                 Allow = Free, Repeats = true,
                 Done = () => game.Boss != null && game.Boss.ai.phase != BossAiState.Telegraph && game.Raid.kingHits == 0,
                 Failed = () => game.Raid != null && game.Raid.kingHits > 0 ? "当たってしまった！　王将の HP が 1 減ります。\n赤いマスの外へ、もう一度！" : null,
@@ -180,7 +230,7 @@ public partial class TutorialLessons
             new TutorialStep
             {
                 Text = () => $"通常魔法{A("「盾」")}を使おう。\n\n{MagicHow("Shield")}",
-                Magic = new[] { "Shield" }, Ui = MagicRow("Shield"), Allow = Free, Repeats = true, Done = () => KingShielded, DoneText = "盾を張った！\n攻撃を 1 回防ぎます", Hint = "「盾」を使ってみよう",
+                Guide = MagicGuide("Shield"), Magic = new[] { "Shield" }, Ui = MagicRow("Shield"), Allow = Free, Repeats = true, Done = () => KingShielded, DoneText = "盾を張った！\n攻撃を 1 回防ぎます", Hint = "「盾」を使ってみよう",
             }));
 
         int hp = 0;
@@ -189,7 +239,7 @@ public partial class TutorialLessons
             {
                 Begin = () => hp = BossHp,
                 Text = () => $"通常魔法{A("「剣」")}で、赤鬼王に {A(RaidRules.MagicBossDamage("Sword").ToString())} ダメージ！\n<size=90%>{MagicHow("Sword")}\n④ {A("上")}を向いて {Key(SeatAction.Ok)}</size>",
-                Magic = new[] { "Sword" }, Ui = MagicRow("Sword"), Allow = Free, Repeats = true, Done = () => BossHp <= hp - RaidRules.MagicBossDamage("Sword"), DoneText = "大きなダメージ！", Hint = "「剣」を赤鬼王に当てよう",
+                Guide = MagicGuide("Sword", () => $"{A("上")}を向いて {Key(SeatAction.Ok)}！"), Magic = new[] { "Sword" }, Ui = MagicRow("Sword"), Allow = Free, Repeats = true, Done = () => BossHp <= hp - RaidRules.MagicBossDamage("Sword"), DoneText = "大きなダメージ！", Hint = "「剣」を赤鬼王に当てよう",
             }));
 
         c.Scenes.Add(Scene(() => TutorialBoard.Raid(1, 4).WithEnergy(25).WithDeck(RaidMagic), null,
@@ -197,7 +247,7 @@ public partial class TutorialLessons
             {
                 Begin = () => hp = BossHp,
                 Text = () => $"必殺魔法{A("「隕石」")}を落とそう。\n<size=90%>{MagicHow("Meteor")}\n④ {A("枠のマス")}を中心にして {Key(SeatAction.Ok)}</size>\n<size=80%>3×3 に落ちます。少したつと落ちてくる。</size>",
-                Magic = new[] { "Meteor" }, Ui = MagicRow("Meteor"), Cells = new[] { V(5, 3), V(5, 4), V(5, 5) }, Repeats = true,
+                Guide = MagicGuide("Meteor", () => $"カーソルを{A("黄色の枠")}へ動かして {Key(SeatAction.Ok)}！", "もうすぐ落ちてくる……"), Magic = new[] { "Meteor" }, Ui = MagicRow("Meteor"), Cells = new[] { V(5, 3), V(5, 4), V(5, 5) }, Repeats = true,
                 Allow = a => a.type == MatchActionType.Move || (a.type == MatchActionType.Magic && a.Target.x == 5 && a.Target.y >= 3 && a.Target.y <= 5),
                 Done = () => BossHp <= hp - RaidRules.MagicBossDamage("Meteor"), DoneText = "命中！　落ちたマスは炎上します", Hint = "赤鬼王に当たる、枠のマスを選ぼう",
             }));
@@ -206,11 +256,12 @@ public partial class TutorialLessons
             new TutorialStep
             {
                 Text = () => $"超常魔法{A("「停止世界」")}で、時間を止めよう。\n\n{MagicHow("TimeStop")}",
-                Magic = new[] { "TimeStop" }, Ui = MagicRow("TimeStop"), Allow = Free, Repeats = true, WaitsTurn = false, Done = () => game.IsTimeStopped, DoneText = "時間が止まった！", Hint = "「停止世界」を使ってみよう",
+                Guide = MagicGuide("TimeStop"), Magic = new[] { "TimeStop" }, Ui = MagicRow("TimeStop"), Allow = Free, Repeats = true, WaitsTurn = false, Done = () => game.IsTimeStopped, DoneText = "時間が止まった！", Hint = "「停止世界」を使ってみよう",
             },
             new TutorialStep
             {
                 Text = () => $"動けるのは{A("あなただけ")}。今のうちに近づいて攻撃！\n\nダメージは、時間が{A("動き出したとき")}に、まとめて入ります。\n<size=85%>{Key(SeatAction.Release)} で早めに解除（待っていても動き出す）</size>",
+                Guide = () => $"動けるのは{A("あなただけ")}！\n今のうちに近づいて攻撃！",
                 Magic = new[] { "Shield", "Sword" }, Allow = Free, Repeats = true, Done = () => !game.IsTimeStopped, DoneText = "時が動き出した！\n攻撃がまとめて当たります",
             }));
         c.Scenes.Add(Scene(null, Pages(
@@ -239,20 +290,21 @@ public partial class TutorialLessons
             {
                 Begin = () => hp = BossHp, RealAllies = true,
                 Text = () => $"置いた{A("狙撃手")}は、遠くからボスを撃ってくれます。\n\n少し待って、{A("味方の攻撃")}を見ていよう。",
+                Guide = () => $"{A("味方の攻撃")}を見ていよう",
                 Allow = a => a.type == MatchActionType.Move, Repeats = true, Done = () => BossHp < hp, DoneText = "味方が撃ってくれた！",
             }));
         c.Scenes.Add(Scene(null, Pages(Page("特別な錬成駒", () => ForgeLines()))));
         return c;
     }
 
-    // 錬成できる特別な駒の一覧（この対局の錬成のレシピから）
-    string ForgeLines() => string.Join("\n\n", game.ForgeRecipes.Where(r => r != null).Select(r => $"{A(r.label)}（{r.cost}）　{RaidForgeText(r)}"))
+    // 錬成できる特別な駒の一覧（この対局の錬成のレシピから。通常対局はふつうの将棋の駒・ボスの駒も錬成できるが、ここでは 4 種だけ）
+    string ForgeLines() => string.Join("\n\n", game.ForgeRecipes.Where(r => r != null && (!game.IsVersus || RaidForge.Contains(r.pieceType))).Select(r => $"{A(r.label)}（{r.cost}）　{RaidForgeText(r)}"))
         + "\n\n<size=85%>（　）はコスト。くわしい説明は、錬成メニューで駒を選ぶと出ます。</size>";
 
     // 討伐任務での錬成駒のひとこと説明
     string RaidForgeText(ForgeRecipe r)
     {
-        string text = RaidRulesBook.PieceText(r.pieceType, game.IsShogiBoss); // ルール説明（展示）と同じ文
+        string text = RaidRulesBook.PieceText(r.pieceType, !game.IsRealtime); // ルール説明（展示）と同じ文
         return text.Length > 0 ? text : Lead(r.description, 40);
     }
 
@@ -277,6 +329,7 @@ public partial class TutorialLessons
             {
                 BossActs = true, RealAllies = true, Magic = RaidMagic, Forge = RaidForge, Allow = a => a.type != MatchActionType.Snipe, Repeats = true,
                 Text = () => $"{A("赤鬼王を倒そう！")}\n残り HP：{A(BossHp.ToString())}\n\n<size=90%>{AttackKeys}＋方向：攻撃\n{Key(SeatAction.MagicMenu)}：魔法　／　{Key(SeatAction.ForgeMenu)}：錬成\n{P("赤いマス")}からは逃げる！</size>",
+                Guide = () => AtFirst($"{A("赤鬼王を倒そう！")}\n{P("赤いマス")}からは逃げる！"),
                 Done = () => game.TutorialDefeated == Foe, DoneText = "討伐成功！",
             }));
         return c;

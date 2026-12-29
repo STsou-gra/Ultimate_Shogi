@@ -102,13 +102,19 @@ public static partial class BoardSimulator
         public bool IsInvincible(SnapshotPiece p) => p.IsInvincible;
         public void ReflectTo(SnapshotPiece attacker, SnapshotPiece p) => Reflect(s, p, attacker);
         public bool IsUndead(SnapshotPiece p) => p.undead;
+        public bool UsesBattleMagicRules => s.Mode.UsesBattleMagicRules;
+        public bool HasTrap(int x, int y) => s.Cell(x, y) is SnapshotCell c && c.HasTrap;
+        public void SpringTrap(int x, int y) => s.Cell(x, y).trap = -1;
+        public bool IsStuck(SnapshotPiece p) => p.stuckUntil > 0;
+        public bool IsCountering(SnapshotPiece p) => p.IsCountering;
+        public void CounterTo(SnapshotPiece attacker, SnapshotPiece p) => CounterAttack(s, p, attacker);
         public int HpOf(SnapshotPiece p) => p.hp;
         public int SerialOf(SnapshotPiece p) => p.serial;
         public MinionData GetMinion(SnapshotPiece p) => p.Minion;
         public void SetMinion(SnapshotPiece p, MinionData d) => p.Minion = d;
 
         public void Explode(SnapshotPiece bomb) => BoardSimulator.Explode(s, bomb.x, bomb.y, null);
-        public void BreakShield(SnapshotPiece p) => p.shield = false;
+        public void BreakShield(SnapshotPiece p) => LoseShield(s, p);
         public void VanishUndead(SnapshotPiece p) => Vanish(s, p);
         public bool DamageGiant(SnapshotPiece p, string by) => HitGiant(s, p);
 

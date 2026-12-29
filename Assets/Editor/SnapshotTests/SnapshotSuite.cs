@@ -58,6 +58,8 @@ static partial class SnapshotSuite
         ("Giant", TestGiant),
         ("Cpu", TestCpu),
         ("Kassen", TestKassen),
+        ("Versus", TestVersus),
+        ("BattleMagic", TestBattleMagic),
         ("Boss", TestBoss),
         ("Daishogun", TestDaishogun),
         ("Kishi", TestKishi),
@@ -183,7 +185,7 @@ static partial class SnapshotSuite
 
     static Pos RandomPos(System.Random r)
     {
-        BoardSnapshot s = new BoardSnapshot { firstPlayer = 0, current = r.Next(2), turnNumber = 1 + r.Next(20), moveNumber = 1 };
+        BoardSnapshot s = new BoardSnapshot { mode = GameModes.VersusOld.Id, firstPlayer = 0, current = r.Next(2), turnNumber = 1 + r.Next(20), moveNumber = 1 };
         // マス
         for (int i = 0; i < 81; i++)
         {
@@ -378,7 +380,8 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     static BoardSnapshot Empty(int turn = 11, PlayerType current = PlayerType.Player1)
     {
-        return new BoardSnapshot { firstPlayer = 0, current = (int)current, turnNumber = turn, moveNumber = 1 };
+        // 以前の基本対戦の決まり（魔法を王将のほかの駒にもかけられる）で作る：Prototype の棋譜・ルールと比べるため。今の決まりは VersusTests.cs
+        return new BoardSnapshot { mode = GameModes.VersusOld.Id, firstPlayer = 0, current = (int)current, turnNumber = turn, moveNumber = 1 };
     }
 
     static SnapshotPiece Put(BoardSnapshot s, PieceType t, PlayerType o, int x, int y, bool prom = false)

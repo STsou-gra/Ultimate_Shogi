@@ -55,8 +55,9 @@ public partial class GameSystem
     // 取り：by が piece を取る。エナジーは取られた側が駒の価値の全額、取った側が半分（切り捨て。棋士戦のプレイヤーは全額）を得る。
     // 取った駒は by の持ち駒になる（王将・火薬は持ち駒にならない）。取れたら true（盾などで防がれたら false）。
     // attacker は取ろうとした駒（演出・ログ用。わからなければ null）。
+    // ranged は遠くからの攻撃（狙撃・弓矢・光線）か：今の決まりのカウンターは、無効化するだけで反撃しない。
     // 王将が全部取られたかの判定は呼び出し側で行う（ResolveKingLoss）
-    public bool CapturePiece(GamePiece piece, PlayerType by, GamePiece attacker = null)
+    public bool CapturePiece(GamePiece piece, PlayerType by, GamePiece attacker = null, bool ranged = false)
     {
         if (!IsOnBoard(piece)) return false;
 
@@ -72,6 +73,13 @@ public partial class GameSystem
         if (PieceRules.IsInvincible(piece) && piece.player != by)
         {
             Reflect(piece, attacker);
+            return false;
+        }
+
+        // 今の決まりのカウンター：期限までは、何度でも攻撃を無効化して反撃する（盾は減らない。時間停止中もその場で。GameSystem.BattleMagic.cs）
+        if (PieceRules.IsCountering(piece) && piece.player != by)
+        {
+            CounterAttack(piece, ranged ? null : attacker, by);
             return false;
         }
 
@@ -144,7 +152,7 @@ public partial class GameSystem
     {
         if (!IsOnBoard(piece) || piece.hasPhalanx) return false;
         piece.hasPhalanx = true;
-        Debug.Log($"({piece.X}, {piece.Y})：{piece.player} の{HandUIManager.GetJapaneseName(piece.type)}がファランクス状態になった！（手番の終わりに自動で前進して前方を突く）");
+        Debug.Log($"({piece.X}, {piece.Y})：{piece.player} の{HandUIManager.GetJapaneseName(piece.type)}がファランクス状態になった！");
         PhalanxGiven?.Invoke(piece);
         return true;
     }
@@ -164,7 +172,15 @@ public partial class GameSystem
     // カウンター状態にしたら true（もうカウンター状態なら false）
     public bool GiveCounter(GamePiece piece)
     {
-        if (!IsOnBoard(piece) || piece.hasCounter) return false;
+        if (!IsOnBoard(piece) || piece.hasCounter || PieceRules.IsCountering(piece)) return false;
+        if (Policy.UsesBattleMagicRules)
+        {
+            piece.counterUntil = Policy.StateUntil(CounterRules.Sec, CounterRules.Turns);
+            string time = IsRealtime ? $"{CounterRules.Sec:0} 秒間" : "次の自分の手番まで";
+            Debug.Log($"({piece.X}, {piece.Y})：{piece.player} の{HandUIManager.GetJapaneseName(piece.type)}がカウンター状態になった！（{time}、攻撃を無効化して反撃する）");
+            CounterGiven?.Invoke(piece);
+            return true;
+        }
         piece.hasCounter = true;
         Debug.Log($"({piece.X}, {piece.Y})：{piece.player} の{HandUIManager.GetJapaneseName(piece.type)}がカウンター状態になった！（相手の取りを 1 回無効にして反撃する）");
         CounterGiven?.Invoke(piece);
@@ -288,6 +304,7 @@ public partial class GameSystem
     void BreakShield(GamePiece piece, GamePiece attacker, PlayerType by)
     {
         piece.hasShield = false;
+        EndPhalanx(piece); // 今の決まりのファランクスは、盾が割れると終わる
         if (piece.type == PieceType.King && match != null) match.MarkKingShieldBroken(piece.player); // 棋士戦：しばらく張り直せない
         float delay = ActiveSpecial != null ? Mathf.Max(0f, ActiveSpecial.HitTime) : captureFxDelay;
         pendingActionFxTime = Mathf.Max(pendingActionFxTime, delay + ShieldBreakFxDuration);
@@ -335,7 +352,7 @@ public partial class GameSystem
         PieceDefeat defeat = new PieceDefeat(piece, DefeatKind.Vanish, null, reason);
         if (IsDefeatIntercepted(defeat)) return false;
 
-        GainMinionEnergy(defeat);
+        if (reason != BoardCells.ReasonTrap || !Policy.UsesBattleMagicRules) GainMinionEnergy(defeat); // 落とし穴に落ちた駒からは、エナジーを得られない
         RemoveDefeatedPiece(defeat);
         return true;
     }

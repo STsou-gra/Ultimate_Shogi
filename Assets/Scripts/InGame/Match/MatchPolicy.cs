@@ -51,10 +51,12 @@ public class MatchPolicy
     // 棋士戦（本将棋型のボス。後手の席は棋士の CPU、先手は王将 1 枚と魔法だけ）か
     public bool IsShogiBoss => Mode.ShogiBoss;
     public int KishiLevel => Mode.KishiLevel;                // 棋士戦の難易度（KishiLevels）
-    // 使える魔法を討伐任務の分に絞るか（討伐任務・棋士戦）
+    // 使える魔法を討伐任務の分に絞るか（以前の基本対戦 VersusOld のほか、すべて）
     public bool RestrictsMagic => Mode.RestrictsMagic;
-    // 自分の駒にかける魔法を、王将だけにかけられるか（討伐任務・棋士戦）
+    // 自分の駒にかける魔法を、王将だけにかけられるか（以前の基本対戦 VersusOld のほか、すべて）
     public bool MagicTargetsKingOnly => Mode.MagicTargetsKingOnly;
+    // 落とし穴・カウンター・ファランクスが今の決まりで効くか（BattleMagicRules.cs）
+    public bool UsesBattleMagicRules => Mode.UsesBattleMagicRules;
     // 手番の始めに owner が得るエナジー（本将棋型）
     public int TurnEnergy(PlayerType owner) => Mode.TurnEnergy(owner);
     // by が type の駒を取ったときに得るエナジー（棋士戦のプレイヤーは駒の価値の全額。ほかは半分。ボスの手下は種類ごとの値）
@@ -100,7 +102,7 @@ public class MatchPolicy
     // 人が動かせるのは王将だけで、王将以外の駒は席ごとの味方の CPU が動かすか（合戦将棋型。討伐任務も同じ）
     public bool PlayersControlKingOnly => IsRealtime && Ruleset.KingOnlyControl;
 
-    // 王将だけ操作のとき、錬成した駒をプレイヤーが自分で盤に置くか（討伐任務。持ち駒を打つ行動をプレイヤーも出せる）
+    // 王将だけ操作のとき、錬成した駒をプレイヤーが自分で盤に置くか（討伐任務・基本対戦。持ち駒を打つ行動をプレイヤーも出せる）
     public bool PlayerPlacesForgedPieces => PlayersControlKingOnly && Mode.PlayerPlacesForgedPieces;
 
     // 王将だけ操作のとき、人（王将）が自分で行う行動か：王将の移動・必殺技・狙撃と、魔法・錬成・停止世界の解除。
@@ -117,7 +119,7 @@ public class MatchPolicy
             case MatchActionType.Snipe:
                 return actorPiece == PieceType.King;
             case MatchActionType.Drop:
-                return playerPlaces; // 合戦将棋型の基本対戦は味方の CPU が打つ。討伐任務は錬成した駒をプレイヤーが置く
+                return playerPlaces; // 錬成した駒はプレイヤーが置く（以前の基本対戦 VersusOld は味方の CPU だけが打つ）
             default:
                 return true;  // 魔法・錬成・停止世界の解除
         }
@@ -225,6 +227,9 @@ public class MatchPolicy
         return match.Turn.TurnNumber + turns - 1;
     }
 
+    // しばらく続く状態（カウンター・落とし穴にはまった駒）の期限：合戦将棋型は sec 秒後、本将棋型は turns ターン後
+    public int StateUntil(float sec, int turns) => IsRealtime ? Now + SecToTicks(sec) : match.Turn.TurnNumber + turns;
+
     // 合戦将棋型：隕石を発動してから着弾して、範囲の駒・ボスに当たるまでの tick（MatchState.Meteors に予定を入れて待つ）。
     // 本将棋型（手番の交代が演出を待つ）・版 3 までの棋譜の再生は 0（発動した時点で当たる）
     public int MeteorImpactTicks => IsRealtime && !MeteorHitsImmediately ? System.Math.Max(0, SecToTicks(Dur.MeteorImpactSec)) : 0;
@@ -304,10 +309,12 @@ public class MatchPolicy
 
     // 行動した駒が次の行動をできるようになるまでの tick。kingAttack は王将の攻撃（ボス・相手の駒のいるマスへの移動）のあとか
     // （討伐任務は GameModeDef.KingAttackCooldownSec。ふつうの移動より短くはしない）
-    public int CooldownTicksAfter(bool kingAttack)
+    // phalanx：ファランクス状態の王将の攻撃か（間隔が半分になる。PhalanxRules）
+    public int CooldownTicksAfter(bool kingAttack, bool phalanx = false)
     {
         if (!IsRealtime || !kingAttack) return PieceCooldownTicks;
-        return System.Math.Max(PieceCooldownTicks, SecToTicks(Mode.KingAttackCooldownSec));
+        int cd = System.Math.Max(PieceCooldownTicks, SecToTicks(Mode.KingAttackCooldownSec));
+        return phalanx && UsesBattleMagicRules ? System.Math.Max(1, cd / PhalanxRules.IntervalDivisor) : cd;
     }
 
     // 連打の間隔を付けない行動か：討伐任務の、時間が動き出す前（tick 0）の王将の移動（攻撃は除く）。
@@ -318,9 +325,10 @@ public class MatchPolicy
             && action == MatchActionType.Move && piece == PieceType.King && !kingAttack;
     }
 
-    // 駒 p が連打の間隔のために、まだ行動できないか
+    // 駒 p が連打の間隔のために、まだ行動できないか。落とし穴にはまっている駒も同じ（どちらの戦闘型でも）
     public bool IsCoolingDown(GamePiece p)
     {
+        if (p != null && p.stuckUntil > 0) return true;
         return IsRealtime && p != null && Clock != null && p.cooldownUntilTick > Clock.Tick;
     }
 

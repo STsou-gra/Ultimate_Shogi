@@ -24,6 +24,7 @@ public static partial class MatchSnapshotChecks
             foreach (SkillDefinition s in CpuLoadout.Choose(db.allSkills, seed))
             {
                 True(s != spark, $"CPU の編成に魔力の火花が入った（seed {seed}）");
+                True(s == null || RaidRules.IsMagicUsable(s.Id), $"CPU の編成に、使えない魔法「{(s != null ? s.skillName : "")}」が入った（seed {seed}）");
             }
         }
 
@@ -45,6 +46,12 @@ public static partial class MatchSnapshotChecks
         int withDetails = 0;
         foreach (SkillDefinition s in db.Selectable)
         {
+            // 使えない魔法（どのモードでも編成に出ない）は、ルール説明にも出さない
+            if (!RaidRules.IsMagicUsable(s.Id))
+            {
+                True(!rules.Contains(RulesBook.MagicDescription(s)), $"使えない魔法「{s.skillName}」がルール説明に出ている");
+                continue;
+            }
             string desc = RulesBook.MagicDescription(s);
             True(desc.Length > 0, $"{s.skillName} の説明文が空");
             True(rules.Contains(desc), $"{s.skillName} の説明文がルール説明の一覧と違う");

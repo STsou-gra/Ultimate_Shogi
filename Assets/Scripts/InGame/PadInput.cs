@@ -44,8 +44,8 @@ public static class PadInput
     public static bool ShowPadLabels => AlwaysPadLabels || lastUsedPad;
     static bool lastUsedPad;
 
-    // 席 slot の案内をパッドのボタンの名前にするか（AlwaysPadLabels でなければ、その席のパッドがつながっているときだけ）
-    public static bool ShowPadLabelsFor(int slot) => AlwaysPadLabels || (lastUsedPad && Has(slot));
+    // 席 slot の案内をパッドのボタンの名前にするか。席ごとのパッドを使うとき（合戦将棋型の 2人で対戦）は、その席のパッドがつながっているときだけ。つながっていない席はキーボードで遊ぶ
+    public static bool ShowPadLabelsFor(int slot) => ShowPadLabels && (slot < 0 || Has(slot));
 
     // このフレームにパッドのボタンか方向を入れたか（PadInputUpdater が UI の選択を外すのに使う）
     public static bool UsedThisFrame { get; private set; }

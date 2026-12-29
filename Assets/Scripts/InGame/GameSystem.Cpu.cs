@@ -8,15 +8,16 @@ using UnityEngine;
 //    CPU は CpuPlayer が DispatchFromCpu で行動を実行する（判定は人と同じ CanDispatch）
 //  ・カメラは人の側に固定する（手番ごとに盤を回さない）
 //  ・オンライン対戦では使わない
-//  ・合戦将棋型（手番がない）：CPU の席に RealtimeCpuPacer（GameSystem.Realtime.cs）を付ける（SetSeatController）。
-//    前の行動を決めてから一定の間隔（Lv0 2.0 秒／Lv1 1.5 秒／Lv2 1.2 秒。BattleRuleset.CpuIntervalSec）たったら、CpuPlayer が
-//    その席を手番にした写しの局面で考え（IRealtimeCpuBrain）、考え終わった tick に行動を入れる（そのときの局面で判定し、できなければ捨てる）。
-//    人はキーボード全体で自分の席を操作する（SeatKeys.KassenSolo）。盤は回さない（先手の側から見る）
-//  ・合戦将棋型の基本対戦・討伐任務（MatchPolicy.PlayersControlKingOnly）：人が動かせるのは王将だけ。人の席には、王将以外の駒の
-//    移動・狙撃と持ち駒を打つのを受け持つ味方の CPU（RealtimeCpuPacer ＋ CpuPlayer）を付ける（AttachAllyCpus）。味方の CPU は必殺技を使わない。
-//    2人で対戦なら両方の席、CPU と対戦なら人の席だけ（CPU の席は今までどおり CPU が全部の駒を動かす）。討伐任務はプレイヤーの席だけ（後手の席はボス）。
-//    討伐任務（MatchPolicy.PlayerPlacesForgedPieces）は、錬成した駒をプレイヤーが自分で置く（持ち駒を打つ行動も人の入力から出せる。GameSystem.DirectKing.cs）。
-//    味方の CPU の動かし方：基本対戦は、席の全部の駒から 1 手ずつ（RealtimeCpuPacer）。討伐任務は、駒が 1 枚ずつ自分の間隔（約 4 秒。GameModeDef.AllyPieceIntervalSec）で
+//  ・合戦将棋型（手番がない）：CPU の席に VersusCpuController（GameSystem.Realtime.cs）を付ける（SetSeatController）。人の席と同じ分け方で動く：
+//    王将以外の駒と持ち駒は、人の味方の CPU と同じ間隔・同じ枚数（AllyPiecePacer）。王将・魔法・錬成は、前の行動を決めてから一定の間隔
+//    （Lv0 2.0 秒／Lv1 1.5 秒／Lv2 1.2 秒。BattleRuleset.CpuIntervalSec）たったら、CpuPlayer がその席を手番にした写しの局面で考え
+//    （IRealtimeCpuBrain）、考え終わった tick に行動を入れる（そのときの局面で判定し、できなければ捨てる）。
+//    人はキーボード全体で自分の席を操作する（SeatKeys.RaidSolo）。盤は回さない（先手の側から見る）
+//  ・合戦将棋型（MatchPolicy.PlayersControlKingOnly。討伐任務も通常対局も）：人が動かせるのは王将だけ。人の席には、王将以外の駒の
+//    移動・狙撃と持ち駒を打つのを受け持つ味方の CPU（AllyPiecePacer ＋ CpuPlayer）を付ける（AttachAllyCpus）。
+//    2人で対戦なら両方の席、CPU と対戦なら人の席だけ（CPU の席は上の VersusCpuController）。討伐任務はプレイヤーの席だけ（後手の席はボス）。
+//    錬成した駒は人が自分で置く（MatchPolicy.PlayerPlacesForgedPieces。持ち駒を打つ行動も人の入力から出せる。GameSystem.DirectKing.cs）。
+//    味方の CPU の動かし方：駒が 1 枚ずつ自分の間隔（約 4 秒。GameModeDef.AllyPieceIntervalSec）で
 //    動く（AllyPiecePacer。同時に動くのは 5 枚まで（AllyPieceActiveMax）で、時間は駒ごとにずらす。その駒の手だけを調べ、動かないほうがよければ待機する）。考える CpuPlayer はどちらも席に 1 つ
 //    魔法・錬成・停止世界の解除は王将（人）だけが行う。人の入力から王将以外の駒の行動は出せない（Dispatch・IsHumanAllowedAction）。
 //    停止世界は TimeStopSec 秒だけ（回数の上限なし）で、その間は王将だけが動ける（味方の CPU も止まる。IsBlockedInKingOnlyTimeStop）。
@@ -29,7 +30,7 @@ public partial class GameSystem
     public CpuPlayer Cpu { get; private set; }
 
     // 合戦将棋型の CPU の席の Controller（CPU と対戦の合戦将棋型でなければ null）
-    private RealtimeCpuPacer realtimeCpu;
+    private VersusCpuController realtimeCpu;
 
     public bool HasCpu => cpuSide.HasValue;
 
@@ -97,17 +98,46 @@ public partial class GameSystem
         Debug.Log($"CPU と対戦（{Policy.Ruleset.Name}）：あなたは{(MatchSetup.HumanSide == PlayerType.Player1 ? "先手" : "後手")}、CPU は {CpuLevels.Label(MatchSetup.CpuLevel)}");
     }
 
-    // 合戦将棋型：CPU の席に RealtimeCpuPacer を付ける（対局の始め・棋譜の再生が終わったとき）。人の席には味方の CPU も付ける
+    // 合戦将棋型：CPU の席に VersusCpuController を付ける（対局の始め・棋譜の再生が終わったとき）。人の席には味方の CPU も付ける
     void AttachRealtimeCpu()
     {
         AttachAllyCpus();
         if (!IsRealtime || !cpuSide.HasValue || Cpu == null) return;
-        if (realtimeCpu == null) realtimeCpu = new RealtimeCpuPacer(Cpu.Level, Cpu);
+        if (realtimeCpu == null) realtimeCpu = NewVersusCpu(Cpu.Level);
         else realtimeCpu.Reset();
         SetSeatController(cpuSide.Value, realtimeCpu);
-        Debug.Log($"[CPU] {Policy.Ruleset.Name}：{(cpuSide.Value == PlayerType.Player1 ? "先手" : "後手")}の席を CPU（{CpuLevels.Label(Cpu.Level)}）が " +
-                  $"{MatchPolicy.TicksToSec(Policy.CpuIntervalTicks(Cpu.Level)):0.0} 秒ごとに動かす");
+        Debug.Log($"[CPU] {Policy.Ruleset.Name}：{(cpuSide.Value == PlayerType.Player1 ? "先手" : "後手")}の席を CPU（{CpuLevels.Label(Cpu.Level)}）が動かす" +
+                  $"（王将・魔法・錬成は {MatchPolicy.TicksToSec(Policy.CpuIntervalTicks(Cpu.Level)):0.0} 秒ごと・ほかの駒は {AllyIntervalText(Cpu.Level)}）");
     }
+
+    // CPU の席の Controller を作る：王将の側は Cpu、ほかの駒は味方の CPU と同じ考え方の CpuPlayer（allyBrains の CPU の席の分）
+    VersusCpuController NewVersusCpu(int level)
+    {
+        PlayerType side = cpuSide.Value;
+        System.Predicate<MatchAction> filter = Cpu.ActionFilter; // チュートリアルの練習相手は、魔法・錬成を使わない
+        Cpu.ActionFilter = a => !IsPieceAction(a) && (filter == null || filter(a));
+        Cpu.IsKingSide = true;
+        CpuPlayer brain = AllyBrainOf(side, level);
+        return new VersusCpuController(new RealtimeCpuPacer(level, Cpu), new AllyPiecePacer(brain));
+    }
+
+    // 席 side の王将以外の駒を考える CpuPlayer（なければ作る）
+    CpuPlayer AllyBrainOf(PlayerType side, int level)
+    {
+        int i = (int)side;
+        if (allyBrains[i] == null)
+        {
+            CpuPlayer brain = gameObject.AddComponent<CpuPlayer>();
+            brain.IsAlly = true;
+            brain.ActionFilter = IsAllyAction;
+            allyBrains[i] = brain;
+            brain.Init(this, side, level);
+        }
+        return allyBrains[i];
+    }
+
+    // 盤上の王将以外の駒の行動か、持ち駒を打つ行動か（席の「ほかの駒」の分）
+    public bool IsPieceAction(MatchAction a) => MatchPolicy.IsAllyActionUnderKingOnly(a, ActorPieceType(a));
 
     // ------------------------------------------------------------
     //  味方の CPU（王将だけ操作）
@@ -116,7 +146,7 @@ public partial class GameSystem
     private readonly IAllyCpuPacer[] allyCpus = new IAllyCpuPacer[2]; // [先手, 後手]（人の席だけ。なければ null）
     private readonly CpuPlayer[] allyBrains = new CpuPlayer[2];
 
-    // 人が動かせるのは王将だけで、王将以外の駒は味方の CPU が動かす対局か（合戦将棋型の基本対戦）
+    // 人が動かせるのは王将だけで、王将以外の駒は味方の CPU が動かす対局か（合戦将棋型。討伐任務も通常対局も）
     public bool UsesAllyCpu => IsRealtime && Policy.PlayersControlKingOnly;
 
     // 席 owner の味方の CPU（なければ null。HUD の「考え中」の表示用）
@@ -133,17 +163,10 @@ public partial class GameSystem
             int i = (int)side;
             if (IsCpuSide(side) || !Policy.IsPlayerSeat(side))
             {
-                allyCpus[i] = null; // CPU の席は CPU が全部の駒を動かす。討伐任務の後手の席はボス
+                allyCpus[i] = null; // CPU の席は VersusCpuController が駒も動かす。討伐任務の後手の席はボス
                 continue;
             }
-            if (allyBrains[i] == null)
-            {
-                CpuPlayer brain = gameObject.AddComponent<CpuPlayer>();
-                brain.Init(this, side, level);
-                brain.IsAlly = true;
-                brain.ActionFilter = IsAllyAction;
-                allyBrains[i] = brain;
-            }
+            AllyBrainOf(side, level);
             if (allyCpus[i] != null) allyCpus[i].Reset();
             else if (Policy.AllyPieceIntervalTicks > 0) allyCpus[i] = new AllyPiecePacer(allyBrains[i]);
             else allyCpus[i] = new RealtimeCpuPacer(level, allyBrains[i]);
@@ -160,14 +183,15 @@ public partial class GameSystem
         return $"{count}{MatchPolicy.TicksToSec(perPiece):0.0} 秒ごと";
     }
 
-    // 味方の駒 key（CollectAllyPieces の駒）からボスまでの距離（8 方向に何マスか）。同時に動く駒を選ぶのに使う（近い駒が先）。
-    // 狙撃手は離れたまま攻撃でき、持ち駒はどこにでも打てるので 0
-    public int AllyDistanceToBoss(object key)
+    // 味方の駒 key（CollectAllyPieces の駒）から倒す相手（ボス。通常対局は相手の王将）までの距離（8 方向に何マスか）。
+    // 同時に動く駒を選ぶのに使う（近い駒が先）。狙撃手は離れたまま攻撃でき、持ち駒はどこにでも打てるので 0
+    public int AllyDistanceToTarget(object key)
     {
         GamePiece p = key as GamePiece;
-        BossState b = Boss;
-        if (p == null || b == null || PieceRules.IsSniper(p.type)) return 0;
-        return b.DistanceTo(p.X, p.Y);
+        if (p == null || PieceRules.IsSniper(p.type)) return 0;
+        if (Boss != null) return Boss.DistanceTo(p.X, p.Y);
+        GamePiece king = DirectKingOf(BoardZones.Opponent(p.player));
+        return king != null ? Mathf.Max(Mathf.Abs(king.X - p.X), Mathf.Abs(king.Y - p.Y)) : 0;
     }
 
     // 味方の CPU が動かす駒（席 owner の、王将以外の盤上の駒。盤のマスの順）を res に入れる。

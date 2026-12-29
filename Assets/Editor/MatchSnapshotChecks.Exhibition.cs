@@ -30,7 +30,9 @@ public static partial class MatchSnapshotChecks
             True(System.Array.TrueForAll(p.ToSlots(), s => s != null), $"おすすめ編成「{p.Label}」のデッキに空き枠がある");
         }
 
-        True(config.DefaultOpponent != null, "クイックスタートの相手（defaultOpponent）がない");
+        True(config.DefaultOpponent != null, "既定の CPU の対戦相手（defaultOpponent）がない");
+        True(!config.quickStart || ExhibitionSetup.QuickBoss != null, "「すぐに遊ぶ」のボス（raidBosses の 1 行目）がない");
+        True(ExhibitionSetup.DefaultDeck() != null, "既定のおすすめ編成が揃っていない");
         foreach (CpuOpponentDef o in config.opponents)
         {
             True(o != null, "CPU の対戦相手の一覧に参照の切れたものがある");
@@ -46,8 +48,8 @@ public static partial class MatchSnapshotChecks
 
         CheckExhibitionRaid(config, db);
 
-        // 討伐任務だけの展示：駒ごとの必殺技を使わないので、ルール説明にも出さない
-        Equal(!ExhibitionConfig.RaidOnly, ExhibitionConfig.PieceSpecials, "駒ごとの必殺技を使うかの設定");
+        // どのモードも、駒ごとの必殺技を使わないので、ルール説明にも出さない
+        Equal(false, ExhibitionConfig.PieceSpecials, "駒ごとの必殺技を使うかの設定");
         string rules = RulesText(new RulesSources { Magics = db.allSkills, Specials = SpecialMoveBook.LoadDefault() });
         Equal(ExhibitionConfig.PieceSpecials, rules.Contains("必殺技"), "ルール説明に必殺技のことが出るか");
     }

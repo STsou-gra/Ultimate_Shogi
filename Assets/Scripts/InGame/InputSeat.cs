@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 // 操作する席 1 つ分の入力の状態（カーソル・駒や持ち駒の選択・成りの確認・狙撃や魔法の対象選択）。
 //
-//  ・本将棋型：席は 1 つ（Shared）。手番のプレイヤーが、今までどおりのキー（SeatKeys.Shared）で操作する
+//  ・本将棋型：席は 1 つ（Shared）。手番のプレイヤーが操作する（キーは棋士戦と同じ SeatKeys.ShogiRaid）
 //  ・合戦将棋型：席は先手・後手の 2 つ。1 台のキーボードを左右に分け（SeatKeys.KassenSente / KassenGote）、
 //    それぞれのカーソルで同時に操作する。自分の駒・自分の持ち駒・自分の魔法のキーを使えば、その人の行動になる
 //
@@ -130,47 +130,56 @@ public class SeatKeys
         UsesGameController = true,
     };
 
-    // 討伐任務・棋士戦（本将棋型）：キーは Shared と同じ。錬成・魔法はほかのボスと同じメニュー（RaidMenus）で使う
-    //   （持ち駒のキー H・パッドの Y で錬成メニュー、必殺技のキー E・パッドの X で魔法メニュー。棋士戦の王将には持ち駒も必殺技もない）
+    // 棋士戦・本将棋型の通常対局：キーは Shared と同じ。錬成・魔法はほかのボスと同じメニュー（RaidMenus）で使う
+    //   （持ち駒のキー H・パッドの Y で錬成メニュー、必殺技のキー E・パッドの X で魔法メニュー。持ち駒も錬成メニューから置く。駒の必殺技はない）
     public static readonly SeatKeys ShogiRaid = new SeatKeys
     {
         Name = "プレイヤー",
         Up = Shared.Up, Down = Shared.Down, Left = Shared.Left, Right = Shared.Right,
         Ok = Shared.Ok, Cancel = Shared.Cancel,
         Hand = Shared.Hand, Special = Shared.Special, Snipe = Shared.Snipe, Release = Shared.Release, Orient = Shared.Orient, NoPromote = Shared.NoPromote,
-        Forge = Shared.Forge,
+        Forge = K(Key.Z, Key.X, Key.C, Key.V, Key.B, Key.N, Key.M, Key.Comma, Key.Period, Key.Slash, Key.Semicolon),
         Skills = Shared.Skills,
         UsesGameController = true,
         RaidMenus = true,
     };
 
-    // 合戦将棋型・先手（キーボードの左側）：WASD でカーソル、F 決定、Space 取消、H 持ち駒、E 必殺技、G 狙撃、Q 解除、R 向き、Z・X 錬成、1〜5 魔法
+    // 合戦将棋型の 2人で対戦は、討伐任務の操作（王将の直接操作とメニュー）を、キーボードの左右に 1 人分ずつ置く。
+    // 先手（左側）：WASD で王将、F・Space を押しながらで攻撃、H 錬成メニュー、E 魔法メニュー（メニューの中は F 決定・Space 戻る）、Q 解除、R 向き、Z・X・C・V 錬成、1〜5 魔法
     public static readonly SeatKeys KassenSente = new SeatKeys
     {
         Name = "先手",
         Up = K(Key.W), Down = K(Key.S), Left = K(Key.A), Right = K(Key.D),
         Ok = K(Key.F), Cancel = K(Key.Space),
         Hand = K(Key.H), Special = K(Key.E), Snipe = K(Key.G), Release = K(Key.Q), Orient = K(Key.R), NoPromote = K(),
-        Forge = K(Key.Z, Key.X),
+        Forge = K(Key.Z, Key.X, Key.C, Key.V),
+        Attack = K(Key.F, Key.Space),
         Skills = K(Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5),
         PadSlot = 0, // 1 つ目のパッド
+        DirectKing = true,
+        RaidMenus = true,
     };
 
-    // 合戦将棋型・後手（キーボードの右側）：矢印でカーソル、Enter 決定、Backspace（右 Shift）取消、K 持ち駒、O 必殺技、L 狙撃、U 解除、P 向き、N・M 錬成、6〜0 魔法
+    // 後手（右側）：矢印で王将、Enter・右 Shift を押しながらで攻撃、K 錬成メニュー、O 魔法メニュー（メニューの中は Enter 決定・右 Shift か Backspace で戻る）、U 解除、P 向き、N・M・,・. 錬成、6〜0 魔法
     public static readonly SeatKeys KassenGote = new SeatKeys
     {
         Name = "後手",
         Up = K(Key.UpArrow), Down = K(Key.DownArrow), Left = K(Key.LeftArrow), Right = K(Key.RightArrow),
-        Ok = K(Key.Enter, Key.NumpadEnter), Cancel = K(Key.Backspace, Key.RightShift),
+        Ok = K(Key.Enter, Key.NumpadEnter), Cancel = K(Key.RightShift, Key.Backspace),
         Hand = K(Key.K), Special = K(Key.O), Snipe = K(Key.L), Release = K(Key.U), Orient = K(Key.P), NoPromote = K(),
-        Forge = K(Key.N, Key.M),
+        Forge = K(Key.N, Key.M, Key.Comma, Key.Period),
+        Attack = K(Key.Enter, Key.RightShift, Key.NumpadEnter),
         Skills = K(Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0),
         PadSlot = 1, // 2 つ目のパッド
+        DirectKing = true,
+        RaidMenus = true,
     };
 
-    // 合戦将棋型の CPU と対戦：人の席は 1 つなので、キーボード全体を使う（name は「先手」「後手」）。
-    // カーソル WASD・矢印、決定 F・Enter、取消 Space・BackSpace、H 持ち駒、E 必殺技、G 狙撃、Q 解除、R 向き、Z・X・C・V 錬成、1〜5 魔法
-    public static SeatKeys KassenSolo(string name)
+    // 討伐任務・合戦将棋型の CPU と対戦：人の席は 1 つなので、キーボード全体を使う（name は「プレイヤー」「先手」「後手」）。
+    // 錬成できる駒が多いので、錬成のキーを Z・X・C・V・B・N・M・,・.・/・; まで使う（押すとその駒を置く場所の選択へ。12 種目からはメニューだけ）。
+    // 王将を直接動かす（DirectKing）：H で錬成メニュー、E で魔法メニュー、Q 解除、R 向き、1〜5 魔法。
+    // 攻撃は決定のキーと Space（メニューの外では取消を使わない。W・A・S・D を押しながら親指で押せる）
+    public static SeatKeys RaidSolo(string name)
     {
         return new SeatKeys
         {
@@ -178,23 +187,12 @@ public class SeatKeys
             Up = K(Key.W, Key.UpArrow), Down = K(Key.S, Key.DownArrow), Left = K(Key.A, Key.LeftArrow), Right = K(Key.D, Key.RightArrow),
             Ok = K(Key.F, Key.Enter, Key.NumpadEnter), Cancel = K(Key.Space, Key.Backspace),
             Hand = K(Key.H), Special = K(Key.E), Snipe = K(Key.G), Release = K(Key.Q), Orient = K(Key.R), NoPromote = K(),
-            Forge = K(Key.Z, Key.X, Key.C, Key.V),
+            Forge = K(Key.Z, Key.X, Key.C, Key.V, Key.B, Key.N, Key.M, Key.Comma, Key.Period, Key.Slash, Key.Semicolon),
+            Attack = K(Key.F, Key.Space, Key.Enter, Key.NumpadEnter),
             Skills = K(Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5),
+            DirectKing = true,
+            RaidMenus = true,
         };
-    }
-
-    // 討伐任務：プレイヤーは 1 人なので、キーボード全体を使う（KassenSolo と同じ）。錬成できる駒が多い（初期配置の駒の種類 ＋ 錬成駒）ので、
-    // 錬成のキーを Z・X・C・V・B・N・M・,・.・/・; まで使う（押すとその駒を置く場所の選択へ）。
-    // 王将を直接動かす（DirectKing）：H（持ち駒のキー）で錬成メニュー、E（必殺技のキー）で魔法メニュー。
-    // 攻撃は決定のキーと Space（メニューの外では取消を使わない。W・A・S・D を押しながら親指で押せる）
-    public static SeatKeys RaidSolo(string name)
-    {
-        SeatKeys k = KassenSolo(name);
-        k.Forge = K(Key.Z, Key.X, Key.C, Key.V, Key.B, Key.N, Key.M, Key.Comma, Key.Period, Key.Slash, Key.Semicolon);
-        k.Attack = K(Key.F, Key.Space, Key.Enter, Key.NumpadEnter);
-        k.DirectKing = true;
-        k.RaidMenus = true;
-        return k;
     }
 
     // keys のどれかがこのフレームに押されたか

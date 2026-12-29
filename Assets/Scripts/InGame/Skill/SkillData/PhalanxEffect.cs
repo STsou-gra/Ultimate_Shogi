@@ -1,9 +1,8 @@
 using UnityEngine;
 
-// 必殺魔法「ファランクス」（Prototype の src/defs/magic/phalanx.js）。
-// 盾状態の自分の駒（王将以外）を1つ選び、ファランクス状態にする（盾はそのまま）。
-// ファランクス状態の駒は、持ち主の手番の行動のあと・手番交代の前に自動で 1 マス前進し、前方 1×3 マスの相手の駒を取る
-// （自動行動は PhalanxAdvance。GameSystem が手番交代の前に呼ぶ）
+// 必殺魔法「ファランクス」。盾状態の自分の王将を、ファランクス状態にする（盾はそのまま。盾が割れると終わる）：
+// 合戦将棋型は攻撃が 3 マス・2 倍・間隔が半分、本将棋型は手番の終わりに敵へ 1 マス進んで攻撃する（PhalanxRules・GameSystem.BattleMagic.cs）。
+// 前の決まり（VersusOld・Prototype の棋譜の再生）では、王将以外の盾の駒にかけて、手番の終わりに前進して前方 1×3 を突く（PhalanxAdvance）
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Phalanx")]
 public class PhalanxEffect : SkillEffect
 {
@@ -18,7 +17,8 @@ public class PhalanxEffect : SkillEffect
   public override bool IsValidTarget(SkillContext context, Vector2Int pos)
   {
     GamePiece piece = context.PieceAt(pos);
-    return MagicKit.IsOwnPiece(context, piece) && piece.hasShield && !piece.hasPhalanx && piece.type != PieceType.King;
+    return MagicKit.IsOwnPiece(context, piece) && piece.hasShield && !piece.hasPhalanx
+      && (piece.type != PieceType.King || (context.GameSystem != null && context.GameSystem.MagicTargetsKingOnly));
   }
 
   public override void Execute(SkillContext context)

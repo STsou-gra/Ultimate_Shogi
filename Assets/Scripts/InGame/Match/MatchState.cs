@@ -217,6 +217,11 @@ public class MatchState
         Rng = new GameRng(seed);
         Policy = new MatchPolicy(ruleset, this, mode);
         if (Policy.IsRealtime) Clock = new MatchClock();
+        // 基本対戦：超常魔法は両方の席とも最初から解放済み（討伐任務は SetupRaid、棋士戦は UnlockTranscendentFromStart で、プレイヤーの席だけ）
+        if (Policy.TranscendentUnlockedFromStart && !Policy.IsRaid && !Policy.IsShogiBoss)
+        {
+            transcendentUnlocked[0] = transcendentUnlocked[1] = true;
+        }
     }
 
     // 討伐任務を始める（Prototype の setupRaid のうち、状態の分）：ボスを置き、王将の被弾を 0 にする。

@@ -30,7 +30,7 @@ public class SpecialContext
     public float Time { get; set; }
 
     // 次に倒される駒の演出用（SpecialMoveFx が GameSystem.PieceDefeated で読む）
-    public float HitTime { get; private set; }           // 倒される瞬間
+    public float HitTime { get; internal set; }          // 倒される瞬間
     public Vector2Int HitDirection { get; internal set; } // 飛ばされる向き（(0,0) ならその場で落ちて消える）
 
     public SpecialContext(GameSystem system, GameBoard board, GamePiece caster, SpecialMoveFx fx)
@@ -269,12 +269,13 @@ public class SpecialContext
 
     // 相手の駒 target を取る（CapturePiece）。dir は飛ばされる向き（演出用）。attacker は取ろうとした駒（省略すると Caster）。
     // 取れたら true（盾で防がれたら false）
-    public bool Capture(GamePiece target, Vector2Int dir, GamePiece attacker = null)
+    // ranged は遠くからの攻撃か（GameSystem.CapturePiece）
+    public bool Capture(GamePiece target, Vector2Int dir, GamePiece attacker = null, bool ranged = false)
     {
         if (!IsAlive(target)) return false;
         HitTime = Time;
         HitDirection = dir;
-        return GameSystem.CapturePiece(target, Owner, attacker != null ? attacker : Caster);
+        return GameSystem.CapturePiece(target, Owner, attacker != null ? attacker : Caster, ranged);
     }
 
     // 駒 q を消失させる（VanishPiece。エナジー・持ち駒化なし。盾では防げない）。dir は飛ばされる向き（演出用。(0,0) ならその場で消える）。
@@ -321,6 +322,13 @@ public class SpecialContext
             return;
         }
         if (IsShieldedByWall(q.X, q.Y)) return; // 防壁に守られた駒には効かない
+
+        if (PieceRules.IsCountering(q))
+        {
+            Capture(q, dir); // カウンター状態の駒は押し出されず、反撃する
+            if (Fx != null && IsAlive(q)) Fx.Bump(q, dir, Time);
+            return;
+        }
 
         if (!InBounds(tx, ty))
         {

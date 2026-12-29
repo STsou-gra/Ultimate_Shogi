@@ -141,13 +141,13 @@ public partial class GameSystem
     // 合戦将棋型の準備（Start から）：先手・後手の席とカーソル、案内文のキーの読み替え、HUD
     void SetupRealtime()
     {
-        // CPU と対戦：人の席はキーボード全体を使う（SeatKeys.KassenSolo）。CPU の席のキーは使わない
-        // 討伐任務：プレイヤーは先手の 1 人。キーボード全体を使う（SeatKeys.RaidSolo。錬成のキーが多い）。後手の席はボス（キーは使わない）
+        // 討伐任務・CPU と対戦：人は 1 人なので、キーボード全体を使う（SeatKeys.RaidSolo）。ボス・CPU の席のキーは使わない
+        // 2人で対戦：同じ操作を、キーボードの左右に 1 人分ずつ（SeatKeys.KassenSente・KassenGote）
         realtimeSeats = new[]
         {
             new InputSeat(PlayerType.Player1, IsRaid ? SeatKeys.RaidSolo("プレイヤー")
-                : HasCpu ? (IsCpuSide(PlayerType.Player1) ? SeatKeys.KassenSente : SeatKeys.KassenSolo("先手")) : SeatKeys.KassenSente),
-            new InputSeat(PlayerType.Player2, HasCpu ? (IsCpuSide(PlayerType.Player2) ? SeatKeys.KassenGote : SeatKeys.KassenSolo("後手")) : SeatKeys.KassenGote),
+                : HasCpu && !IsCpuSide(PlayerType.Player1) ? SeatKeys.RaidSolo("先手") : SeatKeys.KassenSente),
+            new InputSeat(PlayerType.Player2, HasCpu && !IsCpuSide(PlayerType.Player2) ? SeatKeys.RaidSolo("後手") : SeatKeys.KassenGote),
         };
         if (HasCpu) focusSide = BoardZones.Opponent(cpuSide.Value); // 操作中の席は人の席
         if (IsRaid) focusSide = PlayerType.Player1;
@@ -162,7 +162,8 @@ public partial class GameSystem
         TintCursor(goteCursor, new Color(1f, 0.55f, 0.6f, 1f));    // 後手：赤み
         sceneCursor.SetPosition(2, 4);
         goteCursor.SetPosition(6, 4);
-        if (IsRaid) goteCursor.gameObject.SetActive(false); // 討伐任務：後手の席（ボス）のカーソルは出さない
+        foreach (InputSeat s in realtimeSeats) SetDirectCursorVisible(s, false); // カーソルはマスを選ぶときだけ出す
+        if (IsRaid) goteCursor.gameObject.SetActive(false); // 討伐任務：後手の席（ボス）のカーソルは使わない
         seat = realtimeSeats[(int)focusSide];
 
         // 案内文（「決定: F / 取消: Space」など）を、操作中の席のキーに読み替えて出す
@@ -209,10 +210,8 @@ public partial class GameSystem
                     ? $"{(BossDefinition != null ? BossDefinition.Name : "ボス")}を倒せ！ 赤いマスから逃げろ！"
                     : "【ボス】")
                 : IsCpuSide(s.Owner.Value)
-                ? $"【CPU】 {CpuLevels.Label(MatchSetup.CpuLevel)}が {Policy.Ruleset.CpuIntervalSec[CpuLevels.Clamp(MatchSetup.CpuLevel)]:0.0} 秒ごとに動く"
-                : UsesAllyCpu
-                ? $"【{Policy.Ruleset.Name}】 あなたが動かすのは王将だけ。ほかの駒は味方の CPU が動かす（必殺技は使わない）。魔法・錬成は王将（あなた）だけが使える（{RealtimeKeyHint(s.Keys)}）"
-                : $"【{Policy.Ruleset.Name}】 手番なし。いつでも自分の駒を動かせる（{RealtimeKeyHint(s.Keys)}）";
+                ? "【CPU】"
+                : "相手の王将を倒せ！ ほかの駒は自動で戦う";
         }
         UseSeat(focusSide);
         RefreshFocusUI();
@@ -222,18 +221,7 @@ public partial class GameSystem
     // 席のキーの短い案内（HUD・開始時の案内文）
     public static string RealtimeKeyHint(SeatKeys k)
     {
-        if (k.DirectKing) return DirectKeyHint(k); // 討伐任務：王将の直接操作（GameSystem.DirectKing.cs）
-        if (k.ShowsPad)
-        {
-            return $"移動 {k.MoveLabel}・決定 {k.LabelOf(SeatAction.Ok)}・取消 {k.LabelOf(SeatAction.Cancel)}・" +
-                   $"持ち駒 {k.LabelOf(SeatAction.Hand)}・必殺技 {k.LabelOf(SeatAction.Special)}・狙撃 {k.LabelOf(SeatAction.Snipe)}・" +
-                   $"魔法 {k.SkillRangeLabel}・錬成 {k.ForgeRangeLabel}・" +
-                   $"向き {k.LabelOf(SeatAction.Orient)}・解除 {k.LabelOf(SeatAction.Release)}";
-        }
-        return $"移動 {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)}・決定 {SeatKeys.Label(k.Ok)}・取消 {SeatKeys.Label(k.Cancel)}・" +
-               $"持ち駒 {SeatKeys.Label(k.Hand)}・必殺技 {SeatKeys.Label(k.Special)}・狙撃 {SeatKeys.Label(k.Snipe)}・" +
-               $"魔法 {SeatKeys.Label(k.Skills, 0)}〜{SeatKeys.Label(k.Skills, k.Skills.Length - 1)}・錬成 {SeatKeys.Labels(new[] { k.Forge[0] }, new[] { k.Forge[k.Forge.Length - 1] })}・" +
-               $"向き {SeatKeys.Label(k.Orient)}・解除 {SeatKeys.Label(k.Release)}";
+        return DirectKeyHint(k); // 王将の直接操作（GameSystem.DirectKing.cs）
     }
 
     // 案内文の「決定: F」などを、今の席のキーに読み替え、「［先手］」を付ける。
@@ -584,9 +572,10 @@ public partial class GameSystem
                 return;
             }
             TimeStopState stopped = timeStop;
-            bool kingAttack = plan.Action.type == MatchActionType.Move && IsKingAttack(plan.Piece, plan.Action.to.x, plan.Action.to.y);
+            bool kingAttack = plan.Action.type == MatchActionType.Move && (plan.Action.bash || IsKingAttack(plan.Piece, plan.Action.to.x, plan.Action.to.y));
+            bool phalanx = kingAttack && CanBash(plan.Piece); // 攻撃の間隔が半分になる
             ExecutePlan(plan);
-            AfterRealtimeAction(plan, stopped, kingAttack);
+            AfterRealtimeAction(plan, stopped, kingAttack, phalanx);
             boardChangedThisStep = true;
 
             // ハッシュはこの行動の処理が終わった直後（次の行動・次の tick の前）に取る（Prototype の RealtimeMatch.play の entry.hash）
@@ -631,10 +620,11 @@ public partial class GameSystem
     // 行動のあと（Prototype の afterRealtimeAction）：手数 → 連打の間隔 → 停止世界の回数（錬成は数えない）→ 勝敗 → 超常魔法の解放の判定。
     // 手番はないので交代しない。ファランクス・アンデッドの自動行動・世界の終わりは時間で進む（RealtimeTick）。
     // kingAttack は王将の攻撃だったか（IsKingAttack。討伐任務は間隔が長くなる）
-    void AfterRealtimeAction(ActionPlan plan, TimeStopState stopped, bool kingAttack)
+    // phalanx はそれがファランクス状態の攻撃だったか
+    void AfterRealtimeAction(ActionPlan plan, TimeStopState stopped, bool kingAttack, bool phalanx)
     {
         match.Turn.AdvanceMove();
-        int cd = Policy.CooldownTicksAfter(kingAttack);
+        int cd = Policy.CooldownTicksAfter(kingAttack, phalanx);
         if (plan.Piece != null && Policy.WaivesKingCooldown(plan.Action.type, plan.Piece.type, kingAttack)) cd = 0; // 対局開始の演出の間の王将の移動
         if (cd > 0 && plan.Piece != null && IsOnBoard(plan.Piece)) plan.Piece.cooldownUntilTick = match.Clock.Tick + cd;
 
@@ -1234,14 +1224,14 @@ public interface IRealtimeCpuBrain
     void CancelThinking();
 }
 
-// 人の席の、王将以外の駒を動かす味方の CPU（GameSystem.Cpu.cs の AttachAllyCpus）。基本対戦は RealtimeCpuPacer・討伐任務は AllyPiecePacer
+// 王将以外の駒を動かす味方の CPU（GameSystem.Cpu.cs の AttachAllyCpus）。どのモードも AllyPiecePacer（以前の基本対戦 VersusOld だけ RealtimeCpuPacer）
 public interface IAllyCpuPacer : IRealtimeSeatController
 {
     // 考えている途中をやめて、間隔を数え直す（停止世界の間・付け直したとき）
     void Reset();
 }
 
-// 討伐任務の味方の CPU：王将以外の駒が、1 枚ずつ自分の間隔（MatchPolicy.AllyPieceIntervalTicks）で動く。
+// 味方の CPU：王将以外の駒が、1 枚ずつ自分の間隔（MatchPolicy.AllyPieceIntervalTicks）で動く。
 //  ・同時に動くのは MatchPolicy.AllyPieceActiveMax 枚まで。残りは休み、枠が空いたら入る。錬成した駒はすぐ枠に入る（選び方は AllyPieceSchedule）
 //  ・時間は駒ごとに持ち、始めの 1 回をずらす（AllyPieceSchedule）。考える CpuPlayer は席に 1 つだけで、時間の来た駒を 1 枚ずつ順に考える（処理が駒の数だけ重ならないように）
 //  ・その駒の手だけを調べ、動かないほうがよければ何もしない（待機。休んでいる駒がいれば枠を譲る）。考え終わった時刻から次の間隔を数える
@@ -1297,7 +1287,7 @@ public class AllyPiecePacer : IAllyCpuPacer
         }
 
         // 考えている間は枠を変えない（考えている駒が、錬成した駒と入れ替わらないように）
-        schedule.Sync(pieces, clock.Tick, interval, system.Policy.AllyPieceActiveMax, system.AllyDistanceToBoss);
+        schedule.Sync(pieces, clock.Tick, interval, system.Policy.AllyPieceActiveMax, system.AllyDistanceToTarget);
         object next = schedule.Next(pieces, clock.Tick);
         if (next == null) return null;
         current = next;
@@ -1336,6 +1326,53 @@ public class AllyPiecePacer : IAllyCpuPacer
     public void OnRejected(GameSystem system, MatchAction action, string reason)
     {
         if (system.Match != null && system.Match.Clock != null) Retry(system.Match.Clock.Tick);
+    }
+
+    public void OnAction(GameSystem system, MatchAction entry)
+    {
+    }
+}
+
+// CPU と対戦の CPU の席（合戦将棋型）：人の席と同じ分け方で動かす。
+//  ・王将以外の駒と持ち駒は、人の味方と同じ AllyPiecePacer（1 枚ずつ自分の間隔。同時に動く枚数の上限も同じ）
+//  ・王将・魔法・錬成・停止世界の解除（人なら自分で操作する分）は RealtimeCpuPacer（強さごとの間隔）
+//  停止世界の間は、人の味方と同じく駒は止まり、王将の側だけが動く
+public class VersusCpuController : IRealtimeSeatController
+{
+    public readonly RealtimeCpuPacer King;
+    private readonly IAllyCpuPacer pieces;
+
+    public VersusCpuController(RealtimeCpuPacer king, IAllyCpuPacer pieces)
+    {
+        King = king;
+        this.pieces = pieces;
+    }
+
+    public IEnumerable<MatchAction> RealtimeActions(GameSystem system, PlayerType seat)
+    {
+        List<MatchAction> res = new List<MatchAction>();
+        IEnumerable<MatchAction> king = King.RealtimeActions(system, seat);
+        if (king != null) res.AddRange(king);
+        if (system.TimeStop != null)
+        {
+            pieces.Reset();
+            return res;
+        }
+        IEnumerable<MatchAction> others = pieces.RealtimeActions(system, seat);
+        if (others != null) res.AddRange(others);
+        return res;
+    }
+
+    public void Reset()
+    {
+        King.Reset();
+        pieces.Reset();
+    }
+
+    public void OnRejected(GameSystem system, MatchAction action, string reason)
+    {
+        if (system.IsPieceAction(action)) pieces.OnRejected(system, action, reason);
+        else King.OnRejected(system, action, reason);
     }
 
     public void OnAction(GameSystem system, MatchAction entry)

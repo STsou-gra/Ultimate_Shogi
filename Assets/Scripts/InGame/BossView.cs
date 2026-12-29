@@ -119,6 +119,7 @@ public partial class BossView : MonoBehaviour
     private bool hudDead, hudTimeStopped, hudResting;
     private int hudSoldiers, hudSecLeft;
     private string hudPhase, hudAttack;
+    private bool stunnedByPit; // 今の気絶は、落とし穴にはまったためか
     private int hudKingMax, hudKingHits;
     private int hudListKey;
     private readonly StringBuilder hudBuilder = new StringBuilder();
@@ -593,6 +594,12 @@ public partial class BossView : MonoBehaviour
             case BossEventType.HitPiece:
                 // 盾が割れる演出は MagicFx（ShieldBroken）。無敵は受け付けなかった光だけ（文字は出さない）
                 if (e.Result == BossEvent.Invincible) HitSpark(e.At, MagicFx.InvincibleColor);
+                else if (e.Result == BossEvent.Countered) HitSpark(e.At, MagicFx.CounterColor);
+                break;
+            case BossEventType.Stunned:
+                stunnedByPit = e.Text == PitfallRules.StuckText;
+                hudPhase = null; // 状態の文を書き直す
+                nextHudRefresh = 0f;
                 break;
             case BossEventType.MinionSpawned when e.Piece is GamePiece moonPiece && PieceRules.IsMoonPiece(moonPiece.type):
                 break; // 守護プログラム：現れる前から予告が出ている（MoonFortressView）
@@ -985,7 +992,7 @@ public partial class BossView : MonoBehaviour
             else if (def != null && def.IsMoonBody && def.Attacks.Length == 0) stateText.text = $"<color=#FFD54A>{FortressRules.Objective(gameSystem.Raid, def)}</color>"; // 動力源は攻撃しない
             else if (ai.phase == BossAiState.Telegraph && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」まで {secLeft} 秒</color>";
             else if (ai.phase == BossAiState.Acting && atk != null) stateText.text = $"<color=#FF8A80>「{TextOf(b, atk.Name)}」中　残り {secLeft} 秒</color>";
-            else if (ai.phase == BossAiState.Stunned) stateText.text = $"<color=#69F0AE>気絶中！ 攻撃のチャンス</color>　あと {secLeft} 秒";
+            else if (ai.phase == BossAiState.Stunned) stateText.text = $"<color=#69F0AE>{(stunnedByPit ? "落とし穴で動けない！" : "気絶中！ 攻撃のチャンス")}</color>　あと {secLeft} 秒";
             else if (ai.phase == BossAiState.Resting) stateText.text = $"<color=#69F0AE>攻撃のチャンス！</color>　あと {secLeft} 秒";
             else stateText.text = $"次の予告まで {secLeft} 秒";
         }

@@ -73,7 +73,8 @@ internal class LoadoutCells
         r.button.onClick = new Button.ButtonClickedEvent(); // 元の行のクリックは引き継がない
 
         float icon = Mathf.Min(cell.y - 8f, cell.x * 0.21f);
-        float cost = Mathf.Min(34f, cell.x * 0.24f);
+        bool narrow = cell.x < 130f; // 3 列（錬成 15 種）：2 桁のコストが名前に重ならないように、数字を少し小さくする
+        float cost = narrow ? 30f : 34f;
         r.icon.rectTransform.anchoredPosition = new Vector2(4f, 0f);
         r.icon.rectTransform.sizeDelta = new Vector2(icon, icon);
         if (r.glyph != null)
@@ -84,7 +85,7 @@ internal class LoadoutCells
         r.cost.rectTransform.anchoredPosition = new Vector2(-5f, 0f);
         r.cost.rectTransform.sizeDelta = new Vector2(cost, cell.y);
         r.cost.enableAutoSizing = false;
-        r.cost.fontSize = 18f;
+        r.cost.fontSize = narrow ? 16f : 18f;
         r.cost.textWrappingMode = TextWrappingModes.NoWrap;
         r.label.rectTransform.offsetMin = new Vector2(icon + 9f, 1f);
         r.label.rectTransform.offsetMax = new Vector2(-cost - 7f, -1f);

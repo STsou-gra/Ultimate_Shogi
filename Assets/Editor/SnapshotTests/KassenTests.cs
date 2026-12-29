@@ -573,8 +573,8 @@ static partial class SnapshotSuite
     {
         Check(new MatchPolicy(K, null).PlayersControlKingOnly, "王将だけ操作: 合戦将棋型の基本対戦は王将だけ操作");
         Check(new MatchPolicy(K, null, GameModes.BossRaid).PlayersControlKingOnly, "王将だけ操作: 討伐任務も王将だけ操作（ほかの駒は味方の CPU）");
-        Check(new MatchPolicy(K, null, GameModes.BossRaid).PlayerPlacesForgedPieces && !new MatchPolicy(K, null).PlayerPlacesForgedPieces,
-            "王将だけ操作: 錬成した駒を人が置くのは討伐任務だけ");
+        Check(new MatchPolicy(K, null, GameModes.BossRaid).PlayerPlacesForgedPieces && new MatchPolicy(K, null).PlayerPlacesForgedPieces
+            && !new MatchPolicy(K, null, GameModes.VersusOld).PlayerPlacesForgedPieces, "王将だけ操作: 錬成した駒は人が置く（討伐任務も基本対戦も。以前の決まりの棋譜だけ違う）");
         Check(!new MatchPolicy(BattleRulesets.Honshogi, null).PlayersControlKingOnly, "王将だけ操作: 本将棋型は全部の駒を動かせる");
 
         MatchAction move = Mv(0, 4, 1, 4), special = MatchAction.Special(new Vector2Int(0, 4)), drop = MatchAction.Drop(PieceType.Pawn, new Vector2Int(4, 4));
@@ -831,7 +831,7 @@ static partial class SnapshotSuite
         {
             // 基本対戦 × 本将棋型 以外で足す項目（hash.js の extraParts）：設定・時間・連打の間隔・ボス・討伐任務・手下の動き
             string Q(string v) => string.IsNullOrEmpty(v) ? "null" : $"\"{v}\"";
-            sb.Append(",[\"").Append(s.mode).Append("\",\"").Append(s.ruleset).Append("\",").Append(s.HasBoss ? Q(s.boss.id) : "null")
+            sb.Append(",[\"").Append(s.mode == GameModes.VersusOld.Id ? GameModes.Versus.Id : s.mode).Append("\",\"").Append(s.ruleset).Append("\",").Append(s.HasBoss ? Q(s.boss.id) : "null")
               .Append("],[").Append(s.clockTick).Append(',').Append(s.clockTime).Append("],[");
             List<int[]> cds = s.pieces.Where(p => p.cooldownUntil > 0).Select(p => new[] { p.y, 8 - p.x, p.cooldownUntil })
                 .OrderBy(c => c[1]).ThenBy(c => c[0]).ToList();

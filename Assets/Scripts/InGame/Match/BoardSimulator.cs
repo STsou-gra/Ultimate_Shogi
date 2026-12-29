@@ -102,6 +102,7 @@ public static partial class BoardSimulator
                     {
                         if (!CanMoveTo(s, p, x, y)) continue;
                         if (IsPromoteChoiceAllowed(s, p, x, y, false)) res.Add(Move(from, x, y, false));
+                        if (HasSideBash(s, p, x, y)) res.Add(MatchAction.Move(new UnityEngine.Vector2Int(p.x, p.y), new UnityEngine.Vector2Int(x, y), false, true));
                         if (IsPromoteChoiceAllowed(s, p, x, y, true)) res.Add(Move(from, x, y, true));
                     }
                 }
@@ -204,7 +205,8 @@ public static partial class BoardSimulator
                 if (p == null) reason = "動かす自分の駒がありません";
                 else if (p.undead) reason = "アンデッドは操作できません";
                 else if (p.frozen) reason = "この駒はもう動かせない";
-                else if (IsCoolingDown(s, p)) reason = "動いたばかりの駒です";
+                else if (IsCoolingDown(s, p)) reason = "まだ動けない駒です";
+                else if (a.bash && !CanBash(s, p)) reason = "ファランクス状態の王将ではありません";
                 else if (!a.to.IsOnBoard || !CanMoveTo(s, p, a.to.x, a.to.y)) reason = "そこには移動できません";
                 else if (!IsPromoteChoiceAllowed(s, p, a.to.x, a.to.y, a.promote)) reason = a.promote ? "成れません" : "成らないと行き所がなくなります";
                 break;
@@ -291,7 +293,7 @@ public static partial class BoardSimulator
     // 巨人 p の移動先（GameSystem.GiantMoves と同じ。GiantRules.Moves。時間停止中は動けない）
     public static List<MatchSquare> GiantMoves(BoardSnapshot s, SnapshotPiece p)
     {
-        if (s.timeStopped) return new List<MatchSquare>();
+        if (s.timeStopped || p.stuckUntil > 0) return new List<MatchSquare>(); // 落とし穴にはまっている間も動けない
         return GiantRules.Moves(p.type, p.Owner, p.x, p.y,
             (x, y) =>
             {
@@ -360,7 +362,7 @@ public static partial class BoardSimulator
         if (q.owner == mover.owner) return mover.HasWing && PieceRules.IsExplosive(q.type);
         if (q.IsWallPiece) return true; // 防壁も一撃で崩す
         if (s.IsShieldedByWall(x, y)) return false;
-        return !q.shield && !q.counter && !q.IsInvincible && !(q.IsGiant && q.hp != 1);
+        return !q.shield && !q.counter && !q.RepelsAttack && !(q.IsGiant && q.hp != 1);
     }
 
     // owner が持ち駒 type を (x, y) に打てるか（GameSystem の gameRules と CanDropPieceTo と同じ）
@@ -547,7 +549,7 @@ public static partial class BoardSimulator
         else switch (a.type)
         {
             case MatchActionType.Move:
-                ApplyMove(s, s.At(a.from.x, a.from.y), a.to.x, a.to.y, a.promote);
+                ApplyMove(s, s.At(a.from.x, a.from.y), a.to.x, a.to.y, a.promote, a.bash);
                 ResolveCounters(s);
                 AfterAction(s, true);
                 break;
@@ -597,13 +599,14 @@ public static partial class BoardSimulator
     static void ApplyRealtime(BoardSnapshot s, MatchAction a, PlayerType me)
     {
         SnapshotPiece piece = null;
-        bool kingAttack = false;
+        bool kingAttack = false, phalanx = false;
         switch (a.type)
         {
             case MatchActionType.Move:
                 piece = s.At(a.from.x, a.from.y);
-                kingAttack = IsKingAttack(s, piece, a.to.x, a.to.y);
-                ApplyMove(s, piece, a.to.x, a.to.y, a.promote);
+                kingAttack = a.bash || IsKingAttack(s, piece, a.to.x, a.to.y);
+                phalanx = kingAttack && CanBash(s, piece);
+                ApplyMove(s, piece, a.to.x, a.to.y, a.promote, a.bash);
                 ResolveCounters(s);
                 break;
             case MatchActionType.Drop:
@@ -634,15 +637,20 @@ public static partial class BoardSimulator
                 ClearTimeStop(s);
                 break;
         }
-        AfterRealtimeAction(s, piece, a.type, me, kingAttack);
+        AfterRealtimeAction(s, piece, a.type, me, kingAttack, phalanx);
     }
 
     // 移動（GameSystem.ApplyMove と同じ）
-    static void ApplyMove(BoardSnapshot s, SnapshotPiece p, int x, int y, bool promote)
+    static void ApplyMove(BoardSnapshot s, SnapshotPiece p, int x, int y, bool promote, bool bash = false)
     {
         if (p.IsGiant)
         {
             ApplyGiantMove(s, p, x, y);
+            return;
+        }
+        if (IsBash(s, p, x, y, bash) && BashAhead(s, p, x, y)) // 合戦将棋型のファランクス：進む向きの 3 マスを攻撃してから、空いていれば進む
+        {
+            if (s.Contains(p)) p.moveCount++;
             return;
         }
         if (p.IsInvincible) PassThrough(s, p, x, y); // 無敵の駒：通ったマスにも攻撃が当たる
@@ -765,6 +773,7 @@ public static partial class BoardSimulator
         {
             if (p.invincibleUntil > 0 && p.invincibleUntil <= now) p.invincibleUntil = 0;
         }
+        ExpireBattleStates(s, now);
     }
 
     // 巨人・ボスの駒の移動（GameSystem.MoveGiant と同じ。Prototype の play.js の moveGiant）：to は動く向きの先頭のマス。
@@ -851,7 +860,7 @@ public static partial class BoardSimulator
     // （落とし穴は全部閉じる。炎上はそのまま）。残れたら true
     static bool EnterGiantCells(BoardSnapshot s, SnapshotPiece p, List<MatchSquare> cells)
     {
-        bool hit = false;
+        bool hit = false, trap = false;
         foreach (MatchSquare c in cells)
         {
             SnapshotCell cell = s.Cell(c.x, c.y);
@@ -859,11 +868,13 @@ public static partial class BoardSimulator
             if (cell.HasTrap)
             {
                 cell.trap = -1;
+                trap = true;
                 hit = true;
             }
             else if (cell.IsBurning) hit = true;
         }
-        if (hit) Vanish(s, p);
+        if (hit) Vanish(s, p, trap);
+        if (trap && s.Contains(p)) HoldInPitfall(s, p);
         return s.Contains(p);
     }
 
@@ -929,11 +940,12 @@ public static partial class BoardSimulator
         SnapshotPiece target = s.At(at.x, at.y);
         if (target == null) return;
         if (PieceRules.IsExplosive(target.type)) Explode(s, at.x, at.y, null);
-        else if (target.type != PieceType.King && target.Owner != owner) Capture(s, target, owner, sniper);
+        else if (target.type != PieceType.King && target.Owner != owner) Capture(s, target, owner, sniper, true);
     }
 
     // 取り（GameSystem.CapturePiece と同じ）。取れたら true（盾・カウンターで防がれたら false）。attacker は取ろうとした駒（なければ null）
-    static bool Capture(BoardSnapshot s, SnapshotPiece target, PlayerType by, SnapshotPiece attacker)
+    // ranged は遠くからの攻撃か（今の決まりのカウンターは反撃しない）
+    static bool Capture(BoardSnapshot s, SnapshotPiece target, PlayerType by, SnapshotPiece attacker, bool ranged = false)
     {
         // 討伐任務：防壁は取れない（HP が減る）。防壁に守られた駒は取れない（Prototype の effects.js の tryCapture）
         if (target.IsWallPiece)
@@ -946,6 +958,12 @@ public static partial class BoardSimulator
         if (target.IsInvincible && target.Owner != by)
         {
             Reflect(s, target, attacker);
+            return false;
+        }
+        // 今の決まりのカウンター：期限までは、何度でも無効化して反撃する
+        if (target.IsCountering && target.Owner != by)
+        {
+            CounterAttack(s, target, ranged ? null : attacker);
             return false;
         }
         // 巨人：1 回の攻撃で HP -1。HP が残れば取れない（攻撃した駒は跳ね返る）。0 になったら取り（盾・カウンターは付かない）
@@ -968,7 +986,7 @@ public static partial class BoardSimulator
         // 盾：相手の取りを 1 回だけ防いで割れる
         if (guarded)
         {
-            target.shield = false;
+            LoseShield(s, target);
             if (target.type == PieceType.King) s.Player(target.Owner).kingShieldReadyTurn = s.Mode.KingShieldReadyTurn(s.turnNumber); // 棋士戦：しばらく張り直せない
             return false;
         }
@@ -1016,7 +1034,7 @@ public static partial class BoardSimulator
     {
         if (!s.Contains(w) || !w.IsWallPiece) return false;
         if (w.hp <= 0) w.hp = WallRules.MaxHp;
-        w.hp = System.Math.Max(0, w.hp - WallRules.DamagePerHit);
+        w.hp = System.Math.Max(0, w.hp - WallRules.DamagePerHit * WallDamageRate(s));
         if (w.hp > 0) return false;
         Kill(s, w);
         AddEnergy(s, PlayerType.Player1, s.MinionEnergy(w.type));
@@ -1025,7 +1043,8 @@ public static partial class BoardSimulator
 
     // 消失（爆発・隕石・炎上など）：盤から取り除く。巨人は 1 回の攻撃（HP -1。0 になったら消える）。消えたら true。
     // 討伐任務：防壁は HP が減り（消えたかは返さない）、防壁に守られた駒は消えない
-    static bool Vanish(BoardSnapshot s, SnapshotPiece p)
+    // trap：落とし穴に落ちた（今の決まりでは、エナジーを得られない）
+    static bool Vanish(BoardSnapshot s, SnapshotPiece p, bool trap = false)
     {
         if (!s.Contains(p)) return false;
         if (p.IsWallPiece)
@@ -1036,7 +1055,7 @@ public static partial class BoardSimulator
         if (s.IsUntouchable(p) || p.IsInvincible) return false; // 無敵の駒は消失しない
         if (p.IsGiant && !HitGiant(s, p)) return false;
         if (!Kill(s, p)) return false;
-        AddEnergy(s, PlayerType.Player1, s.MinionEnergy(p.type)); // 討伐任務：手下は消失で倒してもエナジーになる（手下でなければ 0）
+        if (!trap || !s.Mode.UsesBattleMagicRules) AddEnergy(s, PlayerType.Player1, s.MinionEnergy(p.type)); // 討伐任務：手下は消失で倒してもエナジーになる（手下でなければ 0）
         return true;
     }
 
@@ -1060,6 +1079,7 @@ public static partial class BoardSimulator
     // 巨人 g が今の攻撃で減る HP（GameSystem.GiantDamageOf と同じ）：ふつうは 1。討伐任務の敵の駒が魔法の効果の途中で当たったら、魔法の攻撃力の半分
     static int GiantDamageOf(BoardSnapshot s, SnapshotPiece g)
     {
+        if (s.bossEffectActive && RaidRules.IsKingArt(s.bossEffectHit)) return RaidRules.GiantDamage(s.bossEffectHit); // シールドバッシュ・カウンターの反撃
         bool byEffect = s.IsRaid && s.bossEffectActive && g.Owner == PlayerType.Player2 && !s.oldGiantDamage;
         return byEffect ? RaidRules.GiantDamage(s.bossEffectHit) : 1;
     }
@@ -1118,9 +1138,10 @@ public static partial class BoardSimulator
             BossEngine<SnapshotPiece>.BurnKing(BossHost(s), p, fromFire); // 討伐任務の王将は消失せず、HP が 1 減るだけ
             return true;
         }
-        if (cell.HasTrap) cell.trap = -1; // 落とし穴：敵味方に関係なく落ちて、穴は消える
+        bool trap = cell.HasTrap;
+        if (trap) cell.trap = -1; // 落とし穴：敵味方に関係なく落ちて、穴は消える
         else if (!cell.IsBurning && !cell.IsBroken) return true;
-        Vanish(s, p);
+        Vanish(s, p, trap);
         return s.Contains(p);
     }
 
@@ -1211,6 +1232,7 @@ public static partial class BoardSimulator
         s.moveNumber++;
         // 手番の始まり（TurnState.BeginTurn・OnTurnStarted）：先手の番ならターン数を進め、エナジー +1
         if (s.Current == s.FirstPlayer) s.turnNumber++;
+        EndCountersOf(s, s.Current);
         AddEnergy(s, s.Current, s.Mode.TurnEnergy(s.Current)); // 棋士戦のプレイヤーは多め（GameModeDef.PlayerTurnEnergy）
         if (!s.skillsKnown)
         {

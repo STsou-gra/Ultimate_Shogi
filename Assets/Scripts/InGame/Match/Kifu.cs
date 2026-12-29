@@ -138,7 +138,9 @@ public class KifuFile
     //        版 18 までの棋譜は、HP 100 のまま再生する（BossDefs.ForKifu）
     // 版 20：天空要塞の第 3 階層が、「王」の字の床と巨天使 4 体になった（形式は同じ）。
     //        版 19 までの棋譜は、「工」の字の床と巨天使 1 体のまま再生する
-    public const int Version = 20;
+    // 版 21：基本対戦（versus）が、討伐任務と同じ決まり（超常魔法は最初から・使える魔法・魔法は王将だけ・錬成できる駒・錬成した駒は自分で置く）になった
+    //        （形式は同じ）。版 20 までの基本対戦の棋譜は、以前の決まり（GameModes.VersusOld）のまま再生する
+    public const int Version = 21;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -162,7 +164,7 @@ public class KifuFile
     {
         return new KifuFile
         {
-            config = new KifuConfig { mode = (mode ?? GameModes.Versus).Id, ruleset = (ruleset ?? BattleRulesets.Honshogi).Id, boss = bossId ?? "" },
+            config = new KifuConfig { mode = (mode == null || mode == GameModes.VersusOld ? GameModes.Versus : mode).Id, ruleset = (ruleset ?? BattleRulesets.Honshogi).Id, boss = bossId ?? "" },
             setup = formation != null ? formation.Clone() : new RaidFormation(),
             createdAt = System.DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
             app = Application.version,
@@ -206,6 +208,8 @@ public class KifuFile
     public bool OldGiantDamage => version < 17;
     // 天空要塞の第 3 階層が、「工」の字の床と巨天使 1 体の決まりの棋譜か（版 19 まで。MatchPolicy.OldSkyFloor3）
     public bool OldSkyFloor3 => version < 20;
+    // 基本対戦が、討伐任務にそろえる前の決まりの棋譜か（版 20 まで。GameModes.VersusOld）
+    public bool OldVersus => version < 21;
     // この棋譜のボスの定義（討伐任務・棋士戦でなければ null）
     public BossDef BossDefinition => config != null ? BossDefs.ForKifu(config.boss, version) : null;
 

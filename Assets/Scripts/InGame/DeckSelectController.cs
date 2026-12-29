@@ -18,7 +18,7 @@ using TMPro;
 //  ・キーボード：← → ↑ ↓（W A S D）でカードを選ぶ（金色の枠）・Enter（F）で選ぶ／外す・I で「詳細」・Esc で詳細を閉じる（後手なら先手へ戻る）。
 //    一番下の段から ↓ で「決定」「戻る」のボタンに、一番上の段から ↑ で「おすすめ」・右上の「戦闘型」のボタンに移り、Enter で押す（パッドの十字キー・A も同じ）
 //  ・デバッグ用の魔法（SkillDefinition.debugOnly。魔力の火花）は候補に出さない（Prototype の RETIRED_SKILLS）
-//  ・討伐任務の候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable）。戦闘型はボスの定義のもの（合戦将棋型）なので、戦闘型の選択は出さない
+//  ・候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable。通常対局も同じ）。討伐任務の戦闘型はボスの定義のもの（合戦将棋型）なので、戦闘型の選択は出さない
 // 討伐任務では「決定」で最終確認（RaidReviewView）を出し、そこで「出撃」を押すと対局を始める。最終確認の「変更」で
 // 初期配置・錬成駒（Formation シーンへ）・魔法スキル（この画面）を選び直せ、選び直して「決定」を押すと最終確認へ戻る。
 // 魔法スキルを直しに来たときの「戻る」は「変更せずに最終確認へ」（最終確認を出したときの選択に戻す）。
@@ -134,7 +134,7 @@ public class DeckSelectController : MonoBehaviour
         foreach (SkillDefinition skill in database.allSkills)
         {
             if (skill == null || !skill.Selectable || skill.rank != rank || result.Contains(skill)) continue;
-            if (MatchSetup.IsBossRaid && !RaidRules.IsMagicUsable(skill.Id)) continue; // 討伐任務で使える魔法だけ
+            if (!RaidRules.IsMagicUsable(skill.Id)) continue; // 討伐任務で使える魔法だけ（通常対局も同じ）
             // 同じエナジーの魔法のうしろに入れる
             int at = result.FindIndex(s => s.cost > skill.cost);
             result.Insert(at < 0 ? result.Count : at, skill);
@@ -245,6 +245,7 @@ public class DeckSelectController : MonoBehaviour
         string text = allLocked
             ? "候補が少ないため、すべて自動で選択されています。内容を確認して「決定」を押してください。"
             : $"{string.Join("・", parts)}選んでください。対局中、エナジーを消費して発動できます。";
+        if (!MatchSetup.IsBossRaid) text += "\n<size=85%>盾・剣などは王将だけにかかります（超常魔法は最初から解放済み）。</size>";
         if (MatchSetup.IsVsCpu)
         {
             // 対戦相手（CpuOpponentDef）に編成があれば、その編成で戦う（ExhibitionSetup.CpuSlots）

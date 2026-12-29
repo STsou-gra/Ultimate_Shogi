@@ -57,7 +57,7 @@ public partial class GameSystem
         }
     }
 
-    private List<ForgeRecipe> raidRecipes;   // 討伐任務で錬成できる駒（編成から決まる。討伐任務でなければ null）
+    private List<ForgeRecipe> raidRecipes;   // 錬成できる駒（討伐任務は編成から決まる。基本対戦は全種類。以前の基本対戦の棋譜の再生だけ null = ForgeRecipeBook）
     private BossHostImpl bossHost;
 
     // ------------------------------------------------------------
@@ -86,7 +86,7 @@ public partial class GameSystem
             def = MatchSetup.Boss;
             formation = MatchSetup.Formation;
         }
-        if (def == null) return GameModes.Versus;
+        if (def == null) return IsReplaying && replay.Kifu.OldVersus ? GameModes.VersusOld : GameModes.Versus;
         if (!def.Implemented)
         {
             Debug.LogWarning($"ボス「{def.Name}」はまだ遊べません。基本対戦として始めます");
@@ -158,11 +158,20 @@ public partial class GameSystem
 
     // 錬成できる駒（RaidRules.ForgeRecipes）のレシピを作る。オリジナル駒は Resources/ForgeRecipeBook のレシピ（絵・説明つき）を使い、
     // 通常の駒は実行時に作る（コストは RaidRules.RegularForgeCost）
-    List<ForgeRecipe> BuildRaidRecipes(RaidFormation formation)
+    List<ForgeRecipe> BuildRaidRecipes(RaidFormation formation) => BuildRecipes(RaidRules.ForgeRecipes(formation, BossDefinition));
+
+    // 基本対戦・そのチュートリアル：錬成できる駒を討伐任務の決まりで作る（RaidRules.VersusForgeRecipes）。
+    // 以前の基本対戦（VersusOld。版 20 までの棋譜の再生）は作らず、ForgeRecipeBook のまま
+    void SetupVersusRecipes()
+    {
+        if (match.Mode != GameModes.VersusOld) raidRecipes = BuildRecipes(RaidRules.VersusForgeRecipes());
+    }
+
+    List<ForgeRecipe> BuildRecipes(List<RaidForgeOption> options)
     {
         List<ForgeRecipe> res = new List<ForgeRecipe>();
         if (forgeRecipeBook == null) forgeRecipeBook = ForgeRecipeBook.LoadDefault();
-        foreach (RaidForgeOption o in RaidRules.ForgeRecipes(formation, BossDefinition))
+        foreach (RaidForgeOption o in options)
         {
             ForgeRecipe recipe = null;
             if (forgeRecipeBook != null)
@@ -232,6 +241,12 @@ public partial class GameSystem
         public bool IsInvincible(GamePiece p) => PieceRules.IsInvincible(p);
         public void ReflectTo(GamePiece attacker, GamePiece p) => sys.Reflect(p, attacker);
         public bool IsUndead(GamePiece p) => p.isUndead;
+        public bool UsesBattleMagicRules => sys.match.Policy.UsesBattleMagicRules;
+        public bool HasTrap(int x, int y) => sys.Cells != null && sys.Cells.At(x, y) is BoardCell c && c.HasTrap;
+        public void SpringTrap(int x, int y) => sys.Cells.SpringTrap(x, y);
+        public bool IsStuck(GamePiece p) => p.stuckUntil > 0;
+        public bool IsCountering(GamePiece p) => PieceRules.IsCountering(p);
+        public void CounterTo(GamePiece attacker, GamePiece p) => sys.CounterAttack(p, attacker, PlayerType.Player2);
         public int HpOf(GamePiece p) => p.hp;
         public int SerialOf(GamePiece p) => p.serial;
         public MinionData GetMinion(GamePiece p) => p.minion;
@@ -476,9 +491,12 @@ public partial class GameSystem
                 ShowSeatNotice(PlayerType.Player1, $"【{boss}】 「{attack}」！ {e.Sec:0} 秒間 無敵");
                 break;
             case BossEventType.Stunned:
-                Debug.Log($"[Boss] {boss}：体勢を崩して {e.Sec:0} 秒間気絶する");
-                ShowSeatNotice(PlayerType.Player1, $"【{boss}】 体勢を崩した！ {e.Sec:0} 秒間 気絶");
+            {
+                bool pit = e.Text == PitfallRules.StuckText;
+                Debug.Log($"[Boss] {boss}：{(pit ? "落とし穴にはまって" : "体勢を崩して")} {e.Sec:0} 秒間{(pit ? "動けない" : "気絶する")}");
+                ShowSeatNotice(PlayerType.Player1, pit ? $"【{boss}】 落とし穴にはまった！ {e.Sec:0} 秒間 動けない" : $"【{boss}】 体勢を崩した！ {e.Sec:0} 秒間 気絶");
                 break;
+            }
             case BossEventType.BreathStart:
                 Debug.Log($"[Boss] {boss}：「{attack}」（{e.Sec:0} 秒間。範囲 {e.Cells.Count} マス）");
                 break;
@@ -538,10 +556,10 @@ public partial class GameSystem
         MatchSquare at = new MatchSquare(w.X, w.Y);
         if (timeStop != null)
         {
-            AddPending(new TimeStopPending { Kind = TimeStopKind.Wall, Target = w, TargetType = w.type, Reason = by ?? "", At = new Vector2Int(w.X, w.Y) }, "防壁に攻撃");
+            AddPending(new TimeStopPending { Kind = TimeStopKind.Wall, Target = w, TargetType = w.type, Reason = by ?? "", At = new Vector2Int(w.X, w.Y), BossHit = bossEffectActive ? bossEffectHit : default(BossHit) }, "防壁に攻撃");
             return false;
         }
-        w.hp = Mathf.Max(0, (w.hp > 0 ? w.hp : WallRules.MaxHp) - WallRules.DamagePerHit);
+        w.hp = Mathf.Max(0, (w.hp > 0 ? w.hp : WallRules.MaxHp) - WallRules.DamagePerHit * WallDamageRate);
         float delay = ActiveSpecial != null ? Mathf.Max(0f, ActiveSpecial.HitTime) : Mathf.Max(captureFxDelay, enterCellFxDelay);
         pendingActionFxTime = Mathf.Max(pendingActionFxTime, delay + 0.3f);
         OnBossEvent(new BossEvent { Type = BossEventType.WallHit, Piece = w, At = at, Hp = w.hp, MaxHp = WallRules.MaxHp, Text = by, Sec = delay });

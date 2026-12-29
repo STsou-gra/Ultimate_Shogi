@@ -172,7 +172,7 @@ public partial class GameSystem
         tutorialEnemy.Clear();
         UseTutorialAllies();
         if (IsRaid) return; // 後手の席はボス（何もしない席のまま。動かすのは TickBoss）
-        realtimeCpu = new RealtimeCpuPacer(TutorialCpuLevel, Cpu);
+        realtimeCpu = NewVersusCpu(TutorialCpuLevel); // InitTutorialCpu が絞り込みを戻したあとに作る
         SetSeatController(PlayerType.Player2, moves ? realtimeCpu : tutorialEnemy);
     }
 
@@ -303,16 +303,7 @@ public partial class GameSystem
         }
         SetTutorialField(board);
         if (board.Cursor.HasValue && gameCursor != null) gameCursor.SetPosition(board.Cursor.Value.x, board.Cursor.Value.y);
-        if (board.CheckUnlock) CheckTranscendentUnlock();
         return true;
-    }
-
-    // 自由練習：魔法の編成を ids（枠の順の Id）に替える。選んでいる途中なら、選択をやめてから
-    public void SetTutorialDeck(IReadOnlyList<string> ids)
-    {
-        if (IsSelectingSkillTarget) CancelTargetSelection();
-        PlayerOf(PlayerType.Player1).SetSkillDeck(MatchSnapshotIO.BuildDeck(ids, FindSkillById));
-        UpdateActivePlayerSkillUI();
     }
 
     // プレイヤー（持ち駒・エナジー）

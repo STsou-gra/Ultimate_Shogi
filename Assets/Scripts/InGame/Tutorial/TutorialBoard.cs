@@ -5,8 +5,8 @@ using UnityEngine;
 // 座標は GamePiece の X・Y と同じ（x = 段。0 がプレイヤーの手前、8 が相手の奥 ／ y = 筋。0 が画面の左）
 public class TutorialBoard
 {
-    // 課題で使う魔法の編成（枠の順：通常 3・必殺 1・超常 1）。自由練習の始めの編成も同じ
-    public static readonly string[] DefaultDeck = { "Shield", "Sword", "Bomb", "Meteor", "Invincible" };
+    // 魔法の編成を決めない局面の編成（枠の順：通常 3・必殺 1・超常 1）
+    public static readonly string[] DefaultDeck = { "Shield", "Sword", "Bomb", "Meteor", "TimeStop" };
 
     public readonly List<PieceSnapshot> Pieces = new List<PieceSnapshot>();
     public readonly Dictionary<PieceType, int> Hand = new Dictionary<PieceType, int>(); // プレイヤーの持ち駒
@@ -15,7 +15,6 @@ public class TutorialBoard
     public bool TranscendentUnlocked;
     public bool AllUsable;         // 自由練習：編成の数に関係なく、錬成駒は全種類・超常魔法は何度でも使える（GameSystem.TutorialAllUsable）
     public readonly List<PieceType> Fallen = new List<PieceType>(); // もう倒されている、自分の初期配置の駒（アンデッド・パラダイスで復活する）
-    public bool CheckUnlock;       // 並べたあとに、超常魔法の解放を判定する（条件を満たしていれば解放の演出が出る）
     public Vector2Int? Cursor;     // カーソルを置くマス
 
     // 自由練習の盤（PracticeConfig.EmptyBoard。課題の局面では、どれも初期値のまま）
@@ -33,10 +32,10 @@ public class TutorialBoard
     public List<MatchSquare> BossCells = new List<MatchSquare>();
     public float BossAttackSec;
 
-    // 両方の王将（どちらかがいないと、その場で勝敗がついてしまう）だけの盤
+    // 両方の王将（どちらかがいないと、その場で勝敗がついてしまう）だけの盤。超常魔法は、本番と同じく最初から使える
     public static TutorialBoard Kings()
     {
-        return new TutorialBoard().Mine(PieceType.King, 0, 4).Enemy(PieceType.King, 8, 4);
+        return new TutorialBoard { TranscendentUnlocked = true }.Mine(PieceType.King, 0, 4).Enemy(PieceType.King, 8, 4);
     }
 
     // 討伐任務（赤鬼王）：王将 1 枚だけの盤。ボスは開始位置で止まっている（WriteTo が置き直す）。超常魔法は、本番と同じく最初から使える
@@ -45,7 +44,7 @@ public class TutorialBoard
         return new TutorialBoard { TranscendentUnlocked = true }.Mine(PieceType.King, kingX, kingY);
     }
 
-    // 棋士戦：両方の王将だけの盤
+    // 棋士戦・通常対局：両方の王将だけの盤（自分の王将の場所を決める）
     public static TutorialBoard Kishi(int kingX, int kingY)
     {
         return new TutorialBoard { TranscendentUnlocked = true }.Mine(PieceType.King, kingX, kingY).Enemy(PieceType.King, 8, 4).CursorAt(kingX, kingY);

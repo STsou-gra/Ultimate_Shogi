@@ -109,6 +109,6 @@ public static class GameHelper
         if (q.player == mover.player) return PieceRules.HasWing(mover) && PieceRules.IsExplosive(q.type);
         if (PieceRules.IsWallPiece(q.type)) return true; // 防壁も一撃で崩す
         if (CheckRules.IsShieldedByWall(boardData, x, y)) return false;
-        return !q.hasShield && !q.hasCounter && !PieceRules.IsInvincible(q) && !(PieceRules.IsGiant(q) && q.hp != 1);
+        return !q.hasShield && !q.hasCounter && !PieceRules.RepelsAttack(q) && !(PieceRules.IsGiant(q) && q.hp != 1);
     }
 }

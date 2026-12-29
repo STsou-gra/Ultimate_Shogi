@@ -149,6 +149,7 @@ public partial class GameSystem
     // 魔法の攻撃力の半分（RaidRules.GiantDamage）。BoardSimulator.GiantDamageOf と同じ
     int GiantDamageOf(GamePiece q)
     {
+        if (bossEffectActive && RaidRules.IsKingArt(bossEffectHit)) return RaidRules.GiantDamage(bossEffectHit); // シールドバッシュ・カウンターの反撃
         bool byEffect = IsRaid && bossEffectActive && q.player == PlayerType.Player2 && !Policy.OldGiantDamage;
         return byEffect ? RaidRules.GiantDamage(bossEffectHit) : 1;
     }
@@ -186,6 +187,7 @@ public partial class GameSystem
         }
         if (!hit) return true;
         VanishPiece(p, trap ? BoardCells.ReasonTrap : BoardCells.ReasonBurning);
+        if (trap && IsOnBoard(p)) HoldInPitfall(p); // 残った巨人は、しばらく動けない（GameSystem.BattleMagic.cs）
         return IsOnBoard(p);
     }
 }

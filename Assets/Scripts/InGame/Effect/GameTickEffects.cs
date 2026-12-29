@@ -53,6 +53,8 @@ public class GameTickEffects : MonoBehaviour
     private static readonly Color[] DoomEmberColors = { Hex(0xff1744), Hex(0xd50000), Hex(0xff6d00), Hex(0x8d6e63) };
     private static readonly Color BarrierColor = Hex(0x4fc3f7);
     private static readonly Color SpearColor = Hex(0xffc400);
+    private static readonly Color PitHoleColor = Hex(0x07040c);         // 落とし穴にはまった駒の足元の穴
+    private static readonly Color PitRingColor = Hex(0x9575cd);
     private static readonly Color CounterColor = Hex(0xff6e40);       // カウンターの輪（Prototype の counter.js の色）
     private static readonly Color WingGlowColor = Hex(0xccff90);     // 翼状態の羽の光（Prototype の wing.js の色）
     private static readonly Color BirdWingGlowColor = Hex(0xb3e5fc); // 鳥の翼の光
@@ -81,6 +83,11 @@ public class GameTickEffects : MonoBehaviour
         public SpriteRenderer counterGlow;
         public SpriteRenderer counterFace;
         public float counterAge;           // 輪が現れてからの秒数（現れる演出用）
+        public Transform pit;              // 落とし穴にはまっている巨大な駒の、足元の穴（駒の後ろ）
+        public SpriteRenderer pitHole;
+        public SpriteRenderer pitRing;
+        public SpriteRenderer pitFront;    // 〃 駒の手前で回る紫の輪
+        public float pitAge;
         public Transform invincible;       // 無敵の虹色の光（後ろの光・手前の輪）
         public SpriteRenderer invincibleGlow;
         public SpriteRenderer invincibleRing;
@@ -220,9 +227,10 @@ public class GameTickEffects : MonoBehaviour
             bool shielded = piece.hasShield || Time.time < piece.barrierHoldUntil;
             bool bird = HasWhiteWings(piece);
             bool wing = HasMagicWings(piece);
-            bool countering = piece.hasCounter || Time.time < piece.counterHoldUntil;
+            bool countering = piece.hasCounter || PieceRules.IsCountering(piece) || Time.time < piece.counterHoldUntil;
             bool invincible = PieceRules.IsInvincible(piece);
-            bool needsFx = piece.isSpecialReady || piece.hasFuse || piece.hasScope || shielded || countering || invincible || piece.hasPhalanx || piece.isUndead || wing || bird;
+            bool stuck = piece.stuckUntil > 0; // 落とし穴にはまっている
+            bool needsFx = stuck || piece.isSpecialReady || piece.hasFuse || piece.hasScope || shielded || countering || invincible || piece.hasPhalanx || piece.isUndead || wing || bird;
             PieceFx fx;
             if (!pieceFx.TryGetValue(piece, out fx))
             {
@@ -328,7 +336,11 @@ public class GameTickEffects : MonoBehaviour
                 // 大きく出て縮む（0.45 秒・back.out(2.5)）、0.3 秒でフェードイン
                 float k = Mathf.Clamp01(fx.counterAge / 0.45f);
                 float back = 1f + 3.5f * Mathf.Pow(k - 1f, 3f) + 2.5f * Mathf.Pow(k - 1f, 2f);
-                fx.counter.localScale = Vector3.one * Mathf.LerpUnclamped(1.8f, 1f, back);
+                float ringScale = Mathf.LerpUnclamped(1.8f, 1f, back);
+                // 攻撃を無効化したときに弾む（1.5 倍から 0.35 秒）
+                float guardAge = Time.time - piece.counterPulseAt;
+                if (guardAge >= 0f && guardAge < 0.35f) ringScale *= Mathf.Lerp(1.5f, 1f, 1f - (1f - guardAge / 0.35f) * (1f - guardAge / 0.35f));
+                fx.counter.localScale = Vector3.one * ringScale;
                 // ゆっくり回る（Prototype の rotation = t * 1.6 + id。PIXI の正の回転は画面で時計回り）
                 float seed = piece.GetInstanceID() * 0.37f;
                 fx.counter.localRotation = Quaternion.Euler(0f, 0f, -(time * 1.6f + seed) * Mathf.Rad2Deg);
@@ -357,6 +369,9 @@ public class GameTickEffects : MonoBehaviour
             {
                 fx.invincible.gameObject.SetActive(false);
             }
+
+            if (stuck) UpdatePit(piece, fx, dt);
+            else if (fx.pit != null && fx.pit.gameObject.activeSelf) fx.pit.gameObject.SetActive(false);
 
             // ファランクスの槍（Prototype の pieceView.js の spear・Game.tick・events.js の phalanxGiven / phalanxStep）。
             // 駒のローカルの +Y が前（後手の駒は 180°回っている）なので、槍はいつも駒の前方を向く
@@ -951,6 +966,32 @@ public class GameTickEffects : MonoBehaviour
         fx.barrier.gameObject.SetActive(false);
     }
 
+    // 落とし穴にはまっている巨大な駒：足元に暗い穴、まわりを紫の輪が回る
+    void UpdatePit(GamePiece piece, PieceFx fx, float dt)
+    {
+        if (fx.pit == null)
+        {
+            fx.pit = CreateWingRoot(piece, PitName);
+            int back = MinSortingOrder(piece) - 1;
+            fx.pitHole = CreateChildSprite(fx.pit, "Hole", glowSprite, back, Vector2.one * 1.9f);
+            fx.pitRing = CreateChildSprite(fx.pit, "Ring", ringSprite, back, Vector2.one * 1.2f);
+            fx.pitFront = CreateChildSprite(fx.pit, "Front", ringSprite, MaxSortingOrder(piece) + 2, new Vector2(1.1f, 0.5f));
+            fx.pit.gameObject.SetActive(false);
+        }
+        if (!fx.pit.gameObject.activeSelf)
+        {
+            fx.pit.gameObject.SetActive(true);
+            fx.pitAge = 0f;
+        }
+        fx.pitAge += dt;
+        float appear = Mathf.Clamp01(fx.pitAge / 0.4f);
+        float wave = 0.5f + 0.5f * Mathf.Sin(time * 3f);
+        fx.pitHole.color = WithAlpha(PitHoleColor, appear);
+        fx.pitRing.color = WithAlpha(PitRingColor, appear * (0.6f + 0.4f * wave));
+        fx.pitFront.color = WithAlpha(PitRingColor, appear * (0.55f + 0.35f * wave));
+        fx.pitFront.transform.localPosition = new Vector3(0f, -0.18f + 0.1f * wave, 0f);
+    }
+
     // カウンターの輪：駒の上に重ねる（バリアより手前）
     void CreateCounterRing(GamePiece piece, PieceFx fx)
     {
@@ -1000,6 +1041,7 @@ public class GameTickEffects : MonoBehaviour
     private const string AuraName = "SpecialAura";
     private const string BarrierName = "ShieldBarrier";
     private const string CounterName = "CounterRing";
+    private const string PitName = "PitfallHold";
     private const string InvincibleName = "InvincibleGlow";
     private const string SpearName = "PhalanxSpear";
     private const string UndeadName = "UndeadAura";
@@ -1009,7 +1051,7 @@ public class GameTickEffects : MonoBehaviour
     // 駒に重ねる表示（陣営オーラ・必殺技オーラ・バリア・カウンターの輪・槍・アンデッドの瘴気と鬼火・翼）。駒の描画順を調べるときは数えない
     static bool IsOverlay(Transform t)
     {
-        return t.name == SideName || t.name == AuraName || t.name == BarrierName || t.name == CounterName || t.name == InvincibleName || t.name == SpearName || t.name == UndeadName
+        return t.name == SideName || t.name == AuraName || t.name == BarrierName || t.name == CounterName || t.name == PitName || t.name == InvincibleName || t.name == SpearName || t.name == UndeadName
             || t.name == WingsName || t.name == BirdWingsName;
     }
 

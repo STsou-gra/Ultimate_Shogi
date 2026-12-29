@@ -36,11 +36,11 @@ static partial class SnapshotSuite
     }
 
     // ------------------------------------------------------------
-    //  討伐任務の魔法：自分の駒にかける魔法（盾・剣・ボムなど）は王将だけ（GameModeDef.MagicTargetsKingOnly）。ファランクスは使えない
+    //  討伐任務の魔法：自分の駒にかける魔法（盾・剣・ボムなど）は王将だけ（GameModeDef.MagicTargetsKingOnly）
     // ------------------------------------------------------------
     static void TestRaidMagicKingOnly()
     {
-        Check(GameModes.All.All(m => m.MagicTargetsKingOnly == m.RestrictsMagic) && !GameModes.Versus.MagicTargetsKingOnly, "王将だけの魔法: 討伐任務（棋士戦も）だけ");
+        Check(GameModes.All.All(m => m.MagicTargetsKingOnly == m.RestrictsMagic) && GameModes.Versus.MagicTargetsKingOnly && !GameModes.VersusOld.MagicTargetsKingOnly, "王将だけの魔法: 討伐任務も基本対戦も（以前の決まりの棋譜だけ違う）");
         string[] deck = { "Shield", "Sword", "Bomb", "Phalanx" };
         // 王将 (4, 4) と、同じ段の銀 (6, 4)。前に手下がいて、どちらからも剣を振るえる
         BoardSnapshot Scene()
@@ -66,14 +66,14 @@ static partial class SnapshotSuite
         }
         Check(legal.Count(a => a.skill == "Shield") == 1, "王将だけの魔法: 盾は 1 通りだけ（対象を選ばない）");
         Check(string.Join(",", legal.Where(a => a.skill == "Sword").Select(a => a.orient)) == "0,1,7", "王将だけの魔法: 剣は、手下に届く向き（前・右前・左前）だけ");
-        Check(!legal.Any(a => a.skill == "Phalanx"), "王将だけの魔法: ファランクスは盾の味方がいても使えない");
+        Check(!legal.Any(a => a.skill == "Phalanx"), "王将だけの魔法: 王将が盾状態でなければ、盾の味方がいてもファランクスは使えない");
         Check(!BoardSimulator.CanApply(raid, PMagic("Shield", 6, 4)) && !BoardSimulator.CanApply(raid, PMagic("Sword", 6, 4)), "王将だけの魔法: 味方の銀にはかけられない");
         Check(BoardSimulator.Apply(raid, PMagic("Shield", 4, 4)) && PAt(raid, 4, 4).shield && !PAt(raid, 6, 4).shield, "王将だけの魔法: 盾は王将にかかる");
         Check(!BoardSimulator.LegalActions(raid, P1).Any(a => a.skill == "Shield"), "王将だけの魔法: 王将が盾状態なら盾は使えない（味方が盾なしでも）");
         // 基本対戦は今までどおり、味方の駒にもかけられる
         BoardSnapshot versus = Kassen(1, new[] { "Shield" }, new string[0]);
         versus.players[0].energy = 99;
-        Check(BoardSimulator.LegalActions(versus, P1).Count(a => a.skill == "Shield") > 1, "王将だけの魔法: 基本対戦の盾は味方の駒にもかけられる");
+        Check(BoardSimulator.LegalActions(versus, P1).Count(a => a.skill == "Shield") > 1, "王将だけの魔法: 以前の決まりの基本対戦の盾は味方の駒にもかけられる");
     }
 
     // ------------------------------------------------------------
@@ -81,7 +81,7 @@ static partial class SnapshotSuite
     // ------------------------------------------------------------
     static void TestRaidKingAttackCooldown()
     {
-        Check(MatchPolicy.SecToTicks(GameModes.BossRaid.KingAttackCooldownSec) == 10 && GameModes.Versus.KingAttackCooldownSec == 0f, "王将の攻撃の間隔: 討伐任務は 10 tick・基本対戦はなし");
+        Check(MatchPolicy.SecToTicks(GameModes.BossRaid.KingAttackCooldownSec) == 10 && MatchPolicy.SecToTicks(GameModes.Versus.KingAttackCooldownSec) == 10, "王将の攻撃の間隔: 討伐任務も基本対戦も 10 tick");
         {
             BoardSnapshot s = RaidWith((PieceType.King, 4, 3));
             FreezeAi(s);
@@ -167,7 +167,7 @@ static partial class SnapshotSuite
     {
         int interval = new MatchPolicy(K, null, GameModes.BossRaid).AllyPieceIntervalTicks;
         Check(interval == 4 * Sec, $"味方の駒: 討伐任務は 1 枚ずつ 4 秒ごと（{interval} tick）");
-        Check(new MatchPolicy(K, null).AllyPieceIntervalTicks == 0 && new MatchPolicy(K, null).CpuIntervalTicks(1) == 30, "味方の駒: 基本対戦は今までどおり、全体で 1.5 秒ごとに 1 手");
+        Check(new MatchPolicy(K, null).AllyPieceIntervalTicks == interval && new MatchPolicy(K, null, GameModes.VersusOld).AllyPieceIntervalTicks == 0, "味方の駒: 基本対戦も討伐任務と同じ間隔（以前の決まりは、全体で 1 手ずつ）");
 
         // 予定表：どの駒も間隔ごとに 1 回ずつ・始めの 1 回は重ならない・いなくなった駒は外れ、増えた駒は加わる
         {
@@ -559,30 +559,32 @@ static partial class SnapshotSuite
             // 王将 (4,4) の 2 マス先の前 (4,2) はボスのマス
             Check(BoardSimulator.Apply(s, Own(MgTo("Bomb", 4, 4, 6, 4), P1)) && s.boss.hp == 27, $"ボム: HP 27（{s.boss.hp}）");
         }
-        // ファランクスはボスの前で前進せず、槍でボスを突く
+        // 以前の決まりのファランクス（Prototype の棋譜）：ボスの前で前進せず、槍でボスを突く
         {
+            GameModes.BossRaid.MagicTargetsKingOnly = false;
+            using IDisposable restore = new Restore(() => GameModes.BossRaid.MagicTargetsKingOnly = true);
             BoardSnapshot s = Raid();
             FreezeAi(s);
             SnapshotPiece gi = PPut(s, PieceType.SilverGeneral, 4, 3);
             gi.shield = true; gi.phalanx = true;
             BoardSimulator.Advance(s, MatchPolicy.SecToTicks(3f));
-            Check(PAt(s, 4, 3) == gi && s.boss.hp == 29, $"ファランクス: 前進せずに突く・HP 29（{s.boss.hp}）");
+            Check(PAt(s, 4, 3) == gi && s.boss.hp == 29, $"ファランクス（以前）: 前進せずに突く・HP 29（{s.boss.hp}）");
         }
-        // 討伐任務で使える魔法（落とし穴・カウンター・天変地異・世界の終わり・ファランクスと、Unity だけの魔法は使えない。停止世界は使える）
+        // 討伐任務で使える魔法（天変地異・世界の終わりと、2回行動・駒入替・爆発・王将複製は使えない。停止世界は使える）
         {
-            BoardSnapshot s = Raid(null, 1, null, new[] { "Pitfall", "Shield", "Explosion", "DoubleTurn", "WorldEnd" });
+            BoardSnapshot s = Raid(null, 1, null, new[] { "SwapPiece", "Shield", "Explosion", "DoubleTurn", "WorldEnd" });
             s.players[0].energy = 50;
             List<MatchAction> legal = BoardSimulator.LegalActions(s, P1);
-            Check(legal.Any(a => a.skill == "Shield") && !legal.Any(a => a.skill == "Pitfall" || a.skill == "WorldEnd" || a.skill == "Explosion" || a.skill == "DoubleTurn"), "魔法: 落とし穴・世界の終わり・爆発・2回行動は使えない");
+            Check(legal.Any(a => a.skill == "Shield") && !legal.Any(a => a.skill == "SwapPiece" || a.skill == "WorldEnd" || a.skill == "Explosion" || a.skill == "DoubleTurn"), "魔法: 駒入替・世界の終わり・爆発・2回行動は使えない");
             BoardSnapshot t = Raid(null, 1, null, new[] { "Cataclysm" });
             t.players[0].energy = 50;
             Check(!BoardSimulator.LegalActions(t, P1).Any(a => a.type == MatchActionType.Magic), "魔法: 天変地異は使えない");
             BoardSnapshot u = Raid(null, 1, null, new[] { "Shield", "TimeStop" });
             u.players[0].energy = 50;
             Check(BoardSimulator.LegalActions(u, P1).Any(a => a.skill == "TimeStop"), "魔法: 停止世界は使える");
-            foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", "BlackHole", "Invincible" })
+            foreach (string id in new[] { "Shield", "Wall", "Sword", "Warp", "Bomb", "Bow", "Wing", "Meteor", "Cannon", "TimeStop", "UndeadParadise", "BlackHole", "Invincible", "Pitfall", "Counter", "Phalanx" })
                 Check(RaidRules.IsMagicUsable(id), $"魔法: {id} は討伐任務で使える");
-            foreach (string id in new[] { "Phalanx", "Pitfall", "Counter", "Cataclysm", "WorldEnd", "DoubleTurn", "SwapPiece", "Explosion", "ReplicateKing" })
+            foreach (string id in new[] { "Cataclysm", "WorldEnd", "DoubleTurn", "SwapPiece", "Explosion", "ReplicateKing" })
                 Check(!RaidRules.IsMagicUsable(id), $"魔法: {id} は討伐任務で使えない");
         }
         // 隕石の中心マス（raid-meteor.test.js）
@@ -1285,7 +1287,7 @@ static partial class SnapshotSuite
         Check(bb != null && bb.HasBoss && bb.IsRaid && bb.Diff(b, true).Count == 0 && bb.pieces.Count(p => p.minion) == 6, "BoardSnapshot: ボス・討伐任務・手下が JSON で往復する");
         BoardSnapshot v = Kassen();
         BoardSnapshot vv = BoardSnapshot.FromJson(v.ToJson());
-        Check(vv != null && !vv.HasBoss && !vv.IsRaid && vv.mode == "versus", "BoardSnapshot: 基本対戦にはボスがいない");
+        Check(vv != null && !vv.HasBoss && !vv.IsRaid && vv.mode == v.mode, "BoardSnapshot: 基本対戦にはボスがいない");
         Check(BoardSnapshot.FromJson("{\"version\":1}") is BoardSnapshot old && !old.HasBoss && !old.IsRaid && old.mode == "versus", "BoardSnapshot: 項目のない JSON は基本対戦");
 
         // 局面（MatchSnapshot）のハッシュ：討伐任務はモード・ボス・王将の被弾・手下を足す。基本対戦は今までと同じ

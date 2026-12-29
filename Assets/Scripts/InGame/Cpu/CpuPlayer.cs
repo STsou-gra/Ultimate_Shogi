@@ -48,6 +48,9 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
     // 人の席の王将以外の駒を動かす味方の CPU か（席の案内文を出さない）
     public bool IsAlly { get; set; }
 
+    // 合戦将棋型の CPU の席の、王将の側だけを考えるか（王将・魔法・錬成。VersusCpuController）。動かないほうがよければ待機する
+    public bool IsKingSide { get; set; }
+
     // 棋士（本将棋型のボス）として KishiSearch で考えるか（UseKishiEngine）
     public bool IsKishi { get; private set; }
     string displayName;                                                  // 案内文に出す名前（棋士の名前。なければ「先手」「後手」）
@@ -128,7 +131,7 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
         if (!legal.Exists(a => a.type != MatchActionType.Forge)) return false;
         BoardSnapshot snapshot = system.CaptureSnapshot(false);
         snapshot.current = (int)seat; // 考える席を手番にする（BoardSimulator・CpuSearch は current を CPU の席として読む）
-        StartSearch(snapshot, SeedFromHash(system.StateHash()), legal.ConvertAll(a => a.Clone()));
+        StartSearch(snapshot, SeedFromHash(system.StateHash()), legal.ConvertAll(a => a.Clone()), IsKingSide);
         if (!IsAlly) system.ShowSeatStatus(seat, $"【CPU】 {CpuLevels.Label(Level)}が考えています……");
         return true;
     }
@@ -143,6 +146,7 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
         if (legal.Count == 0) return false;
         BoardSnapshot snapshot = system.CaptureSnapshot(false);
         snapshot.current = (int)seat;
+        snapshot.HideEnemyTraps(seat); // 自動で動く駒は、相手の落とし穴に気づかない（王将の側は BeginThinking なので避ける）
         StartSearch(snapshot, null, legal.ConvertAll(a => a.Clone()), true); // 乱数の種は写しの局面から作る（考える側で。ハッシュを取るより軽い）
         return true;
     }
@@ -207,7 +211,7 @@ public class CpuPlayer : MonoBehaviour, IRealtimeCpuBrain
             StartKishiSearch(snapshot, rootLegal);
             return;
         }
-        CpuSearch.Options options = new CpuSearch.Options { Level = Level, TimeLimitMs = TimeLimitMs, Seed = seed, AllowWait = allowWait };
+        CpuSearch.Options options = new CpuSearch.Options { Level = Level, TimeLimitMs = TimeLimitMs, Seed = seed, AllowWait = allowWait, Lv0WaitChance = IsKingSide ? 0.5 : 0 };
 
         if (CanUseThreads)
         {

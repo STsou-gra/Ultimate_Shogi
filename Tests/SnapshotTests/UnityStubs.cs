@@ -69,6 +69,8 @@ public class GamePiece
     public int moveCount;
     public bool hasCounter;
     public int invincibleUntil; // 無敵の期限（0 = 無敵でない）
+    public int counterUntil;
+    public int stuckUntil;
     public int hp; // 巨人の HP
     public BoardCells Cells { get; set; }
     public bool CanMove(int toX, int toY)

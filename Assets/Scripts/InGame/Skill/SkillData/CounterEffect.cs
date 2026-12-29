@@ -1,12 +1,9 @@
 using UnityEngine;
 
-// 通常魔法「カウンター」（Prototype の src/defs/magic/counter.js・tests/core/counter.test.js）。
-// カウンター状態ではない自分の駒（王将も可。アンデッドは不可。Prototype の巨人駒は Unity にはまだない）を 1 つ選び、カウンター状態にする。
-// カウンター状態の駒は、相手の「取り」（移動・突進・光線・狙撃・剣・ファランクスの槍・場外への押し出しなど）を 1 回だけ無効にし、
-// 攻撃した駒を元のマスへ戻す（突進技は手前で止まる。盾と同じ戻し方）。戻った駒が前方 1×3 マス（左前・前・右前）にいれば、
-// そこへ動いて取る（反撃も「取り」なので盾は有効。移動回数には数えないが、敵陣に入る・出ると成る）。
-// 消失（爆発・隕石・破壊砲など）と、停止世界の中での取りには効かない。盾状態でもあれば先にカウンターが効き、盾は残る。
-// 取られて持ち駒になると解除される。判定は GameSystem.CapturePiece、反撃は GameSystem.ResolveCounters
+// 通常魔法「カウンター」。自分の王将を、しばらくの間（本将棋型は 1 ターン・合戦将棋型は 3 秒）カウンター状態にする：
+// 攻撃を無効化し、近くから攻撃してきた相手に 1.5 倍のダメージで反撃する（CounterRules・GameSystem.BattleMagic.cs）。
+// 前の決まり（VersusOld・Prototype の棋譜の再生）では、どの自分の駒にもかけられ、相手の取りを 1 回だけ無効にして、
+// 前方 1×3 マスにいれば動いて取り返す（GameSystem.CapturePiece・ResolveCounters。Prototype の src/defs/magic/counter.js）
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Counter")]
 public class CounterEffect : SkillEffect
 {
@@ -21,7 +18,7 @@ public class CounterEffect : SkillEffect
   public override bool IsValidTarget(SkillContext context, Vector2Int pos)
   {
     GamePiece piece = context.PieceAt(pos);
-    return MagicKit.IsOwnPiece(context, piece) && !piece.hasCounter;
+    return MagicKit.IsOwnPiece(context, piece) && !piece.hasCounter && !PieceRules.IsCountering(piece);
   }
 
   public override void Execute(SkillContext context)

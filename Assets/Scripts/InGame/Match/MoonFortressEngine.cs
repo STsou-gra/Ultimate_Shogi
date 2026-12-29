@@ -370,6 +370,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
                 Roam(h);
                 BossEngine<TPiece>.TickAi(h);
             });
+            BossEngine<TPiece>.SpringTraps(h);
         }
         if (r.gateOpen) TickExit(h);
     }
@@ -537,6 +538,11 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
                 m.shots.Remove(s); // 攻撃する駒が倒れた
                 continue;
             }
+            if (src != null && h.IsStuck(src))
+            {
+                m.shots.Remove(s); // 攻撃する駒が落とし穴にはまった
+                continue;
+            }
             if (h.Now < s.at) continue;
             if (s.kind == MoonShotKind.Orb)
             {
@@ -554,7 +560,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
                     h.Emit(new BossEvent { Type = BossEventType.MoonFire, Attack = s.attack, From = s.from, At = s.cells[s.cells.Count - 1], Cells = new List<MatchSquare>(s.cells) });
                     BossEngine<TPiece>.HitCells(h, s.cells, s.attack);
                     break;
-                default: BossEngine<TPiece>.HitCells(h, s.cells, s.attack); break;
+                default: BossEngine<TPiece>.HitCells(h, s.cells, s.attack, null, src); break;
             }
             if (h.IsOver) return;
         }
@@ -639,7 +645,8 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
             TPiece q = BossEngine<TPiece>.FindBySerial(h, before.serial);
             if (q == null) continue;
             MoonUnit u = before;
-            switch (h.TypeOf(q))
+            if (h.IsStuck(q)) HoldStuck(h, q, ref u); // 落とし穴にはまっている巨大な駒は、何もできない
+            else switch (h.TypeOf(q))
             {
                 case PieceType t when PieceRules.IsSkyPiece(t): TickSkyUnit(h, q, ref u); break;
                 case PieceType.MoonGiant: TickGiant(h, q, ref u); break;
@@ -656,6 +663,20 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
             if (i >= 0) m.units[i] = u;
             if (h.IsOver) return;
         }
+    }
+
+    // 落とし穴にはまっている間：次に動く時刻を先へ送る（抜け出してから、残りの時間を数え直す。行き先の予告は消す）
+    static void HoldStuck(IBossHost<TPiece> h, TPiece q, ref MoonUnit u)
+    {
+        u.next++;
+        if (u.second > 0) u.second++;
+        MinionData d = h.GetMinion(q);
+        if (!d.Active) return;
+        d.Next = System.Math.Max(d.Next + 1, h.Now + Ticks(MoonRules.GiantWarnSec));
+        bool planned = d.Planned;
+        ClearPlan(ref d);
+        h.SetMinion(q, d);
+        if (planned) EmitPlan(h, q, d, 0f);
     }
 
     // 巨人型：縦に 1 マスずつ行き来し、行く手の駒を踏みつける。ときどきボムを投げる
@@ -823,7 +844,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
         {
             if (cross && d[0] != 0 && d[1] != 0) continue;
             int nx = x + d[0], ny = y + d[1];
-            if (!IsOpenCell(h, nx, ny) || h.IsHazard(nx, ny)) continue;
+            if (!IsOpenCell(h, nx, ny) || BossEngine<TPiece>.Avoids(h, nx, ny)) continue;
             int dist = BossEngine<TPiece>.ShoveDistance(nx, ny, tx, ty);
             if (dist >= now + 100 || dist > best) continue;
             if (dist < best) list.Clear();
@@ -941,7 +962,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
         PieceType type = h.TypeOf(q);
         int x = h.XOf(q), y = h.YOf(q);
         List<MatchSquare> moves = GiantRules.Moves(type, PlayerType.Player2, x, y, (px, py) => OccupantAt(h, px, py),
-            (px, py) => h.IsBlocked(px, py) || h.Boss.IsIced(px, py), (px, py) => h.IsHazard(px, py));
+            (px, py) => h.IsBlocked(px, py) || h.Boss.IsIced(px, py), (px, py) => BossEngine<TPiece>.Avoids(h, px, py));
         if (moves.Count == 0) return;
         MatchSquare to = moves[BossEngine<TPiece>.PickAimed(h, moves, c => PhantomCells(type, x, y, c))];
         MoonShot s = AddShot(h, MoonShotKind.Giant, MoonRules.Phantom, PhantomCells(type, x, y, to), MoonRules.PhantomSec, q);
@@ -988,7 +1009,7 @@ public static partial class MoonEngine<TPiece> where TPiece : class // 天空要
         h.Relocate(q, center.x, center.y);
         if (!h.IsAlive(q)) return;
         List<MatchSquare> strike = GiantRules.StrikeCells(type, PlayerType.Player2, center.x, center.y);
-        if (strike.Count > 0) BossEngine<TPiece>.HitCells(h, strike, s.attack);
+        if (strike.Count > 0) BossEngine<TPiece>.HitCells(h, strike, s.attack, null, q);
     }
 
     // 駒 t を (dx, dy) の向きへ、範囲 cells の外の空いたマスまで突き飛ばす（なければ、いちばん近い空いたマス）

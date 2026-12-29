@@ -25,6 +25,8 @@ public class SnapshotPiece
     public bool wing;              // 翼状態（通常魔法「翼」。鳥は駒の種類で決まるので false のまま。HasWing を使う）
     public bool counter;           // カウンター状態（通常魔法「カウンター」）
     public int invincibleUntil;    // 無敵状態（超常魔法「無敵」）の期限（炎上の burnUntil と同じ数え方。0 = 無敵でない。InvincibleRules）
+    public int counterUntil;       // 今の決まりのカウンター状態の期限（MatchPolicy.StateUntil。0 = カウンター状態でない。CounterRules）
+    public int stuckUntil;         // 落とし穴にはまって動けない期限（〃。0 = はまっていない。PitfallRules）
     public bool initial;           // 初期配置の駒（倒されると fallenInitial に記録する）
     public bool frozen;            // 時間停止中：消失・爆発の予定があり、もう動かせない
     public bool pendingPromote;    // 時間停止中：成りの予定がある（もう成れない）
@@ -90,6 +92,10 @@ public class SnapshotPiece
     // 無敵状態か（超常魔法「無敵」。PieceRules.IsInvincible と同じ）
     public bool IsInvincible => invincibleUntil > 0;
 
+    // 今の決まりのカウンター状態か（PieceRules.IsCountering と同じ）・攻撃を受け付けず攻撃した駒に返す駒か（PieceRules.RepelsAttack と同じ）
+    public bool IsCountering => counterUntil > 0;
+    public bool RepelsAttack => IsInvincible || IsCountering;
+
     // 駒の動きの形（PieceMoves。無敵なら 2 回分の動きも。GamePiece の CanMoveByReach と同じ）
     public bool CanMoveByReach(int dx, int dy)
     {
@@ -115,6 +121,8 @@ public class SnapshotPiece
         if (wing) sb.Append(" 翼");
         if (counter) sb.Append(" カウンター");
         if (invincibleUntil > 0) sb.Append(" 無敵〜").Append(invincibleUntil);
+        if (counterUntil > 0) sb.Append(" カウンター〜").Append(counterUntil);
+        if (stuckUntil > 0) sb.Append(" 落とし穴〜").Append(stuckUntil);
         if (IsGiant || IsWallPiece) sb.Append(" HP").Append(hp);
         if (serial > 0) sb.Append(" #").Append(serial);
         if (cooldownUntil > 0) sb.Append(" 連打の間隔 t").Append(cooldownUntil);
@@ -644,6 +652,17 @@ public class BoardSnapshot
     //  写し・JSON
     // ------------------------------------------------------------
 
+    // 通常対局（今の決まり）で自動で動く駒が考えるとき、その駒の席 seat から相手の仕掛けた落とし穴を見えなくする（先読み用の写しに使う）。
+    // 自動の駒が避けると、落とし穴に落ちる駒がいなくなるため。自分の席の落とし穴は今までどおり避ける。討伐任務では何もしない
+    public void HideEnemyTraps(PlayerType seat)
+    {
+        if (IsRaid || !Mode.UsesBattleMagicRules) return;
+        foreach (SnapshotCell c in cells)
+        {
+            if (c.HasTrap && c.trap != (int)seat) c.trap = -1;
+        }
+    }
+
     public BoardSnapshot Clone()
     {
         BoardSnapshot s = (BoardSnapshot)MemberwiseClone();
@@ -797,6 +816,8 @@ public class BoardSnapshot
         if (p.gunner) key += $"|g{p.minionSerial}|{p.gunNext}|{p.aim}";
         if (p.serial > 0) key += $"|#{p.serial}";
         if (p.invincibleUntil > 0) key += $"|無敵{p.invincibleUntil}";
+        if (p.counterUntil > 0) key += $"|反撃{p.counterUntil}";
+        if (p.stuckUntil > 0) key += $"|穴{p.stuckUntil}";
         return all ? $"{key}|{p.frozen}|{p.pendingPromote}" : key;
     }
 

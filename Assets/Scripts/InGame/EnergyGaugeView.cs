@@ -6,7 +6,7 @@ using DG.Tweening;
 
 // エナジーのゲージ（討伐任務・棋士戦・通常対局（本将棋型・合戦将棋型）で共通の部品）。
 //  横長のバー：墨の地にピンクの中身（エナジー ÷ 上限）、10 ごとの目盛り、上に「見出し 12 / 50」の文字。上限まで溜まると明るくなり「MAX」が付く。
-//  値はここでは持たない（MatchState.Energy）。置く側（PointManager・RealtimeHudView・RaidLoadoutView）が Create で作り、値が変わったら Show を呼ぶ。
+//  値はここでは持たない（MatchState.Energy）。置く側（PointManager・RealtimeHudView・MatchSeatPanel）が Create で作り、値が変わったら Show を呼ぶ。
 //  駒を倒して得た分は、光（EnergyOrbFx）が水面（中身の先端）に着いて消えるまで Hold で表示だけ待たせ、Release で増やす（実際の値はすぐに増えている）
 public class EnergyGaugeView : MonoBehaviour
 {
@@ -102,6 +102,16 @@ public class EnergyGaugeView : MonoBehaviour
         v.text.outlineWidth = 0.2f;
         RuntimeUi.Stretch(v.text.rectTransform, new Vector2(6f, 0f), new Vector2(-6f, 0f));
         return v;
+    }
+
+    // だれのエナジーか（本将棋型の 2人で対戦は、手番ごとに自分と相手のパネルが入れ替わる）。替わったら、待たせている分は捨てて、動かさずに出し直す
+    public void SetOwner(PlayerType player)
+    {
+        if (owner == player) return;
+        owner = player;
+        held = 0;
+        shownValue = -1;
+        instant = true;
     }
 
     // 枠の色と太さ（手番・操作中の席を目立たせるとき）

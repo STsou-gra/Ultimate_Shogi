@@ -148,17 +148,19 @@ public partial class GameSystem
         {
             int wait = skill.effect is ShieldEffect ? KingShieldWait(player) : 0;
             if (wait > 0) return $"王将の盾が割れたので、あと {wait} ターン張り直せない";
-            return MagicTargetsKingOnly ? KingMagicBlockReason(skill.effect) : "今は使えない";
+            return MagicTargetsKingOnly ? KingMagicBlockReason(skill.effect, DirectKingOf(player)) : "今は使えない";
         }
         return null;
     }
 
     // 討伐任務で、王将にかける魔法を今かけられない理由（対象の駒を選ばないので、何が足りないのかを文で出す）
-    static string KingMagicBlockReason(SkillEffect effect)
+    static string KingMagicBlockReason(SkillEffect effect, GamePiece king)
     {
         if (effect is SwordEffect) return "王将のまわり1マスに敵がいない";
         if (effect is ShieldEffect) return "王将はもう盾状態";
         if (effect is WingEffect) return "王将はもう翼状態";
+        if (effect is CounterEffect) return "王将はもうカウンター状態";
+        if (effect is PhalanxEffect) return king != null && king.hasPhalanx ? "王将はもうファランクス状態" : "先に王将を盾状態にする";
         if (effect is BombEffect) return "王将から狙えるマスがない";
         if (effect is BowEffect) return "王将の横・前方に射れる敵がいない";
         return "今は使えない";

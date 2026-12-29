@@ -200,7 +200,7 @@ public class CpuSetupView : MonoBehaviour
             opponents.Clear();
             return;
         }
-        // 前回選んだ相手（タイトルの「すぐに遊ぶ」の相手を含む）を選んでおく
+        // 前回選んだ相手を選んでおく
         CpuOpponentDef last = ExhibitionConfig.Current.OpponentById(MatchSetup.CpuOpponentId);
         opponentIndex = last != null ? opponents.IndexOf(last) + 1 : 0;
 

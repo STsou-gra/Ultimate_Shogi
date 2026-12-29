@@ -245,6 +245,18 @@ public static class PieceRules
         return p != null && p.invincibleUntil > 0;
     }
 
+    // 今の決まりのカウンター状態か（CounterRules。前の決まりの、1 回だけのカウンターは hasCounter）
+    public static bool IsCountering(GamePiece p)
+    {
+        return p != null && p.counterUntil > 0;
+    }
+
+    // 攻撃を受け付けず、攻撃した駒に返す駒か（無敵・カウンター）
+    public static bool RepelsAttack(GamePiece p)
+    {
+        return IsInvincible(p) || IsCountering(p);
+    }
+
     // 駒 mover が火薬 target のマスに入ると爆発するか（鳥は爆発させずに取る。魔法「翼」の駒は止まれば爆発する）
     public static bool Detonates(GamePiece mover, GamePiece target)
     {

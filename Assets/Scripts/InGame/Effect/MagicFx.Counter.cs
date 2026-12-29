@@ -4,7 +4,8 @@ using UnityEngine;
 //
 //  カウンター状態になる … 魔法陣・赤橙の光の粒。駒を囲んで回る赤橙の輪は GameTickEffects が出す
 //  取りを無効にした   … 赤橙の衝撃波・光の粒・閃光・画面シェイク。攻撃した駒は元のマスへ跳ね返る（移動は Bounce、必殺技は Bump）
-//  反撃               … 反撃する駒に衝撃波→ 攻撃した駒のマスへ斬り込む（移動・取りの見た目は SpecialMoveFx）
+//  反撃               … 今の決まり：その場から攻撃した駒を斬る（CounterSlash）。
+//  　　　　　　　　　　 前の決まり：反撃する駒に衝撃波→ 攻撃した駒のマスへ斬り込む（移動・取りの見た目は SpecialMoveFx）
 public partial class MagicFx
 {
     // Prototype の counter.js の color 0xff6e40 と、events.js の光の粒の色
@@ -28,10 +29,17 @@ public partial class MagicFx
     {
         GamePiece piece = info.Piece;
         if (piece == null) return;
-        piece.counterHoldUntil = Time.time + info.Delay;
+        // 続くカウンター（今の決まり）は輪が残るので、弾ませる
+        bool lasting = PieceRules.IsCountering(piece);
+        if (lasting) piece.counterPulseAt = Time.time + info.Delay;
+        else piece.counterHoldUntil = Time.time + info.Delay;
+        bool strikes = lasting && info.Attacker != null;
+        Vector2 from = GameHelper.CalcPanelLocation(piece.X, piece.Y);
+        Vector2 to = strikes ? GameHelper.CalcPanelLocation(info.Attacker.X, info.Attacker.Y) : from; // 反撃された駒は、このあと盤からいなくなる
         At(info.Delay, () =>
         {
             if (piece == null) return;
+            if (strikes) CounterSlash(from, to);
             Vector3 pos = piece.transform.position;
             fx.Shockwave(pos, CounterColor, 2.4f, 0.4f);
             PieceFx.BurstOptions burst = PieceFx.BurstOptions.Default;

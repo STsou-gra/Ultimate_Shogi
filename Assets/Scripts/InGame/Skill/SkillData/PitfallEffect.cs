@@ -2,7 +2,8 @@ using UnityEngine;
 
 // 通常魔法「落とし穴」（Prototype の src/defs/magic/pitfall.js）。
 // 空きマス（駒がなく、破壊・炎上・落とし穴でないマス）に落とし穴を仕掛ける。
-// 入った駒は敵味方問わず消失し、穴も消える（GameSystem.EnterCell）。穴は両プレイヤーに見える
+// 入った駒は敵味方問わず消失し、穴も消える（GameSystem.EnterCell）。穴は両プレイヤーに見える。
+// 巨大な駒とボスは消えず、1 ダメージを受けてしばらく動けない（PitfallRules）。浮いている駒には効かない
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Pitfall")]
 public class PitfallEffect : SkillEffect
 {

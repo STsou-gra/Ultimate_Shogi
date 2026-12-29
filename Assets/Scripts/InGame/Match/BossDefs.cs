@@ -66,6 +66,8 @@ public class BossDef
     public bool IsMoonBody;
     // 動かないボスか（動力源・宙に浮く守護プログラム）：ブラックホールに引き寄せられない
     public bool Anchored;
+    // 宙に浮いているボスか（飛竜・動力源・守護プログラム・巨天使）：落とし穴にはまらない
+    public bool Floats => HasSky || Anchored || this == BossDefs.SkyGiant;
     // 棋譜のハッシュに入れる Id（空なら Id のまま。棋譜の版 14 までの月面要塞・版 17 までの天空要塞・版 18 までの赤鬼王と大将軍の HARD・EX-HARD：BossDefs.ForKifu）
     public string HashId;
     // 盤上のボスで、プレイヤーが王将 1 枚で始まるか（飛竜）。初期配置は選ばず、錬成駒と魔法だけ編成する。錬成は対局の始めから使える

@@ -305,7 +305,7 @@ public static partial class BoardSimulator
             if (b.Hit == null || !s.Contains(b.Hit) || hit.Contains(b.Hit)) continue;
             hit.Add(b.Hit);
             if (PieceRules.IsExplosive(b.Hit.type)) Explode(s, b.Hit.x, b.Hit.y, null);
-            else Capture(s, b.Hit, owner, p);
+            else Capture(s, b.Hit, owner, p, true);
         }
     }
 
@@ -364,6 +364,11 @@ public static partial class BoardSimulator
             return;
         }
         if (s.IsShieldedByWall(q.x, q.y)) return; // 防壁に守られた駒には効かない
+        if (q.IsCountering)
+        {
+            Capture(s, q, by.Owner, by); // カウンター状態の駒は押し出されず、反撃する
+            return;
+        }
         int tx = q.x + dx, ty = q.y + dy;
         if (!BoardCells.InBounds(tx, ty))
         {
@@ -460,7 +465,7 @@ public static partial class BoardSimulator
         switch (skill.kind)
         {
             case MagicKind.Shield: return IsOwnPiece(owner, p) && !p.shield && !(p.type == PieceType.King && s.KingShieldWait(owner) > 0);
-            case MagicKind.Counter: return IsOwnPiece(owner, p) && !p.counter;
+            case MagicKind.Counter: return IsOwnPiece(owner, p) && !p.counter && !p.IsCountering;
             case MagicKind.Invincible: return IsOwnPiece(owner, p) && !p.IsInvincible && !PieceRules.IsExplosive(p.type);
             case MagicKind.Spark: return IsOwnPiece(owner, p);
             case MagicKind.Sword: return IsOwnPiece(owner, p) && SwordHasTarget(s, p, orient);
@@ -469,7 +474,7 @@ public static partial class BoardSimulator
                 return !chosen.Contains(new MatchSquare(x, y)) && IsOwnPiece(owner, p)
                     && (chosen.Count == 0 || (CanSwapTo(s, p, chosen[0].x, chosen[0].y) && CanSwapTo(s, s.At(chosen[0].x, chosen[0].y), x, y)));
             case MagicKind.Explosion: return true;
-            case MagicKind.Phalanx: return IsOwnPiece(owner, p) && p.shield && !p.phalanx && p.type != PieceType.King;
+            case MagicKind.Phalanx: return IsOwnPiece(owner, p) && p.shield && !p.phalanx && (p.type != PieceType.King || s.Mode.UsesBattleMagicRules);
             case MagicKind.Bomb: return IsOwnPiece(owner, p) && HasBombAim(s, p);
             case MagicKind.Bow: return IsOwnPiece(owner, p) && BowTargets(s, p).Count > 0;
             case MagicKind.Meteor:
@@ -669,7 +674,9 @@ public static partial class BoardSimulator
             case MagicKind.Counter:
             {
                 SnapshotPiece p = s.At(t0.x, t0.y);
-                if (p != null) p.counter = true;
+                if (p == null) break;
+                if (s.Mode.UsesBattleMagicRules) p.counterUntil = StateUntil(s, CounterRules.Sec, CounterRules.Turns);
+                else p.counter = true;
                 break;
             }
             case MagicKind.Invincible:
@@ -910,7 +917,7 @@ public static partial class BoardSimulator
         else if (target == null || target.type == PieceType.King) return;
         else if (PieceRules.IsExplosive(target.type)) Explode(s, at.x, at.y, null);
         else if (target.Owner == owner) Vanish(s, target);
-        else Capture(s, target, owner, AttackerAt(s, owner, from));
+        else Capture(s, target, owner, AttackerAt(s, owner, from), true);
     }
 
     // 破壊砲（CannonEffect.Land）：帯の駒がすべて消失し、マスが壊れる（撃つまでに入ってきた王将は残り、そのマスは壊れない）
@@ -1419,6 +1426,7 @@ public static partial class BoardSimulator
     // PhalanxAdvance.Run
     static void RunPhalanx(BoardSnapshot s, PlayerType owner)
     {
+        if (s.IsRealtime && s.Mode.UsesBattleMagicRules) return; // 今の決まりの合戦将棋型では、自動では動かない
         List<SnapshotPiece> list = new List<SnapshotPiece>();
         foreach (SnapshotPiece p in s.Grid)
         {
@@ -1434,7 +1442,8 @@ public static partial class BoardSimulator
         foreach (SnapshotPiece p in list)
         {
             if (!s.Contains(p)) continue;
-            PhalanxAct(s, p);
+            if (s.Mode.UsesBattleMagicRules) PhalanxMarch(s, p);
+            else PhalanxAct(s, p);
             ResolveCounters(s); // 槍の取りがカウンターに無効にされたら反撃される（1 体ごと。PhalanxAdvance.Run）
             if (IsDecided(s)) return;
         }

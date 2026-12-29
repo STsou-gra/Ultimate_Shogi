@@ -166,7 +166,8 @@ public partial class GameSystem
         if (p == null) return "動かす自分の駒がありません";
         if (p.isUndead) return "アンデッドは操作できません";
         if (IsFrozenInTimeStop(p)) return "この駒はもう動かせない";
-        if (Policy.IsCoolingDown(p)) return CooldownReason;
+        if (Policy.IsCoolingDown(p)) return CooldownReasonOf(p);
+        if (a.bash && !CanBash(p)) return "ファランクス状態の王将ではありません";
         if (!a.to.IsOnBoard || !CanPieceMoveTo(p, a.to.x, a.to.y)) return "そこには移動できません";
         if (!IsPromoteChoiceAllowed(p, a.to.x, a.to.y, a.promote)) return a.promote ? "成れません" : "成らないと行き所がなくなります";
         plan.Piece = p;
@@ -225,6 +226,9 @@ public partial class GameSystem
         return null;
     }
 
+    // まだ行動できない駒の理由（落とし穴にはまっている・動いたばかり）
+    string CooldownReasonOf(GamePiece p) => p.stuckUntil > 0 ? "落とし穴にはまって動けない" : CooldownReason;
+
     // 合戦将棋型：動いたばかりの駒の理由
     string CooldownReason => $"動いたばかりの駒です（{Policy.Ruleset.PieceCooldownSec:0.0} 秒は次の行動ができない）";
 
@@ -233,7 +237,7 @@ public partial class GameSystem
     {
         SpecialMove move = GetSpecialMove(p); // アンデッドは null
         if (move == null) return "必殺技がありません";
-        if (Policy.IsCoolingDown(p)) return CooldownReason;
+        if (Policy.IsCoolingDown(p)) return CooldownReasonOf(p);
         if (!p.isSpecialReady) return "まだ必殺技を使えません";
         if (IsFrozenInTimeStop(p)) return "この駒はもう動かせない";
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
@@ -259,7 +263,7 @@ public partial class GameSystem
     {
         if (p.isUndead) return "アンデッドは操作できません";
         if (IsFrozenInTimeStop(p)) return "この駒はもう動かせない";
-        if (Policy.IsCoolingDown(p)) return CooldownReason;
+        if (Policy.IsCoolingDown(p)) return CooldownReasonOf(p);
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
         return null;
     }
@@ -430,7 +434,7 @@ public partial class GameSystem
         switch (a.type)
         {
             case MatchActionType.Move:
-                ExecuteLocalMove(plan.Piece, a.to.x, a.to.y, a.promote);
+                ExecuteLocalMove(plan.Piece, a.to.x, a.to.y, a.promote, a.bash);
                 break;
             case MatchActionType.Drop:
                 DropPiece(plan.Owner, a.piece, a.to.x, a.to.y);

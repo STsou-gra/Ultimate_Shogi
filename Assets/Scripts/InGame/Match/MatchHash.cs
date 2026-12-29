@@ -137,6 +137,8 @@ public static class MatchHash
                 if (p.counter) sb.Append(',').Append(Flag(true));
                 // 無敵（Unity 版だけの魔法）も、その状態のときだけ足す。上の 1・0 と区別できるように "i期限" の文字列にする
                 if (p.invincibleUntil > 0) sb.Append(",\"i").Append(p.invincibleUntil).Append('"');
+                if (p.counterUntil > 0) sb.Append(",\"c").Append(p.counterUntil).Append('"'); // 今の決まりのカウンター
+                if (p.stuckUntil > 0) sb.Append(",\"s").Append(p.stuckUntil).Append('"');     // 落とし穴にはまっている
                 sb.Append(']');
             }
             sb.Append(']');

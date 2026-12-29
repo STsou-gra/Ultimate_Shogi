@@ -3,11 +3,11 @@ using UnityEngine;
 
 // 展示（試遊）の設定（アセットは Resources/Exhibition/ExhibitionConfig）。
 //  ・offlineOnly：通信を一切使わない（NetworkManager は接続しない。オンライン対戦の分岐はすべてローカル対局になる）
-//  ・presets / defaultPreset：おすすめの魔法スキル編成（編成画面の「おすすめ編成」・クイックスタート）
-//  ・opponents / defaultOpponent：CPU の対戦相手（クイックスタートの相手。新しい CPU はアセットを足して opponents に入れる）
-//  ・quickStart：タイトル画面に「▶ すぐに遊ぶ」を出す
+//  ・presets / defaultPreset：おすすめの魔法スキル編成（編成画面の「おすすめ編成」。編成を決めずに始めた対局も defaultPreset を使う）
+//  ・opponents / defaultOpponent：CPU の対戦相手（新しい CPU はアセットを足して opponents に入れる）
+//  ・quickStart：タイトル画面に「▶ すぐに遊ぶ」（討伐任務のはじめのボスにすぐ挑戦）を出す
 //  ・raidOnly / raidBosses：討伐任務だけを遊べるようにする（タイトルは討伐任務のカードだけ、ボス選択は raidBosses のボスだけ。
-//    ボスを選ぶと、おまかせ配置とボスごとの編成ですぐ対局する。ExhibitionSetup.StartRaid）。駒ごとの必殺技もなくなる（PieceSpecials）
+//    ボスを選ぶと、おまかせ配置とボスごとの編成ですぐ対局する。ExhibitionSetup.StartRaid）
 //  ・リセット：スタッフ用の強制リセット（F12・Esc の長押し・パッドの Select+Start の長押し。ExhibitionResetHotkey）
 // アセットが見つからないときは、オフライン専用・プリセットなしの既定で動く（進行不能にしない）
 [CreateAssetMenu(menuName = "UltimateShogi/Exhibition/Exhibition Config")]
@@ -26,11 +26,11 @@ public class ExhibitionConfig : ScriptableObject
 
     [Header("CPU の対戦相手")]
     public List<CpuOpponentDef> opponents = new List<CpuOpponentDef>();
-    [Tooltip("クイックスタートの相手（空なら opponents の先頭）")]
+    [Tooltip("既定の相手（空なら opponents の先頭）")]
     public CpuOpponentDef defaultOpponent;
 
     [Header("タイトル画面")]
-    [Tooltip("タイトル画面に「▶ すぐに遊ぶ」（おすすめ編成で CPU とすぐ対局）を出す")]
+    [Tooltip("タイトル画面に「▶ すぐに遊ぶ」（討伐任務のはじめのボスに、おまかせ編成ですぐ挑戦）を出す")]
     public bool quickStart = true;
 
     [Header("討伐任務だけ（展示）")]
@@ -75,8 +75,9 @@ public class ExhibitionConfig : ScriptableObject
     // 討伐任務だけか（並べられるボスが 1 体もなければ、今までどおりの画面にする）
     public static bool RaidOnly => Current.raidOnly && Current.RaidBosses.Count > 0;
 
-    // 駒ごとの必殺技（突撃・貫通槍など）を使うか。討伐任務だけの展示では使わない（GameSystem.SpecialMoveOf。ルール説明にも出さない）
-    public static bool PieceSpecials => !RaidOnly;
+    // 駒ごとの必殺技（突撃・貫通槍など）を使うか。どのモードでも使わない（GameSystem.SpecialMoveOf。ルール説明にも出さない）：
+    // 展示の討伐任務でなくしてから、必殺技のキー（E・パッドの X）は魔法メニューに使っている。版 20 までの棋譜の再生では、記録どおりに使える
+    public static bool PieceSpecials => false;
 
     // 並べるボス（ボスの定義があって選べるものだけ。同じボスは最初の 1 行だけ）
     public List<ExhibitionRaidBoss> RaidBosses

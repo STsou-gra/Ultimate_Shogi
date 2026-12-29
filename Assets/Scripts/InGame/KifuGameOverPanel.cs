@@ -9,9 +9,8 @@ using TMPro;
 //  ・直前に棋譜を再生していたら、その結果（全手が一致したか・何手目でずれたか）も出す
 //  ・討伐任務の結果なら、ランク・タイム・本日のランキングの画面（RaidResultView）を開く。「もう一度」（同じボス・同じ編成・同じ魔法で
 //    対局をやり直す）・「ボス選択へ」・「タイトルへ」は、その演出が終わってから出る。棋譜の枠は「棋譜」のボタンで出す（展示では出さない）
-//  ・通常対局（2人で対戦・CPU と対戦）の結果なら、画面の真ん中に「▶ もう一度（同じ設定）」と「タイトルへ」を並べる（展示の試遊の導線）。
-//    シーンの RematchButton（今までは「再戦する」の名前でタイトルへ戻っていた）を「もう一度」に作り替え、横に「タイトルへ」を足す。
-//    はじめから「もう一度」を選んだ状態にする（Enter・パッドの A で押せる。← → で選ぶ）
+//  ・通常対局（2人で対戦・CPU と対戦）の結果なら、同じ見た目の VersusResultView を開く。ボタンは「もう一度」（同じ設定・同じ編成）・
+//    「編成を変える」・「タイトルへ」・「棋譜」。はじめから「もう一度」を選んだ状態にする（Enter・パッドの A で押せる。← → で選ぶ）
 //  ・出てすぐは決定を受け付けない（OpenWaitSec。対局の攻撃の A・Space の連打で、結果を見る前に次の対局が始まらないように）。
 //    その間はボタンを選んだ印も出さない。マウスのクリックは止めない
 // GameOver シーンのヒエラルキーに置く（右下の棋譜の枠）
@@ -23,19 +22,18 @@ public class KifuGameOverPanel : MonoBehaviour
     [SerializeField] private Button replayButton;
     [SerializeField] private TextMeshProUGUI messageText;
 
-    [Header("試遊の導線（未設定なら、シーンの RematchButton を名前で探す）")]
+    [Header("シーンの「再戦する」ボタン（使わないので隠す。未設定なら、シーンの RematchButton を名前で探す）")]
     [SerializeField] private Button rematchButton;
 
     const float OpenWaitSec = 1f;    // 結果画面が出てから、決定を受け付けるまでの秒数
     const float MashWaitSec = 0.5f;  // その間に決定を押したら、最後に押してからこの秒数は待つ（連打が止まるまで受け付けない）
 
     PadButtonNavigator navigator;
-    Button loopTitleButton;   // 通常対局の結果の「タイトルへ」（実行時に足す）
     Button firstButton;       // 受け付け始めたときに選んでおくボタン
     float inputWait = OpenWaitSec; // 決定を受け付けるまでの残り秒数（0 以下なら受け付けている）
     bool leaving;
-    RaidResultView raidView;  // 討伐任務の結果の画面（討伐任務でなければ null）
-    Button painted;           // 討伐任務の結果で、選んだ色にしているボタン
+    ResultView view;          // 結果の画面（討伐任務は RaidResultView・通常対局は VersusResultView）
+    Button painted;           // 選んだ色にしているボタン
 
     void Start()
     {
@@ -70,41 +68,50 @@ public class KifuGameOverPanel : MonoBehaviour
             if (found != null) rematchButton = found.GetComponent<Button>();
         }
         if (GameResult.Raid != null) SetupRaid(GameResult.Raid);
-        else SetupLoop();
+        else SetupVersus();
     }
 
     // ------------------------------------------------------------
-    //  試遊の導線（もう一度・タイトルへ）
+    //  結果の画面とボタン
     // ------------------------------------------------------------
 
-    void SetupLoop()
+    // 通常対局の結果：同じ設定（MatchSetup・DeckTransferManager に残っている対戦モード・編成・相手）でもう一局・編成から・タイトルへ
+    void SetupVersus()
     {
-        if (rematchButton == null) return;
+        GameObject kifuBox = HideSceneParts();
+        view = VersusResultView.Open(KifuSession.Current, "▶ もう一度", "編成を変える", "タイトルへ", "棋譜");
+        view.Buttons[0].onClick.AddListener(Rematch);
+        view.Buttons[1].onClick.AddListener(() => Leave(SceneNames.Organization));
+        view.Buttons[2].onClick.AddListener(() => Leave(SceneNames.Title));
+        AddKifuToggle(view.Buttons[3], kifuBox);
+        if (KifuSession.LastReplayResult != null) kifuBox.SetActive(true); // 棋譜の再生のあと：再生の結果の文を見せる
+        BeginButtons(view.Buttons[0]);
+    }
 
-        // 「再戦する」（シーンではタイトルへ戻る OnClick）→「▶ もう一度（同じ設定）」：同じモード・編成・相手でもう一局
-        rematchButton.onClick = new Button.ButtonClickedEvent();
-        rematchButton.onClick.AddListener(Rematch);
-        SetLabel(rematchButton, "▶ もう一度");
+    // シーンの「再戦する」のボタンと棋譜の枠を隠す。戻り値：棋譜の枠
+    GameObject HideSceneParts()
+    {
+        if (rematchButton != null) rematchButton.gameObject.SetActive(false);
+        GameObject kifuBox = saveButton.transform.parent.gameObject;
+        kifuBox.SetActive(false);
+        return kifuBox;
+    }
 
-        // 横に「タイトルへ」（同じ見た目の複製。色は控えめに）
-        loopTitleButton = Instantiate(rematchButton, rematchButton.transform.parent);
-        loopTitleButton.name = "LoopTitleButton";
-        loopTitleButton.onClick = new Button.ButtonClickedEvent();
-        loopTitleButton.onClick.AddListener(GoTitle);
-        SetLabel(loopTitleButton, "タイトルへ");
-        Image img = loopTitleButton.targetGraphic as Image;
-        if (img != null) img.color = RuntimeUi.ArcadeOff;
-        foreach (TextMeshProUGUI t in loopTitleButton.GetComponentsInChildren<TextMeshProUGUI>(true)) t.color = Color.white;
+    // 棋譜：保存・再生の枠を、画面の右下に出す（もう一度押すと閉じる）
+    static void AddKifuToggle(Button button, GameObject kifuBox)
+    {
+        button.onClick.AddListener(() =>
+        {
+            kifuBox.SetActive(!kifuBox.activeSelf);
+            RuntimeUi.ClearUiSelection();
+        });
+    }
 
-        RectTransform a = (RectTransform)rematchButton.transform;
-        RectTransform b = (RectTransform)loopTitleButton.transform;
-        float half = a.rect.width * 0.5f + 24f;
-        Vector2 home = a.anchoredPosition;
-        a.anchoredPosition = home + new Vector2(-half, 0f);
-        b.anchoredPosition = home + new Vector2(half, 0f);
-
-        firstButton = rematchButton;
+    void BeginButtons(Button first)
+    {
+        firstButton = first;
         navigator.FirstFocus = () => firstButton;
+        inputWait = MashWaitSec; // ボタンが出てからも、連打が止まるまでは受け付けない
     }
 
     // 出てすぐの待ち（OpenWaitSec）。まだ待っていれば true。待ち終わったら、はじめのボタンを選んで受け付け始める
@@ -122,12 +129,6 @@ public class KifuGameOverPanel : MonoBehaviour
         return true;
     }
 
-    static void SetLabel(Button b, string text)
-    {
-        TextMeshProUGUI label = b.GetComponentInChildren<TextMeshProUGUI>(true);
-        if (label != null) label.text = text;
-    }
-
     // 同じ設定（MatchSetup・DeckTransferManager に残っている対戦モード・編成・相手）でもう一局
     void Rematch()
     {
@@ -140,25 +141,16 @@ public class KifuGameOverPanel : MonoBehaviour
         SceneTransition.Load(SceneNames.Match);
     }
 
-    void GoTitle()
-    {
-        if (leaving) return;
-        leaving = true;
-        SceneTransition.Load(SceneNames.Title);
-    }
-
-    // キーボード：← →（A D）で「もう一度」「タイトルへ」を選び、Enter・Space で押す（パッドは PadButtonNavigator）
+    // キーボード：← →（A D）で選び、Enter・Space で押す（パッドは PadButtonNavigator）
     void Update()
     {
-        if (leaving || navigator == null || (raidView != null && !raidView.Ready)) return;
+        if (leaving || navigator == null || view == null || !view.Ready) return;
         if (UpdateInputWait() || RulesOverlayView.IsBlockingInput) return;
         Keyboard k = Keyboard.current;
-        if (raidView != null) UpdateRaidButtons(k);
+        UpdateButtons(k);
         if (k == null) return;
         Button focused = navigator.Focused;
-        if (loopTitleButton != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) navigator.Focus(rematchButton);
-        else if (loopTitleButton != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) navigator.Focus(loopTitleButton);
-        else if ((k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) && focused != null && focused.interactable)
+        if ((k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) && focused != null && focused.interactable)
         {
             RuntimeUi.ClearUiSelection();
             focused.onClick.Invoke();
@@ -172,35 +164,26 @@ public class KifuGameOverPanel : MonoBehaviour
     // ランク・タイム・ランキングの画面を開いて、ボタンに動きを付ける（押せるようになるのは演出のあと）
     void SetupRaid(RaidResultInfo raid)
     {
-        if (rematchButton != null) rematchButton.gameObject.SetActive(false);
-        GameObject kifuBox = saveButton.transform.parent.gameObject;
-        bool useKifu = kifuBox.activeSelf; // 展示では棋譜を使わない
-        kifuBox.SetActive(false);
-        raidView = useKifu
+        bool useKifu = !ExhibitionConfig.RaidOnly; // 展示では棋譜を使わない
+        GameObject kifuBox = HideSceneParts();
+        view = useKifu
             ? RaidResultView.Open(raid, "▶ もう一度", "ボス選択へ", "タイトルへ", "棋譜")
             : RaidResultView.Open(raid, "▶ もう一度", "ボス選択へ", "タイトルへ");
 
-        Button again = raidView.Buttons[0];
+        Button again = view.Buttons[0];
         // もう一度：同じボス・同じ編成・同じ魔法（MatchSetup と DeckTransferManager に残っている）。棋譜の再生で来たなど、設定が残っていなければ押せない
         again.interactable = MatchSetup.IsBossRaid && MatchSetup.Boss != null && MatchSetup.Boss.GroupId == raid.BossId && (raid.Shogi || MatchSetup.Boss.Level == raid.Level) && MatchSetup.Formation != null;
         again.onClick.AddListener(() => Leave(SceneNames.Match));
-        raidView.Buttons[1].onClick.AddListener(() => Leave(SceneNames.BossSelect));
-        raidView.Buttons[2].onClick.AddListener(() => Leave(SceneNames.Title));
-        // 棋譜：保存・再生の枠を、ランキングの上に出す（もう一度押すと閉じる）
-        if (useKifu) raidView.Buttons[3].onClick.AddListener(() =>
-        {
-            kifuBox.SetActive(!kifuBox.activeSelf);
-            RuntimeUi.ClearUiSelection();
-        });
-        firstButton = again.interactable ? again : raidView.Buttons[1];
-        navigator.FirstFocus = () => firstButton;
-        inputWait = MashWaitSec; // ボタンが出てからも、連打が止まるまでは受け付けない
+        view.Buttons[1].onClick.AddListener(() => Leave(SceneNames.BossSelect));
+        view.Buttons[2].onClick.AddListener(() => Leave(SceneNames.Title));
+        if (useKifu) AddKifuToggle(view.Buttons[3], kifuBox);
+        BeginButtons(again.interactable ? again : view.Buttons[1]);
     }
 
     // キーボード：← →（A D）でボタンを選ぶ。選んでいるボタンは黄色にする
-    void UpdateRaidButtons(Keyboard k)
+    void UpdateButtons(Keyboard k)
     {
-        Button[] buttons = raidView.Buttons;
+        Button[] buttons = view.Buttons;
         int step = k == null ? 0
             : k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame ? -1
             : k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame ? 1 : 0;

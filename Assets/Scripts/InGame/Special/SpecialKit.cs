@@ -166,7 +166,7 @@ public static class SpecialKit
             if (!ctx.IsAlive(b.Hit) || hit.Contains(b.Hit)) continue; // 先の爆発で消えた
             hit.Add(b.Hit);
             if (SpecialContext.IsExplosive(b.Hit)) ctx.Explode(b.Hit.X, b.Hit.Y);
-            else ctx.Capture(b.Hit, b.Direction);
+            else ctx.Capture(b.Hit, b.Direction, null, true);
         }
     }
 

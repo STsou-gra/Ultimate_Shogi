@@ -15,7 +15,7 @@ public partial class GameSystem
     {
         get
         {
-            if (raidRecipes != null) return raidRecipes; // 討伐任務：編成から決まる（初期配置に置いた駒の種類 ＋ 錬成駒。GameSystem.Boss.cs）
+            if (raidRecipes != null) return raidRecipes; // 討伐任務の決まり：初期配置に置いた駒の種類 ＋ 錬成駒（基本対戦は全種類。GameSystem.Boss.cs）
             if (forgeRecipeBook == null) forgeRecipeBook = ForgeRecipeBook.LoadDefault();
             return forgeRecipeBook != null ? forgeRecipeBook.recipes : NoRecipes;
         }
@@ -148,8 +148,8 @@ public partial class GameSystem
     public bool CanForge(ForgeRecipe recipe)
     {
         if (recipe == null || !CanActNow || isSelectingSnipeTarget || CurrentPlayer == null) return false;
-        // 要塞：持ち駒にある駒は、錬成せずに置ける（王将の直接操作の置くマスの選択へ）
-        return FindRecipe(recipe.pieceType) == recipe && (FortressHandOf(ActiveSide, recipe) > 0 || !IsForgeBlocked(ActiveSide, recipe));
+        // 要塞・通常対局：持ち駒にある駒は、錬成せずに置ける（王将の直接操作の置くマスの選択へ）
+        return FindRecipe(recipe.pieceType) == recipe && (PlaceableHandOf(ActiveSide, recipe) > 0 || !IsForgeBlocked(ActiveSide, recipe));
     }
 
     // 錬成する（錬成ボタン・Z・X キー）：「錬成」行動を Dispatch。できたら true。

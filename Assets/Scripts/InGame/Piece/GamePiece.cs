@@ -72,6 +72,14 @@ public abstract class GamePiece : MonoBehaviour
     // 取り・消失を受けず、攻撃した駒に返す。移動の形が 2 倍になり、通ったマスにも攻撃が当たる（Match/InvincibleRules.cs・GameSystem.Invincible.cs）。
     // 無敵の間は、虹色に輝く光をまとう（GameTickEffects）
     [System.NonSerialized] public int invincibleUntil = 0;
+
+    // 今の決まりのカウンター状態の期限（CounterRules。MatchPolicy.StateUntil。0 = カウンター状態でない）。
+    // 攻撃を無効化し、近くから攻撃した相手に反撃する。攻撃を受けても、期限までは続く（GameSystem.BattleMagic.cs）
+    [System.NonSerialized] public int counterUntil = 0;
+    // 落とし穴にはまって動けない期限（PitfallRules。巨人・ボスの駒だけ。0 = はまっていない）
+    [System.NonSerialized] public int stuckUntil = 0;
+    // カウンターが効いた時刻（Time.time。輪が弾む。見た目だけ）
+    [System.NonSerialized] public float counterPulseAt = -10f;
     // 盾・カウンターにぶつかって跳ね返っている途中か（MagicFx.Bounce が設定する。見た目だけ）。
     // 跳ね返った駒がそのままカウンターの反撃で取られたとき、取られた駒の写しが跳ね返りの続きを演じるのに使う（MagicFx.ContinueBounce）
     [System.NonSerialized] public float bounceStartAt = -10f;

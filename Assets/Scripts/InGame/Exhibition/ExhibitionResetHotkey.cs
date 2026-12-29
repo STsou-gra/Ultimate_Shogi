@@ -90,7 +90,7 @@ public class ExhibitionResetHotkey : MonoBehaviour
         MatchSetup.RaidEdit = RaidEditTarget.None;
         MatchSetup.RaidReturnToReview = false;
         MatchSetup.SetTwoPlayers();
-        TitleView.LastMode = "versus";
+        TitleView.LastMode = "raid";
         RuntimeUi.ClearUiSelection();
 
         SceneTransition.LoadImmediate(SceneNames.Title);
