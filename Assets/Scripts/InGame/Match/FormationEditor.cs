@@ -2,18 +2,18 @@ using System.Collections.Generic;
 
 // 討伐任務の「駒の編成と配置」の操作（Prototype の src/scenes/FormationScene.js の api）。画面（FormationView）から切り離した決まりだけ。
 //
-// 操作は「選ぶ」と「置く」を分ける（最初は何も選んでいない）。モードは 通常／まとめて置く／まとめて外す／範囲選択 の 4 つで、同時には 1 つだけ。
-// モードのボタンを押すとそのモードになり、もう一度押すと通常に戻る。モードを変えると駒・マス・範囲の選択と注意（Notice）を消す。
-//  通常：
+// 操作は「選ぶ」と「置く」を分ける（最初は何も選んでいない）。モードは 1枚ずつ／続けて置く／続けて外す／範囲で選ぶ の 4 つで、同時には 1 つだけ。
+// モードのボタンを押すとそのモードになり、もう一度押すと「1枚ずつ」に戻る。モードを変えると駒・マス・範囲の選択と注意（Notice）を消す。
+//  1枚ずつ：
 //   (A) 駒のボタンを押す（選択中）→ 空きマスを押す：置いて、駒の選択を解除する（1 枚だけ置く）。同じ駒のボタンをもう一度押すと選択解除。
 //       駒のあるマスを押しても置き換えない（そのマスを選んだ状態になる）
 //   (B) 何も選んでいないときにマスを押す（マスが光る）→ 駒のボタンを押す：そのマスに置く（駒があれば置き換え）。置いたらマスの選択は解除。
 //       駒のあるマスを選んで「外す」で外す。同じマスをもう一度押すと選択解除
-//  まとめて置く：(A) で駒の選択が残り、空きマスを押すたびに続けて置ける（駒のあるマスには置かない）。(B) で置いたあとも駒の選択が残る
-//  まとめて外す：駒のあるマスを押すたびに、その駒を外す（確認なし）。空きマスを押しても何もしない。駒のボタンでは置けない
-//  範囲選択：盤の上をドラッグして長方形の範囲を選ぶ（タップは 1×1）。駒のボタン → 範囲のマスに置く（駒のあるマスは置き換え。王将は置けない）／
-//       「外す」→ 範囲の駒を全部外す。置いた・外したら範囲は解除する（モードは範囲選択のまま）
-//  「おまかせ配置」「クリア」はモードと関係なく使える。コストが上限を超えても置ける（検査は RaidRules.Validate。画面が赤字で出して先へ進めなくする）
+//  続けて置く：(A) で駒の選択が残り、空きマスを押すたびに続けて置ける（駒のあるマスには置かない）。(B) で置いたあとも駒の選択が残る
+//  続けて外す：駒のあるマスを押すたびに、その駒を外す（確認なし）。空きマスを押しても何もしない。駒のボタンでは置けない
+//  範囲で選ぶ：盤の上をドラッグして長方形の範囲を選ぶ（タップは 1×1）。駒のボタン → 範囲のマスに置く（駒のあるマスは置き換え。王将は置けない）／
+//       「外す」→ 範囲の駒を全部外す。置いた・外したら範囲は解除する（モードは範囲で選ぶのまま）
+//  「おまかせ配置」「全部外す」はモードと関係なく使える。コストが上限を超えても置ける（検査は RaidRules.Validate。画面が赤字で出して先へ進めなくする）
 //
 // 座標は Unity の盤と同じ：x = 段（0 = 九段。自陣は x = 0〜2）、y = 筋（0 = ９筋。画面の左）。Prototype の x（筋）・y（段）とは逆
 public enum FormationMode { Normal, PlaceMany, RemoveMany, Range }
@@ -60,10 +60,10 @@ public class FormationEditor
     {
         switch (mode)
         {
-            case FormationMode.PlaceMany: return "まとめて置く";
-            case FormationMode.RemoveMany: return "まとめて外す";
-            case FormationMode.Range: return "範囲選択";
-            default: return "通常";
+            case FormationMode.PlaceMany: return "続けて置く";
+            case FormationMode.RemoveMany: return "続けて外す";
+            case FormationMode.Range: return "範囲で選ぶ";
+            default: return "1枚ずつ";
         }
     }
 
@@ -93,7 +93,7 @@ public class FormationEditor
     public bool CanRemove => Range.HasValue ? CountIn(Range.Value) > 0
         : SelectedCell.HasValue && At(SelectedCell.Value.x, SelectedCell.Value.y) != null;
 
-    // 駒のボタンを押せるか（範囲選択の間は王将を置けない）
+    // 駒のボタンを押せるか（範囲で選ぶの間は王将を置けない）
     public bool CanSelect(PieceType type) => !(Mode == FormationMode.Range && type == RaidRules.KingType);
 
     // ------------------------------------------------------------
@@ -115,7 +115,7 @@ public class FormationEditor
         ClearSelection();
     }
 
-    // モードのボタン：押したモードにする。そのモードのときに押すと通常に戻る
+    // モードのボタン：押したモードにする。そのモードのときに押すと「1枚ずつ」に戻る
     public void ToggleMode(FormationMode mode)
     {
         SetMode(Mode == mode ? FormationMode.Normal : mode);
@@ -132,22 +132,21 @@ public class FormationEditor
     }
 
     // 駒のボタンを押す
-    //  通常・まとめて置く：マスを選んでいれば、そのマスに置いてマスの選択を解除（(B)。まとめて置くなら駒の選択は残す）。
+    //  1枚ずつ・続けて置く：マスを選んでいれば、そのマスに置いてマスの選択を解除（(B)。続けて置くなら駒の選択は残す）。
     //                     そうでなければ、その駒を選ぶ（選択中の駒をもう一度押すと選択解除）
-    //  範囲選択：選んでいる範囲のマスに置く（駒のあるマスは置き換え）。王将は置けない。置いたら範囲は解除
-    //  まとめて外す：何もしない（注意を出す）
+    //  範囲で選ぶ：選んでいる範囲のマスに置く（駒のあるマスは置き換え）。王将は置けない。置いたら範囲は解除
+    //  続けて外す：何もしない（注意を出す）
     public void Select(PieceType type)
     {
         Notice = "";
         if (Mode == FormationMode.RemoveMany)
         {
-            string l = ModeLabel(FormationMode.RemoveMany);
-            Notice = $"「{l}」の間は駒を置けません（もう一度「{l}」を押すと通常に戻ります）。";
+            Notice = $"「{ModeLabel(FormationMode.RemoveMany)}」の間は駒を置けません";
         }
         else if (Mode == FormationMode.Range)
         {
-            if (type == RaidRules.KingType) Notice = $"{PieceNames.Full(type)}は 1 枚だけなので、範囲には置けません（通常の操作で置いてください）。";
-            else if (!Range.HasValue) Notice = "先に盤の上をドラッグして、置く範囲を選んでください。";
+            if (type == RaidRules.KingType) Notice = $"{PieceNames.Full(type)}は 1 枚だけなので、範囲には置けません";
+            else if (!Range.HasValue) Notice = "先に、盤の上で範囲を選んでください";
             else
             {
                 FormationRange r = Range.Value;
@@ -155,7 +154,7 @@ public class FormationEditor
                 {
                     for (int y = r.y1; y <= r.y2; y++) Place(type, x, y);
                 }
-                Notice = $"{RangeName(r)} の {r.CellCount} マスに{PieceNames.Full(type)}を置きました。";
+                Notice = $"{r.CellCount} マスに{PieceNames.Full(type)}を置きました";
                 Range = null;
             }
         }
@@ -171,11 +170,11 @@ public class FormationEditor
     }
 
     // マス (x,y)（自陣）を押す
-    //  通常：駒を選んでいれば、空きマスに置いて駒の選択を解除。駒のあるマスには置き換えず、そのマスを選ぶ。
+    //  1枚ずつ：駒を選んでいれば、空きマスに置いて駒の選択を解除。駒のあるマスには置き換えず、そのマスを選ぶ。
     //        駒を選んでいなければ、そのマスを選ぶ（選んでいるマスをもう一度押すと選択解除）
-    //  まとめて置く：駒を選んでいれば、空きマスに置く（駒の選択は残る。駒のあるマスには置かない）。駒を選んでいなければ通常と同じ
-    //  まとめて外す：駒のあるマスなら、その駒を外す（確認なし）。空きマスなら何もしない
-    //  範囲選択：そのマスだけ（1×1）の範囲を選ぶ（SelectRange と同じ）
+    //  続けて置く：駒を選んでいれば、空きマスに置く（駒の選択は残る。駒のあるマスには置かない）。駒を選んでいなければ「1枚ずつ」と同じ
+    //  続けて外す：駒のあるマスなら、その駒を外す（確認なし）。空きマスなら何もしない
+    //  範囲で選ぶ：そのマスだけ（1×1）の範囲を選ぶ（SelectRange と同じ）
     public void TapCell(int x, int y)
     {
         if (!InCamp(x, y)) return;
@@ -197,11 +196,11 @@ public class FormationEditor
         }
         else if (Selected.HasValue && Mode == FormationMode.PlaceMany)
         {
-            Notice = $"{SquareName(x, y)} には{PieceNames.Full(cur.type)}があるので置きませんでした。";
+            Notice = $"{PieceNames.Full(cur.type)}があるので置きませんでした";
         }
         else if (Selected.HasValue)
         {
-            Notice = $"{SquareName(x, y)} には{PieceNames.Full(cur.type)}があるので置き換えませんでした（{PieceNames.Full(Selected.Value)}の選択は解除）。";
+            Notice = $"{PieceNames.Full(cur.type)}があるので置き換えませんでした";
             Selected = null;
             SelectedCell = new FormationSquare(x, y);
         }
@@ -209,8 +208,8 @@ public class FormationEditor
         else SelectedCell = new FormationSquare(x, y);
     }
 
-    // 範囲選択のモードで、(x1,y1)〜(x2,y2) の長方形を選ぶ（盤のドラッグ。順は問わない）。
-    // 選んでいる 1×1 の範囲と同じマスをもう一度選ぶと選択解除。範囲選択のモードでなければ何もしない。選べたか
+    // 範囲で選ぶのモードで、(x1,y1)〜(x2,y2) の長方形を選ぶ（盤のドラッグ。順は問わない）。
+    // 選んでいる 1×1 の範囲と同じマスをもう一度選ぶと選択解除。範囲で選ぶのモードでなければ何もしない。選べたか
     public bool SelectRange(int x1, int y1, int x2, int y2)
     {
         if (Mode != FormationMode.Range) return false;
@@ -232,11 +231,11 @@ public class FormationEditor
             int n = CountIn(r);
             if (n == 0)
             {
-                Notice = $"{RangeName(r)} には駒がありません。";
+                Notice = "この範囲には駒がありません";
                 return false;
             }
             Formation.RemoveAll(f => r.Contains(f.x, f.y));
-            Notice = $"{RangeName(r)} の駒を {n} 枚外しました。";
+            Notice = $"駒を {n} 枚外しました";
             Range = null;
             return true;
         }
@@ -248,7 +247,16 @@ public class FormationEditor
         return true;
     }
 
-    // おまかせ配置・クリア（モードと駒の選択はそのまま。マスと範囲の選択は解除）
+    // マス (x,y) の駒を外す（パッドの X。モードや選択に関係なく使える）。外せたか
+    public bool RemoveAt(int x, int y)
+    {
+        Notice = "";
+        if (Formation.RemoveAll(f => f.x == x && f.y == y) == 0) return false;
+        if (SelectedCell.HasValue && SelectedCell.Value.x == x && SelectedCell.Value.y == y) SelectedCell = null;
+        return true;
+    }
+
+    // おまかせ配置・全部外す（モードと駒の選択はそのまま。マスと範囲の選択は解除）
     public void Replace(List<RaidPlacement> formation, string notice)
     {
         Formation = formation ?? new List<RaidPlacement>();
@@ -258,41 +266,28 @@ public class FormationEditor
     }
 
     // ------------------------------------------------------------
-    //  操作のガイドの文（Prototype の opGuide：モードと選択の状態ごとに、次に何をすればいいか）
+    //  操作のガイドの文（盤のすぐ上に 1 行で出す）：注意があれば注意、なければ、今の状態で次にすること
     // ------------------------------------------------------------
 
     public string GuideText()
     {
-        string head = string.IsNullOrEmpty(Notice) ? "" : Notice + "\n";
-        string label = ModeLabel(Mode);
-        string back = Mode == FormationMode.Normal ? "" : $"もう一度「{label}」を押すと通常に戻ります。";
-        string tag = Mode == FormationMode.Normal ? "" : $"【{label}】";
-        if (Mode == FormationMode.RemoveMany) return $"{head}{tag}▶外したい駒のマスを押すたびに、その駒を外します（確認なし）。{back}";
+        if (!string.IsNullOrEmpty(Notice)) return Notice;
+        if (Mode == FormationMode.RemoveMany) return "外したい駒のマスを続けて押す";
         if (Mode == FormationMode.Range)
         {
-            if (!Range.HasValue) return $"{head}{tag}▶盤の上をドラッグして範囲を選んでください（1 マスだけなら押すだけ）。{back}";
-            FormationRange r = Range.Value;
-            return $"{head}{tag}選択中：{RangeName(r)}（{r.CellCount} マス・駒 {CountIn(r)} 枚）▶駒のボタンで範囲に置く（駒のあるマスは置き換え。王将は置けない）／「外す」で範囲の駒を全部外す。選び直すときは、もう一度ドラッグ。";
+            return !Range.HasValue ? "盤の上をドラッグして範囲を選ぶ"
+                : $"{Range.Value.CellCount} マスを選択中：下の駒で置く／「選んだ駒を外す」";
         }
         if (Selected.HasValue)
         {
-            PieceType t = Selected.Value;
-            string nm = PieceNames.Full(t);
-            string king = t == RaidRules.KingType ? "王将は 1 枚だけ：置き直すと前の王将は外れます。" : "";
-            return Mode == FormationMode.PlaceMany
-                ? $"{head}{tag}選択中：{nm}（コスト {RaidRules.TeamCost(t)}）▶空きマスを押すたびに置きます。もう一度「{nm}」を押すと選択解除。{king}{back}"
-                : $"{head}選択中：{nm}（コスト {RaidRules.TeamCost(t)}）▶置きたい空きマスを押してください（置くと選択を解除。続けて置くなら「{ModeLabel(FormationMode.PlaceMany)}」）。もう一度「{nm}」を押すと選択解除。{king}";
+            string name = PieceNames.Full(Selected.Value);
+            return Mode == FormationMode.PlaceMany ? $"{name}：空きマスを続けて押す" : $"{name}：置くマスを押す";
         }
         if (SelectedCell.HasValue)
         {
-            FormationSquare q = SelectedCell.Value;
-            RaidPlacement cur = At(q.x, q.y);
-            string sq = SquareName(q.x, q.y);
-            return cur != null
-                ? $"{head}{tag}選択中：{sq} の{PieceNames.Full(cur.type)} ▶「外す」で外す ／ 駒のボタンで置き換え。もう一度マスを押すと選択解除。"
-                : $"{head}{tag}選択中：{sq} のマス ▶置く駒のボタンを押してください。もう一度マスを押すと選択解除。";
+            RaidPlacement cur = At(SelectedCell.Value.x, SelectedCell.Value.y);
+            return cur != null ? $"{PieceNames.Full(cur.type)}：下の駒で置き換え／「選んだ駒を外す」" : "このマスに置く駒を、下から選ぶ";
         }
-        if (Mode == FormationMode.PlaceMany) return $"{head}{tag}▶置く駒のボタンを押してから、空きマスを続けて押してください。{back}";
-        return $"{head}▶駒のボタンを選んでから置きたいマスを押すか、先にマスを押してから置く駒を選んでください。置いた駒を外すときは、そのマスを押して「外す」。";
+        return "下の駒を選んで、置くマスを押す";
     }
 }

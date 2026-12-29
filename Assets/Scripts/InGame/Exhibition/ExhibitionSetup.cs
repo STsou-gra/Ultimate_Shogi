@@ -40,7 +40,7 @@ public static class ExhibitionSetup
     //  討伐任務だけ（ExhibitionConfig.raidOnly）
     // ------------------------------------------------------------
 
-    // ボス選択の画面でボスを選んだら、駒の配置・錬成駒・魔法を自動で決めてすぐ対局する（駒の編成・魔法の編成・最終確認の画面を通らない）。
+    // ボス選択の画面でボスを選んだら、駒の配置・錬成駒・魔法を自動で決めてすぐ対局する（出撃準備の画面を通らない）。
     // 設定に足りないところがあっても、展示の進行は止めない（錬成駒なし・魔法はランダムにして始める）
     // chosen：難易度を選んだあとの定義（飛竜。null なら entry のボスのまま。棋士の難易度は MatchSetup.KishiLevel）
     public static void StartRaid(ExhibitionRaidBoss entry, BossDef chosen = null)
@@ -54,7 +54,6 @@ public static class ExhibitionSetup
 
         RaidFormation formation = RaidFormationOf(entry, def);
         MatchSetup.SetBossRaid(def.Id, formation);
-        MatchSetup.RaidReturnToReview = false;
         MatchSetup.RaidEdit = RaidEditTarget.None;
         MatchSetup.Seed = null;
         TitleView.LastMode = "raid";
@@ -122,7 +121,8 @@ public static class ExhibitionSetup
         return preset != null && preset.IsComplete(out _) ? DeckOf(preset.ToSlots()) : null;
     }
 
-    static SkillDeck DeckOf(SkillDefinition[] slots)
+    // 魔法の枠（SkillRanks の枠の順）を、対局へ渡すデッキにする
+    public static SkillDeck DeckOf(SkillDefinition[] slots)
     {
         SkillDeck deck = ScriptableObject.CreateInstance<SkillDeck>();
         deck.skills = new List<SkillDefinition>(slots);

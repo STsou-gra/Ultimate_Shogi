@@ -88,7 +88,7 @@ public class ExhibitionResetHotkey : MonoBehaviour
         KifuSession.LastReplayResult = null;
         MatchSetup.Seed = null;
         MatchSetup.RaidEdit = RaidEditTarget.None;
-        MatchSetup.RaidReturnToReview = false;
+        MatchSetup.ForgetLoadouts();
         MatchSetup.SetTwoPlayers();
         TitleView.LastMode = "raid";
         RuntimeUi.ClearUiSelection();

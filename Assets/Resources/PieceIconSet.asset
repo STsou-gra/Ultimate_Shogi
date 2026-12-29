@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d419ece3b7d195a4388db126ce93ae8b, type: 3}
+  m_Name: PieceIconSet
+  m_EditorClassIdentifier: Assembly-CSharp::PieceIconSet
+  entries:
+  - type: 0
+    sprite: {fileID: -4821530343430527414, guid: 820c7450eacc64294af9ab7c3b55e4f1, type: 3}
+  - type: 1
+    sprite: {fileID: 6402892968040458680, guid: 560ada0e0983547beb3681cb53bcdeb7, type: 3}
+  - type: 2
+    sprite: {fileID: 1379780806020190625, guid: 2ee2db56954f34766985bd6e0425e321, type: 3}
+  - type: 3
+    sprite: {fileID: 2266946027354061012, guid: f1e52ac715207487986d10802da168a6, type: 3}
+  - type: 4
+    sprite: {fileID: 3382830754457414585, guid: 0423237b4c71243848e55697debe579a, type: 3}
+  - type: 5
+    sprite: {fileID: -5711848221618334454, guid: 2237a3752fcb94108a9276e2df4753d1, type: 3}
+  - type: 6
+    sprite: {fileID: 7409423858555297861, guid: b8758a07ee1024e1ba5b5e14430712ff, type: 3}
+  - type: 7
+    sprite: {fileID: -6313268454139018821, guid: 9be43800e2e57406ca32292ddaacad52, type: 3}
+  - type: 8
+    sprite: {fileID: -3940759136610249919, guid: 44038dacc8d247d0b19a00bcd62f575e, type: 3}
+  - type: 9
+    sprite: {fileID: -3619594889555320616, guid: cd32486927464bdebb0f74e3b6084af6, type: 3}
+  - type: 10
+    sprite: {fileID: 5823194710385529417, guid: b1d4e7a0c3f64a2d9e8b7c6a5f4d3e21, type: 3}
+  - type: 11
+    sprite: {fileID: 7316402958817361524, guid: fa6a178551024d6fb4bbd896fac477d1, type: 3}

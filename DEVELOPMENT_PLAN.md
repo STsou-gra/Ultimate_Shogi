@@ -1264,6 +1264,8 @@ GameObject に依存しない対局の状態（`BoardSnapshot`）と、それに
 
 ### 5-15. 編成画面の構成と操作を Prototype に合わせる（Prototype の `src/scenes/LoadoutScene.js`・`FormationScene.js`。2026-12-10）
 
+> 画面の並び・流れ・ボタンの名前は、5-25 で作り直した（2026-12-30）。ここは当時の記録。選ぶ・置くの決まり（`LoadoutSection`・`FormationEditor`）は今も使っている。
+
 見た目（色・フォント・ボタンの形）は「常識破りアーケード」のまま、画面の並びと操作を Prototype に合わせた。
 
 | 画面 | 変えたこと |
@@ -1639,6 +1641,41 @@ CPU は、まだ自分では錬成しない（討伐任務の味方の CPU と�
 
 実装：数と形は `Match/BattleMagicRules.cs`（`PitfallRules`・`CounterRules`・`PhalanxRules`）。本編は `GameSystem.BattleMagic.cs`、先読みは `Match/BoardSimulator.BattleMagic.cs`（決まりを変えるときは両方を直す）、ボスは `BossEngine.SpringTraps`・`Stun`、演出は `Effect/MagicFx.BattleMagic.cs`。どちらの決まりを使うかは `GameModeDef.UsesBattleMagicRules`。テストは `Assets/Editor/SnapshotTests/BattleMagicTests.cs`。
 
+### 5-25. 編成の画面を作り直した：出撃準備を入口に、3 つの画面を同じ型に（2026-12-30）
+
+**方針：ボスを選んだら、おすすめの編成がもう入っている。変えたいところだけ直す。** 直す画面（初期配置・錬成駒・魔法スキル）は、どれも同じ並びにする。5-15 の画面の並び・操作は、この節で置き換わる。
+
+**画面の流れ**
+
+| モード | 流れ |
+|---|---|
+| 討伐任務 | ボス選択 → **出撃準備** → 出撃。出撃準備の「変更」で直す画面を開き、「決定」か「やめて戻る」で出撃準備に戻る。直す画面どうしは上のタブ（LB・RB）で移れる |
+| 通常対局 | 対戦モード（CPU と対戦なら CPU の設定）→ 魔法スキル（2 人なら先手 → 後手）→ 対局。いちばん初めの画面の「戻る」は、対戦モード・CPU の設定へ戻る |
+
+| 画面 | 内容 |
+|---|---|
+| 出撃準備（OrganizationScene の `RaidReviewCanvas`・`RaidReviewView`） | 初期配置・錬成駒・魔法スキルの 3 枚のパネルと、それぞれの「変更」。「おすすめに戻す」「出撃」。そのボスで直せないもの（棋士の初期配置・錬成駒、要塞・飛竜の初期配置）は「このボスでは変えられない」 |
+| 初期配置（Formation・`FormationView`） | 自陣の盤（上にボス）・下に駒の一覧（置いた枚数とコスト）。置き方は「1枚ずつ／続けて置く／続けて外す／範囲で選ぶ」。駒を選んでマスに合わせると、置いたときの見た目とコストが先に出る。X（Delete）でカーソルのマスの駒を外す |
+| 錬成駒（Formation・`FormationView`） | オリジナル駒・ボスの駒・通常の駒の 3 段。赤 = 選択中、緑 = 選ばなくても錬成できる |
+| 魔法スキル（OrganizationScene・`DeckSelectController`） | ランクごとの 3 段。1 つ選ぶランクは選び直し。通常対局では、上におすすめ編成 3 つ、下に戦闘型 |
+
+**3 つの画面に共通の部品**（`Assets/Prefabs/Loadout/`、スクリプトは `Assets/Scripts/InGame/Loadout/`）
+- `LoadoutHeader`：左上にボス（通常対局なら席）、右上に手順のタブ。
+- `LoadoutDetail`：右の説明欄。カーソルを合わせた駒・魔法の名前・コスト・説明と、マスの図。図は `Match/LoadoutDiagram.cs` が決まりのコードから作るので、決まりを変えると図も変わる。
+- `LoadoutTray`：下の段。今の編成（コスト・錬成駒・魔法）と「戻る」「決定」。決定できないときは、ボタンに理由（「あと 1 つ：通常魔法」など）を出す。
+- 色・コストの書き方・揺れは `LoadoutArt`、駒の絵は `Resources/PieceIconSet`。
+
+**決まり**
+- 出撃準備の中身は `RaidPrep`。初期配置はおまかせ配置、錬成駒と魔法は `ExhibitionConfig.raidBosses` のボスごとの設定。この起動の間に編成したボスは、前回の編成で開く（`MatchSetup.LastFormation`・`LastMagic`）。
+- 必要な魔法：要塞は剣とワープ（外せない）、天空要塞は翼かワープ。足りないと決定できない。
+- 「くわしい説明」（Y・I）は、補足のある魔法だけに出る。説明の全文は、右の説明欄にいつも出ている。
+
+**新しいボス・駒・魔法を足すとき**
+- ボス：`ExhibitionConfig.raidBosses` に錬成駒と魔法を足す（なければ既定のおすすめ編成を使う）。`CheckRaidPrepRecommendedIsReady` が、全ボス・全難易度でそのまま出撃できるかを確かめる。
+- 駒：`Resources/PieceIconSet` に絵を足す。範囲のある魔法：`LoadoutDiagram.OfMagic` に図を足す（なければ図なしで説明だけ出る）。
+
+テスト：`EditorUiTests.cs`（置き方・図）、`MatchSnapshotChecks.Loadout.cs`（出撃準備・必要な魔法）。
+
 ## 6. 今後実装したいスキル・駒案（たたき台）
 
 > この章は、空いている枠を埋めるための **提案（たたき台）** です。採用するか・どう変えるかはチームで判断してください。
@@ -1986,6 +2023,8 @@ CPU は、まだ自分では錬成しない（討伐任務の味方の CPU と�
 - [ ] オンライン対戦では 3 つともボタンが押せない（「オンライン対戦ではまだ使えません」）。
 
 ### Unity エディターでの確かめ方：編成画面のカードと「詳細」（5-5。Prototype のコミット 80dd2f9）
+
+> 今の画面は 5-25。カードの「詳細」は、右の説明欄と「くわしい説明」になった。
 準備：Unity でプロジェクトを開き、Console にコンパイルエラーがないこと（新しいスクリプト：`SkillCardView`・`SkillDetailPopup`・`Assets/Editor/MatchSnapshotChecks.Loadout.cs`）。GameTitle から再生 →「ゲームスタート」→「2人で対戦」で編成画面（OrganizationScene）を開く。
 
 カード

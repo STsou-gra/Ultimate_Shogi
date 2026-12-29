@@ -1,120 +1,43 @@
-using System;
-using DG.Tweening;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 using TMPro;
 
-// 編成画面の魔法スキルカード（Prototype の src/ui/SkillCard.js の SkillCard）。選択肢ボタンのプレハブ（SkillOptionButton）に付けてある：
-//  ・上から ランク・名前・説明の書き出し（入りきらなければ「…」で切る）、下の段に コスト（左）と「詳細」ボタン（右）。部品はプレハブの子に置いてある
-//  ・説明の全文と補足は「詳細」（onDetail）で SkillDetailPopup に出す。「詳細」を押してもカードの選択は切り替わらない
-//  ・選んでいる魔法は「● 選択中」、候補が選ぶ数以下で自動で選ばれている魔法は「● 自動で選択」（押しても変わらず、揺れる）。必ず入れる魔法（要塞の剣・ワープ）は「● 必須」
-//  ・キーボードで選んでいるカードは金色の枠（DeckSelectController が SetFocused で付ける）
-//  ・大きさは並べる親（編成画面のランクの欄の GridLayoutGroup）が決める。ランク・名前・説明は左右に伸びるように付けてある
-// 説明の文は RulesBook.MagicDescription（ルール説明の一覧と同じ文）
-public class SkillCardView : MonoBehaviour, IPointerEnterHandler
+// 魔法スキルの編成画面のカード（プレハブ Assets/Prefabs/SkillOptionButton.prefab）：絵・名前・コストだけの小さなカード。
+//  ・説明は、カーソルを合わせたときに右の説明欄（LoadoutDetailView）に出す
+//  ・選んでいる魔法は赤い塗りと白い枠。必ず入れる魔法（要塞の剣・ワープ）は「必須」、候補が選ぶ数以下で自動で選ばれている魔法は「自動」の札
+//  ・カーソル（黄色い枠）は PadButtonNavigator が付ける
+//  ・大きさは並べる親（ランクの欄の GridLayoutGroup。DeckSelectController が行数から決める）
+public class SkillCardView : MonoBehaviour
 {
-    static readonly Color CardColor = RuntimeUi.ArcadeOff;
-    static readonly Color SelectedColor = RuntimeUi.Hex(0x6b0f17);
-    static readonly Color FocusColor = RuntimeUi.ArcadeYellow;
-
     [Header("References（プレハブの部品）")]
     [SerializeField] private Button button;
     [SerializeField] private Image background;
     [SerializeField] private Outline outline;
-    [SerializeField] private TextMeshProUGUI rankText;
-    [SerializeField] private TextMeshProUGUI badge;
+    [SerializeField] private Image icon;
+    [SerializeField] private TextMeshProUGUI glyph;      // 絵のない魔法の 1 文字目
     [SerializeField] private TextMeshProUGUI nameText;
-    [SerializeField] private TextMeshProUGUI descriptionText;
     [SerializeField] private TextMeshProUGUI costText;
-    [SerializeField] private Button detailButton;
+    [SerializeField] private GameObject lockTag;         // 「必須」「自動」の札
+    [SerializeField] private TextMeshProUGUI lockText;
 
     public SkillDefinition Skill { get; private set; }
     public Button Button => button;
-    public Button DetailButton => detailButton;
 
-    Action<SkillCardView> onHover;
-    bool selected, locked, focused;
-    string lockedLabel;   // 変えられないときの印（null なら「自動で選択」。要塞の剣・ワープは「必須」）
-    Tween shakeTween;
-
-    // obj（選択肢ボタンのプレハブから作ったもの）に skill の中身を入れる。onDetail：「詳細」が押されたとき、onHover：マウスが乗ったとき（キーボードの選択を合わせる）
-    public static SkillCardView Decorate(GameObject obj, SkillDefinition skill, Action<SkillCardView> onDetail, Action<SkillCardView> onHover)
-    {
-        SkillCardView card = obj.GetComponent<SkillCardView>();
-        if (card == null)
-        {
-            Debug.LogError($"{obj.name} に SkillCardView がありません（選択肢ボタンのプレハブに付けてください）");
-            return null;
-        }
-        card.Bind(skill, onDetail, onHover);
-        return card;
-    }
-
-    void Bind(SkillDefinition skill, Action<SkillCardView> onDetail, Action<SkillCardView> onHover)
+    public void Bind(SkillDefinition skill)
     {
         Skill = skill;
-        this.onHover = onHover;
-        if (rankText != null)
-        {
-            rankText.text = SkillRanks.Label(skill.rank);
-            rankText.color = SkillRanks.ColorOf(skill.rank);
-        }
-        if (nameText != null) nameText.text = skill.skillName;
-        if (descriptionText != null) descriptionText.text = RulesBook.MagicDescription(skill);
-        if (costText != null) costText.text = $"<size=24>{skill.cost}</size> エナジー";
-        if (detailButton != null)
-        {
-            // 子のボタンがクリックを受けるので、カードの選択（親の Button）は切り替わらない
-            detailButton.onClick.RemoveAllListeners();
-            detailButton.onClick.AddListener(() => { RuntimeUi.ClearUiSelection(); onDetail?.Invoke(this); });
-        }
-        Redraw();
+        LoadoutArt.SetMagic(icon, glyph, skill);
+        nameText.text = skill.skillName.Replace("・", "・\n"); // 長い名前（アンデッド・パラダイス）は「・」で 2 行に
+        costText.text = LoadoutArt.Cost(skill.cost, LoadoutArt.Energy);
+        SetState(false, null);
     }
 
-    // selected：選んでいる。locked：候補が選ぶ数以下なので自動で選ばれていて、変えられない
-    public void SetState(bool selected, bool locked, string lockedLabel = null)
+    // selected：選んでいる。lockLabel：変えられない魔法の札（変えられるなら null）
+    public void SetState(bool selected, string lockLabel)
     {
-        this.selected = selected;
-        this.locked = locked;
-        this.lockedLabel = lockedLabel;
-        Redraw();
-    }
-
-    // 選べないとき（枠がいっぱい・自動で選択）に左右に揺らす（Prototype の SkillCard.shake）
-    public void Shake()
-    {
-        RectTransform rt = (RectTransform)transform;
-        if (shakeTween != null && shakeTween.IsActive()) shakeTween.Complete();
-        shakeTween = rt.DOPunchAnchorPos(new Vector2(10f, 0f), 0.35f, 10, 0.5f).SetLink(gameObject);
-    }
-
-    public void SetFocused(bool focused)
-    {
-        this.focused = focused;
-        Redraw();
-    }
-
-    public bool IsLocked => locked;
-
-    void Redraw()
-    {
-        if (Skill == null) return;
-        if (background != null) background.color = selected ? SelectedColor : CardColor;
-        if (outline != null)
-        {
-            outline.effectColor = focused ? FocusColor : selected ? Skill.color : RuntimeUi.WithAlpha(Skill.color, 0.55f);
-            outline.effectDistance = focused || selected ? new Vector2(4f, -4f) : new Vector2(2f, -2f);
-        }
-        if (badge != null)
-        {
-            badge.text = !selected ? "" : locked ? $"● {lockedLabel ?? "自動で選択"}" : "● 選択中";
-            badge.color = RuntimeUi.GoldColor;
-        }
-    }
-
-    public void OnPointerEnter(PointerEventData eventData)
-    {
-        onHover?.Invoke(this);
+        background.color = selected ? LoadoutArt.Picked : LoadoutArt.Tile;
+        LoadoutArt.SetLine(outline, selected ? Color.white : LoadoutArt.TileLine, 2f);
+        lockTag.SetActive(lockLabel != null);
+        lockText.text = lockLabel;
     }
 }

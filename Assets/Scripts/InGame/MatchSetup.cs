@@ -9,12 +9,13 @@ public enum MatchMode
     Tutorial,   // チュートリアル（操作とルールを 1 つずつ試す。プレイヤーは先手の 1 人。戦闘型は本将棋型・合戦将棋型のどちらか。TutorialDirector）
 }
 
-// 討伐任務の最終確認から直しに行くもの（MatchSetup.RaidEdit）
+// 討伐任務の出撃準備から直しに行くもの（MatchSetup.RaidEdit）
 public enum RaidEditTarget
 {
-    None,       // 直しに来たのではない（ボス選択からふつうに来た）
-    Placement,  // 初期配置（駒の編成と配置）
-    Forge,      // 錬成駒
+    None,       // 直すものはない（出撃準備を出す）
+    Placement,  // 初期配置（Formation シーン）
+    Forge,      // 錬成駒（Formation シーン）
+    Magic,      // 魔法スキル（OrganizationScene）
 }
 
 public static class MatchSetup
@@ -41,7 +42,8 @@ public static class MatchSetup
     public static CpuOpponentDef CpuOpponent => IsVsCpu ? ExhibitionConfig.Current.OpponentById(CpuOpponentId) : null;
 
     // ------------------------------------------------------------
-    //  討伐任務（タイトル → ボス選択（BossSelectView）→ 編成（FormationView）→ 魔法スキル（DeckSelectController）→ 対局）
+    //  討伐任務（タイトル → ボス選択（BossSelectView）→ 出撃準備（RaidReviewView。おすすめの編成が入っている）→ 対局。
+    //  　　　　　変えたい所だけ、出撃準備から 初期配置・錬成駒（FormationView）・魔法スキル（DeckSelectController）を開いて直す）
     // ------------------------------------------------------------
 
     public static bool IsBossRaid => Mode == MatchMode.BossRaid;
@@ -93,11 +95,31 @@ public static class MatchSetup
         if (!string.IsNullOrEmpty(id) && formation != null) lastFormations[id] = formation.Clone();
     }
 
-    // 討伐任務の最終確認（RaidReviewView）から、初期配置・錬成駒を直しに駒の編成の画面（Formation）へ行くときの、直すもの。
-    // FormationView が開いたときに受け取って None に戻す
+    // 前回の魔法（ボスの定義ごと。難易度で必要な魔法が違うので、難易度違いは別に覚える。この起動の間だけ）
+    static readonly System.Collections.Generic.Dictionary<string, SkillDefinition[]> lastMagics = new System.Collections.Generic.Dictionary<string, SkillDefinition[]>();
+
+    // ボス id の前回の魔法（枠の順。なければ null）
+    public static SkillDefinition[] LastMagic(string id)
+    {
+        SkillDefinition[] slots;
+        return !string.IsNullOrEmpty(id) && lastMagics.TryGetValue(id, out slots) ? (SkillDefinition[])slots.Clone() : null;
+    }
+
+    public static void RememberMagic(string id, SkillDefinition[] slots)
+    {
+        if (!string.IsNullOrEmpty(id) && slots != null) lastMagics[id] = (SkillDefinition[])slots.Clone();
+    }
+
+    // 前回の編成・魔法を全部忘れる（次の人は、おすすめの編成から始まる）
+    public static void ForgetLoadouts()
+    {
+        lastFormations.Clear();
+        lastMagics.Clear();
+    }
+
+    // 討伐任務で、次に開く編成の画面で直すもの。None なら出撃準備（RaidReviewView）を出す。
+    // 開いた画面（FormationView・DeckSelectController）が受け取って None に戻す
     public static RaidEditTarget RaidEdit { get; set; } = RaidEditTarget.None;
-    // 駒の編成の画面から最終確認へ戻るとき true。魔法スキルの編成の画面（DeckSelectController）が開いたときに受け取って false に戻す
-    public static bool RaidReturnToReview { get; set; }
 
     // 討伐任務にする：ボスと編成を決める（戦闘型はボスの定義のもの＝合戦将棋型。プレイヤーは先手）
     public static void SetBossRaid(string bossId, RaidFormation formation)

@@ -137,7 +137,7 @@ public static class RaidRules
         PieceType.Pawn, PieceType.Lance, PieceType.Knight, PieceType.SilverGeneral, PieceType.GoldGeneral, PieceType.Bishop, PieceType.Rook,
     };
 
-    // 駒の種類を ForgePickTypes の順に並べ直したもの（編成の画面・最終確認の一覧の表示用。もとの一覧は変えない。ForgePickTypes にない種類は除く）
+    // 駒の種類を ForgePickTypes の順に並べ直したもの（編成の画面・出撃準備の一覧の表示用。もとの一覧は変えない。ForgePickTypes にない種類は除く）
     public static List<PieceType> InForgePickOrder(ICollection<PieceType> types)
     {
         List<PieceType> res = new List<PieceType>();

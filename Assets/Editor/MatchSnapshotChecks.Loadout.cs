@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// 魔法スキルの編成画面（DeckSelectController・SkillCardView・SkillDetailPopup）の決まりの確認（MatchSnapshotChecks の続き。EditMode テストに並ぶ）。
+// 魔法スキルの編成画面（DeckSelectController・LoadoutDetailView・SkillDetailPopup）と出撃準備（RaidPrep）の決まりの確認（MatchSnapshotChecks の続き。EditMode テストに並ぶ）。
 // Prototype のコミット 80dd2f9（src/scenes/LoadoutScene.js・src/ui/SkillCard.js・src/defs/magic/index.js・tests/core/actions.test.js）に合わせたもの
 public static partial class MatchSnapshotChecks
 {
@@ -33,7 +33,7 @@ public static partial class MatchSnapshotChecks
         True(rules.Contains("盾"), "ルール説明に盾がない（魔法の一覧が空になっている）");
     }
 
-    // カードの説明の書き出し・「詳細」の説明と補足は、ルール説明と同じ文
+    // 説明欄・「くわしい説明」の説明と補足は、ルール説明と同じ文
     public static void CheckSkillDetailMatchesRulesBook()
     {
         SkillDatabase db = SkillDatabase.LoadDefault();
@@ -68,6 +68,53 @@ public static partial class MatchSnapshotChecks
             foreach (RulesLine line in lines) True(formatted.Contains(line.Text), $"{s.skillName} の補足が詳細のポップアップの文に入っていない");
         }
         True(withDetails > 0, "補足のある魔法が 1 つもない（MagicDetailLines が空を返している）");
+    }
+
+    // 出撃準備のおすすめの編成：どのボス・どの難易度でも、直さずにそのまま出撃できる
+    public static void CheckRaidPrepRecommendedIsReady()
+    {
+        int count = 0;
+        foreach (BossDef root in BossDefs.All)
+        {
+            if (root == null || !root.Implemented) continue;
+            for (int level = 0; level < root.LevelCount; level++)
+            {
+                BossDef def = BossDefs.OfLevel(root, level);
+                string name = root.NameWithLevel(level);
+                SkillDefinition[] magic = RaidPrep.RecommendedMagic(def);
+                string problem = RaidPrep.MagicProblem(def, magic);
+                True(problem == null, $"「{name}」のおすすめの魔法で出撃できない（{problem}）");
+                List<RaidEditTarget> targets = RaidPrep.EditTargets(def);
+                True(targets.Contains(RaidEditTarget.Magic), $"「{name}」で魔法スキルを直せない");
+                if (!def.IsShogiBoss)
+                {
+                    RaidFormation f = RaidPrep.RecommendedFormation(def);
+                    True(RaidRules.IsValid(f, def), $"「{name}」のおすすめの編成が正しくない：{string.Join("／", RaidRules.Validate(f, def, out _))}");
+                    True(RaidPrep.IsRecommended(def, f, magic), $"「{name}」のおすすめの編成が、おすすめと見なされない");
+                    True(targets.Contains(RaidEditTarget.Placement) == !def.NoPlacement, $"「{name}」の初期配置を直せるかが違う");
+                }
+                count++;
+            }
+        }
+        True(count > 0, "出撃できるボスがいない");
+    }
+
+    // 要塞の必須の魔法が欠けると、出撃できない理由が出る
+    public static void CheckRaidPrepMagicProblem()
+    {
+        BossDef fort = BossDefs.ById("yousai"), sky = BossDefs.YousaiHard;
+        True(RaidPrep.RequiredMagic(fort).Length > 0 && RaidPrep.AnyOfMagic(sky).Length > 0, "要塞・天空要塞に必要な魔法が決まっていない");
+        SkillDefinition[] magic = RaidPrep.RecommendedMagic(fort);
+        foreach (string id in RaidPrep.RequiredMagic(fort))
+        {
+            SkillDefinition[] without = (SkillDefinition[])magic.Clone();
+            int i = System.Array.FindIndex(without, s => s.Id == id);
+            without[i] = SkillDatabase.LoadDefault().Selectable.Find(s => s.rank == without[i].rank && RaidRules.IsMagicUsable(s.Id) && !System.Array.Exists(magic, m => m.Id == s.Id));
+            True(RaidPrep.MagicProblem(fort, without) != null, $"要塞に「{id}」なしで出撃できてしまう");
+        }
+        SkillDefinition[] empty = (SkillDefinition[])magic.Clone();
+        empty[0] = null;
+        True(RaidPrep.MagicProblem(fort, empty) != null && RaidPrep.MagicProblem(fort, null) != null, "魔法の枠が空でも出撃できてしまう");
     }
 
     static string RulesText(RulesSources src)

@@ -12,7 +12,7 @@ using System.Text;
 // 討伐任務のページ（RaidPage）は、ボスの定義（BossDefs・BossAttacks）とダメージ・コストの表（RaidRules）から作る（ボス・攻撃を足すと自動で出る）。
 // 一部の魔法（壁・ファランクス・翼・カウンター・ワープ・ボム・停止世界・アンデッド・パラダイスと超常魔法の解放条件）は「魔法の補足」ページに詳しい決まりを載せる。
 // その魔法が候補にないときは補足も出さない。デバッグ用の魔法（SkillDefinition.debugOnly。魔力の火花）は一覧にも補足にも出さない。
-// 編成画面（DeckSelectController・SkillCardView・SkillDetailPopup）のカードと「詳細」も、
+// 編成画面（DeckSelectController・LoadoutDetailView・SkillDetailPopup）の説明欄と「くわしい説明」も、
 // MagicDescription・MagicTagText・MagicDetailLines を使ってここと同じ文を出す（Prototype の description・details）。
 //
 // 文面は DEVELOPMENT_PLAN の決定事項に合わせる（Prototype と違うところは Unity 側の決まりで書く）
@@ -217,10 +217,11 @@ public static class RulesBook
         RulesPage p = new RulesPage("討伐任務");
         p.Heading("討伐任務（ボスバトル）")
          .Text("タイトル画面の「討伐任務」で遊ぶ。プレイヤー 1 人（先手・盤の手前）でボスに挑み、ボスの HP を 0 にすれば討伐成功（クリアタイムが出る。大将軍は兵の全滅も必要）。戦闘型は合戦将棋型（手番なし）。")
-         .Text("流れ：ボス選択 → 編成（駒の配置）→ 錬成駒 → 魔法スキル → 対局 → 結果（「もう一度」「ボス選択へ」「棋譜を保存」「タイトルへ」）。")
-         .Text("棋士だけは本将棋型（手番あり）の別の戦い方：編成・錬成駒はなく、ボス選択 → 魔法スキル → 対局（下の「棋士」を参照）。", 1)
-         .Text("要塞はアドベンチャー形式：初期配置はなく、ボス選択 → 錬成駒 → 魔法スキル → 対局。王将 1 枚で 5 つの階層を進む（下の「要塞」を参照）。", 1)
-         .Text("飛竜も初期配置はなく、王将 1 枚で始まる：ボス選択（難易度）→ 錬成駒 → 魔法スキル → 対局。", 1);
+         .Text("流れ：ボス選択 → 出撃準備 → 対局 → 結果（「もう一度」「ボス選択へ」「棋譜を保存」「タイトルへ」）。")
+         .Text("出撃準備：初期配置・錬成駒・魔法スキルが、おすすめの編成で入っている。そのまま「出撃」でき、変えたいところだけ「変更」で直せる。「おすすめに戻す」で元に戻る。", 1)
+         .Text("棋士だけは本将棋型（手番あり）の別の戦い方：王将 1 枚で始まり、直せるのは魔法スキルだけ（下の「棋士」を参照）。", 1)
+         .Text("要塞はアドベンチャー形式：王将 1 枚で 5 つの階層を進む。直せるのは錬成駒と魔法スキル（下の「要塞」を参照）。", 1)
+         .Text("飛竜も王将 1 枚で始まる。直せるのは錬成駒と魔法スキル。", 1);
 
         p.Heading("編成");
         List<string> costs = new List<string>();
@@ -228,7 +229,7 @@ public static class RulesBook
         foreach (PieceType t in RaidRules.OriginalPalette) costs.Add($"{PieceNames.Full(t)} {RaidRules.TeamCost(t)}");
         p.Text("チームコスト制：自陣（手前 3 段）に、コストの合計がボスごとの上限以下になるように駒を並べる。王将は必ず 1 枚。")
          .Text($"コスト … {string.Join("・", costs)}", 2)
-         .Text("「おまかせ配置」は本将棋の初期配置から上限に入る駒を並べる。「クリア」で全部外す。前回の編成はボスごとに覚えている（ゲームを閉じるまで）。", 2);
+         .Text("「おまかせ配置」は本将棋の初期配置から上限に入る駒を並べる。「全部外す」で空にする。前回の編成はボスごとに覚えている（ゲームを閉じるまで）。", 2);
         List<string> forge = new List<string>();
         foreach (PieceType t in RaidRules.ForgePickTypes)
         {
@@ -361,7 +362,7 @@ public static class RulesBook
         RulesPage p = new RulesPage("戦闘型");
         IReadOnlyList<BattleRuleset> all = src.Rulesets ?? BattleRulesets.All;
         p.Heading("戦闘型")
-         .Text("「時間がどう進むか」の違い。編成画面の右上で選ぶ（オンライン対戦は本将棋型だけ）。");
+         .Text("「時間がどう進むか」の違い。魔法スキルの編成画面の下で選ぶ（オンライン対戦は本将棋型だけ）。");
         foreach (BattleRuleset r in all)
         {
             if (r == null) continue;
@@ -584,7 +585,7 @@ public static class RulesBook
         p.Heading("編成（対局前）")
          .Text($"対局を始める前に、それぞれ魔法を選ぶ：{string.Join(" ／ ", picks)}。")
          .Text("候補が選ぶ数以下のランクは全部が自動で入る。候補がないランクの枠は「候補なし」。")
-         .Text($"候補のカードには説明の書き出しだけが載る。カードの「詳細」（{(Pad ? "Y" : "キーボードは I")}）で、説明の全文と補足（このページと「魔法の補足」と同じ文）を見られる。");
+         .Text($"カードを選ぶと、右に説明と届くマスの図が出る。補足のある魔法は「くわしい説明」（{(Pad ? "Y" : "キーボードは I")}）で、補足（「魔法の補足」と同じ文）まで見られる。");
 
         p.Heading("発動")
          .Text(Pad ? "自分の手番に、X で魔法メニューを開き、LB・RB で選んで A。発動するとエナジーを払う。"
@@ -678,7 +679,7 @@ public static class RulesBook
     }
 
     // ------------------------------------------------------------
-    //  魔法 1 つ分の説明（ルール説明と編成画面のカード・「詳細」で同じ文を使う）
+    //  魔法 1 つ分の説明（ルール説明と編成画面の説明欄・「くわしい説明」で同じ文を使う）
     // ------------------------------------------------------------
 
     // 説明文（定義データの description を 1 行にしたもの。Prototype の description）
@@ -733,6 +734,7 @@ public static class RulesBook
     {
         switch (type)
         {
+            case PieceType.King: return "縦・横・斜めの 8 方向へ 1 マス。";
             case PieceType.Pawn: return "前に 1 マス進む。";
             case PieceType.Lance: return "前へまっすぐ、何マスでも進める（駒は飛び越えない）。";
             case PieceType.Knight: return "2 マス前の左右どちらかへ跳ぶ（間の駒を飛び越える）。";
@@ -744,7 +746,7 @@ public static class RulesBook
         return recipe != null ? Clean(recipe.description) : "";
     }
 
-    // 「詳細」の上に出す印：ランク・手番（超常魔法は「1対局1回」も）
+    // 「くわしい説明」の上に出す印：ランク・手番（超常魔法は「1対局1回」も）
     public static string MagicTagText(SkillDefinition s)
     {
         if (s == null) return "";

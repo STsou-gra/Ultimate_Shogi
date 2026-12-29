@@ -385,17 +385,10 @@ public class BossSelectView : MonoBehaviour
             ExhibitionSetup.StartRaid(exhibition, def);
             return;
         }
-        if (def.IsShogiBoss)
-        {
-            // 棋士戦：駒の編成はない（王将 1 枚だけ。NORMAL は展示の設定で錬成駒も）。そのまま魔法スキルの編成へ
-            MatchSetup.SetBossRaid(def.Id, MatchSetup.KishiFormation(MatchSetup.KishiLevel)); // 難易度は KishiLevelPicker で選んだもの
-            MatchSetup.RaidReturnToReview = false;
-            MatchSetup.RaidEdit = RaidEditTarget.None;
-            KishiTutorialView.ShowIntroNext = true; // 対局の始めに魔法スキルの説明を出す
-            SceneTransition.Load(SceneNames.Organization);
-            return;
-        }
-        SceneTransition.Load(SceneNames.Formation);
+        // おすすめ（前に編成していれば前回）の編成を入れて、出撃準備へ。棋士戦の難易度は KishiLevelPicker で選んだもの
+        RaidPrep.Begin(def);
+        if (def.IsShogiBoss) KishiTutorialView.ShowIntroNext = true; // 対局の始めに魔法スキルの説明を出す
+        SceneTransition.Load(SceneNames.Organization);
     }
 
     void Shake(int index, string message)
