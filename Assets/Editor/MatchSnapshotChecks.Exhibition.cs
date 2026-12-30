@@ -69,6 +69,7 @@ public static partial class MatchSnapshotChecks
             True(b.loadout.IsComplete(out problem), $"討伐任務のボス「{def.Name}」の魔法が揃っていない（{problem}）");
             foreach (SkillDefinition s in b.loadout.ToSlots())
             {
+                if (s == null) continue;
                 True(RaidRules.IsMagicUsable(s.Id), $"討伐任務のボス「{def.Name}」の魔法「{s.skillName}」は{RaidRules.MagicBlockedText}");
                 True(s.Selectable, $"討伐任務のボス「{def.Name}」の魔法にデバッグ用の魔法（{s.skillName}）が入っている");
                 True(db != null && db.allSkills.Contains(s), $"討伐任務のボス「{def.Name}」の魔法（{s.skillName}）が SkillDatabase にない");
@@ -88,15 +89,14 @@ public static partial class MatchSnapshotChecks
                 True(System.Array.Exists(b.LoadoutOf(BossDefs.YousaiHard).ToSlots(), s => s != null && System.Array.IndexOf(SkyRules.CrossMagic, s.Id) >= 0),
                     $"討伐任務の「{BossDefs.YousaiHard.Name}」の魔法に、翼もワープもない（第 1 階層を抜けられない）");
             }
-            True(b.forgePicks.Count <= def.ForgeSlots, $"討伐任務のボス「{def.Name}」の錬成駒が {def.ForgeSlots} 種を超えている");
             if (def.IsShogiBoss)
             {
-                CheckKishiFormations(config, def); // 棋士戦の編成は、ボスごとの錬成駒の数（ForgeSlots）ではなく難易度と設定で決まる
+                CheckKishiFormations(config, def); // 棋士戦の編成は、難易度と設定で決まる
                 continue;
             }
             RaidFormation f = ExhibitionSetup.RaidFormationOf(b, def);
             True(RaidRules.IsValid(f, def), $"討伐任務のボス「{def.Name}」の自動の編成が正しくない：{string.Join("／", RaidRules.Validate(f, def, out _))}");
-            True(f.forgePicks.Count == b.forgePicks.Count, $"討伐任務のボス「{def.Name}」の錬成駒のうち、使えないものがある（{string.Join("・", b.forgePicks)}）");
+            True(f.forgePicks.Count == RaidRules.ForgePickMax && b.forgePicks.TrueForAll(f.forgePicks.Contains), $"討伐任務のボス「{def.Name}」の錬成駒のうち、使えないものがある（{string.Join("・", b.forgePicks)}）");
         }
     }
 
@@ -108,6 +108,7 @@ public static partial class MatchSnapshotChecks
         True(b.hardLoadout.IsComplete(out string problem), $"{name}が揃っていない（{problem}）");
         foreach (SkillDefinition s in b.hardLoadout.ToSlots())
         {
+            if (s == null) continue;
             True(RaidRules.IsMagicUsable(s.Id) && s.Selectable && db != null && db.allSkills.Contains(s), $"{name}「{s.skillName}」は使えない");
         }
     }

@@ -131,7 +131,9 @@ public partial class GameSystem
             PlayerSnapshot ps = snapshot.Player(owner);
             if (p == null) continue;
             MatchSnapshotIO.RestoreHand(ps, p.Hand);
-            p.SetSkillDeck(MatchSnapshotIO.BuildDeck(ps.loadout, FindSkillById));
+            SkillDeck deck = MatchSnapshotIO.BuildDeck(ps.loadout, FindSkillById);
+            if (ps.hasForgePicks) deck.SetForge(ps.forgePicks);
+            p.SetSkillDeck(deck);
             p.BindEnergy(match.Energy); // エナジーの表示を合わせ直す
         }
 

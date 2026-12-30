@@ -1,6 +1,6 @@
 // 通常対局（GameModes.Versus）のテスト。討伐任務がメインのモードで、通常対局はその決まりの派生（盤上のボスの代わりに、相手の王将を倒す）
 //  ・討伐任務と同じところ：魔法は王将だけ・使える魔法の種類・超常魔法は最初から使える・錬成した駒は人が置く・王将の攻撃の間隔・味方の駒の間隔と枚数
-//  ・通常対局だけのところ：両方の席が人（CPU）・取った駒は持ち駒になる・始めのうちは敵陣に打てない・錬成は全種類
+//  ・通常対局だけのところ：両方の席が人（CPU）・取った駒は持ち駒になる・始めのうちは敵陣に打てない・錬成駒は席ごとに 8 種を選ぶ
 //  ・合法手だけで指し続けても、盤が壊れない（本将棋型・合戦将棋型）
 using System;
 using System.Collections.Generic;
@@ -45,6 +45,22 @@ static partial class SnapshotSuite
         Check(list.Count == 15 && list.Select(o => o.Type).Distinct().Count() == 15, $"通常対局の錬成: 15 種類（{list.Count}）");
         Check(list.All(o => o.Cost > 0 && o.Type != PieceType.King && !PieceRules.IsMinion(o.Type)), "通常対局の錬成: 王将・ボスの手下は作れず、どれもエナジーが要る");
         foreach (RaidForgeOption o in RaidRules.ForgeRecipes(new RaidFormation { pieces = RaidRules.AutoFormation(AKAONI) })) Check(list.Any(x => x.Type == o.Type && x.Cost == o.Cost), $"通常対局の錬成: {o.Type} のコストは討伐任務と同じ");
+        Check(RaidRules.VersusDefaultForge.Length == RaidRules.ForgePickMax && RaidRules.VersusDefaultForge.Distinct().Count() == RaidRules.ForgePickMax
+            && RaidRules.VersusDefaultForge.All(t => list.Any(o => o.Type == t)), "通常対局の錬成: はじめの 8 種");
+
+        // 席ごとの錬成駒：先手だけが選んだ巨人は、後手には錬成できない。両方が選んだ歩は、どちらも錬成できる
+        BoardSnapshot s = Versus(Known(Initial(), new[] { "Shield" }, new[] { "Shield" }));
+        s.recipes.Clear();
+        s.recipes.Add(new SnapshotRecipe { piece = PieceType.Pawn, cost = 2 });
+        s.recipes.Add(new SnapshotRecipe { piece = PieceType.Giant, cost = 5, owner = (int)P1 });
+        s.players[0].energy = s.players[1].energy = MatchConfig.EnergyMax;
+        foreach (PlayerType p in new[] { P1, P2 })
+        {
+            s.current = (int)p;
+            Check(BoardSimulator.CanApply(s, Own(MatchAction.Forge(PieceType.Pawn), p)), $"通常対局の錬成: 歩は{p}も錬成できる");
+            Check(BoardSimulator.CanApply(s, Own(MatchAction.Forge(PieceType.Giant), p)) == (p == P1), $"通常対局の錬成: 巨人は先手だけ（{p}）");
+            Check(BoardSimulator.LegalActions(s, p).Any(a => a.type == MatchActionType.Forge && a.piece == PieceType.Giant) == (p == P1), $"通常対局の錬成: 合法手の巨人も先手だけ（{p}）");
+        }
     }
 
     static void TestVersusMagicOnKing()

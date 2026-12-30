@@ -23,6 +23,7 @@ public class RaidReviewView : MonoBehaviour
         public TextMeshProUGUI glyph;      // 魔法だけ
         public TextMeshProUGUI nameText;
         public TextMeshProUGUI costText;
+        public Outline line;               // 枠（ランクの色）
     }
 
     // 「変更」のボタン
@@ -54,12 +55,10 @@ public class RaidReviewView : MonoBehaviour
     [SerializeField] private GridLayoutGroup pickGrid;
     [SerializeField] private Item[] pickItems;               // 選んだ錬成駒
     [SerializeField] private TextMeshProUGUI forgeEmpty;     // 錬成駒がないとき
-    [SerializeField] private GameObject autoRoot;            // 「自動で錬成できる」（ないボスでは隠す）
-    [SerializeField] private TextMeshProUGUI autoNote;
-    [SerializeField] private Item[] autoItems;
 
     [Header("魔法スキル")]
-    [SerializeField] private Item[] magicItems;              // SkillRanks の枠の順
+    [SerializeField] private TextMeshProUGUI magicCount;
+    [SerializeField] private Item[] magicItems;              // SkillRanks.SlotCount（空き枠は「空き」）
 
     [Header("ボタン")]
     [SerializeField] private EditButton[] editButtons;       // 「○○を変更」
@@ -67,7 +66,7 @@ public class RaidReviewView : MonoBehaviour
     [SerializeField] private Button resetButton;             // 「おすすめに戻す」
     [SerializeField] private Button startButton;             // 「出撃 ▶」
 
-    static readonly Vector2 PickSize = new Vector2(263f, 190f), SmallPickSize = new Vector2(263f, 126f); // 錬成駒が 3 種以上（棋士戦）なら低く
+    static readonly Vector2 PickSize = new Vector2(263f, 190f), SmallPickSize = new Vector2(263f, 108f); // 3 種以上なら低く（4 段）
 
     BossDef def;
     Action<RaidEditTarget> onEdit;
@@ -182,11 +181,19 @@ public class RaidReviewView : MonoBehaviour
         FillForge(setup);
         for (int i = 0; i < magicItems.Length; i++)
         {
-            SkillDefinition s = magic[i];
-            magicItems[i].nameText.text = s.skillName;
-            magicItems[i].costText.text = LoadoutArt.Cost(s.cost, LoadoutArt.Energy);
-            LoadoutArt.SetMagic(magicItems[i].icon, magicItems[i].glyph, s);
+            Item item = magicItems[i];
+            SkillDefinition s = i < magic.Length ? magic[i] : null;
+            item.nameText.text = s != null ? s.skillName : "空き";
+            item.nameText.color = s != null ? Color.white : LoadoutArt.Quiet;
+            item.costText.text = s != null ? LoadoutArt.Cost(s.cost, LoadoutArt.Energy) : "";
+            item.icon.gameObject.SetActive(s != null);
+            item.glyph.gameObject.SetActive(s != null);
+            LoadoutArt.SetLine(item.line, s != null ? SkillRanks.ColorOf(s.rank) : LoadoutArt.OffLine, 2f);
+            if (s != null) LoadoutArt.SetMagic(item.icon, item.glyph, s);
         }
+        int count = Array.FindAll(magic, s => s != null).Length;
+        magicCount.text = $"{count} / {SkillRanks.SlotCount}";
+        magicCount.color = count >= SkillRanks.SlotCount ? LoadoutArt.Good : RuntimeUi.ArcadeYellow;
     }
 
     void FillPlacement(RaidFormation setup, bool choosable)
@@ -213,21 +220,16 @@ public class RaidReviewView : MonoBehaviour
 
     void FillForge(RaidFormation setup)
     {
-        List<PieceType> picks = RaidRules.InForgePickOrder(setup.forgePicks);
-        forgeCount.text = def.IsShogiBoss ? "" : $"{picks.Count} / {def.ForgeSlots}";
-        forgeCount.color = picks.Count >= def.ForgeSlots ? LoadoutArt.Good : RuntimeUi.ArcadeYellow;
+        List<PieceType> picks = RaidRules.ForgeOptions(setup.forgePicks).ConvertAll(o => o.Type);
+        forgeCount.text = def.IsShogiBoss ? "" : $"{picks.Count} / {RaidRules.ForgePickMax}";
+        forgeCount.color = picks.Count >= RaidRules.ForgePickMax ? LoadoutArt.Good : RuntimeUi.ArcadeYellow;
         pickGrid.cellSize = picks.Count > 2 ? SmallPickSize : PickSize;
-        ShowPieces(pickItems, picks, true);
+        ShowPieces(pickItems, picks);
         forgeEmpty.gameObject.SetActive(picks.Count == 0);
         forgeEmpty.text = def.IsShogiBoss ? "この難易度では、錬成できない" : "錬成駒を選んでいない";
-
-        List<PieceType> auto = RaidRules.InForgePickOrder(new List<PieceType>(RaidRules.AutoForgeTypes(setup.pieces, def)));
-        autoRoot.SetActive(auto.Count > 0 && !def.IsShogiBoss);
-        autoNote.text = def.IsFortress ? "最初から使える駒" : "初期配置にある駒";
-        ShowPieces(autoItems, auto, false);
     }
 
-    static void ShowPieces(Item[] items, List<PieceType> types, bool full)
+    static void ShowPieces(Item[] items, List<PieceType> types)
     {
         for (int i = 0; i < items.Length; i++)
         {
@@ -236,8 +238,9 @@ public class RaidReviewView : MonoBehaviour
             RaidForgeOption? recipe = RaidRules.ForgeRecipeOf(types[i]);
             int cost = recipe.HasValue ? recipe.Value.Cost : 0;
             LoadoutArt.SetPiece(items[i].icon, types[i]);
-            if (full) items[i].nameText.text = PieceNames.Full(types[i]);
-            items[i].costText.text = full ? LoadoutArt.Cost(cost, LoadoutArt.Energy) : cost.ToString();
+            items[i].nameText.text = PieceNames.Full(types[i]);
+            items[i].costText.text = LoadoutArt.Cost(cost, LoadoutArt.Energy);
+            LoadoutArt.SetLine(items[i].line, SkillRanks.ColorOf(RaidRules.ForgeRankOf(types[i])), 2f);
         }
     }
 }

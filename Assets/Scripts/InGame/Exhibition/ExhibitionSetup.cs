@@ -71,26 +71,17 @@ public static class ExhibitionSetup
         SceneTransition.Load(SceneNames.Match);
     }
 
-    // 駒の編成：おまかせ配置 ＋ 設定の錬成駒（初期配置にある種類・選べない種類・数の上限を超えた分は外す）
+    // 駒の編成：おまかせ配置 ＋ 錬成駒（必ず入れる駒 → 設定の錬成駒 → 初期配置にある駒の種類、の順に 8 種）
     public static RaidFormation RaidFormationOf(ExhibitionRaidBoss entry, BossDef def)
     {
         if (def.IsShogiBoss) return MatchSetup.KishiFormation(MatchSetup.KishiLevel); // 棋士戦：王将 1 枚（NORMAL は設定で錬成駒も）
         RaidFormation f = new RaidFormation { pieces = RaidRules.AutoFormation(def) };
-        if (entry.forgePicks != null)
-        {
-            foreach (PieceType t in RaidRules.PrunedForgePicks(f.pieces, entry.forgePicks, def))
-            {
-                if (f.forgePicks.Count >= def.ForgeSlots) break;
-                if (f.forgePicks.Contains(t)) continue;
-                f.forgePicks.Add(t);
-                if (!RaidRules.IsValid(f, def)) f.forgePicks.Remove(t); // 要塞のいつも錬成できる駒など
-            }
-        }
+        f.freeForge = true;
+        f.forgePicks = RaidRules.ForgePicksOf(def, entry.forgePicks, f.pieces, true);
         List<string> errors = RaidRules.Validate(f, def, out _);
         if (errors.Count > 0)
         {
-            Debug.LogWarning($"討伐任務（展示）の {def.Name} の編成に問題があるので、錬成駒なしで始めます：{string.Join("／", errors)}");
-            f.forgePicks.Clear();
+            Debug.LogWarning($"討伐任務（展示）の {def.Name} の編成に問題があります：{string.Join("／", errors)}");
         }
         return f;
     }
@@ -118,14 +109,15 @@ public static class ExhibitionSetup
     public static SkillDeck DefaultDeck()
     {
         LoadoutPreset preset = ExhibitionConfig.Current.DefaultPreset;
-        return preset != null && preset.IsComplete(out _) ? DeckOf(preset.ToSlots()) : null;
+        return preset != null && preset.IsComplete(out _) ? DeckOf(preset.ToSlots(), RaidRules.VersusDefaultForge) : null;
     }
 
-    // 魔法の枠（SkillRanks の枠の順）を、対局へ渡すデッキにする
-    public static SkillDeck DeckOf(SkillDefinition[] slots)
+    // 魔法の枠と、通常対局の錬成駒（討伐任務は null。駒の編成にある）を、対局へ渡すデッキにする
+    public static SkillDeck DeckOf(SkillDefinition[] slots, IEnumerable<PieceType> forge = null)
     {
         SkillDeck deck = ScriptableObject.CreateInstance<SkillDeck>();
         deck.skills = new List<SkillDefinition>(slots);
+        deck.SetForge(forge);
         return deck;
     }
 }

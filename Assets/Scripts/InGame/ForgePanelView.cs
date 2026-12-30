@@ -8,8 +8,7 @@ using TMPro;
 //
 //  ・錬成ボタン … レシピ（ForgeRecipeBook）ごとに 1 つ。手番のプレイヤーのエナジーが足りるときだけ押せる。
 //                 押すと GameSystem.Forge（キーボードなら Z・X・C・V。レシピの順）。錬成すると「火薬 錬成！」と出てボタンが弾む
-//  ・狙撃ボタン … 自分の手番に狙撃手を選んでいるときだけ出る（GameSystem.BeginSnipe。キーボードなら G）。
-//                 狙撃の対象を選んでいる間は「狙撃をやめる」になる
+//  ・狙撃ボタン … 狙撃の対象を選んでいる間だけ「狙撃をやめる」を出す（狙撃手を選ぶと、すぐ対象選択になる。GameSystem.BeginSnipe）
 //  ・必殺技ボタン … 自分の手番に、オーラの出ている（必殺技を使える）自分の駒を選んでいるときだけ出る
 //                 （GameSystem.BeginSpecial。キーボードなら E）。効果の対象がないときは押せない。
 //                 対象を選ぶ技（天馬跳躍）の対象を選んでいる間は「必殺技をやめる」になる
@@ -56,7 +55,6 @@ public class ForgePanelView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI specialLabel;
 
     private static readonly Color PanelLineColor = Hex(0xff9100);
-    private static readonly Color SnipeButtonColor = RuntimeUi.ArcadeRed;
     private static readonly Color CancelButtonColor = RuntimeUi.ArcadeOff;
 
     private class ForgeButton
@@ -70,7 +68,7 @@ public class ForgePanelView : MonoBehaviour
         public int index;
         public string shownKey;
         public int shownUsable = -1; // 押せるか（-1 = まだ書いていない）
-        public Outline pickOutline;  // 錬成メニューで選んでいる印（王将の直接操作。GameSystem.FocusForgeMenuIndex）
+        public Outline pickOutline;  // 錬成のリングで選んでいる印（王将の直接操作。GameSystem.FocusForgeMenuIndex）
     }
 
     private static readonly Color PickOutlineColor = new Color(1f, 0.88f, 0.3f, 1f);
@@ -81,8 +79,6 @@ public class ForgePanelView : MonoBehaviour
     // 狙撃・必殺技ボタンに今出している文言の元になった値（変わったときだけ文字列を作り直す。毎フレームの GC を避ける）
     //  狙撃   … aiming（対象選択中か）・キー名
     //  必殺技 … choosing（対象選択中か）・usable（使えるか）・技（色）・技名・キー名
-    private bool snipeShown;
-    private bool shownAiming;
     private string shownSnipeKey;
     private bool specialShown;
     private bool shownChoosing;
@@ -168,7 +164,7 @@ public class ForgePanelView : MonoBehaviour
     {
         if (gameSystem == null || !ready) return;
 
-        // 王将の直接操作（討伐任務）：錬成メニューで選んでいるレシピ（なければ -1）。そのボタンを黄色の枠で囲む（パッドの Y → LB・RB）
+        // 王将の直接操作（討伐任務）：錬成のリングで選んでいるレシピ（なければ -1）。そのボタンを黄色の枠で囲む（パッドの Y → LB・RB）
         int menuPick = gameSystem.FocusForgeMenuIndex;
         for (int i = 0; i < forgeButtons.Count; i++)
         {
@@ -197,19 +193,15 @@ public class ForgePanelView : MonoBehaviour
         }
 
         bool aiming = gameSystem.IsSelectingSnipeTarget;
-        bool show = aiming || gameSystem.CanBeginSnipe;
-        if (snipeButton.gameObject.activeSelf != show) snipeButton.gameObject.SetActive(show);
-        if (show)
+        if (snipeButton.gameObject.activeSelf != aiming) snipeButton.gameObject.SetActive(aiming);
+        if (aiming)
         {
-            SeatKeys keys = gameSystem.KeysOf(gameSystem.FocusSide); // 合戦将棋型は操作中の席のキー
-            string key = keys.LabelOf(aiming ? SeatAction.Cancel : SeatAction.Snipe);
-            if (!snipeShown || aiming != shownAiming || key != shownSnipeKey)
+            string key = gameSystem.KeysOf(gameSystem.FocusSide).LabelOf(SeatAction.Cancel); // 合戦将棋型は操作中の席のキー
+            if (key != shownSnipeKey)
             {
-                snipeShown = true;
-                shownAiming = aiming;
                 shownSnipeKey = key;
-                snipeLabel.text = aiming ? $"狙撃をやめる  [{key}]" : $"狙撃  [{key}]";
-                snipeImage.color = aiming ? CancelButtonColor : SnipeButtonColor;
+                snipeLabel.text = $"狙撃をやめる  [{key}]";
+                snipeImage.color = CancelButtonColor;
             }
         }
 
@@ -273,8 +265,7 @@ public class ForgePanelView : MonoBehaviour
 
     void OnSnipeClicked()
     {
-        if (gameSystem.IsSelectingSnipeTarget) gameSystem.CancelSnipe();
-        else gameSystem.BeginSnipe();
+        gameSystem.CancelSnipe();
     }
 
     void OnSpecialClicked()
@@ -334,7 +325,6 @@ public class ForgePanelView : MonoBehaviour
     // ------------------------------------------------------------
     void Setup()
     {
-        snipeShown = false;   // 並べ直すので、次の Update で文言を必ず書く
         specialShown = false;
         forgeButtons.Clear();
         foreach (Outline o in pickOutlines.Values)

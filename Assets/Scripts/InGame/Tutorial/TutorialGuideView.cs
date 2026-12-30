@@ -6,7 +6,7 @@ using TMPro;
 // チュートリアルの「次にすること」の吹き出し。目は動かしている駒を追っているので、案内のほうを駒のそばへ持っていく
 // （右の課題パネルは、くわしい手順とボタンのための場所）。
 //  ・課題の始め（PlayIntro）：画面を少し暗くして、中央に大きく出す → 縮みながら駒のそばへ移る
-//  ・そのあと：動かしている駒に付いていく。ふだんは駒のすぐ上。目標のマス・敵・動けるマス・選ぶ帯を隠すときは、下・左・右などへよける
+//  ・そのあと：動かしている駒に付いていく。ふだんは駒のすぐ上。目標のマス・敵・動けるマス・リングを隠すときは、下・左・右などへよける
 //  ・一時停止の間（メニューの章）と、持ち駒・成りを選ぶ間は、その画面に重ならないように画面の上に出す
 // 見せるだけで、クリックは受けない。TutorialView が作る
 public class TutorialGuideView : MonoBehaviour
@@ -38,8 +38,8 @@ public class TutorialGuideView : MonoBehaviour
     private RectTransform root, box, tail;
     private Image border;
     private TextMeshProUGUI label;
-    private Rect? band; // 魔法・錬成を選ぶ帯の範囲（出ていなければ null）
-    private DirectMenuPickerView picker;
+    private Rect? band; // 魔法・錬成をリングの範囲（出ていなければ null）
+    private RingMenuView picker;
 
     private string shownText = "";
     private IReadOnlyList<Vector2Int> cells = System.Array.Empty<Vector2Int>();
@@ -185,7 +185,7 @@ public class TutorialGuideView : MonoBehaviour
         }
 
         Rect piece = CellRect(cam, target.transform.position);
-        if (picker == null) picker = FindAnyObjectByType<DirectMenuPickerView>();
+        if (picker == null) picker = FindAnyObjectByType<RingMenuView>();
         RectTransform open = picker != null ? picker.OpenBand : null;
         band = open != null ? UiRect(open) : (Rect?)null;
         if (Time.unscaledTime >= nextSideAt || side == Side.Top)
@@ -220,7 +220,7 @@ public class TutorialGuideView : MonoBehaviour
             case Side.HighAbove: c.y = piece.yMax + piece.height * 2f + Gap + size.y / 2f; break;
             default: c.y = piece.yMax + Gap + size.y / 2f; break;
         }
-        // 魔法・錬成を選ぶ帯が出ているときは、帯のさらに外側へ
+        // 魔法・錬成をリングが出ているときは、帯のさらに外側へ
         if (band is Rect b)
         {
             if (s == Side.Below && b.center.y < piece.center.y) c.y = Mathf.Min(c.y, b.yMin - Gap - size.y / 2f);

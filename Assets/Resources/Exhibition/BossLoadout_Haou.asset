@@ -12,12 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 45d5d662712d47e78efb74316efc3923, type: 3}
   m_Name: BossLoadout_Haou
   m_EditorClassIdentifier: Assembly-CSharp::LoadoutPreset
-  displayName: "\u8987\u738b\u306e\u9b54\u6cd5"
-  tagline: "\u30ef\u30fc\u30d7\u30682\u56de\u884c\u52d5\u3067\u4e00\u6c17\u306b\u653b\u3081\u8fbc\u307f\u3001\u9695\u77f3\u3068\u5929\u5909\u5730\u7570\u3067\u76e4\u3092\u3072\u3063\u304f\u308a\u8fd4\u3059\u30dc\u30b9\u5c02\u7528\u306e\u7de8\u6210"
+  displayName: "\u8987\u738B\u306E\u9B54\u6CD5"
+  tagline: "\u30EF\u30FC\u30D7\u30682\u56DE\u884C\u52D5\u3067\u4E00\u6C17\u306B\u653B\u3081\u8FBC\u307F\u3001\u9695\u77F3\u3068\u5929\u5909\u5730\u7570\u3067\u76E4\u3092\u3072\u3063\u304F\u308A\u8FD4\u3059\u30DC\u30B9\u5C02\u7528\u306E\u7DE8\u6210"
   color: {r: 0.62, g: 0.35, b: 1, a: 1}
   skills:
   - {fileID: 11400000, guid: 327c9f1d48234a5193804ad1f457fd87, type: 2}
   - {fileID: 11400000, guid: 1dca88a669bb42238dea23c8aae69d2a, type: 2}
   - {fileID: 11400000, guid: c5e7a9b3d1f24e6a8b0c2d4f6a8e1b37, type: 2}
+  - {fileID: 11400000, guid: df5a56a85c9145e8b334f8beab581d05, type: 2}
+  - {fileID: 11400000, guid: 390519ea16b24e799d2605589bced042, type: 2}
   - {fileID: 11400000, guid: 20ccaf518bcb4d6c889b9a64749af298, type: 2}
+  - {fileID: 11400000, guid: 42db904c4cbd43608fae2e07e40418ca, type: 2}
   - {fileID: 11400000, guid: 070b32585e5545fcac017d64d3b7f517, type: 2}

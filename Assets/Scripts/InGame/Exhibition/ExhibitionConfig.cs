@@ -76,7 +76,7 @@ public class ExhibitionConfig : ScriptableObject
     public static bool RaidOnly => Current.raidOnly && Current.RaidBosses.Count > 0;
 
     // 駒ごとの必殺技（突撃・貫通槍など）を使うか。どのモードでも使わない（GameSystem.SpecialMoveOf。ルール説明にも出さない）：
-    // 展示の討伐任務でなくしてから、必殺技のキー（E・パッドの X）は魔法メニューに使っている。版 20 までの棋譜の再生では、記録どおりに使える
+    // 展示の討伐任務でなくしてから、必殺技のキー（E・パッドの X）は魔法のリングに使っている。版 20 までの棋譜の再生では、記録どおりに使える
     public static bool PieceSpecials => false;
 
     // 並べるボス（ボスの定義があって選べるものだけ。同じボスは最初の 1 行だけ）

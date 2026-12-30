@@ -10,17 +10,17 @@ using TMPro;
 //  ・右の列：「駒錬成」の一覧、その下に操作方法の欄（一覧の高さに合わせて置き直す）、プレイヤーのパネル（RealtimeHudView が raidSeatSlot へ置き直す）、
 //    右下に錬成駒の説明欄
 //  一覧の 1 行が、編成した魔法・錬成できる駒 1 つ（アイコン・名前・キーボードのキー・コスト）。
-//  今使える（エナジーが足りる・効果の対象がある など）行は地が赤、使えない行は黒。並びはコストの安い順（メニュー・選ぶ帯と同じ）。
+//  今使える（エナジーが足りる・効果の対象がある など）行は地が赤、使えない行は黒。並びはコストの安い順（メニュー・リングと同じ）。
 //  メニューで選んでいる行は黄色の枠。行をクリックしても使える（魔法：スキルボタンと同じ・錬成：置くマスの選択へ）
-//  説明欄は、そのメニュー（魔法：X・錬成：Y）を開いている間だけ出す（選んでいるものの名前・コスト・説明・今使えるか）。
+//  説明欄は、そのリング（魔法：LB・錬成：RB）で選んでいる間だけ出す（選んでいるものの名前・コスト・説明・今使えるか）。
 //  一覧・説明欄・プレイヤーのパネルは、列の中で上から順に重ならない位置に置いてある
 //  以前の対局の部品（スキルボタン・錬成パネル・操作の説明など。hiddenInRaid）は、どのモードでも隠す
-// 部品は Board シーンの RaidHud（RaidHudCanvas）に置いてある。行は最大の数（魔法 5・錬成 11）だけ置いてあり、使う数だけ出す。
+// 部品は Board シーンの RaidHud（RaidHudCanvas）に置いてある。行は最大の数（魔法 5・錬成 11）だけ置いてあり、使う数だけ出す。魔法が 6 つ以上なら、同じ場所に小さいマス（LoadoutCells）で 2 列に並べる。
 // RaidHudCanvas はシーンでは非表示にしてある（エディターで以前の部品と重ならないように）。対局の始めに出す
 //
 // 通常対局も同じ並び。違うところ：
 //  ・左の列の魔法の一覧の上に相手のパネル、プレイヤーのパネルの場所に自分のパネルを出す（MatchSeatPanel。名前・持ち駒など）
-//  ・錬成は全部の種類（15 種）なので、行の代わりに小さいマス（LoadoutCells）で並べる。持ち駒にある駒は枚数を出す（エナジーなしで置ける）
+//  ・錬成は、編成で選んだ駒のあとに、持ち駒にあるほかの駒も並ぶ（全部で 15 種まで）ので、行の代わりに小さいマス（LoadoutCells）で並べる。持ち駒は枚数を出す（エナジーなしで置ける）
 //  ・本将棋型の 2人で対戦は、手番が替わるたびに、手番の人の側から見た表示に替わる
 //  ・合戦将棋型の 2人で対戦（GameSystem.SplitsHud）は、左の列に先手・右の列に後手の、パネル・魔法・錬成・操作方法を出す
 //    （この部品を複製して、1 つずつ受け持つ。説明欄は操作方法の欄に重ねて出す）
@@ -32,7 +32,7 @@ using TMPro;
 //    案内文（HandUIManager）は画面の真ん中には出さず、このパネルに出す
 public class RaidLoadoutView : MonoBehaviour
 {
-    // 行・選ぶ帯の地の色（使える：赤・使えない：黒）と、選んでいるものの枠の色
+    // 行・リングの地の色（使える：赤・使えない：黒）と、選んでいるものの枠の色
     public static readonly Color UsableColor = RuntimeUi.ArcadeRed;
     public static readonly Color UnusableColor = RuntimeUi.Hex(0x0e0e12);
     public static readonly Color PickColor = RuntimeUi.ArcadeYellow;
@@ -104,7 +104,7 @@ public class RaidLoadoutView : MonoBehaviour
     private MatchSeatPanel seatPanel; // 自分のパネル（通常対局・棋士戦。盤上のボスと戦う討伐任務は RealtimeHudView が出す）
     private MatchSeatPanel foePanel;  // 相手のパネル（通常対局。左の列の魔法の一覧の上）
 
-    // この一覧に出している側（選ぶ帯 DirectMenuPickerView も同じ側のメニューを出す）
+    // この一覧に出している側（リング RingMenuView も同じ側のメニューを出す）
     public PlayerType Side => fixedSide ?? gameSystem.HudSide;
     private readonly List<int> magicOrder = new List<int>(); // 行 i に出す魔法の枠の番号
     private readonly List<int> forgeOrder = new List<int>(); // 行 i に出すレシピの番号
@@ -112,6 +112,7 @@ public class RaidLoadoutView : MonoBehaviour
     private int shownDeckHash;
     private IReadOnlyList<ForgeRecipe> shownRecipes;
     private int shownRecipeCount;
+    private int shownForgeMask; // 錬成の一覧に出している駒（通常対局は、持ち駒によって増える）
 
     // 前回の表示（変わったときだけ書き直す）
     private int[] magicUsable; // -1 = まだ書いていない・0 = 使えない・1 = 使える
@@ -213,7 +214,7 @@ public class RaidLoadoutView : MonoBehaviour
         // 出す側（本将棋型の 2人で対戦の手番）・編成・錬成できる駒が変わった（棋譜の再生の準備など）：並べ直す
         SkillDeck deck = gameSystem.GetSkillDeck(Side);
         IReadOnlyList<ForgeRecipe> recipes = gameSystem.ForgeRecipes;
-        if (Side != shownSide || deck != shownDeck || DeckHash(deck) != shownDeckHash || recipes != shownRecipes || recipes.Count != shownRecipeCount) Rebuild();
+        if (Side != shownSide || deck != shownDeck || DeckHash(deck) != shownDeckHash || recipes != shownRecipes || recipes.Count != shownRecipeCount || ForgeMask(recipes) != shownForgeMask) Rebuild();
 
         // メニューで選んでいる行の枠（メニューの操作にすぐ合わせる）
         int magicPick = gameSystem.SkillMenuIndexOf(Side);
@@ -239,7 +240,7 @@ public class RaidLoadoutView : MonoBehaviour
         }
         if (seatPanel != null) seatPanel.Refresh(Side);
 
-        // 説明欄：魔法メニュー（X）を開いている間は左下、錬成メニュー（Y）を開いている間は右下
+        // 説明欄：魔法のリングで選んでいる間は左下、錬成のリングで選んでいる間は右下
         DirectMenu menu = gameSystem.DirectMenuOf(Side);
         SkillDefinition skill = menu == DirectMenu.Magic && magicPick >= 0 ? deck.skills[magicPick] : null;
         ForgeRecipe recipe = (menu == DirectMenu.Forge || menu == DirectMenu.ForgePlace) && forgePick >= 0 ? recipes[forgePick] : null;
@@ -262,9 +263,12 @@ public class RaidLoadoutView : MonoBehaviour
         shownDeckHash = DeckHash(deck);
         shownRecipes = recipes;
         shownRecipeCount = recipes.Count;
-        UseCells(gameSystem.TutorialAllUsable || split, gameSystem.TutorialAllUsable || split || recipes.Count > forgeRows.Length);
-
+        shownForgeMask = ForgeMask(recipes);
         gameSystem.GetSkillMenuOrder(Side, magicOrder);
+        gameSystem.GetForgeMenuOrder(Side, forgeOrder);
+        forgeOrder.RemoveAll(i => !gameSystem.IsForgeShown(Side, recipes[i]));
+        UseCells(split || magicOrder.Count > magicRows.Length, gameSystem.TutorialAllUsable || versus || forgeOrder.Count > forgeRows.Length);
+
         if (magicOrder.Count > magicNow.Length)
         {
             Debug.LogWarning($"魔法の一覧の行が足りません（魔法 {magicOrder.Count}・行 {magicNow.Length}）。Board シーンの RaidHud に行を足してください");
@@ -283,7 +287,6 @@ public class RaidLoadoutView : MonoBehaviour
             row.cost.text = RowCost(skill.cost, MagicInCells);
         }
 
-        gameSystem.GetForgeMenuOrder(forgeOrder);
         if (forgeOrder.Count > forgeNow.Length)
         {
             Debug.LogWarning($"錬成の一覧の行が足りません（駒 {forgeOrder.Count} 種・行 {forgeNow.Length}）。Board シーンの RaidHud に行を足してください");
@@ -314,21 +317,34 @@ public class RaidLoadoutView : MonoBehaviour
         infoRecipeState = null;
     }
 
-    // 小さいマスで並べる一覧を選ぶ（magic：魔法・forge：錬成）。
-    //  ・自由練習：全部の魔法（13 種）・錬成駒を、いつもの一覧と同じ場所・同じ高さに並べる（一覧の下の説明欄・課題パネルの場所が変わらないように）
-    //  ・通常対局：錬成が 15 種なので 3 列 × 5 段。合戦将棋型の 2人で対戦は、1 つの列に収めるため魔法も 2 列にする
+    // 錬成の一覧に出す駒の組（変わったら並べ直す）
+    int ForgeMask(IReadOnlyList<ForgeRecipe> recipes)
+    {
+        int mask = 0;
+        for (int i = 0; i < recipes.Count; i++)
+        {
+            if (gameSystem.IsForgeShown(Side, recipes[i])) mask |= 1 << i;
+        }
+        return mask;
+    }
+
+    // 小さいマスで並べる一覧を選ぶ（magic：魔法・forge：錬成）。マスの数・高さは、今の並び（magicOrder・forgeOrder）に合わせる
+    //  ・魔法：2 列。編成の 8 つも、自由練習の全部の魔法も、5 行の一覧と同じ高さに収める（一覧の下の説明欄の場所が変わらないように）
+    //  ・錬成：3 列。通常対局は、持ち駒で種類が増えると段が増える
     void UseCells(bool magic, bool forge)
     {
-        if (magic && magicCells == null)
+        if (magic)
         {
-            magicCells = split ? LoadoutCells.InList(magicRows[0], 6, 2, 5f, 150f, OnMagicRowClicked)
-                : LoadoutCells.InList(magicRows[0], 14, 2, 5f, MagicCellsHeight, OnMagicRowClicked);
+            int lines = Mathf.Max(split ? 3 : 4, Mathf.CeilToInt(magicOrder.Count / 2f));
+            if (magicCells != null && magicCells.Rows.Length != lines * 2) Remove(ref magicCells);
+            if (magicCells == null) magicCells = LoadoutCells.InList(magicRows[0], lines * 2, 2, 5f, split ? lines * 46f + (lines - 1) * 5f : MagicCellsHeight, OnMagicRowClicked);
         }
-        if (forge && forgeCells == null)
+        if (forge)
         {
-            int lines = Mathf.Max(4, Mathf.CeilToInt(gameSystem.ForgeRecipes.Count / 3f));
-            float line = lines <= 4 ? 36f : gameSystem.IsTutorial ? 34f : 42f;
-            forgeCells = LoadoutCells.InList(forgeRows[0], lines * 3, 3, 3f, lines * line + (lines - 1) * 3f, OnForgeRowClicked);
+            int lines = Mathf.Max(3, Mathf.CeilToInt(forgeOrder.Count / 3f));
+            float line = gameSystem.IsTutorial ? 34f : 42f;
+            if (forgeCells != null && forgeCells.Rows.Length != lines * 3) Remove(ref forgeCells);
+            if (forgeCells == null) forgeCells = LoadoutCells.InList(forgeRows[0], lines * 3, 3, 3f, lines * line + (lines - 1) * 3f, OnForgeRowClicked);
         }
         if (magicCells != null) magicCells.Root.gameObject.SetActive(magic);
         if (forgeCells != null) forgeCells.Root.gameObject.SetActive(forge);
@@ -347,6 +363,13 @@ public class RaidLoadoutView : MonoBehaviour
             forgeKeys = new string[forgeNow.Length];
             forgeHands = new int[forgeNow.Length];
         }
+    }
+
+    static void Remove(ref LoadoutCells cells)
+    {
+        cells.Root.gameObject.SetActive(false); // 消えるのはフレームの終わりなので、並べ直しに入らないように先に隠す
+        Destroy(cells.Root.gameObject);
+        cells = null;
     }
 
     const float MagicCellsHeight = 294f; // 魔法 5 行分（54 × 5 ＋ 間 6 × 4）
@@ -533,31 +556,32 @@ public class RaidLoadoutView : MonoBehaviour
         if (k == guideKeys && pad == guidePad) return;
         guideKeys = k;
         guidePad = pad;
-        string prev = pad ? k.LabelOf(SeatAction.MenuPrev) : k.LabelOf(SeatAction.Left);
-        string next = pad ? k.LabelOf(SeatAction.MenuNext) : k.LabelOf(SeatAction.Right);
+        string ring = $"{Key(k.RingLabel(false))} 魔法";
         if (!gameSystem.IsRealtime)
         {
             // 本将棋型：駒（棋士戦は王将だけ）はカーソルで選んで動かす。錬成は使えるとき（棋士戦は NORMAL の設定）だけ案内する
             bool forge = gameSystem.ForgeRecipes.Count > 0;
             string piece = shogi ? "王将" : "駒";
+            if (forge) ring += $"　　{Key(k.RingLabel(true))} {ForgeWord}";
             guideText.text =
                 $"{piece}の移動　{Key(k.MoveLabel)} でカーソル → {piece}で {Key(k.LabelOf(SeatAction.Ok))} → 光っているマスで {Key(k.LabelOf(SeatAction.Ok))}\n" +
-                (forge ? $"{ForgeWord}を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n"
-                       : $"魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n") +
-                $"<size=90%>メニュー：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
+                $"{ring}\n<size=90%>{RingHow(k)}</size>\n" +
                 $"取り消し　{Key(k.LabelOf(SeatAction.Cancel))}";
             return;
         }
+        ring += $"　　{Key(k.RingLabel(true))} {ForgeWord}";
         guideText.text =
             $"移動　{Key(k.KingMoveLabel)}<size=85%>（斜めも）</size>\n" +
             $"攻撃　{Key(k.AttackLabel)} を押しながら敵の方へ\n" +
-            $"{ForgeWord}を選ぶ　{Key(k.LabelOf(SeatAction.ForgeMenu))}　　魔法を選ぶ　{Key(k.LabelOf(SeatAction.MagicMenu))}\n" +
-            $"<size=90%>メニュー：{Key(prev)}・{Key(next)} 選ぶ／{Key(k.LabelOf(SeatAction.Ok))} 決定／{Key(k.LabelOf(SeatAction.Cancel))} 戻る</size>\n" +
+            $"{ring}\n<size=90%>{RingHow(k)}</size>\n" +
             $"停止世界を解除　{Key(k.LabelOf(SeatAction.Release))}" +
             (pad ? "" : "\n<size=85%><color=#B0B0BC>一覧の [ ] のキーでも選べる</color></size>");
     }
 
-    // 錬成メニューの呼び名（通常対局は、持ち駒も錬成メニューから置く）
+    // リングの使い方（「押したまま左スティックで選び、離して決定」）
+    static string RingHow(SeatKeys k) => $"押したまま {Key(k.RingPickLabel)} で選び、離して決定";
+
+    // 錬成のリングの呼び名（通常対局は、持ち駒も錬成のリングから置く）
     string ForgeWord => versus ? "錬成・持ち駒" : "錬成";
 
     static string Key(string label) => $"<color=#FFD400>{label}</color>";
@@ -752,7 +776,7 @@ public class RaidLoadoutView : MonoBehaviour
     }
 
     // ------------------------------------------------------------
-    //  見た目の部品（選ぶ帯 DirectMenuPickerView と共通）
+    //  見た目の部品（リング RingMenuView と共通）
     // ------------------------------------------------------------
 
     public static string HandText(int hand) => $"持駒<size=80%>×{hand}</size>";

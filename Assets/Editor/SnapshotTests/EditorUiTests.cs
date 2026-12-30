@@ -4,6 +4,7 @@
 //  ・LoadoutDiagram（説明欄のマスの図）
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 static partial class SnapshotSuite
 {
@@ -12,44 +13,75 @@ static partial class SnapshotSuite
         TestLoadoutPicks();
         TestFormationEditor();
         TestLoadoutDiagram();
+        TestRingMenu();
+    }
+
+    // 錬成・魔法のリング（RingMenu.cs）：方向と並び・押したまま／開いたまま
+    static void TestRingMenu()
+    {
+        Vector2Int up = new Vector2Int(0, 1), right = new Vector2Int(1, 0), down = new Vector2Int(0, -1), left = new Vector2Int(-1, 0), zero = Vector2Int.zero;
+        Vector2Int[] clock = { up, up + right, right, down + right, down, down + left, left, up + left };
+        for (int i = 0; i < 8; i++)
+        {
+            Check(RingMenu.SlotOfDir(clock[i]) == i && RingMenu.IndexAt(clock[i], 8, 0, -1) == i, $"リング：{i} 番目は時計回りの {i} 番目の方向");
+            Vector2 d = RingMenu.DirOfSlot(i);
+            Check(Mathf.RoundToInt(d.x) == clock[i].x && Mathf.RoundToInt(d.y) == clock[i].y, $"リング：カード {i} の場所が方向と同じ");
+        }
+        Check(RingMenu.IndexAt(right, 15, 1, -1) == 10 && RingMenu.IndexAt(up + left, 15, 1, -1) == -1, "リング：2 ページ目は 9 番目から。ない場所は選べない");
+        Check(RingMenu.IndexAt(right, 4, 0, -1) == 1 && RingMenu.IndexAt(left, 3, 0, -1) == -1, "リング：4 つ以下は上下左右");
+        Check(RingMenu.IndexAt(up + right, 4, 0, 1) == 1 && RingMenu.IndexAt(up + right, 4, 0, -1) == 0, "リング：4 つ以下で斜めに倒したら、選んでいるほう、なければ上下");
+
+        // 押したまま：開いたときの向きは無視し、倒した方向を選び続け、離すと決定
+        RingMenu r = new RingMenu();
+        r.Open(true, SeatAction.MagicRing, false, up, 0f, 1);
+        Check(!r.Steer(up, 0f, out _) && !r.SteeredDir, "リング：開いたときに倒していた方向は選ばない");
+        Check(r.Steer(up + right, 0.02f, out Vector2Int c) && c == up + right, "リング：別の方向に倒すと選ぶ");
+        Check(!r.Steer(right, 0.04f, out _) && !r.Steer(zero, 0.06f, out _), "リング：斜めを離す途中の上下左右は選ばない");
+        Check(!r.Released(true, 0.06f, 2) && r.Holding && r.Released(false, 0.08f, 3) && !r.Holding, "リング：離すと決定");
+        r.Open(true, SeatAction.MagicRing, false, zero, 0f, 1);
+        r.Steer(up + right, 0f, out _);
+        Check(!r.Steer(right, 0.01f, out _) && r.Steer(right, 0.2f, out c) && c == right, "リング：斜めから上下左右も、倒し続ければ変わる");
+        Check(r.Released(false, 0.21f, 2), "リング：LB・RB は、短く押しても開いたままにならない");
+
+        // 短く押すと開いたまま（X・Y・E・H）
+        r.Open(true, SeatAction.ForgeMenu, true, zero, 0f, 1);
+        Check(!r.Released(false, 0.1f, 2) && !r.Holding && !r.Released(false, 5f, 3), "リング：短く押すと開いたまま");
+        r.Open(true, SeatAction.ForgeMenu, true, zero, 0f, 1);
+        r.Steer(down, 0.05f, out _);
+        Check(r.Released(false, 0.1f, 2), "リング：短くても、選んでいれば離して決定");
+        r.Open(true, SeatAction.ForgeMenu, true, zero, 0f, 1);
+        Check(!r.Released(true, 0.4f, 2) && r.Released(false, 0.5f, 3), "リング：長く押したら、離すと閉じる");
+        r.Open(true, SeatAction.ForgeRing, false, zero, 0f, 1);
+        r.Steer(down, 0.05f, out _);
+        Check(!r.Released(false, 3f, 90) && !r.Holding, "リング：一時停止などのあとは、勝手に決定せず開いたまま");
     }
 
     static void TestLoadoutPicks()
     {
-        string[] normals = { "Shield", "Pitfall", "Wall", "Sword", "Bomb", "Wing", "Warp", "Counter" };
-        LoadoutSection n = new LoadoutSection(3, normals);
-        Check(!n.Locked && n.Need == 3 && n.Count == 0 && !n.Done, "通常魔法：最初は何も選んでいない");
-        Check(n.Toggle("Wall") == LoadoutToggle.Picked && n.Toggle("Shield") == LoadoutToggle.Picked, "通常魔法：選べる");
-        Check(n.Toggle("Wall") == LoadoutToggle.Unpicked && !n.IsPicked("Wall"), "通常魔法：選んでいる魔法を押すと外す");
+        string[] once = { "TimeStop", "BlackHole" };
+        string[] all = { "Shield", "Pitfall", "Wall", "Sword", "Bomb", "Wing", "Phalanx", "TimeStop", "BlackHole" };
+        LoadoutPicks n = new LoadoutPicks(4, all, null, null, once);
+        Check(n.Count == 0 && !n.IsFull, "魔法：最初は何も選んでいない");
+        Check(n.Toggle("Wall") == LoadoutToggle.Picked && n.Toggle("Shield") == LoadoutToggle.Picked, "魔法：選べる");
+        Check(n.Toggle("Wall") == LoadoutToggle.Unpicked && !n.IsPicked("Wall"), "魔法：選んでいる魔法を押すと外す");
+        Check(n.Toggle("TimeStop") == LoadoutToggle.Picked && n.Toggle("BlackHole") == LoadoutToggle.Replaced && n.IsPicked("BlackHole") && !n.IsPicked("TimeStop") && n.Count == 2, "超常魔法は 1 つまで：別の超常魔法を押すと選び直し");
+        n.Toggle("Phalanx");
         n.Toggle("Bomb");
-        n.Toggle("Warp");
-        Check(n.Done && n.Count == 3, "通常魔法：3 つ選ぶと揃う");
-        Check(n.Toggle("Wing") == LoadoutToggle.Full && !n.IsPicked("Wing") && n.Count == 3, "通常魔法：3 つ選んでいると、4 つ目は選べない");
-        Check(string.Join(",", n.Ordered()) == "Shield,Bomb,Warp", $"選んだ魔法は候補の並び順（{string.Join(",", n.Ordered())}）");
+        Check(n.IsFull && n.Toggle("Wing") == LoadoutToggle.Full && !n.IsPicked("Wing") && n.Count == 4, "魔法：いっぱいなら、もう選べない");
+        Check(n.Toggle("TimeStop") == LoadoutToggle.Replaced && n.Count == 4, "超常魔法の選び直しは、いっぱいでもできる");
+        Check(string.Join(",", n.Ordered()) == "Shield,Bomb,Phalanx,TimeStop", $"選んだ魔法は候補の並び順（{string.Join(",", n.Ordered())}）");
         Check(n.Toggle("Nope") == LoadoutToggle.Unknown, "候補にない魔法は選べない");
-        Check(n.CounterText() == "3つ選ぶ（選択中 3 / 3）", $"見出しの横の文（{n.CounterText()}）");
 
-        LoadoutSection u = new LoadoutSection(1, new[] { "Phalanx", "Meteor", "Cannon" });
-        Check(u.Toggle("Meteor") == LoadoutToggle.Picked, "必殺魔法：選べる");
-        Check(u.Toggle("Cannon") == LoadoutToggle.Replaced && u.IsPicked("Cannon") && !u.IsPicked("Meteor") && u.Count == 1, "1 つ選ぶランクは選び直し");
-
-        LoadoutSection locked = new LoadoutSection(3, new[] { "Shield", "Wall" });
-        Check(locked.Locked && locked.Need == 2 && locked.Done && locked.IsPicked("Shield") && locked.IsPicked("Wall"), "候補が選ぶ数以下なら全部が自動で選ばれる");
-        Check(locked.Toggle("Shield") == LoadoutToggle.Locked && locked.IsPicked("Shield"), "自動で選ばれた魔法は外せない");
-        Check(locked.CounterText() == "候補が2つのため、自動で選択", $"自動のときの文（{locked.CounterText()}）");
-
-        LoadoutSection prev = new LoadoutSection(3, normals, new[] { "Warp", "Gone", "Warp", "Bomb", "Shield", "Wall" });
-        Check(string.Join(",", prev.Ordered()) == "Shield,Bomb,Warp", $"前の対局の編成：候補にないもの・重なりを捨て、選ぶ数まで（{string.Join(",", prev.Ordered())}）");
-        LoadoutSection empty = new LoadoutSection(1, new string[0]);
-        Check(empty.Locked && empty.Need == 0 && empty.Done, "候補がないランクは揃っている扱い");
+        LoadoutPicks prev = new LoadoutPicks(4, all, new[] { "BlackHole", "Gone", "Wall", "Wall", "TimeStop", "Bomb", "Shield", "Sword" }, null, once);
+        Check(string.Join(",", prev.Ordered()) == "Shield,Wall,Bomb,BlackHole", $"前の対局の編成：候補にないもの・重なり・2 つ目の超常魔法を捨て、選べる数まで（{string.Join(",", prev.Ordered())}）");
+        Check(new LoadoutPicks(4, new string[0]).Count == 0, "候補がなくても動く");
 
         // 必ず入れる魔法（要塞の剣・ワープ）
-        LoadoutSection req = new LoadoutSection(3, normals, new[] { "Shield", "Bomb", "Wall" }, new[] { "Sword", "Warp", "Gone" });
-        Check(req.IsPicked("Sword") && req.IsPicked("Warp") && req.IsRequired("Sword") && req.IsLocked("Warp") && !req.IsLocked("Shield") && req.Count == 3 && req.IsPicked("Shield"),
+        LoadoutPicks req = new LoadoutPicks(3, all, new[] { "Shield", "Bomb", "Wall" }, new[] { "Sword", "Wing", "Gone" }, once);
+        Check(req.IsRequired("Sword") && req.IsRequired("Wing") && !req.IsRequired("Shield") && req.Count == 3 && req.IsPicked("Shield"),
               $"必ず入れる魔法：はじめから選ばれ、残りの枠に前の編成が入る（{string.Join(",", req.Ordered())}）");
         Check(req.Toggle("Sword") == LoadoutToggle.Locked && req.IsPicked("Sword"), "必ず入れる魔法：外せない");
-        Check(req.Toggle("Shield") == LoadoutToggle.Unpicked && req.Toggle("Wing") == LoadoutToggle.Picked && req.Done, "必ず入れる魔法：残りの枠は選び直せる");
-        Check(req.CounterText() == "3つ選ぶ（選択中 3 / 3。うち 2 つは必須）", $"必ず入れる魔法の見出しの文（{req.CounterText()}）");
+        Check(req.Toggle("Shield") == LoadoutToggle.Unpicked && req.Toggle("Pitfall") == LoadoutToggle.Picked && req.IsFull, "必ず入れる魔法：残りの枠は選び直せる");
     }
 
     static List<RaidPlacement> Pl(params (PieceType t, int x, int y)[] ps) => ps.Select(p => new RaidPlacement(p.t, p.x, p.y)).ToList();

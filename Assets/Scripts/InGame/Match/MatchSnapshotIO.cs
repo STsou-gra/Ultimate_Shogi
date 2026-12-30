@@ -58,7 +58,13 @@ public static class MatchSnapshotIO
                 if (hand != null) hand.TryGetValue(type, out count);
                 p.hand.Add(new HandCount { piece = type, count = count });
             }
-            p.loadout = LoadoutOf(decks != null && i < decks.Count ? decks[i] : null);
+            SkillDeck own = decks != null && i < decks.Count ? decks[i] : null;
+            p.loadout = LoadoutOf(own);
+            if (own != null && own.hasForgePicks)
+            {
+                p.hasForgePicks = true;
+                p.forgePicks.AddRange(own.forgePicks);
+            }
             if (match != null)
             {
                 p.energy = match.Energy.Get(owner);

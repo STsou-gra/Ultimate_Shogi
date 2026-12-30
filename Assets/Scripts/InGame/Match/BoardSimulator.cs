@@ -148,7 +148,7 @@ public static partial class BoardSimulator
         HashSet<PieceType> seen = new HashSet<PieceType>();
         foreach (SnapshotRecipe r in s.recipes)
         {
-            if (r == null || !seen.Add(r.piece)) continue;
+            if (r == null || !r.IsFor(player) || !seen.Add(r.piece)) continue;
             if (CanForge(s, player, r)) res.Add(MatchAction.Forge(r.piece));
         }
 
@@ -236,7 +236,7 @@ public static partial class BoardSimulator
                 break;
             case MatchActionType.Forge:
             {
-                SnapshotRecipe r = FindRecipe(s, a.piece);
+                SnapshotRecipe r = FindRecipe(s, me, a.piece);
                 if (r == null) reason = "錬成できない駒です";
                 else if (!CanForge(s, me, r)) reason = s.online ? "オンライン対戦ではまだ使えません" : "エナジーが足りない";
                 break;
@@ -484,11 +484,11 @@ public static partial class BoardSimulator
         return targets;
     }
 
-    static SnapshotRecipe FindRecipe(BoardSnapshot s, PieceType piece)
+    static SnapshotRecipe FindRecipe(BoardSnapshot s, PlayerType side, PieceType piece)
     {
         foreach (SnapshotRecipe r in s.recipes)
         {
-            if (r != null && r.piece == piece) return r;
+            if (r != null && r.piece == piece && r.IsFor(side)) return r;
         }
         return null;
     }
@@ -578,7 +578,7 @@ public static partial class BoardSimulator
             }
             case MatchActionType.Forge:
             {
-                SnapshotRecipe r = FindRecipe(s, a.piece);
+                SnapshotRecipe r = FindRecipe(s, me, a.piece);
                 s.Player(me).energy -= r.cost;
                 AddToHand(s, me, r.piece, true);
                 if (MatchConfig.ForgeEndsTurn) AfterAction(s, true);
@@ -628,7 +628,7 @@ public static partial class BoardSimulator
                 break;
             case MatchActionType.Forge:
             {
-                SnapshotRecipe r = FindRecipe(s, a.piece);
+                SnapshotRecipe r = FindRecipe(s, me, a.piece);
                 s.Player(me).energy -= r.cost;
                 AddToHand(s, me, r.piece, true);
                 break;

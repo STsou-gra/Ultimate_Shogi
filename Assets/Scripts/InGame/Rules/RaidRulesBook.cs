@@ -218,8 +218,8 @@ public static class RaidRulesBook
             p.Heading(src.Boss == null ? "ボス戦" : "対局")
              .Text(k.KingMoveLabel, 1, "動く")
              .Text($"{k.AttackLabel} を押しながら、敵の方へ", 1, "攻撃")
-             .Text(MenuHow(k, SeatAction.MagicMenu), 1, "魔法")
-             .Text($"{MenuHow(k, SeatAction.ForgeMenu)} → 置くマスで {k.LabelOf(SeatAction.Ok)}", 1, "錬成");
+             .Text(RingHow(k, false), 1, "魔法")
+             .Text($"{RingHow(k, true)} → 置くマスで {k.LabelOf(SeatAction.Ok)}", 1, "錬成");
             Common(p, k);
         }
         if (src.Boss == null || IsShogi(src))
@@ -228,15 +228,15 @@ public static class RaidRulesBook
             string ok = k.LabelOf(SeatAction.Ok);
             p.Heading(src.Boss == null ? $"{BossDefs.Kishi.Name}戦" : "対局")
              .Text($"王将で {ok} → 光っているマスで {ok}", 1, "動く・取る")
-             .Text(MenuHow(k, SeatAction.MagicMenu), 1, "魔法");
+             .Text(RingHow(k, false), 1, "魔法");
             if (src.Boss == null || (src.ForgeRecipes != null && src.ForgeRecipes.Count > 0))
-                p.Text($"{MenuHow(k, SeatAction.ForgeMenu)} → 置くマスで {ok}", 1, "錬成");
+                p.Text($"{RingHow(k, true)} → 置くマスで {ok}", 1, "錬成");
             if (src.Boss != null) Common(p, k);
         }
         return p;
     }
 
-    static string MenuHow(SeatKeys k, SeatAction menu) => $"{k.LabelOf(menu)} → {k.MenuCycleLabel} で選んで {k.LabelOf(SeatAction.Ok)}";
+    static string RingHow(SeatKeys k, bool forge) => $"{k.RingLabel(forge)} を押したまま {k.RingPickLabel} で選んで離す";
 
     static void Common(RulesPage p, SeatKeys k)
     {

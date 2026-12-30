@@ -182,9 +182,9 @@ public static class RulesBook
     {
         p.Text($"王将 1 枚（5九）で始まり、5 つの階層を進む。最上階のボスを倒せば討伐成功。王将の HP は {def.KingMaxHits}。", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null);
         LevelSection(p, def);
-        p.Text($"錬成駒は {def.ForgeSlots} 種まで選べ、歩・狙撃手はいつも錬成できる。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
+        p.Text($"錬成駒は {RaidRules.ForgePickMax} 種まで（歩・狙撃手は必ず入れる）。魔法は剣・ワープが必須（第 4 階層で使う）。", 2)
          .Text("階層にないマスは奈落（入れない・置けない・ワープできない）。目標を果たして王将が出口に入ると次の階層へ。そのとき王将以外の駒は持ち駒に戻り、王将は 5九 から。", 2)
-         .Text("持ち駒（倒した番兵の歩など）は錬成メニューから無料で置ける（どの階層でも）。錬成は第 3 階層から、魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて使える。", 2)
+         .Text("持ち駒（倒した番兵の歩など）は錬成のリングから無料で置ける（どの階層でも）。錬成は第 3 階層から、魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて使える。", 2)
          .Text($"{def.PieceName}の攻撃：{AttackNames(def)}", 2);
         SkySection(p, BossDefs.YousaiHard);
         MoonSection(p, BossDefs.YousaiExHard);
@@ -236,9 +236,9 @@ public static class RulesBook
             RaidForgeOption? o = RaidRules.ForgeRecipeOf(t);
             if (o.HasValue) forge.Add($"{PieceNames.Full(t)} {o.Value.Cost}");
         }
-        p.Text("錬成：初期配置に置いた駒の種類（王将を除く）は、対局中に錬成できる。それに加えて「錬成駒」を選べる（数はボスごと。初期配置に置いていない種類から）。")
+        p.Text($"錬成駒：対局中に錬成できる駒を、{RaidRules.ForgePickMax} 種まで自由に選ぶ（初期配置に置いたかどうかは関係ない。はじめは初期配置の駒が選んである）。")
          .Text($"錬成のコスト（エナジー）… {string.Join("・", forge)}", 2)
-         .Text("魔法スキル：通常対局と同じ魔法を編成できる。超常魔法は最初から解放済み。", 1)
+         .Text("魔法スキル：通常対局と同じ魔法から、同じ決まりで編成できる。超常魔法は最初から解放済み。", 1)
          .Text("盾・剣・翼・ワープ・ボム・弓矢は王将だけにかかる（ほかの味方の駒にはかけられない）。通常対局も同じ。", 1);
 
         p.Heading("ボスとの戦い")
@@ -279,7 +279,7 @@ public static class RulesBook
             }
             p.Text((def.HasLevels ? $"{def.W}×{def.H} マス。見た目と、行動が終わってから次の攻撃を予告するまでの間隔・予告の長さなどは難易度で変わる。" : $"{def.W}×{def.H} マス・HP {def.Hp}。前の行動が終わってから {def.CooldownSec:0} 秒で次の攻撃を予告する。") +
                    (def.KingOnlyStart ? "初期配置はなく、王将 1 枚（5九）で始まり、対局中に錬成した駒を自分で置く。" : $"チームコストの上限 {def.CostLimit}・") +
-                   $"錬成駒 {def.ForgeSlots} 種まで。王将の HP は {def.KingMaxHits}。", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null);
+                   $"王将の HP は {def.KingMaxHits}。", 1, src.Boss != null && src.Boss.GroupId == def.GroupId ? "この対局" : null);
             LevelSection(p, def);
             if (def.HasSky)
             {
@@ -322,9 +322,9 @@ public static class RulesBook
                    : "王将はカーソルを使わず直接動かす：左スティック・十字キー（キーボードは WASD・矢印キー）を倒している向きへ 1 マスずつ進む。斜めにも動ける。", 1)
          .Text(Pad ? "攻撃：A を押しながら敵の方へ倒すと体当たり。"
                    : $"攻撃：A（キーボードは {SeatKeys.Label(k.Attack, 0)}・{SeatKeys.Label(k.Attack, 1)}）を押しながら敵の方へ倒すと体当たり。", 1)
-         .Text("錬成：Y で王将の上に錬成する駒を選ぶ帯が出る（王将は止まる）。帯はコストの安い順で、開いたときはいちばん安い駒が真ん中。LB で左（安い方）・RB で右（高い方）へ動かし、A で決定すると、盤全体から置くマスを選んで A で置く。B で戻る・もう一度 Y で閉じる。選んでいる駒の説明は右下に出る。", 1)
-         .Text("魔法：X で王将の上に魔法を選ぶ帯が出る（王将は止まる）。並びと動かし方は錬成と同じ（コストの安い順・LB で左・RB で右）。A で決定。盾・剣・翼は決定するとすぐ王将にかかる。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）を、壁・隕石・破壊砲・ブラックホールは使うマスを選んで A で発動。ほかの超常魔法は決定するとすぐ発動。B で戻る・もう一度 X で閉じる。選んでいる魔法の説明は左下に出る。", 1)
-         .Text(Pad ? null : $"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。メニューの中は {SeatKeys.Label(k.Left, 0)}・{SeatKeys.Label(k.Right, 0)} で選び、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で戻る。", 1)
+         .Text("錬成：RB を押している間、王将の近くにリングが出る（王将は止まる）。左スティックで駒を選んで離すと決定し、盤全体から置くマスを選んで A で置く。B で駒の選び直し。何も選ばずに離すか B で閉じる。リングの場所は対局の間変わらない（上から時計回りに、コストの安い順）。Y で開くと、開いたままになり A で決定。選んでいる駒の説明は右下に出る。", 1)
+         .Text("魔法：LB を押している間、魔法のリングが出る。操作は錬成と同じ（X で開くと、開いたまま）。盾・剣・翼は決定するとすぐ王将にかかる。ワープ・ボム・弓矢は行き先（狙うマス・射る相手）を、壁・隕石・破壊砲・ブラックホールは使うマスを選んで A で発動。ほかの超常魔法は 1 対局に 1 回だけなので、LB を離したあと A を押すと発動。選んでいる魔法の説明は左下に出る。", 1)
+         .Text(Pad ? null : $"キーボードでは、錬成は {SeatKeys.Label(k.Hand, 0)}（{SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)} で直接その駒を選ぶ）、魔法は {SeatKeys.Label(k.Special, 0)}（数字キーで直接その魔法を使う）。どちらも、押したまま {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)} で選んで離す（短く押すと開いたままになり、{SeatKeys.Label(k.Ok, 0)} で決定・{SeatKeys.Label(k.Cancel, 0)} で閉じる）。", 1)
          .Text("画面の上にボスの HP と今の行動・残り秒数、画面の下に王将の HP とエナジー。大将軍の残りの兵の数は、左の魔法スキルの一覧の下。")
          .Text("画面の左に魔法スキル、右に錬成駒の一覧（編成で選んだもの。アイコンとコスト、コストの安い順）。今使えるものは地が赤、使えないものは黒。右の列の錬成駒の一覧の下に操作方法、その下にプレイヤーのパネル（今の状況）。");
         return p;
@@ -391,7 +391,7 @@ public static class RulesBook
                  .Text($"{Sp("味方の CPU は必殺技を使わない。")}魔法・錬成・時間停止の解除は王将（プレイヤー）だけが使える（味方の CPU はエナジーを使わない）。", 1)
                  .Text($"停止世界：{d.TimeStopSec:0} 秒のあいだ、発動した側の王将だけが何回でも動ける（魔法・錬成も使える）。味方の CPU も止まる。", 1)
                  .Text("王将は、カーソルを使わず直接動かす（討伐任務と同じ操作）。敵の駒は、攻撃のボタンを押しながら進んだときだけ取る。", 1)
-                 .Text("錬成した駒と持ち駒は、プレイヤーが錬成メニューから盤上のマスを選んで置く（停止世界の中でも置ける）。持ち駒はエナジーを使わずに置ける。味方の CPU が持ち駒を打つこともある。", 1);
+                 .Text("錬成した駒と持ち駒は、プレイヤーが錬成のリングから盤上のマスを選んで置く（停止世界の中でも置ける）。持ち駒はエナジーを使わずに置ける。味方の CPU が持ち駒を打つこともある。", 1);
             }
             p
              .Text($"エナジーは 1 秒ごとに +{r.EnergyPerSec}（取り・取られのエナジーは本将棋型と同じ）。動いた駒は {r.PieceCooldownSec:0.0} 秒だけ次の行動ができない。")
@@ -509,13 +509,13 @@ public static class RulesBook
             }
         }
         if (count == 0) p.Text("（錬成できる駒はまだありません）", 2);
-        else p.Text("錬成メニューで駒を選び、そのまま盤のマスを選んで置く。置けるマスは持ち駒と同じルール（二歩・序盤は敵陣に置けない、など）。持ち駒にある駒は、同じメニューからエナジーなしで置ける。");
+        else p.Text("錬成のリングで駒を選び、そのまま盤のマスを選んで置く。置けるマスは持ち駒と同じルール（二歩・序盤は敵陣に置けない、など）。持ち駒にある駒は、同じリングからエナジーなしで置ける。" +
+            (src.Boss == null ? $"通常対局で錬成できるのは、編成で選んだ {RaidRules.ForgePickMax} 種だけ（それ以外の駒は、持ち駒にあるときだけ置ける）。" : ""));
 
         if (hasSniper)
         {
             p.Heading("狙撃（狙撃手）")
-             .Text(Pad ? "自分の手番に自分の狙撃手を選び、「狙撃」（RB）→ 撃つ相手の駒を選んで A。手番を使う。"
-                       : "自分の手番に自分の狙撃手を選び、「狙撃」（G キー）→ 撃つ相手の駒を選んで F。手番を使う。")
+             .Text($"自分の手番に自分の狙撃手を {Ok} で選ぶと、撃てる相手の駒が光る。撃つ駒を選んで {Ok}（{Cancel} でやめる）。手番を使う。")
              .Text("王将以外の相手の駒なら、盤上のどこでも撃てる（射程無制限・間に駒があっても撃てる）。")
              .Text("撃った駒は「取り」になる（エナジー配分・持ち駒化あり。盾で防がれる）。火薬を撃つとその場で爆発する。")
              .Text("狙撃手は動かず、成らない。取られた狙撃手は相手の持ち駒になる。");
@@ -579,17 +579,13 @@ public static class RulesBook
     {
         RulesPage p = new RulesPage("魔法スキル");
 
-        List<string> picks = new List<string>();
-        foreach (SkillRank rank in SkillRanks.All) picks.Add($"{SkillRanks.Label(rank)} ×{SkillRanks.Pick(rank)}");
-
         p.Heading("編成（対局前）")
-         .Text($"対局を始める前に、それぞれ魔法を選ぶ：{string.Join(" ／ ", picks)}。")
-         .Text("候補が選ぶ数以下のランクは全部が自動で入る。候補がないランクの枠は「候補なし」。")
+         .Text($"対局を始める前に、使う魔法を {SkillRanks.SlotCount} つまで選ぶ。通常魔法・必殺魔法はいくつでも、超常魔法は 1 つまで。空き枠があっても始められる。")
          .Text($"カードを選ぶと、右に説明と届くマスの図が出る。補足のある魔法は「くわしい説明」（{(Pad ? "Y" : "キーボードは I")}）で、補足（「魔法の補足」と同じ文）まで見られる。");
 
         p.Heading("発動")
-         .Text(Pad ? "自分の手番に、X で魔法メニューを開き、LB・RB で選んで A。発動するとエナジーを払う。"
-                   : "自分の手番に、E で魔法メニューを開き、A・D で選んで F（左の一覧のクリックでもよい）。発動するとエナジーを払う。")
+         .Text(Pad ? "自分の手番に、LB を押したまま左スティック（十字キー）で魔法を選んで、離す。発動するとエナジーを払う。X で開いて、選んで A でもよい。"
+                   : "自分の手番に、E を押したまま W A S D（矢印キー）で魔法を選んで、離す。発動するとエナジーを払う。E をすぐ離すと開いたままになり、選んで F でもよい。")
          .Text("盾・剣・翼・ワープ・ボム・弓矢・カウンター・ファランクス・無敵は、いつも自分の王将にかかる（駒は選ばない）。")
          .Text($"マスを選ぶ魔法は、光っているマスにカーソルを合わせて {Ok}。{Cancel} で取り消せる（取り消したらエナジーは減らない）。")
          .Text($"範囲を選ぶ魔法は、カーソル位置の範囲が塗られる。赤い範囲は選べない。向きのある魔法は {(Pad ? "LB" : "R キー")}で向きを変える。")
@@ -601,7 +597,7 @@ public static class RulesBook
          .Text("エナジーが足りない・効果の対象がないときは押せない。");
         if (HasRank(src, SkillRank.Transcendent))
         {
-            p.Text("超常魔法は最初から使えて、1対局に1回だけ。");
+            p.Text($"超常魔法は最初から使えて、1対局に1回だけ。まちがえて使わないように、選んだあと {Ok} で発動する。");
         }
 
         p.Heading("魔法スキル一覧");
@@ -933,7 +929,7 @@ public static class RulesBook
         p.Heading("対戦モード")
          .Text("タイトル画面の「通常対局」で選ぶ：「2人で対戦」（1 台の画面で交代に操作）／「CPU と対戦」（自分が先手か後手か・CPU の強さを選ぶ）");
         for (int lv = CpuLevels.Min; lv <= CpuLevels.Max; lv++) p.Text($"{CpuLevels.Label(lv)}：{CpuLevels.Note(lv)}", 2);
-        p.Text("CPU と対戦では、魔法スキルの編成は自分の分だけ（CPU は自分で選ぶ）。盤は回らず、いつも自分が手前。CPU の手番は操作できない（考えている間も画面は動く）");
+        p.Text("CPU と対戦では、魔法スキル・錬成駒の編成は自分の分だけ（CPU は自分で選ぶ）。盤は回らず、いつも自分が手前。CPU の手番は操作できない（考えている間も画面は動く）");
         if (src.CpuSide.HasValue)
         {
             string me = src.CpuSide.Value == PlayerType.Player1 ? "後手" : "先手";
@@ -944,14 +940,15 @@ public static class RulesBook
          .Text("カーソル移動：十字キー・左スティック（倒し続けると続けて動く）")
          .Text("決定：A　　取り消し：B")
          .Text("駒を動かす：動かす駒で A → 光っているマスで A")
-         .Text("持ち駒を打つ・錬成する：Y → LB・RB で駒を選んで A → 置くマスで A（持ち駒にある駒はエナジーなし）")
+         .Text("持ち駒を打つ・錬成する：RB を押したまま左スティックで駒を選んで離す → 置くマスで A（持ち駒にある駒はエナジーなし）")
          .Text("成る・成らない：十字キーで選んで A")
          .Text("一時停止：Menu。どの戦闘型でも対局中に止められる（オンライン対戦を除く）");
 
         p.Heading($"魔法{Sp("・必殺技")}・狙撃")
          .Text(Specials ? "必殺技：オーラの出ている駒を選んで Y" : null)
-         .Text("狙撃：狙撃手を選んで RB → 撃つ駒で A")
-         .Text("魔法：X → LB・RB で選んで A → 向き・マスを選ぶ魔法は、選んで A（B：やめる）")
+         .Text("狙撃：狙撃手で A → 光っている駒（撃つ駒）で A")
+         .Text("魔法：LB を押したまま左スティックで選んで離す → 向き・マスを選ぶ魔法は、選んで A（B：やめる）")
+         .Text("X（魔法）・Y（錬成）なら、押し続けなくても開いたまま。選んで A", 2)
          .Text("時間停止の解除：View")
          .Text("ショートカット：RT を押しながら A・B・X・Y・RB で、編成の枠の 1〜5 番目の魔法", 2);
 
@@ -963,8 +960,9 @@ public static class RulesBook
         p.Heading("討伐任務・合戦将棋型の操作")
          .Text("攻撃：A を押しながら、敵のいる方へ")
          .Text("王将の移動：左スティック・十字キー（斜めも。倒し続けると続けて動く）。「対局開始！」が出ている間も動ける（攻撃・錬成・魔法は消えてから）")
-         .Text("錬成：Y で錬成する駒を選ぶ帯 → LB・RB で選んで A → 置くマスで A（B で戻る）")
-         .Text("魔法：X で魔法を選ぶ帯 → LB・RB で選んで A → マスを選ぶ魔法はマスで A（B で戻る）")
+         .Text("錬成：RB を押したまま左スティックで駒を選んで離す → 置くマスで A（B で戻る）")
+         .Text("魔法：LB を押したまま左スティックで魔法を選んで離す → マスを選ぶ魔法はマスで A（B で戻る）")
+         .Text("選んでいる間は、王将は動かない。Y（錬成）・X（魔法）なら、押し続けなくても開いたまま。選んで A", 2)
          .Text("時間停止の解除：View");
 
         p.Heading("棋譜")
@@ -992,7 +990,7 @@ public static class RulesBook
         p.Heading("対戦モード")
          .Text("タイトル画面の「通常対局」で選ぶ：「2人で対戦」（1 台の画面で交代に操作）／「CPU と対戦」（自分が先手か後手か・CPU の強さを選ぶ）");
         for (int lv = CpuLevels.Min; lv <= CpuLevels.Max; lv++) p.Text($"{CpuLevels.Label(lv)}：{CpuLevels.Note(lv)}", 2);
-        p.Text("CPU と対戦では、魔法スキルの編成は自分の分だけ（CPU は自分で選ぶ）。盤は回らず、いつも自分が手前。CPU の手番は操作できない（考えている間も画面は動く）");
+        p.Text("CPU と対戦では、魔法スキル・錬成駒の編成は自分の分だけ（CPU は自分で選ぶ）。盤は回らず、いつも自分が手前。CPU の手番は操作できない（考えている間も画面は動く）");
         if (src.CpuSide.HasValue)
         {
             string me = src.CpuSide.Value == PlayerType.Player1 ? "後手" : "先手";
@@ -1003,7 +1001,7 @@ public static class RulesBook
          .Text("カーソル移動：W A S D ／ 矢印キー")
          .Text("決定：F　　取り消し：Space")
          .Text("駒を動かす：動かす駒で F → 光っているマスで F")
-         .Text("持ち駒を打つ・錬成する：H → A・D で駒を選んで F → 置くマスで F（持ち駒にある駒はエナジーなし）")
+         .Text("持ち駒を打つ・錬成する：H を押したまま W A S D で駒を選んで離す → 置くマスで F（持ち駒にある駒はエナジーなし）")
          .Text("成る・成らない：左右で選んで F（J キーで「成らない」）")
          .Text("一時停止：Esc（「一時停止」ボタン）。どの戦闘型でも対局中に止められる（オンライン対戦を除く）");
 
@@ -1022,11 +1020,12 @@ public static class RulesBook
 
         p.Heading($"錬成{Sp("・必殺技")}・魔法・狙撃")
          .Text(forgeKeys.Count > 0
-             ? $"錬成：H のメニュー。直接選ぶキー … {string.Join("・", forgeKeys)}"
-             : "錬成：H のメニュー、または右の一覧をクリック")
+             ? $"錬成：H を押したまま選んで離す。直接選ぶキー … {string.Join("・", forgeKeys)}"
+             : "錬成：H を押したまま選んで離す、または右の一覧をクリック")
          .Text(Specials ? "必殺技：オーラの出ている駒を選んで E（「必殺技」ボタン）" : null)
-         .Text("狙撃：狙撃手を選んで G → 撃つ駒で F")
-         .Text("魔法：E のメニュー → A・D で選んで F（左の一覧のクリックでもよい）→ 向き・マスを選ぶ魔法は、選んで F（Space：やめる）")
+         .Text("狙撃：狙撃手で F → 光っている駒（撃つ駒）で F")
+         .Text("魔法：E を押したまま W A S D で選んで離す（左の一覧のクリックでもよい）→ 向き・マスを選ぶ魔法は、選んで F（Space：やめる）")
+         .Text("H・E をすぐ離すと、開いたままになる。選んで F（Space：やめる）", 2)
          .Text("時間停止の解除：Q");
 
         p.Heading("棋譜")
@@ -1049,7 +1048,7 @@ public static class RulesBook
         {
             p.Sub(k.Name)
              .Text($"王将の移動 {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)}（同時押しで斜め）　攻撃 {All(k.Attack)} を押しながら進む", 2)
-             .Text($"錬成・持ち駒のメニュー {SeatKeys.Label(k.Hand)}　魔法のメニュー {SeatKeys.Label(k.Special)}　メニューの中：{SeatKeys.Labels(k.Left, k.Right)} で選ぶ・{All(k.Ok)} で決定・{All(k.Cancel)} で戻る", 2)
+             .Text($"錬成・持ち駒のメニュー {SeatKeys.Label(k.Hand)}　魔法のメニュー {SeatKeys.Label(k.Special)}　どちらも、押したまま {SeatKeys.Labels(k.Up, k.Left, k.Down, k.Right)} で選んで離す（すぐ離すと開いたまま。{All(k.Ok)} で決定・{All(k.Cancel)} で戻る）", 2)
              .Text($"時間停止の解除 {SeatKeys.Label(k.Release)}　直接使うキー … 魔法 {SeatKeys.Label(k.Skills, 0)}〜{SeatKeys.Label(k.Skills, k.Skills.Length - 1)}・錬成 {SeatKeys.Label(k.Forge, 0)}〜{SeatKeys.Label(k.Forge, k.Forge.Length - 1)}（一覧に出ているキー）", 2);
         }
         p.Text($"合戦将棋型では、動かせる駒は王将だけ（王将以外の駒・持ち駒は味方の CPU が動かす{Sp("。味方の CPU は必殺技を使わない")}）。魔法・錬成は王将（プレイヤー）だけが使える。")
@@ -1058,7 +1057,7 @@ public static class RulesBook
         p.Heading("ゲームパッド（Xbox のコントローラーなど）")
          .Text("キーボードと同時に使える。最後に触ったのがパッドなら、画面のキーの案内もパッドのボタンの名前になる")
          .Text("カーソル：十字キー・左スティック（倒し続けると続けて動く）　決定：A　取消：B", 2)
-         .Text($"錬成・持ち駒のメニュー：Y　魔法のメニュー：X（どちらも LB・RB で選んで A）　狙撃：RB　時間停止の解除：View", 2)
+         .Text("魔法：LB　錬成・持ち駒：RB（どちらも、押したまま左スティックで選んで離す。X・Y なら開いたままで、選んで A）　時間停止の解除：View", 2)
          .Text("合戦将棋型・討伐任務：十字キー・左スティックで王将を直接動かす。A を押しながらで攻撃", 2)
          .Text("魔法のショートカット：RT を押しながら A・B・X・Y・RB（編成の枠の 1〜5 番目）", 2)
          .Text("成る・成らない：十字キーで選んで A", 2)

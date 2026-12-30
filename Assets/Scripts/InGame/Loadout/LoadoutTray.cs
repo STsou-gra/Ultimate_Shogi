@@ -7,8 +7,8 @@ using TMPro;
 // 編成の画面の下の帯（プレハブ Assets/Prefabs/Loadout/LoadoutTray.prefab）。どの画面でも「今の編成」が同じ場所に見える：
 //  戻る ／ 初期配置のコスト（駒を置いたあとの値の予告つき）／ 錬成駒の枠 ／ 魔法スキルの枠 ／ 決定
 //  ・今直している欄は黄の枠
-//  ・決定は、進めないときは灰色で、足りないものを文で出す（「あと 1 つ：超常魔法」）
-//  ・通常対局は初期配置と錬成駒の欄を隠す（同じ場所に戦闘型の選択 BattleRulesetPicker が出る）
+//  ・決定は、進めないときは灰色で、足りないものを文で出す（「必要な魔法が入っていません」）
+//  ・通常対局は初期配置の欄を隠し（同じ場所に戦闘型の選択 BattleRulesetPicker が出る）、右の欄に、今直している魔法スキルか錬成駒を出す
 public class LoadoutTray : MonoBehaviour
 {
     [Serializable]
@@ -54,9 +54,9 @@ public class LoadoutTray : MonoBehaviour
     [SerializeField] private GridLayoutGroup forgeGrid;
     [SerializeField] private Slot[] forgeSlots;
     [SerializeField] private Section magic;
-    [SerializeField] private Slot[] magicSlots;              // SkillRanks の枠の順（5 つ）
+    [SerializeField] private Slot[] magicSlots;              // SkillRanks.SlotCount
 
-    const float SlotSize = 66f, SmallSlotSize = 48f;         // 錬成駒の枠が 3 つより多いボス（棋士戦）は小さく
+    const float SlotSize = 66f, SmallSlotSize = 43f;         // 棋士戦の錬成駒（決まった 2〜4 種）は大きく
 
     public Button BackButton => backButton;
     public Button NextButton => nextButton;
@@ -75,10 +75,14 @@ public class LoadoutTray : MonoBehaviour
         s.title.color = on ? RuntimeUi.ArcadeYellow : Color.white;
     }
 
-    public void ShowRaidSections(bool shown)
+    // 通常対局：初期配置の欄はなく、右の欄に今直しているもの（魔法スキル・錬成駒）だけを出す
+    public void ShowVersus(RaidEditTarget current)
     {
-        placement.root.SetActive(shown);
-        forge.root.SetActive(shown);
+        placement.root.SetActive(false);
+        forge.root.SetActive(current == RaidEditTarget.Forge);
+        magic.root.SetActive(current == RaidEditTarget.Magic);
+        ((RectTransform)forge.root.transform).anchoredPosition = ((RectTransform)magic.root.transform).anchoredPosition;
+        SetCurrent(current);
     }
 
     public void SetBack(string label) => backLabel.text = label;
@@ -129,12 +133,15 @@ public class LoadoutTray : MonoBehaviour
         rt.offsetMin = rt.offsetMax = Vector2.zero;
     }
 
+    // def：討伐任務のボス（通常対局は null）
     public void SetForge(BossDef def, List<PieceType> picks)
     {
-        int slots = def.IsShogiBoss ? picks.Count : def.ForgeSlots; // 棋士戦の錬成駒は難易度で決まっていて選べない
-        forge.count.text = slots == 0 ? "なし" : def.IsShogiBoss ? $"{picks.Count} 種" : $"{picks.Count} / {slots}";
+        picks = RaidRules.ForgeOptions(picks).ConvertAll(o => o.Type); // 対局中の並び（コストの安い順）と同じ
+        bool fixedPicks = def != null && def.IsShogiBoss; // 棋士戦の錬成駒は難易度で決まっていて選べない
+        int slots = fixedPicks ? picks.Count : RaidRules.ForgePickMax;
+        forge.count.text = slots == 0 ? "なし" : fixedPicks ? $"{picks.Count} 種" : $"{picks.Count} / {slots}";
         forge.count.color = slots > 0 && picks.Count >= slots ? LoadoutArt.Good : Color.white;
-        float size = slots > 3 ? SmallSlotSize : SlotSize;
+        float size = slots > 4 ? SmallSlotSize : SlotSize;
         forgeGrid.cellSize = new Vector2(size, size);
         for (int i = 0; i < forgeSlots.Length; i++)
         {
@@ -143,7 +150,9 @@ public class LoadoutTray : MonoBehaviour
             if (i >= slots) continue;
             bool filled = i < picks.Count;
             SetEmpty(s, !filled, "空き");
-            if (filled) LoadoutArt.SetPiece(s.icon, picks[i]);
+            if (!filled) continue;
+            LoadoutArt.SetPiece(s.icon, picks[i]);
+            LoadoutArt.SetLine(s.line, SkillRanks.ColorOf(RaidRules.ForgeRankOf(picks[i])), 2f);
         }
     }
 
@@ -155,12 +164,11 @@ public class LoadoutTray : MonoBehaviour
         {
             Slot s = magicSlots[i];
             SkillDefinition skill = slots != null && i < slots.Length ? slots[i] : null;
-            SkillRank rank = SkillRanks.RankOfSlot(i);
-            SetEmpty(s, skill == null, SkillRanks.Label(rank).Substring(0, 2));
+            SetEmpty(s, skill == null, "空き");
             if (skill == null) continue;
             n++;
             LoadoutArt.SetMagic(s.icon, s.glyph, skill);
-            LoadoutArt.SetLine(s.line, SkillRanks.ColorOf(rank), 2f);
+            LoadoutArt.SetLine(s.line, SkillRanks.ColorOf(skill.rank), 2f);
         }
         magic.count.text = $"{n} / {magicSlots.Length}";
         magic.count.color = n >= magicSlots.Length ? LoadoutArt.Good : Color.white;

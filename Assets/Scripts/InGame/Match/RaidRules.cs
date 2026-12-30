@@ -32,13 +32,17 @@ public class RaidPlacement
 public class RaidFormation
 {
     public List<RaidPlacement> pieces = new List<RaidPlacement>();   // 自陣に並べる駒
-    public List<PieceType> forgePicks = new List<PieceType>();       // 錬成駒の編成（初期配置に置いていない駒の種類から、ボスの ForgeSlots 種まで）
+    public List<PieceType> forgePicks = new List<PieceType>();       // 錬成駒の編成
+    // 錬成できる駒の決まり。true：forgePicks に選んだ駒だけ（RaidRules.ForgePickMax 種まで自由に選ぶ）。
+    // false：以前の決まり（初期配置に置いた駒の種類は自動で錬成でき、forgePicks はそれ以外から BossDef.ForgeSlots 種まで）。版 21 までの棋譜・棋士戦
+    public bool freeForge;
 
     public RaidFormation Clone()
     {
         RaidFormation f = new RaidFormation();
         foreach (RaidPlacement p in pieces) f.pieces.Add(p.Clone());
         f.forgePicks.AddRange(forgePicks);
+        f.freeForge = freeForge;
         return f;
     }
 }
@@ -49,7 +53,7 @@ public struct RaidForgeOption
     public PieceType Type;
     public string Label;
     public int Cost;
-    public bool Auto;   // 初期配置に置いてあるので自動で錬成できる（錬成駒には選べない）
+    public bool Auto;   // 以前の決まり：初期配置に置いてあるので自動で錬成できる（錬成駒には選べない）
 }
 
 public static class RaidRules
@@ -164,6 +168,55 @@ public static class RaidRules
         return new RaidForgeOption { Type = type, Label = PieceNames.Short(type), Cost = cost };
     }
 
+    // ------------------------------------------------------------
+    //  錬成駒の編成（討伐任務・通常対局。棋士戦は設定の駒）
+    // ------------------------------------------------------------
+
+    // 錬成駒に選べる数。どの駒でも自由に選べる（強い駒はエナジーのコストで釣り合う。ランクごとの枠はない）
+    public const int ForgePickMax = 8;
+
+    // 錬成駒のランク（色分け・並び順だけに使う）：コストが魔法の必殺（7〜18）・超常（30）に当たる重さか
+    public static SkillRank ForgeRankOf(PieceType type)
+    {
+        RaidForgeOption? r = ForgeRecipeOf(type);
+        int cost = r.HasValue ? r.Value.Cost : 0;
+        return cost >= 20 ? SkillRank.Transcendent : cost >= 10 ? SkillRank.Ultimate : SkillRank.Normal;
+    }
+
+    // 必ず入れる錬成駒（要塞：歩・狙撃手。番兵が落とす駒を置くのに要る）
+    public static PieceType[] RequiredForge(BossDef def) => def != null && def.FixedForgeTypes != null ? def.FixedForgeTypes : new PieceType[0];
+
+    // 通常対局のはじめの錬成駒
+    public static readonly PieceType[] VersusDefaultForge =
+    {
+        PieceType.Pawn, PieceType.Bird, PieceType.Gunpowder, PieceType.Sniper, PieceType.Giant, PieceType.Bishop, PieceType.Rook, PieceType.BossAkaoni,
+    };
+
+    // おすすめの錬成駒で枠を埋めるときの順（初期配置にある駒 → その他）
+    static readonly PieceType[] ForgeFillOrder =
+    {
+        PieceType.Pawn, PieceType.GoldGeneral, PieceType.SilverGeneral, PieceType.Rook, PieceType.Bishop, PieceType.Knight, PieceType.Lance,
+        PieceType.Sniper, PieceType.Giant, PieceType.Bird, PieceType.Gunpowder, PieceType.BossAkaoni,
+    };
+
+    // 錬成駒を ForgePickMax 種そろえる：必ず入れる駒 → picks → 初期配置に置いた駒の種類 → その他。
+    // fill が false なら、必ず入れる駒と picks だけ（選べない種類・重なり・超えた分は外す）
+    public static List<PieceType> ForgePicksOf(BossDef def, IEnumerable<PieceType> picks, IEnumerable<RaidPlacement> pieces = null, bool fill = false)
+    {
+        List<PieceType> res = new List<PieceType>();
+        void Add(PieceType t)
+        {
+            if (res.Count < ForgePickMax && !res.Contains(t) && System.Array.IndexOf(ForgePickTypes, t) >= 0) res.Add(t);
+        }
+        foreach (PieceType t in RequiredForge(def)) Add(t);
+        if (picks != null) foreach (PieceType t in picks) Add(t);
+        if (!fill) return res;
+        HashSet<PieceType> placed = AutoForgeTypes(pieces);
+        foreach (PieceType t in ForgeFillOrder) if (placed.Contains(t)) Add(t);
+        foreach (PieceType t in ForgeFillOrder) Add(t);
+        return res;
+    }
+
     // 編成のコストの合計
     public static int FormationCost(IEnumerable<RaidPlacement> pieces)
     {
@@ -243,8 +296,21 @@ public static class RaidRules
         if (kings > 1) Add("王将は 1 枚だけです");
         cost = FormationCost(formation);
         if (cost > def.CostLimit) Add($"コストが上限を超えています（{cost} / {def.CostLimit}）");
-        if (picks.Count > def.ForgeSlots) Add($"錬成駒は {def.ForgeSlots} 種までです");
+        int slots = setup != null && setup.freeForge ? ForgePickMax : def.ForgeSlots;
+        if (picks.Count > slots) Add($"錬成駒は {slots} 種までです");
         if (new HashSet<PieceType>(picks).Count != picks.Count) Add("同じ錬成駒は 2 回選べません");
+        if (setup != null && setup.freeForge)
+        {
+            foreach (PieceType t in picks)
+            {
+                if (System.Array.IndexOf(ForgePickTypes, t) < 0) Add($"{PieceNames.Full(t)} は錬成駒に選べません");
+            }
+            foreach (PieceType t in RequiredForge(def))
+            {
+                if (!picks.Contains(t)) Add($"このボスでは、錬成駒に{PieceNames.Full(t)}が要ります");
+            }
+            return errors;
+        }
         HashSet<PieceType> auto = AutoForgeTypes(formation, def);
         foreach (PieceType t in picks)
         {
@@ -310,6 +376,12 @@ public static class RaidRules
     {
         RaidFormation f = SoloKingFormation();
         if (setup == null || setup.forgePicks == null) return f;
+        if (setup.freeForge)
+        {
+            f.freeForge = true;
+            f.forgePicks = ForgePicksOf(def, setup.forgePicks);
+            return f;
+        }
         foreach (PieceType t in PrunedForgePicks(f.pieces, setup.forgePicks, def))
         {
             if (f.forgePicks.Count >= def.ForgeSlots) break;
@@ -338,12 +410,26 @@ public static class RaidRules
             && (setup.forgePicks == null || setup.forgePicks.Count == 0);
     }
 
-    // 錬成できる駒：初期配置の駒の種類（王将を除く。飛・角・金・銀・桂・香・歩・火薬・狙撃手・鳥の順）＋ 錬成駒の編成（選んだ順）。
+    // types のレシピを、コストの安い順（同じなら ForgePickTypes の順）に並べたもの
+    public static List<RaidForgeOption> ForgeOptions(ICollection<PieceType> types)
+    {
+        List<RaidForgeOption> res = new List<RaidForgeOption>();
+        foreach (PieceType t in InForgePickOrder(types))
+        {
+            RaidForgeOption r = ForgeRecipeOf(t).Value;
+            int at = res.FindIndex(x => x.Cost > r.Cost);
+            res.Insert(at < 0 ? res.Count : at, r);
+        }
+        return res;
+    }
+
+    // 錬成できる駒。編成が freeForge なら、選んだ錬成駒だけ。以前の決まり：初期配置の駒の種類（王将を除く。飛・角・金・銀・桂・香・歩・火薬・狙撃手・鳥の順）＋ 錬成駒の編成（選んだ順）。
     // 同じ種類は 1 回だけ（Prototype の raidForgeRecipes）。def があれば、ボスの FixedForgeTypes（要塞：歩・狙撃手）も初期配置の駒と同じ並びで入れる
     public static List<RaidForgeOption> ForgeRecipes(RaidFormation setup, BossDef def = null)
     {
         List<RaidForgeOption> res = new List<RaidForgeOption>();
         if (setup == null) return res;
+        if (setup.freeForge) return ForgeOptions(setup.forgePicks);
         HashSet<PieceType> auto = AutoForgeTypes(setup.pieces, def);
         foreach (PieceType t in AutoForgeOrder)
         {
@@ -357,8 +443,8 @@ public static class RaidRules
         return res;
     }
 
-    // 基本対戦で錬成できる駒：討伐任務の決まり（初期配置の駒の種類 ＋ 錬成駒）を、本将棋の初期配置と、錬成駒に選べる全部の種類で使う
-    // （編成の画面がないので、両方の席とも全種類）
+    // 通常対局の錬成のリングに出る駒の全部。錬成できるのは、そのうち編成で選んだ錬成駒（SkillDeck.forgePicks）だけで、
+    // ほかの種類は持ち駒にあるときに置ける（GameSystem.IsForgePicked）
     public static List<RaidForgeOption> VersusForgeRecipes() => ForgeRecipes(KishiFormation(ForgePickTypes));
 
     // ------------------------------------------------------------

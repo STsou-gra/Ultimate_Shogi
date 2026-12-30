@@ -3,8 +3,8 @@ using UnityEngine;
 
 // おすすめの魔法スキル編成（展示のクイックスタート・編成画面の「おすすめ編成」ボタン・CPU の編成に使う）。
 // アセットを足すだけで、編成画面のおすすめに並び、対戦相手（CpuOpponentDef）の編成にも指定できる（ExhibitionConfig.presets に入れる）。
-//  ・skills：ランクごとに SkillRanks.Pick 個（通常 3・必殺 1・超常 1）。並び順は問わない（デッキの枠にはランクの順に入れる）
-//  ・選べない魔法（デバッグ用）・足りないランクがあれば、編成画面ではそのランクだけ人が選ぶ（IsComplete が false）
+//  ・skills：SkillRanks.SlotCount 個まで（超常魔法は 1 つまで）。並び順は問わない（デッキの枠にはランクの順に入れる）
+//  ・選べない魔法（デバッグ用）・決まりを超えた分は入れない（IsComplete が false）
 // ScriptableObject はクラス名とファイル名が同じでないとアセットからスクリプトを引けないので、このファイルに分けている
 [CreateAssetMenu(menuName = "UltimateShogi/Exhibition/Loadout Preset")]
 public class LoadoutPreset : ScriptableObject
@@ -18,7 +18,7 @@ public class LoadoutPreset : ScriptableObject
     [Tooltip("ボタンの色")]
     public Color color = new Color(0xff / 255f, 0xd4 / 255f, 0x00 / 255f);
 
-    [Tooltip("魔法（通常 3・必殺 1・超常 1。並び順は問わない）")]
+    [Tooltip("魔法（8 つまで。超常は 1 つまで。おすすめの形は 通常 5・必殺 2・超常 1。並び順は問わない）")]
     public List<SkillDefinition> skills = new List<SkillDefinition>();
 
     // 棋譜・MatchSetup で指す名前（アセット名）
@@ -26,48 +26,35 @@ public class LoadoutPreset : ScriptableObject
 
     public string Label => string.IsNullOrEmpty(displayName) ? name : displayName;
 
-    // ランク rank の魔法の Id（選べるものだけ。並びは skills の順）
-    public List<string> IdsOf(SkillRank rank)
-    {
-        List<string> ids = new List<string>();
-        foreach (SkillDefinition s in skills)
-        {
-            if (s != null && s.Selectable && s.rank == rank && !ids.Contains(s.Id)) ids.Add(s.Id);
-        }
-        return ids;
-    }
-
-    // デッキの枠の順（0〜2 = 通常、3 = 必殺、4 = 超常）に並べる。足りない枠は null
+    // デッキの枠に、ランクの順（同じランクは skills の順）に前から並べる。余った枠は null
     public SkillDefinition[] ToSlots()
     {
-        SkillDefinition[] slots = new SkillDefinition[SkillRanks.SlotCount];
+        List<SkillDefinition> list = new List<SkillDefinition>();
         foreach (SkillRank rank in SkillRanks.All)
         {
-            int first = SkillRanks.FirstSlot(rank);
             int n = 0;
             foreach (SkillDefinition s in skills)
             {
-                if (s == null || !s.Selectable || s.rank != rank) continue;
-                if (n >= SkillRanks.Pick(rank)) break;
-                if (System.Array.IndexOf(slots, s) >= 0) continue;
-                slots[first + n] = s;
+                if (s == null || !s.Selectable || s.rank != rank || list.Contains(s)) continue;
+                if (n >= SkillRanks.Max(rank) || list.Count >= SkillRanks.SlotCount) break;
+                list.Add(s);
                 n++;
             }
         }
-        return slots;
+        while (list.Count < SkillRanks.SlotCount) list.Add(null);
+        return list.ToArray();
     }
 
-    // 全部の枠が埋まるか（problem：足りないランク）
+    // 書いてある魔法が、全部そのままデッキに入るか（problem：入らない理由）
     public bool IsComplete(out string problem)
     {
-        List<string> missing = new List<string>();
-        foreach (SkillRank rank in SkillRanks.All)
+        SkillDefinition[] slots = ToSlots();
+        problem = System.Array.TrueForAll(slots, s => s == null) ? "魔法が入っていない" : null;
+        foreach (SkillDefinition s in skills)
         {
-            int have = IdsOf(rank).Count;
-            if (have < SkillRanks.Pick(rank)) missing.Add($"{SkillRanks.Label(rank)} {have}/{SkillRanks.Pick(rank)}");
+            if (s == null || System.Array.IndexOf(slots, s) < 0) problem = $"{(s != null ? s.skillName : "空の欄")}が入らない";
         }
-        problem = missing.Count > 0 ? string.Join("・", missing) : null;
-        return missing.Count == 0;
+        return problem == null;
     }
 
     // 「盾・剣・2回行動 / ファランクス / 停止世界」

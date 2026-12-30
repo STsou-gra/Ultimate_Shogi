@@ -919,6 +919,24 @@ static partial class SnapshotSuite
             BoardSimulator.Apply(s, Own(MatchAction.Forge(PieceType.SilverGeneral), P1));
             Check(Hand(s, P1, PieceType.Sniper) == 1 && Hand(s, P1, PieceType.SilverGeneral) == 1 && s.players[0].energy == 0, "錬成: 狙撃手 5 ＋ 銀 6");
         }
+        // 今の決まり（freeForge）：選んだ駒だけを錬成できる
+        {
+            RaidFormation free = new RaidFormation { pieces = RaidRules.AutoFormation(AKAONI), freeForge = true };
+            Check(RaidRules.IsValid(free, AKAONI) && RaidRules.ForgeRecipes(free, AKAONI).Count == 0, "錬成駒 8 種: 選ばなければ、初期配置の駒も錬成できない");
+            free.forgePicks.AddRange(new[] { PieceType.Rook, PieceType.Pawn, PieceType.Bird, PieceType.BossAkaoni });
+            Check(RaidRules.IsValid(free, AKAONI) && RaidRules.ForgeRecipes(free, AKAONI).Select(o => o.Type).SequenceEqual(new[] { PieceType.Bird, PieceType.Pawn, PieceType.Rook, PieceType.BossAkaoni }),
+                $"錬成駒 8 種: 選んだ駒だけ・コストの安い順（{string.Join(" ", RaidRules.ForgeRecipes(free, AKAONI).Select(o => o.Type))}）");
+            Check(free.Clone().freeForge, "錬成駒 8 種: 写しても決まりは同じ");
+            free.forgePicks = RaidRules.ForgePickTypes.Take(RaidRules.ForgePickMax).ToList();
+            Check(RaidRules.IsValid(free, AKAONI), "錬成駒 8 種: 8 種まで選べる（ボスの駒も何種でも）");
+            free.forgePicks = RaidRules.ForgePickTypes.Take(RaidRules.ForgePickMax + 1).ToList();
+            Check(!RaidRules.IsValid(free, AKAONI), "錬成駒 8 種: 9 種は弾く");
+            free.forgePicks = new List<PieceType> { PieceType.Pawn, PieceType.Pawn };
+            Check(!RaidRules.IsValid(free, AKAONI), "錬成駒 8 種: 同じ駒は 2 回選べない");
+            List<PieceType> rec = RaidRules.ForgePicksOf(AKAONI, new[] { PieceType.Giant, PieceType.Bird }, RaidRules.AutoFormation(AKAONI), true);
+            Check(rec.Count == RaidRules.ForgePickMax && rec[0] == PieceType.Giant && rec[1] == PieceType.Bird && rec.Contains(PieceType.Pawn) && rec.Contains(PieceType.Rook), $"錬成駒のおすすめ: 設定の駒 → 初期配置の駒で 8 種（{string.Join(" ", rec)}）");
+            Check(RaidRules.ForgeRankOf(PieceType.Pawn) == SkillRank.Normal && RaidRules.ForgeRankOf(PieceType.Rook) == SkillRank.Ultimate && RaidRules.ForgeRankOf(PieceType.BossHiryu) == SkillRank.Transcendent, "錬成駒のランク: 歩・飛・飛竜");
+        }
         // 打つ・魔法・錬成・狙撃では +2 エナジーはない
         {
             BoardSnapshot s = Raid(null, 1, new[] { PieceType.Sniper });

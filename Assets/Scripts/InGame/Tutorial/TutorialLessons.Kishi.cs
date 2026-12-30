@@ -142,8 +142,8 @@ public partial class TutorialLessons
                 Failed = () => !game.IsTimeStopped && !game.TutorialDefeated.HasValue && game.IsTutorialSettled ? "時間が動き出してしまった！　もう一度やってみよう。" : null,
             }));
         c.Scenes.Add(Scene(null, Pages(
-            RaidSkillPage("使える通常魔法", versus ? "（　）はコスト。編成で 3 つ選びます。" : "（　）はコスト。ボスによって、使う魔法が変わります。", SkillRank.Normal),
-            RaidSkillPage("必殺魔法と超常魔法", versus ? "形勢をひっくり返す大技！　編成で 1 つずつ選びます。" : "形勢をひっくり返す大技！", SkillRank.Ultimate, SkillRank.Transcendent))));
+            RaidSkillPage("使える通常魔法", versus ? "（　）はコスト。編成できるのは、全部の魔法から 8 つまでです。" : "（　）はコスト。ボスによって、使う魔法が変わります。", SkillRank.Normal),
+            RaidSkillPage("必殺魔法と超常魔法", versus ? "形勢をひっくり返す大技！　超常魔法を編成できるのは 1 つまでです。" : "形勢をひっくり返す大技！", SkillRank.Ultimate, SkillRank.Transcendent))));
         return c;
     }
 
@@ -162,9 +162,9 @@ public partial class TutorialLessons
         {
             steps.Add(new TutorialStep
             {
-                Text = () => $"置いた駒も、あなたが動かします。\n① {A("狙撃手")}で {Key(SeatAction.Ok)}\n② {Key(SeatAction.Snipe)}：{A("「狙撃」")}\n③ {MoveKeys} で撃つ駒を選んで {Key(SeatAction.Ok)}\n<size=85%>どんなに遠くても撃てます（王将は撃てない）。</size>",
+                Text = () => $"置いた駒も、あなたが動かします。\n① {A("狙撃手")}で {Key(SeatAction.Ok)}（撃てる駒が光る）\n② {MoveKeys} で{A("撃つ駒")}を選んで {Key(SeatAction.Ok)}\n<size=85%>どんなに遠くても撃てます（王将は撃てない）。</size>",
                 GuideAsGoal = true, Guide = () => game.IsSelectingSnipeTarget ? $"{MoveKeys} で撃つ駒を選んで {Key(SeatAction.Ok)}"
-                    : IsSelecting(PieceType.Sniper) ? $"{Key(SeatAction.Snipe)} で{A("「狙撃」")}！" : $"{A("狙撃手")}を {Key(SeatAction.Ok)} で選ぼう",
+                    : $"{A("狙撃手")}を {Key(SeatAction.Ok)} で選ぼう",
                 Allow = a => a.type == MatchActionType.Snipe, Done = () => director.Did(MatchActionType.Snipe) > 0 && FoeCount <= 2, DoneText = "命中！", Hint = "狙撃手で狙撃してみよう", MissAfter = 4f,
             });
         }
@@ -198,7 +198,7 @@ public partial class TutorialLessons
             {
                 Begin = () => game.TutorialJudgesMate = true,
                 Magic = KishiMagic, Forge = game.ForgeRecipes.Where(r => r != null).Select(r => r.pieceType).ToArray(), Allow = a => true, Repeats = true, Enemy = TakeMyKing,
-                Text = () => CaughtKishiKing ? ReleaseHint() : $"{A("棋士の王将を取ろう！")}\nやり方は自由です。\n\n<size=90%>{Key(SeatAction.MagicMenu)}：魔法" + (game.ForgeRecipes.Count > 0 ? $"　／　{Key(SeatAction.ForgeMenu)}：錬成" : "") + $"\nヒント：{A("停止世界")}なら、続けて何度も動ける</size>",
+                Text = () => CaughtKishiKing ? ReleaseHint() : $"{A("棋士の王将を取ろう！")}\nやり方は自由です。\n\n<size=90%>{MagicKey}：魔法" + (game.ForgeRecipes.Count > 0 ? $"　／　{ForgeKey}：錬成" : "") + $"\nヒント：{A("停止世界")}なら、続けて何度も動ける</size>",
                 Guide = () => CaughtKishiKing ? ReleaseGuide() : AtFirst($"{A("棋士の王将を取ろう！")}\nやり方は自由です"),
                 Done = () => game.TutorialDefeated == Foe, DoneText = "討伐成功！",
             }));

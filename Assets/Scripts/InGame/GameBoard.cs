@@ -388,7 +388,7 @@ public class GameBoard : MonoBehaviour
     }
 
     // 駒の種類の絵（成っていないときの見た目。プレハブの最初の SpriteRenderer の絵。なければ null）。
-    // 討伐任務の錬成駒の一覧・選ぶ帯のアイコンに使う（通常の駒の錬成のレシピには絵がないので）
+    // 討伐任務の錬成駒の一覧・リングのアイコンに使う（通常の駒の錬成のレシピには絵がないので）
     public Sprite PieceIcon(PieceType type)
     {
         if (PieceRules.IsBossPiece(type)) return MagicSprites.BossPieceSprite(type);

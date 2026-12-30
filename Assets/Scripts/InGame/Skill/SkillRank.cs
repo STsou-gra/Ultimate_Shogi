@@ -2,22 +2,22 @@ using UnityEngine;
 
 // 魔法スキルのランク（Prototype の src/defs/magic/tiers.js の MAGIC_TIERS）
 //  通常（normal）/ 必殺（ultimate）/ 超常（transcendent）
-// 対局前の編成で、ランクごとに Pick 個ずつ選ぶ（候補が Pick 個以下なら全部が自動で入る）。
-// 並び順（enum の順）が、編成画面の枠・対局中のスキルボタンの並び順になる
+// 対局前の編成で、どのランクからでも合わせて SlotCount 個まで選ぶ（超常は 1 つまで。1 対局に 1 回しか使えないため）。ランクごとの枠はない。
+// 強い魔法はエナジーのコストで釣り合うので、ランクは色分けと並び順（enum の順）・おすすめ編成の形（Suggested）に使う
 public enum SkillRank { Normal, Ultimate, Transcendent }
 
 public static class SkillRanks
 {
     public static readonly SkillRank[] All = { SkillRank.Normal, SkillRank.Ultimate, SkillRank.Transcendent };
 
-    // 編成の枠の数（通常 3 + 必殺 1 + 超常 1）。対局中のスキルボタン（GameSystem の skillSlotUIs）も同じ数
-    public const int SlotCount = 5;
+    // 編成の枠の数（対局中のリングの 8 方向と同じ）
+    public const int SlotCount = 8;
 
-    // そのランクから選ぶ数
-    public static int Pick(SkillRank rank)
-    {
-        return rank == SkillRank.Normal ? 3 : 1;
-    }
+    // そのランクから選べる数
+    public static int Max(SkillRank rank) => rank == SkillRank.Transcendent ? 1 : SlotCount;
+
+    // おすすめ編成・CPU の編成の形：通常 5・必殺 2・超常 1（合わせて SlotCount）
+    public static int Suggested(SkillRank rank) => rank == SkillRank.Normal ? 5 : rank == SkillRank.Ultimate ? 2 : 1;
 
     public static string Label(SkillRank rank)
     {
@@ -38,30 +38,6 @@ public static class SkillRanks
             case SkillRank.Transcendent: return Hex(0xea80fc);
             default: return Hex(0xb3e5fc);
         }
-    }
-
-    // デッキの枠 slot（0 始まり）のランク：0〜2 = 通常、3 = 必殺、4 = 超常
-    public static SkillRank RankOfSlot(int slot)
-    {
-        int first = 0;
-        foreach (SkillRank rank in All)
-        {
-            if (slot < first + Pick(rank)) return rank;
-            first += Pick(rank);
-        }
-        return SkillRank.Transcendent;
-    }
-
-    // そのランクの最初の枠
-    public static int FirstSlot(SkillRank rank)
-    {
-        int first = 0;
-        foreach (SkillRank r in All)
-        {
-            if (r == rank) return first;
-            first += Pick(r);
-        }
-        return first;
     }
 
     static Color Hex(int rgb)

@@ -15,11 +15,23 @@ public partial class GameSystem
     {
         get
         {
-            if (raidRecipes != null) return raidRecipes; // 討伐任務の決まり：初期配置に置いた駒の種類 ＋ 錬成駒（基本対戦は全種類。GameSystem.Boss.cs）
+            if (raidRecipes != null) return raidRecipes; // 討伐任務：編成で選んだ錬成駒。通常対局：全部の種類（席ごとに IsForgePicked で絞る）
             if (forgeRecipeBook == null) forgeRecipeBook = ForgeRecipeBook.LoadDefault();
             return forgeRecipeBook != null ? forgeRecipeBook.recipes : NoRecipes;
         }
     }
+
+    // side が編成で recipe を選んでいるか（錬成できる駒か）。通常対局は席ごとに錬成駒を選び、選んでいない種類は持ち駒にあるときだけ置ける。ほかは ForgeRecipes がそのまま選んだ駒
+    public bool IsForgePicked(PlayerType side, ForgeRecipe recipe)
+    {
+        if (recipe == null) return false;
+        if (!IsVersus) return true;
+        SkillDeck deck = GetSkillDeck(side);
+        return deck == null || deck.CanForge(recipe.pieceType);
+    }
+
+    // side の一覧・リングに recipe を出すか：編成で選んだ駒と、持ち駒にある駒
+    public bool IsForgeShown(PlayerType side, ForgeRecipe recipe) => IsForgePicked(side, recipe) || PlaceableHandOf(side, recipe) > 0;
 
     // 錬成した（演出用）
     public event System.Action<PlayerType, ForgeRecipe> Forged;
@@ -209,7 +221,7 @@ public partial class GameSystem
 
     // 今の席（合戦将棋型は操作している席）の錬成のキー（ボタンの表示用）。
     // パッドの案内のときは、LT ＋ 十字キーで選んでいるレシピにだけ「LT+A」と出す。
-    // 王将の直接操作（討伐任務）は、錬成メニューで選んでいるレシピに「A で決定」（置く場所を選んでいる間は「置く場所を選択中」）
+    // 王将の直接操作（討伐任務）は、錬成のリングで選んでいるレシピに「A で決定」（置く場所を選んでいる間は「置く場所を選択中」）
     public string FocusForgeKeyLabel(int index)
     {
         if (UsesDirectKing(Seat))

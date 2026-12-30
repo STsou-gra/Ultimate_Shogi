@@ -249,7 +249,6 @@ public partial class GameSystem
             .Replace("[Space]", $"[{cancel}]")
             .Replace("もう一度 F", $"もう一度 {ok}")
             .Replace("同じ駒で F", $"同じ駒で {ok}")
-            .Replace("狙撃: G", $"狙撃: {k.LabelOf(SeatAction.Snipe)}")
             .Replace("発動: E", $"発動: {k.LabelOf(SeatAction.Special)}")
             .Replace("解除: Q", $"解除: {k.LabelOf(SeatAction.Release)}")
             .Replace("R で切り替え", $"{k.LabelOf(SeatAction.Orient)} で切り替え")

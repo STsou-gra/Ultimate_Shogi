@@ -198,14 +198,14 @@ public partial class TutorialLessons
                 "準備完了！　いざ、ボス戦へ！\n\n" +
                 (game.IsShogiBoss
                     ? $"・王手されたら、{A("逃げる")}か{A("盾")}\n・{A("剣・破壊砲")}で駒を減らして、エナジーをかせぐ\n・{A("停止世界")}で、棋士の王将を取りに行く\n\n"
-                    : $"・{AttackKeys}＋方向で{A("攻撃")}、{P("赤いマス")}からは{A("逃げる")}\n・{Key(SeatAction.MagicMenu)} の{A("魔法")}と、{Key(SeatAction.ForgeMenu)} の{A("錬成")}をどんどん使う\n・ボスの HP を 0 にしたら勝ち\n\n") +
+                    : $"・{AttackKeys}＋方向で{A("攻撃")}、{P("赤いマス")}からは{A("逃げる")}\n・{MagicKey} の{A("魔法")}と、{ForgeKey} の{A("錬成")}をどんどん使う\n・ボスの HP を 0 にしたら勝ち\n\n") +
                 $"忘れたときは、{PauseKey} の「ルール説明」を開こう。"))));
             return c;
         }
         c.Scenes.Add(Scene(null, Pages(Page("チュートリアル完了！", () =>
             $"おつかれさまでした！　これで、ひととおりのルールと操作がわかりました。\n\n" +
             $"・{A("動かす・打つ・取る")}で相手を追いつめる\n" +
-            $"・{A("エナジー")}をためて、{Key(SeatAction.MagicMenu)} の{A("魔法")}と {Key(SeatAction.ForgeMenu)} の{A("錬成")}で流れを変える\n" +
+            $"・{A("エナジー")}をためて、{MagicKey} の{A("魔法")}と {ForgeKey} の{A("錬成")}で流れを変える\n" +
             $"・相手の{A("王将")}を倒したら勝ち\n\n" +
             $"忘れたときは、{PauseKey} の「ルール説明」を開こう。\n\n" +
             $"最後は{A("自由練習")}。エナジー {MatchConfig.EnergyMax} で、好きなだけ試してみよう！"))));

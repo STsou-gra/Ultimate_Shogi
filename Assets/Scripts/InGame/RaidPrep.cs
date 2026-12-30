@@ -117,16 +117,18 @@ public static class RaidPrep
     // 魔法の枠 slots で、このボスに出撃できない理由（出撃できるなら null）
     public static string MagicProblem(BossDef def, SkillDefinition[] slots)
     {
-        if (slots == null || slots.Length < SkillRanks.SlotCount) return "魔法が選ばれていません";
-        for (int i = 0; i < SkillRanks.SlotCount; i++)
+        if (slots == null || System.Array.TrueForAll(slots, s => s == null)) return "魔法を 1 つ以上選ぶ";
+        if (slots.Length > SkillRanks.SlotCount) return $"魔法は {SkillRanks.SlotCount} つまでです";
+        int once = 0;
+        foreach (SkillDefinition s in slots)
         {
-            SkillDefinition s = slots[i];
-            if (s == null || !s.Selectable || s.rank != SkillRanks.RankOfSlot(i)) return $"{SkillRanks.Label(SkillRanks.RankOfSlot(i))}が足りません";
-            if (!RaidRules.IsMagicUsable(s.Id)) return $"「{s.skillName}」は使えません";
+            if (s == null) continue; // 空き枠があってもよい
+            if (!s.Selectable || !RaidRules.IsMagicUsable(s.Id)) return $"「{s.skillName}」は使えません";
+            if (s.rank == SkillRank.Transcendent && ++once > SkillRanks.Max(s.rank)) return $"{SkillRanks.Label(s.rank)}は 1 つまでです";
         }
-        foreach (string id in RequiredMagic(def)) if (!System.Array.Exists(slots, s => s.Id == id)) return "必要な魔法が入っていません";
+        foreach (string id in RequiredMagic(def)) if (!System.Array.Exists(slots, s => s != null && s.Id == id)) return "必要な魔法が入っていません";
         string[] any = AnyOfMagic(def);
-        if (any.Length > 0 && !System.Array.Exists(slots, s => System.Array.IndexOf(any, s.Id) >= 0)) return "「翼」か「ワープ」が必要です";
+        if (any.Length > 0 && !System.Array.Exists(slots, s => s != null && System.Array.IndexOf(any, s.Id) >= 0)) return "「翼」か「ワープ」が必要です";
         return null;
     }
 }

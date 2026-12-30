@@ -4,7 +4,7 @@ using TMPro;
 
 // 魔法スキルの編成画面のカード（プレハブ Assets/Prefabs/SkillOptionButton.prefab）：絵・名前・コストだけの小さなカード。
 //  ・説明は、カーソルを合わせたときに右の説明欄（LoadoutDetailView）に出す
-//  ・選んでいる魔法は赤い塗りと白い枠。必ず入れる魔法（要塞の剣・ワープ）は「必須」、候補が選ぶ数以下で自動で選ばれている魔法は「自動」の札
+//  ・選んでいる魔法は赤い塗りと白い枠。必ず入れる魔法（要塞の剣・ワープ）は「必須」の札
 //  ・カーソル（黄色い枠）は PadButtonNavigator が付ける
 //  ・大きさは並べる親（ランクの欄の GridLayoutGroup。DeckSelectController が行数から決める）
 public class SkillCardView : MonoBehaviour
@@ -17,7 +17,7 @@ public class SkillCardView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI glyph;      // 絵のない魔法の 1 文字目
     [SerializeField] private TextMeshProUGUI nameText;
     [SerializeField] private TextMeshProUGUI costText;
-    [SerializeField] private GameObject lockTag;         // 「必須」「自動」の札
+    [SerializeField] private GameObject lockTag;         // 「必須」の札
     [SerializeField] private TextMeshProUGUI lockText;
 
     public SkillDefinition Skill { get; private set; }

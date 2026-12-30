@@ -39,7 +39,7 @@ public class GameModeDef
     public float KingAttackCooldownSec;
 
     // 王将だけ操作（MatchPolicy.PlayersControlKingOnly）のとき、錬成した駒をプレイヤーが自分で盤に置くか
-    // （持ち駒を打つ行動を、味方の CPU だけでなくプレイヤーも出せる。停止世界の間も打てる）。討伐任務：錬成メニューで駒とマスを選んで置く
+    // （持ち駒を打つ行動を、味方の CPU だけでなくプレイヤーも出せる。停止世界の間も打てる）。討伐任務：錬成のリングで駒とマスを選んで置く
     public bool PlayerPlacesForgedPieces;
 
     // 王将だけ操作のとき、味方の CPU の駒が 1 枚ずつ自分の間隔（秒）で動くか。0 なら、席の全部の駒から 1 手ずつ選ぶ（BattleRuleset.CpuIntervalSec の間隔。基本対戦）。

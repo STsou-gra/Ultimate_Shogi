@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 // 狙撃（Prototype の play.js の snipe）。GameSystem の続き（partial）。
 //
-//  ・狙撃手を選んで「狙撃」→ 王将以外の相手の駒（火薬を含む）か、魔法「壁」を選ぶ。射程は無制限で、間の駒も無視する。
+//  ・狙撃手を選ぶと、すぐ撃つ相手の選択になる → 王将以外の相手の駒（火薬を含む）か、魔法「壁」を選ぶ。射程は無制限で、間の駒も無視する。
 //  ・撃った駒は「取り」（エナジー配分・持ち駒化あり）、火薬ならその場で爆発。手番を消費する
 //  ・合戦将棋型は、照準のあと弾が届いた時（SnipeImpactSec 秒後）に、そのマスにいるものに当たる（GameSystem.Strike.cs → LandSnipe）
 public partial class GameSystem
@@ -50,29 +50,24 @@ public partial class GameSystem
         return targets;
     }
 
-    // 選んでいる狙撃手で狙撃できるか（「狙撃」ボタンを出すか）
-    public bool CanBeginSnipe
+    // 狙撃手 sniper を選んだ：狙撃の対象選択を始める（HandlePieceSelection から）
+    void BeginSnipe(GamePiece sniper)
     {
-        get
+        if (IsOnlineMatch)
         {
-            return CanActNow && !isSelectingHand && !isDroppingHand && !isSelectingSnipeTarget
-                && selectedPiece != null && IsMyPiece(selectedPiece) && PieceRules.IsSniper(selectedPiece.type)
-                && !IsFrozenInTimeStop(selectedPiece) && !IsOnlineMatch;
+            ShowStatus("【狙撃手】 オンライン対戦では狙撃できない");
+            return;
         }
-    }
-
-    // 「狙撃」ボタン・G キー：狙撃の対象選択を始める
-    public void BeginSnipe()
-    {
-        if (!CanBeginSnipe) return;
-        List<Vector2Int> targets = GetSnipeTargets(selectedPiece);
+        List<Vector2Int> targets = GetSnipeTargets(sniper);
         if (targets.Count == 0)
         {
-            ShowStatus("【狙撃】 撃てる相手がいない (取消: Space)");
+            ShowStatus("【狙撃手】 撃てる相手がいない");
+            if (ruleHints != null) ruleHints.ShowNotice(sniper.X, sniper.Y, "撃てる相手がいない");
             return;
         }
 
-        snipingPiece = selectedPiece;
+        selectedPiece = sniper;
+        snipingPiece = sniper;
         snipeTargets.Clear();
         snipeTargets.AddRange(targets);
         isSelectingSnipeTarget = true;

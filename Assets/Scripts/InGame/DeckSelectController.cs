@@ -5,22 +5,22 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using TMPro;
 
-// 魔法スキルの編成画面（OrganizationScene）。ランク（通常 3 つ・必殺 1 つ・超常 1 つ）ごとに、使える魔法を全部カード（SkillCardView）で並べて選ぶ。
+// 魔法スキルの編成画面（OrganizationScene）。使える魔法を全部カード（SkillCardView）でランクごとに並べ、合わせて SkillRanks.SlotCount 個まで選ぶ
+// （ランクごとの枠はない。超常魔法だけ 1 つまで。空き枠があってもよい）。
 //
 // 討伐任務（メイン）：このシーンは出撃準備（RaidReviewView）から始まる。編成はおすすめがすべて入っているので（RaidPrep）、そのまま出撃できる。
 //  「魔法スキルを変更」を押したとき（または駒の編成の画面のタブから来たとき。MatchSetup.RaidEdit = Magic）だけ、この編成の画面を出す。
 //  「決定」で出撃準備へ、「やめて戻る」は変えずに出撃準備へ。上の手順のタブ（パッドは LB・RB）で、初期配置・錬成駒（Formation シーン）へも移れる。
-// 通常対局：同じ画面を 1 人ずつ使う（2人で対戦は先手 → 後手。CPU の分は CpuLoadout が選ぶ）。
-//  討伐任務で初期配置・錬成駒の欄がある所に、戦闘型の選択（BattleRulesetPicker。パッドは LB・RB）が出る。
-//  見出しの右に「おすすめ編成」（ExhibitionConfig.presets）が並び、押すとその 5 つを選んだ状態になる（数字キー・パッドの X でも）
+// 通常対局：同じ画面を 1 人ずつ使う（2人で対戦は先手 → 後手。CPU の分は CpuLoadout が選ぶ）。魔法スキルの次に、錬成駒を選ぶ（ForgePickPage）。
+//  討伐任務で初期配置の欄がある所に、戦闘型の選択（BattleRulesetPicker。パッドは LB・RB）が出る。
+//  見出しの右に「おすすめ編成」（ExhibitionConfig.presets）が並び、押すとその魔法を選んだ状態になる（数字キー・パッドの X でも）
 //
-//  ・カードを押すと選ぶ／外す（LoadoutPicks。1 つ選ぶランクは選び直し。選ぶ数に達していれば揺れて選べない）。
-//    候補が選ぶ数以下のランクは全部を選んだ状態で固定。要塞で必ず要る魔法は「必須」（RaidPrep.RequiredMagic）
+//  ・カードを押すと選ぶ／外す（LoadoutPicks。超常魔法は選び直し。いっぱいなら揺れて選べない）。要塞で必ず要る魔法は「必須」（RaidPrep.RequiredMagic）
 //  ・カーソルは 1 つ（PadButtonNavigator の黄色い枠。十字キー・矢印キー・マウス）。カーソルの魔法を右の説明欄（LoadoutDetailView）に出す。
 //    補足のある魔法は、Y（I キー・「くわしい説明」）で補足まで全部（SkillDetailPopup。ルール説明と同じ文）
-//  ・下の LoadoutTray に今の編成。足りないうちは「決定」が灰色で、何が足りないかを出す
+//  ・下の LoadoutTray に今の編成。進めないとき（魔法が 0 個・必ず要る魔法がない）は「決定」が灰色で、理由を出す
 //  ・候補は討伐任務で使える魔法だけ（RaidRules.IsMagicUsable。通常対局も同じ）。デバッグ用の魔法（SkillDefinition.debugOnly）は出さない
-// 選んだ魔法は枠の順（通常 3・必殺・超常。ランクの中はエナジーの少ない順）に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す。
+// 選んだ魔法は画面に並ぶ順（通常 → 必殺 → 超常。ランクの中はエナジーの少ない順）に SkillDeck に入れて、DeckTransferManager で対局（GameSystem）に渡す。
 // 部品は OrganizationScene のヒエラルキーに置いてある。カードはランクの欄（Section_Normal など）の Cards に SkillOptionButton のプレハブを
 // 置いてあり、実行時に候補の魔法を入れる（足りなければプレハブから足し、余りは隠す）。候補が増えたら、入りきるようにカードの高さを縮める
 public class DeckSelectController : MonoBehaviour
@@ -30,7 +30,7 @@ public class DeckSelectController : MonoBehaviour
     private class RankSection
     {
         public GameObject root;            // 欄ごと（候補がないランクは隠す）
-        public TextMeshProUGUI header;     // 「通常魔法　✓ 3 / 3」
+        public TextMeshProUGUI header;     // 「通常魔法」「超常魔法　1 つまで」
         public GridLayoutGroup cardGrid;   // カードを並べる
     }
 
@@ -54,6 +54,8 @@ public class DeckSelectController : MonoBehaviour
     [SerializeField] private TextMeshProUGUI keyHint;
 
     [Header("カード")]
+    [SerializeField] private GameObject magicPage;
+    [SerializeField] private TextMeshProUGUI magicTitle;       // 「魔法スキル　6 / 8」
     [SerializeField] private RectTransform board;              // ランクの欄を並べる場所（VerticalLayoutGroup）
     [SerializeField] private RankSection[] rankSections;       // ランクの欄（SkillRanks.All の順に 3 つ）
     [SerializeField] private GameObject skillButtonPrefab;     // カードが足りないときに足すプレハブ（SkillOptionButton）
@@ -63,6 +65,7 @@ public class DeckSelectController : MonoBehaviour
     [SerializeField] private GameObject presetRow;             // 見出しの右：おすすめ編成
     [SerializeField] private PresetButton[] presetButtons;
     [SerializeField] private BattleRulesetPicker rulesetPicker;
+    [SerializeField] private ForgePickPage forgePage;          // 錬成駒を選ぶページ（討伐任務は Formation シーンで選ぶ）
 
     [Header("Scene Manager Reference")]
     [SerializeField] private GameSceneManager sceneManager;
@@ -72,15 +75,16 @@ public class DeckSelectController : MonoBehaviour
 
     const float MaxCardHeight = 104f;
 
-    // 1 人分のステップ
+    // 1 人分の編成
     class Seat
     {
         public PlayerType player;
-        public List<LoadoutSection> sections = new List<LoadoutSection>();
+        public LoadoutPicks magic;
+        public List<PieceType> forge; // 通常対局の錬成駒
     }
 
     readonly List<Seat> seats = new List<Seat>();
-    int step;
+    int step;                                               // 通常対局は 1 人につき 2 つ（魔法スキル → 錬成駒）
 
     readonly Dictionary<SkillRank, List<SkillDefinition>> candidates = new Dictionary<SkillRank, List<SkillDefinition>>();
     readonly List<SkillCardView> cards = new List<SkillCardView>();
@@ -92,6 +96,7 @@ public class DeckSelectController : MonoBehaviour
     bool? hintForPad;                                       // 操作の案内をパッド用にしているか（null = まだ出していない）
     SkillDefinition shownSkill;                             // 説明欄に出している魔法（おすすめ編成を出しているときは null）
     LoadoutPreset shownPreset;
+    PieceType shownPiece;                                   // 錬成駒のページで説明欄に出している駒
     RulesSources detailSources;
 
     bool IsRaid => def != null;
@@ -116,11 +121,11 @@ public class DeckSelectController : MonoBehaviour
         foreach (SkillRank rank in SkillRanks.All) candidates[rank] = Candidates(rank);
         BuildCards();
         BuildPresets();
+        forgePage.Setup(Listen, () => { Current.forge = forgePage.Picks; Refresh(); });
         Listen(tray.BackButton, Back);
         Listen(tray.NextButton, Next);
         Listen(detail.MoreButton, OpenPopup);
         bossNote.gameObject.SetActive(IsRaid);
-        tray.ShowRaidSections(IsRaid);
         rulesetPicker.gameObject.SetActive(!IsRaid);
 
         if (IsRaid && edit != RaidEditTarget.Magic) OpenReview();
@@ -164,56 +169,41 @@ public class DeckSelectController : MonoBehaviour
             SkillDeck prev = p == PlayerType.Player1 ? DeckTransferManager.Player1SelectedDeck : DeckTransferManager.Player2SelectedDeck;
             bool hasPrev = prev != null && prev.skills != null && prev.skills.Exists(s => s != null);
             LoadoutPreset preset = IsRaid ? null : ExhibitionConfig.Current.DefaultPreset;
-            Seat seat = new Seat { player = p };
-            foreach (SkillRank rank in SkillRanks.All)
+            seats.Add(new Seat
             {
-                List<string> before = hasPrev ? prev.skills.FindAll(s => s != null && s.rank == rank).ConvertAll(s => s.Id)
-                    : preset != null ? preset.IdsOf(rank) : null;
-                seat.sections.Add(NewSection(rank, before));
-            }
-            seats.Add(seat);
+                player = p,
+                magic = NewPicks(hasPrev ? prev.skills : preset != null ? preset.skills : null),
+                forge = RaidRules.ForgePicksOf(null, hasPrev && prev.hasForgePicks ? prev.forgePicks : new List<PieceType>(RaidRules.VersusDefaultForge)),
+            });
         }
     }
 
-    // 必ず入れる魔法（RaidPrep.RequiredMagic）は、そのランクの候補にあるものだけが効く
-    LoadoutSection NewSection(SkillRank rank, List<string> picked)
+    // 魔法の選び方。候補は画面に並ぶ順。必ず入れる魔法は RaidPrep.RequiredMagic、超常魔法は 1 つまで
+    LoadoutPicks NewPicks(IEnumerable<SkillDefinition> picked)
     {
-        return new LoadoutSection(SkillRanks.Pick(rank), candidates[rank].ConvertAll(s => s.Id), picked, RaidPrep.RequiredMagic(def));
+        List<string> ids = new List<string>(), prev = new List<string>();
+        foreach (SkillRank rank in SkillRanks.All) ids.AddRange(candidates[rank].ConvertAll(s => s.Id));
+        if (picked != null) foreach (SkillDefinition s in picked) if (s != null) prev.Add(s.Id);
+        return new LoadoutPicks(SkillRanks.SlotCount, ids, prev, RaidPrep.RequiredMagic(def), candidates[SkillRank.Transcendent].ConvertAll(s => s.Id));
     }
 
-    Seat Current => step >= 0 && step < seats.Count ? seats[step] : null;
-    bool IsLastStep => step >= seats.Count - 1;
+    int StepsPerSeat => IsRaid ? 1 : 2;
+    int StepCount => seats.Count * StepsPerSeat;
+    Seat Current => step >= 0 && step < StepCount ? seats[step / StepsPerSeat] : null;
+    bool OnForge => step % StepsPerSeat == 1; // 通常対局の錬成駒のページ
+    bool IsLastStep => step >= StepCount - 1;
 
-    static LoadoutSection SectionOf(Seat seat, SkillRank rank) => seat.sections[Array.IndexOf(SkillRanks.All, rank)];
-
-    // 席の選んだ魔法を、デッキの枠の順（SkillRanks の枠）に並べる。空きは null
+    // 席の選んだ魔法を、デッキの枠に前から並べる。空きは null
     SkillDefinition[] SlotsOf(Seat seat)
     {
         SkillDefinition[] slots = new SkillDefinition[SkillRanks.SlotCount];
-        foreach (SkillRank rank in SkillRanks.All)
-        {
-            List<string> ids = SectionOf(seat, rank).Ordered();
-            int first = SkillRanks.FirstSlot(rank);
-            for (int i = 0; i < SkillRanks.Pick(rank) && i < ids.Count; i++) slots[first + i] = candidates[rank].Find(s => s.Id == ids[i]);
-        }
+        List<string> ids = seat.magic.Ordered();
+        for (int i = 0; i < ids.Count && i < slots.Length; i++) slots[i] = cards.Find(c => c.Skill.Id == ids[i]).Skill;
         return slots;
     }
 
-    // 進めない理由（進めるなら null）：「あと 1 つ：超常魔法」
-    string Problem(Seat seat)
-    {
-        int left = 0;
-        List<string> ranks = new List<string>();
-        foreach (SkillRank rank in SkillRanks.All)
-        {
-            LoadoutSection sec = SectionOf(seat, rank);
-            if (sec.Done) continue;
-            left += sec.Need - sec.Count;
-            ranks.Add(SkillRanks.Label(rank));
-        }
-        if (left > 0) return $"あと {left} つ：{string.Join("・", ranks)}";
-        return IsRaid ? RaidPrep.MagicProblem(def, SlotsOf(seat)) : null;
-    }
+    // 進めない理由（進めるなら null）
+    string Problem(Seat seat) => OnForge ? null : RaidPrep.MagicProblem(def, SlotsOf(seat));
 
     // ------------------------------------------------------------
     //  カード・おすすめ編成を並べる
@@ -338,10 +328,18 @@ public class DeckSelectController : MonoBehaviour
 
     void ShowStep(int index)
     {
-        step = Mathf.Clamp(index, 0, Mathf.Max(0, seats.Count - 1));
+        step = Mathf.Clamp(index, 0, Mathf.Max(0, StepCount - 1));
         SkillDetailPopup.CloseCurrent();
         shownSkill = null;
         shownPreset = null;
+        magicPage.SetActive(!OnForge);
+        forgePage.gameObject.SetActive(OnForge);
+        if (OnForge)
+        {
+            forgePage.Open(null, Current.forge);
+            shownPiece = RaidRules.ForgePickTypes[0];
+        }
+        hintForPad = null;
         if (IsRaid)
         {
             header.ShowBoss(def);
@@ -362,19 +360,27 @@ public class DeckSelectController : MonoBehaviour
         CpuOpponentDef opponent = MatchSetup.CpuOpponent;
         string rival = opponent != null ? opponent.Label : $"CPU（{CpuLevels.Label(MatchSetup.CpuLevel)}）";
         header.ShowVersus(MatchSetup.IsVsCpu ? $"あなた（{side}）" : side, MatchSetup.IsVsCpu ? $"相手：{rival}" : "2人で対戦");
-        tray.SetCurrent(RaidEditTarget.Magic);
+        tray.ShowVersus(OnForge ? RaidEditTarget.Forge : RaidEditTarget.Magic);
 
-        LoadoutHeader.Step[] steps = new LoadoutHeader.Step[seats.Count + 1];
-        for (int i = 0; i < seats.Count; i++)
+        LoadoutHeader.Step[] steps = new LoadoutHeader.Step[StepCount + 1];
+        for (int i = 0; i < StepCount; i++)
         {
             int to = i;
-            string label = seats.Count == 1 ? "魔法スキル" : seats[i].player == PlayerType.Player1 ? "先手の魔法" : "後手の魔法";
+            string label = StepLabel(i);
             steps[i] = i == step ? new LoadoutHeader.Step(label, LoadoutHeader.StepState.Current)
                 : i < step ? new LoadoutHeader.Step(label, LoadoutHeader.StepState.Done, () => ShowStep(to))
                 : new LoadoutHeader.Step(label, LoadoutHeader.StepState.Ahead);
         }
-        steps[seats.Count] = new LoadoutHeader.Step("対局", LoadoutHeader.StepState.Ahead);
+        steps[StepCount] = new LoadoutHeader.Step("対局", LoadoutHeader.StepState.Ahead);
         header.SetSteps(steps);
+    }
+
+    // 通常対局の手順の名前：「魔法スキル」「錬成駒」。2人で対戦は「先手の魔法」「後手の錬成」
+    string StepLabel(int index)
+    {
+        bool forge = index % StepsPerSeat == 1;
+        if (seats.Count == 1) return forge ? "錬成駒" : "魔法スキル";
+        return (seats[index / StepsPerSeat].player == PlayerType.Player1 ? "先手の" : "後手の") + (forge ? "錬成" : "魔法");
     }
 
     // このボスで魔法を選ぶときに知っておくこと（見出しの右に 1 行）
@@ -388,10 +394,11 @@ public class DeckSelectController : MonoBehaviour
         return "盾・剣などは、王将だけにかかる";
     }
 
-    // はじめのカーソル：そろっていれば「決定」（通常対局のおすすめ編成）、そうでなければ最初のカード。討伐任務は直しに来ているのでカード
+    // はじめのカーソル：枠が埋まっていれば「決定」（通常対局のおすすめ編成）、そうでなければ最初のカード。討伐任務は直しに来ているのでカード
     Button FirstFocus()
     {
-        if (!IsRaid && Current != null && Problem(Current) == null) return tray.NextButton;
+        if (!IsRaid && Current != null && (OnForge ? Current.forge.Count >= RaidRules.ForgePickMax : Current.magic.IsFull)) return tray.NextButton;
+        if (OnForge) return forgePage.FirstButton;
         return cards.Count > 0 ? cards[0].Button : tray.BackButton;
     }
 
@@ -401,12 +408,12 @@ public class DeckSelectController : MonoBehaviour
 
     void ToggleCard(SkillCardView card)
     {
-        LoadoutToggle result = SectionOf(Current, card.Skill.rank).Toggle(card.Skill.Id);
+        LoadoutToggle result = Current.magic.Toggle(card.Skill.Id);
         if (result == LoadoutToggle.Full || result == LoadoutToggle.Locked) LoadoutArt.Shake(card);
         Refresh();
     }
 
-    // 「決定」：出撃準備へ／次の人の編成へ／対局開始
+    // 「決定」：出撃準備へ／錬成駒・次の人の編成へ／対局開始
     void Next()
     {
         if (Problem(Current) != null) return;
@@ -442,10 +449,11 @@ public class DeckSelectController : MonoBehaviour
         SkillDeck DeckFor(PlayerType p)
         {
             Seat seat = seats.Find(s => s.player == p);
-            if (seat != null) return ExhibitionSetup.DeckOf(SlotsOf(seat));
+            if (seat != null) return ExhibitionSetup.DeckOf(SlotsOf(seat), seat.forge);
             SkillDefinition[] picked = ExhibitionSetup.CpuSlots(database != null ? database.allSkills : null);
-            Debug.Log($"CPU（{(p == PlayerType.Player1 ? "先手" : "後手")}）の編成：{CpuLoadout.Describe(picked)}");
-            return ExhibitionSetup.DeckOf(picked);
+            List<PieceType> forge = CpuLoadout.ChooseForge(GameRng.NewSeed());
+            Debug.Log($"CPU（{(p == PlayerType.Player1 ? "先手" : "後手")}）の編成：{CpuLoadout.Describe(picked)}／錬成駒 {string.Join("・", forge.ConvertAll(PieceNames.Full))}");
+            return ExhibitionSetup.DeckOf(picked, forge);
         }
         DeckTransferManager.Player1SelectedDeck = DeckFor(PlayerType.Player1);
         DeckTransferManager.Player2SelectedDeck = DeckFor(PlayerType.Player2);
@@ -454,7 +462,7 @@ public class DeckSelectController : MonoBehaviour
     // 今の席の魔法を、おすすめ編成のとおりに選び直す。カーソルは「決定」へ（そのまま押して進める）
     void ApplyPreset(LoadoutPreset preset)
     {
-        for (int r = 0; r < SkillRanks.All.Length; r++) Current.sections[r] = NewSection(SkillRanks.All[r], preset.IdsOf(SkillRanks.All[r]));
+        Current.magic = NewPicks(preset.skills);
         shownPreset = preset;
         shownSkill = null;
         Refresh();
@@ -464,11 +472,8 @@ public class DeckSelectController : MonoBehaviour
     // 今の席の選択と同じおすすめ編成（なければ null）
     LoadoutPreset MatchingPreset()
     {
-        return presets.Find(p => Array.TrueForAll(SkillRanks.All, rank =>
-        {
-            List<string> want = p.IdsOf(rank), have = SectionOf(Current, rank).Ordered();
-            return want.Count == have.Count && want.TrueForAll(have.Contains);
-        }));
+        List<string> have = Current.magic.Ordered();
+        return presets.Find(p => p.skills.Count == have.Count && p.skills.TrueForAll(s => s != null && have.Contains(s.Id)));
     }
 
     // 「くわしい説明」：補足のある魔法だけ（説明の全文は、右の説明欄にもう出ている）
@@ -510,11 +515,11 @@ public class DeckSelectController : MonoBehaviour
             }
             return;
         }
-        if (info) OpenPopup();
+        if (info && !OnForge) OpenPopup();
         else if (esc) Back();
         else if (IsRaid && PadInput.Pressed(PadInput.Button.LB)) header.PressNeighbor(-1);
         else if (IsRaid && PadInput.Pressed(PadInput.Button.RB)) header.PressNeighbor(1);
-        else if (presets.Count > 0)
+        else if (presets.Count > 0 && !OnForge)
         {
             for (int i = 0; i < presets.Count && i < 9; i++)
             {
@@ -539,20 +544,24 @@ public class DeckSelectController : MonoBehaviour
     {
         Seat seat = Current;
         if (seat == null || !selectRoot.activeSelf) return;
+        tray.SetBack(IsRaid ? "◀ やめて戻る" : step > 0 ? $"◀ {StepLabel(step - 1)}" : MatchSetup.IsVsCpu ? "◀ CPU の設定" : "◀ 対戦モード");
+        tray.SetNext(IsRaid ? "決定 ▶" : IsLastStep ? "対局開始 ▶" : $"{StepLabel(step + 1)}へ ▶", Problem(seat));
+        if (OnForge)
+        {
+            shownPiece = forgePage.TypeOf(pad.Focused) ?? shownPiece;
+            forgePage.ShowDetail(detail, shownPiece, false);
+            tray.SetForge(null, seat.forge);
+            return;
+        }
+        magicTitle.text = $"魔法スキル　<size=80%><color={(seat.magic.IsFull ? "#69F0AE>✓ " : "#FFD400>")}{seat.magic.Count} / {seat.magic.Max}</color></size>";
         for (int r = 0; r < SkillRanks.All.Length; r++)
         {
             SkillRank rank = SkillRanks.All[r];
-            LoadoutSection sec = SectionOf(seat, rank);
             string color = ColorUtility.ToHtmlStringRGB(SkillRanks.ColorOf(rank));
-            rankSections[r].header.text = $"<color=#{color}>{SkillRanks.Label(rank)}</color>　<size=90%>"
-                + (sec.Done ? $"<color=#69F0AE>✓ {sec.Count} / {sec.Need}</color>" : $"<color=#FFD400>{sec.Count} / {sec.Need}</color>") + "</size>";
+            rankSections[r].header.text = $"<color=#{color}>{SkillRanks.Label(rank)}</color>"
+                + (SkillRanks.Max(rank) < SkillRanks.SlotCount ? $"　<size=80%><color=#B9B9C4>{SkillRanks.Max(rank)} つまで（1 対局に 1 回だけ使える）</color></size>" : "");
         }
-        foreach (SkillCardView card in cards)
-        {
-            LoadoutSection sec = SectionOf(seat, card.Skill.rank);
-            string id = card.Skill.Id;
-            card.SetState(sec.IsPicked(id), sec.IsRequired(id) ? "必須" : sec.IsLocked(id) ? "自動" : null);
-        }
+        foreach (SkillCardView card in cards) card.SetState(seat.magic.IsPicked(card.Skill.Id), seat.magic.IsRequired(card.Skill.Id) ? "必須" : null);
 
         // 説明欄：カーソルのある魔法・おすすめ編成 → 前のまま → 最初の魔法
         SkillCardView focusedCard = cards.Find(c => c.Button == pad.Focused);
@@ -576,8 +585,6 @@ public class DeckSelectController : MonoBehaviour
             tray.SetForge(def, MatchSetup.Formation.forgePicks);
         }
         tray.SetMagic(SlotsOf(seat));
-        tray.SetBack(IsRaid ? "◀ やめて戻る" : step > 0 ? "◀ 先手の魔法" : MatchSetup.IsVsCpu ? "◀ CPU の設定" : "◀ 対戦モード");
-        tray.SetNext(IsRaid ? "決定 ▶" : IsLastStep ? "対局開始 ▶" : "後手の魔法へ ▶", Problem(seat));
     }
 
     void ShowDetail()
@@ -603,9 +610,10 @@ public class DeckSelectController : MonoBehaviour
         hintForPad = forPad;
         List<(string, string)> items = new List<(string, string)>
         {
-            (forPad ? "十字キー" : "矢印キー", "選ぶ"), (forPad ? "A" : "Enter", "選ぶ／外す"), (forPad ? "Y" : "I", "くわしい説明"),
+            (forPad ? "十字キー" : "矢印キー", "選ぶ"), (forPad ? "A" : "Enter", "選ぶ／外す"),
         };
-        if (presets.Count > 0) items.Add((forPad ? "X" : $"1〜{presets.Count}", "おすすめ編成"));
+        if (!OnForge) items.Add((forPad ? "Y" : "I", "くわしい説明"));
+        if (presets.Count > 0 && !OnForge) items.Add((forPad ? "X" : $"1〜{presets.Count}", "おすすめ編成"));
         if (forPad) items.Add(("LB・RB", IsRaid ? "ほかの編成" : "戦闘型"));
         items.Add((forPad ? "B" : "Esc", "戻る"));
         keyHint.text = LoadoutArt.Hint(items.ToArray());

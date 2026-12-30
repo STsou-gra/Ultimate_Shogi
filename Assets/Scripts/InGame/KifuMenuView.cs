@@ -140,7 +140,7 @@ public class KifuMenuView : MonoBehaviour
         {
             if (!isOpen)
             {
-                // 合戦将棋型の 2人で対戦では、K は後手の錬成メニューのキーなので、棋譜は左下のボタンだけで開く
+                // 合戦将棋型の 2人で対戦では、K は後手の錬成のリングのキーなので、棋譜は左下のボタンだけで開く
                 bool keyTaken = gameSystem != null && gameSystem.SplitsHud;
                 if (keyboard[toggleKey].wasPressedThisFrame && !keyTaken && !RulesOverlayView.IsBlockingInput) Open();
             }

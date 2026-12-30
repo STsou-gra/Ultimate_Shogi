@@ -39,18 +39,28 @@ public class KifuConfig
 public class KifuLoadout
 {
     public List<string> skills = new List<string>();
+    // 通常対局の錬成駒（SkillDeck.forgePicks。版 22 から。hasForgePicks が false なら全部の種類）
+    public bool hasForgePicks;
+    public List<PieceType> forgePicks = new List<PieceType>();
 
     public static KifuLoadout From(SkillDeck deck)
     {
         KifuLoadout l = new KifuLoadout();
         if (deck == null || deck.skills == null) return l;
+        l.hasForgePicks = deck.hasForgePicks;
+        if (deck.hasForgePicks) l.forgePicks.AddRange(deck.forgePicks);
         foreach (SkillDefinition s in deck.skills) l.skills.Add(s != null ? s.Id : "");
         return l;
     }
 
     public KifuLoadout Clone()
     {
-        return new KifuLoadout { skills = new List<string>(skills ?? new List<string>()) };
+        return new KifuLoadout
+        {
+            skills = new List<string>(skills ?? new List<string>()),
+            hasForgePicks = hasForgePicks,
+            forgePicks = new List<PieceType>(forgePicks ?? new List<PieceType>()),
+        };
     }
 }
 
@@ -140,7 +150,9 @@ public class KifuFile
     //        版 19 までの棋譜は、「工」の字の床と巨天使 1 体のまま再生する
     // 版 21：基本対戦（versus）が、討伐任務と同じ決まり（超常魔法は最初から・使える魔法・魔法は王将だけ・錬成できる駒・錬成した駒は自分で置く）になった
     //        （形式は同じ）。版 20 までの基本対戦の棋譜は、以前の決まり（GameModes.VersusOld）のまま再生する
-    public const int Version = 21;
+    // 版 22：錬成駒を 8 種まで自由に選ぶようになった（討伐任務は setup.freeForge。通常対局は loadouts の forgePicks）。魔法の枠も 8 つになった。
+    //        版 21 までの棋譜は、初期配置の駒は自動で錬成でき、通常対局は全部の種類を錬成できるまま再生する
+    public const int Version = 22;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -273,6 +285,7 @@ public class KifuFile
         foreach (KifuLoadout l in k.loadouts)
         {
             if (l.skills == null) l.skills = new List<string>();
+            if (l.forgePicks == null) l.forgePicks = new List<PieceType>();
         }
         foreach (KifuEntry e in k.actions)
         {

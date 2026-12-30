@@ -73,17 +73,12 @@ public class TranscendentStatusView : MonoBehaviour
         if (gameSystem != null) gameSystem.TranscendentUnlocked -= OnUnlocked;
     }
 
-    // スキルボタンのうち、超常魔法の枠（SkillRanks.FirstSlot(Transcendent)）のボタン
+    // スキルボタンのうち、いちばん下のボタン
     Button FindTranscendentButton()
     {
-        int slot = SkillRanks.FirstSlot(SkillRank.Transcendent);
-        int i = 0;
-        foreach (Button b in gameSystem.SkillSlotButtons)
-        {
-            if (i == slot) return b;
-            i++;
-        }
-        return null;
+        Button last = null;
+        foreach (Button b in gameSystem.SkillSlotButtons) last = b;
+        return last;
     }
 
     // ボタンの列の下に表示の場所を空ける：足りなければボタンの高さを詰め、列を上に寄せる

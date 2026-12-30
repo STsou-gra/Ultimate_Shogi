@@ -360,6 +360,7 @@ public partial class GameSystem
     {
         if (IsOnlineMatch) return "オンライン対戦ではまだ使えません";
         if (match != null && !match.Policy.Mode.CanForgeSeat(owner)) return "棋士は錬成しません";
+        if (!IsForgePicked(owner, recipe)) return "編成で選んでいない駒です"; // 通常対局：持ち駒にあるときだけ置ける
         string sealedForge = FortressRules.ForgeBlockReason(FortressFloor); // 要塞：第 1・2 階層は錬成できない
         if (sealedForge != null) return sealedForge;
         if (IsTutorialForgeBlocked(owner, recipe)) return "今の課題では使いません"; // チュートリアル：課題で錬成する駒だけ
@@ -375,6 +376,7 @@ public partial class GameSystem
     {
         if (IsOnlineMatch) return true;
         if (match != null && !match.Policy.Mode.CanForgeSeat(owner)) return true;
+        if (!IsForgePicked(owner, recipe)) return true;
         if (FortressRules.ForgeBlockReason(FortressFloor) != null) return true;
         if (IsTutorialForgeBlocked(owner, recipe)) return true; // チュートリアル：課題で錬成する駒だけ
         Player p = PlayerOf(owner);

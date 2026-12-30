@@ -98,7 +98,7 @@ public partial class GameSystem
             return;
         }
         ResetSelectionState();
-        ResetDirectMenus(); // 棋士戦：錬成・魔法のメニュー（王将の上の選ぶ帯）も閉じる
+        ResetDirectMenus(); // 棋士戦：錬成・魔法のメニュー（王将の近くのリング）も閉じる
     }
 
     // シーンを離れる（GameSystem.OnDestroy から）：途中なら速さを戻す

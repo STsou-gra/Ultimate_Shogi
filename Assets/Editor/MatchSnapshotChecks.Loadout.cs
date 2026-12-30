@@ -108,13 +108,19 @@ public static partial class MatchSnapshotChecks
         foreach (string id in RaidPrep.RequiredMagic(fort))
         {
             SkillDefinition[] without = (SkillDefinition[])magic.Clone();
-            int i = System.Array.FindIndex(without, s => s.Id == id);
-            without[i] = SkillDatabase.LoadDefault().Selectable.Find(s => s.rank == without[i].rank && RaidRules.IsMagicUsable(s.Id) && !System.Array.Exists(magic, m => m.Id == s.Id));
+            int i = System.Array.FindIndex(without, s => s != null && s.Id == id);
+            without[i] = SkillDatabase.LoadDefault().Selectable.Find(s => s.rank == without[i].rank && RaidRules.IsMagicUsable(s.Id) && !System.Array.Exists(magic, m => m != null && m.Id == s.Id));
             True(RaidPrep.MagicProblem(fort, without) != null, $"要塞に「{id}」なしで出撃できてしまう");
         }
-        SkillDefinition[] empty = (SkillDefinition[])magic.Clone();
-        empty[0] = null;
-        True(RaidPrep.MagicProblem(fort, empty) != null && RaidPrep.MagicProblem(fort, null) != null, "魔法の枠が空でも出撃できてしまう");
+        // 空き枠があってもよい。全部空・超常魔法 2 つは出撃できない
+        List<SkillDefinition> usable = SkillDatabase.LoadDefault().Selectable.FindAll(s => RaidRules.IsMagicUsable(s.Id));
+        SkillDefinition[] few = usable.FindAll(s => System.Array.IndexOf(RaidPrep.RequiredMagic(fort), s.Id) >= 0).ToArray();
+        System.Array.Resize(ref few, SkillRanks.SlotCount);
+        True(RaidPrep.MagicProblem(fort, few) == null, "空き枠があると出撃できない（必須の魔法はある）");
+        True(RaidPrep.MagicProblem(fort, new SkillDefinition[SkillRanks.SlotCount]) != null && RaidPrep.MagicProblem(fort, null) != null, "魔法が 0 個でも出撃できてしまう");
+        few[2] = usable.FindAll(s => s.rank == SkillRank.Transcendent)[0];
+        few[3] = usable.FindAll(s => s.rank == SkillRank.Transcendent)[1];
+        True(RaidPrep.MagicProblem(fort, few) != null, "超常魔法を 2 つ入れて出撃できてしまう");
     }
 
     static string RulesText(RulesSources src)

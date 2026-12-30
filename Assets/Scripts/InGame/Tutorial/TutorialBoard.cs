@@ -177,6 +177,9 @@ public class TutorialBoard
                 foreach (KeyValuePair<PieceType, int> h in Hand) p.hand.Add(new HandCount { piece = h.Key, count = h.Value });
             }
             p.loadout = mine ? new List<string>(Deck) : new List<string>();
+            // 通常対局の錬成駒：課題は既定の編成（本番のはじめの 8 種）、自由練習は全部の種類
+            p.hasForgePicks = mine && !AllUsable;
+            p.forgePicks = p.hasForgePicks ? new List<PieceType>(RaidRules.VersusDefaultForge) : new List<PieceType>();
             p.transcendentUnlocked = mine && TranscendentUnlocked;
             p.transcendentUsed = false;
             p.worldEndSince = -1;

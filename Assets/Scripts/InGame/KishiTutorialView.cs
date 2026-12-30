@@ -117,10 +117,10 @@ public class KishiTutorialView : MonoBehaviour
 
     static string Em(string text) => $"<color={Accent}>{text}</color>";
 
-    // 操作のひとこと：「F」「E → A・D で選んで F」など（キーの名前は、この対局の席の割り当てから）
+    // 操作のひとこと：「F」「LB を押したまま 左スティックで選んで離す」など（キーの名前は、この対局の席の割り当てから）
     static string KeyOf(SeatAction a) => SeatKeys.ShogiRaid.LabelOf(a);
     static string MoveHow => $"王将で {Em(KeyOf(SeatAction.Ok))} → 光っているマスで {Em(KeyOf(SeatAction.Ok))}";
-    static string MenuHow(SeatAction menu) => $"{Em(KeyOf(menu))} → {Em(SeatKeys.ShogiRaid.MenuCycleLabel)} で選んで {Em(KeyOf(SeatAction.Ok))}";
+    static string RingHow(bool forge) => $"{Em(SeatKeys.ShogiRaid.RingLabel(forge))} を押したまま {Em(SeatKeys.ShogiRaid.RingPickLabel)} で選んで離す";
 
     // 始めの説明は 2 ページだけ（勝ち方と操作・この対局の魔法）。細かい決まりは、ルール説明と実際の対局で
     void BuildPages()
@@ -138,8 +138,8 @@ public class KishiTutorialView : MonoBehaviour
             $"・エナジーは{Em($"自分の番ごとに +{mode.TurnEnergy(PlayerType.Player1)}")}。駒を取るとさらに増える\n" +
             (mode.KishiLevel >= KishiLevels.ExHard ? $"・棋士は<color={Pink}> {mode.KishiReinforceEvery} ターンごとに持ち駒が増える</color>\n" : "") +
             $"\n王将を動かす　{MoveHow}\n" +
-            $"魔法を使う　　{MenuHow(SeatAction.MagicMenu)}" +
-            (forge ? $"\n駒を錬成する　{MenuHow(SeatAction.ForgeMenu)}" : "")));
+            $"魔法を使う　　{RingHow(false)}" +
+            (forge ? $"\n駒を錬成する　{RingHow(true)}" : "")));
 
         pages.Add(("この対局の魔法", DeckSummary(mode)));
     }
@@ -254,7 +254,7 @@ public class KishiTutorialView : MonoBehaviour
         isOpen = false;
         closedFrame = Time.frameCount;
         modalCanvas.gameObject.SetActive(false);
-        Hint(() => $"移動：{MoveHow}\n魔法：{MenuHow(SeatAction.MagicMenu)}");
+        Hint(() => $"移動：{MoveHow}\n魔法：{RingHow(false)}");
     }
 
     void Next()
@@ -347,7 +347,7 @@ public class KishiTutorialView : MonoBehaviour
             if (!hintAffordable)
             {
                 hintAffordable = true;
-                Hint(() => $"魔法「{s.skillName}」が使える！\n{MenuHow(SeatAction.MagicMenu)}");
+                Hint(() => $"魔法「{s.skillName}」が使える！\n{RingHow(false)}");
             }
             if (!hintTranscendent && s.rank == SkillRank.Transcendent)
             {

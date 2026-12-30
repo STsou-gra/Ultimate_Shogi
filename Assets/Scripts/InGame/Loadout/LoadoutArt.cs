@@ -5,14 +5,13 @@ using UnityEngine.UI;
 using TMPro;
 
 // 編成の画面（出撃準備・初期配置・錬成駒・魔法スキル）で同じ見た目にするもの：色の意味・駒と魔法の絵・コストの書き方・操作の案内。
-//   黄の塗り … 進むボタン・今いる手順　　黄の枠 … カーソル　　赤の塗り … 選んでいるもの　　緑 … 自動・そろった
+//   黄の塗り … 進むボタン・今いる手順　　黄の枠 … カーソル　　赤の塗り … 選んでいるもの　　緑 … そろった
 public static class LoadoutArt
 {
     public static readonly Color Panel = RuntimeUi.Hex(0x0d0d14);
     public static readonly Color Tile = RuntimeUi.ArcadeOff;
     public static readonly Color TileLine = RuntimeUi.Hex(0x8a8a96);
     public static readonly Color Picked = RuntimeUi.Hex(0xa3131d);
-    public static readonly Color Auto = RuntimeUi.Hex(0x1c3127);
     public static readonly Color Good = RuntimeUi.Hex(0x69f0ae);
     public static readonly Color Bad = RuntimeUi.Hex(0xff6b6b);
     public static readonly Color Quiet = RuntimeUi.Hex(0xb9b9c4);

@@ -167,8 +167,8 @@ public class RuleHintView : MonoBehaviour
     //  魔法・必殺技の対象選択
     // ------------------------------------------------------------
 
-    // seat の対象選択の表示：選べるマス（cells）に外枠、カーソル（cursor）の横に札。ok なら「ここに発動」、そうでなければ「× 選べない」
-    public void ShowTargeting(object seat, IList<Vector2Int> cells, Vector2Int cursor, bool ok, Color color, string okText)
+    // seat の対象選択の表示：選べるマス（cells）に外枠、カーソル（cursor）の横に札。ok なら「ここに発動」、そうでなければ「× 選べない」（錬成した駒を置くマスは「ここに置く」「× 置けない」）
+    public void ShowTargeting(object seat, IList<Vector2Int> cells, Vector2Int cursor, bool ok, Color color, string okText, string ngText = "× 選べない")
     {
         if (board == null) return;
         Targeting t;
@@ -192,7 +192,7 @@ public class RuleHintView : MonoBehaviour
         t.label.gameObject.SetActive(onBoard);
         if (onBoard)
         {
-            SetLabel(t.label, ok ? (string.IsNullOrEmpty(okText) ? "ここに発動" : okText) : "× 選べない");
+            SetLabel(t.label, ok ? (string.IsNullOrEmpty(okText) ? "ここに発動" : okText) : ngText);
             t.label.color = ok ? OkColor : NgColor;
             PlaceLabel(t.label, cursor.x, cursor.y, 0.78f);
         }
@@ -227,7 +227,7 @@ public class RuleHintView : MonoBehaviour
         if (notice == null) notice = AddLabel("Notice", 2.6f, OkColor, new Color(0.04f, 0.04f, 0.1f, 0.88f));
         notice.gameObject.SetActive(true);
         if (notice.text != text) SetLabel(notice, text);
-        PlaceLabel(notice, x, y, -0.68f);
+        PlaceLabel(notice, x, y, -0.72f); // いちばん手前の段では、下の HP の帯に隠れるので上に出る
         noticeUntil = time + NoticeSec;
     }
 
@@ -361,7 +361,7 @@ public class RuleHintView : MonoBehaviour
         Vector3 center = new Vector3(l.x, l.y, -0.3f);
         Vector3 up = ScreenUpLocal();
         Vector3 pos = center + up * offset;
-        // 画面の上へはみ出すマス（盤の奥の端）は下側に出す
+        // 盤の外（画面の上端・下の HP の帯）へはみ出すマスでは、反対側に出す
         Vector2 probe = new Vector2(pos.x, pos.y);
         float half = BoardCells.Size * 0.5f;
         if (Mathf.Abs(probe.x) > half + 0.2f || Mathf.Abs(probe.y) > half + 0.2f) pos = center - up * offset;

@@ -149,7 +149,10 @@ public partial class GameSystem
         }
         foreach (ForgeRecipe r in ForgeRecipes)
         {
-            if (r != null) s.recipes.Add(new SnapshotRecipe { piece = r.pieceType, cost = r.cost });
+            if (r == null) continue;
+            bool p1 = IsForgePicked(PlayerType.Player1, r), p2 = IsForgePicked(PlayerType.Player2, r);
+            if (p1 && p2) s.recipes.Add(new SnapshotRecipe { piece = r.pieceType, cost = r.cost });
+            else if (p1 || p2) s.recipes.Add(new SnapshotRecipe { piece = r.pieceType, cost = r.cost, owner = (int)(p1 ? PlayerType.Player1 : PlayerType.Player2) });
         }
         s.online = IsOnlineMatch;
 

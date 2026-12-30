@@ -45,7 +45,7 @@ public class BossDef
     public BossAttackEntry[] Attacks = new BossAttackEntry[0];
     public int KingMaxHits = 3;          // 王将がボスの攻撃を受けて、この回数目で負け（赤鬼王：2 回まで耐え、3 回目でゲームオーバー）
     public int CostLimit;                // 編成のチームコストの上限
-    public int ForgeSlots;               // 錬成駒の編成の数
+    public int ForgeSlots;               // 版 21 までの棋譜の、錬成駒の編成の数（今は RaidRules.ForgePickMax 種まで自由）
     public uint Color = 0xd32f2f;        // 表示の色（0xRRGGBB）
     public bool Implemented = true;      // false のボスは、ボス選択の画面に並ぶが選べない（まだ移植していないボス）
 

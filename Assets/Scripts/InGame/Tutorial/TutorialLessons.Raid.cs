@@ -32,7 +32,56 @@ public partial class TutorialLessons
     //  部品
     // ------------------------------------------------------------
 
-    string MenuCycle => A(game.KeysOf(Me).MenuCycleLabel);
+    // 錬成・魔法のリング（GameSystem.Ring.cs）の案内の部品：開くボタン（LB・RB）・選ぶ操作・倒す方向・決定のしかた
+    string MagicKey => A(game.KeysOf(Me).RingLabel(false));
+    string ForgeKey => A(game.KeysOf(Me).RingLabel(true));
+    string RingPick => A(game.KeysOf(Me).RingPickLabel);
+    static readonly string[] RingDirNames = { "上", "右上", "右", "右下", "下", "左下", "左", "左上" };
+    static readonly List<int> ringOrder = new List<int>();
+
+    // リングの中の item（錬成：レシピの番号・魔法：枠の番号）の方向（「右上」など。リングになければ ""）
+    string RingDirOf(bool forge, int item)
+    {
+        game.GetRingOrder(Me, forge, ringOrder);
+        int at = ringOrder.IndexOf(item);
+        return at < 0 ? "" : RingDirNames[RingMenu.SlotOf(at, ringOrder.Count)];
+    }
+
+    // 選んだあとの決定のしかた：開いたボタンを押したままなら離す、開いたままのリングなら A（離しただけでは発動しない超常魔法も）
+    string RingDecide(bool needsOk = false)
+    {
+        RingMenu ring = game.RingOf(Me);
+        return ring != null && ring.Holding && !needsOk ? $"{Key(ring.Button)} を離して" : $"{Key(SeatAction.Ok)} で";
+    }
+
+    string RingSelect(bool forge, int item, string name)
+    {
+        RingMenu ring = game.RingOf(Me);
+        game.GetRingOrder(Me, forge, ringOrder);
+        int page = RingMenu.PageOf(ringOrder.IndexOf(item));
+        if (ring != null && page != ring.Page)
+        {
+            return $"{A(RingMenuView.PageKey(game.KeysOf(Me), ring))} で{(forge && game.IsHandPage(Me, page) ? A("「持ち駒」") : "次")}のページにしよう";
+        }
+        string dir = RingDirOf(forge, item);
+        return dir.Length > 0 ? $"{RingPick} を{A(dir)}に倒して\n{name}を選ぼう" : $"{RingPick} で{name}を選ぼう";
+    }
+
+    int MagicSlotOf(string skillId)
+    {
+        SkillDeck deck = game.GetSkillDeck(Me);
+        return deck == null ? -1 : deck.skills.FindIndex(s => s != null && s.Id == skillId);
+    }
+
+    int RecipeIndexOf(PieceType type)
+    {
+        for (int i = 0; i < game.ForgeRecipes.Count; i++)
+        {
+            if (game.ForgeRecipes[i] != null && game.ForgeRecipes[i].pieceType == type) return i;
+        }
+        return -1;
+    }
+
     string KingKeys => A(game.KeysOf(Me).KingMoveLabel);
     string AttackKeys => A(game.KeysOf(Me).AttackLabel);
     string NameOf(string skillId) => FindSkill(skillId)?.skillName ?? skillId;
@@ -60,7 +109,8 @@ public partial class TutorialLessons
     static bool Free(MatchAction a) => a.type == MatchActionType.Move || a.type == MatchActionType.Magic;
 
     // メニューから魔法 skillId を選ぶ手順
-    string MagicHow(string skillId) => $"① {Key(SeatAction.MagicMenu)}：魔法メニュー\n② {MenuCycle}：{A($"「{NameOf(skillId)}」")}を選ぶ\n③ {Key(SeatAction.Ok)}：決定";
+    string MagicHow(string skillId) => $"① {MagicKey} を押したままにする\n② {RingPick} で{A($"「{NameOf(skillId)}」")}を選ぶ\n③ " +
+        (game.NeedsRingConfirm(FindSkill(skillId)) ? $"{MagicKey} を離して {Key(SeatAction.Ok)}：発動" : $"{MagicKey} を離す：決定");
 
     // 吹き出しの文：魔法 skillId を使うまでの、次の 1 操作。aim は対象を選んでいるとき、after は使ったあとの文
     System.Func<string> MagicGuide(string skillId, System.Func<string> aim = null, string after = "") => () =>
@@ -70,13 +120,13 @@ public partial class TutorialLessons
         string name = A($"「{NameOf(skillId)}」");
         switch (game.FocusDirectMenu)
         {
-            case DirectMenu.None: return $"{Key(SeatAction.MagicMenu)} で魔法メニューを開こう";
-            case DirectMenu.Magic: return PickedMagic == skillId ? $"{Key(SeatAction.Ok)} で{name}に決定！" : $"{MenuCycle} で{name}を選ぼう";
-            default: return $"{Key(SeatAction.Cancel)} で錬成メニューを閉じよう";
+            case DirectMenu.None: return $"{MagicKey} を押したままにして\n魔法のリングを開こう";
+            case DirectMenu.Magic: return PickedMagic == skillId ? $"{RingDecide(game.NeedsRingConfirm(FindSkill(skillId)))}{name}に決定！" : RingSelect(false, MagicSlotOf(skillId), name);
+            default: return $"{Key(SeatAction.Cancel)} で錬成のリングを閉じよう";
         }
     };
 
-    // 魔法メニューで、真ん中に出ている魔法の Id
+    // 魔法のリングで選んでいる魔法の Id
     string PickedMagic
     {
         get
@@ -93,41 +143,41 @@ public partial class TutorialLessons
         string name = A($"「{PieceNames.Full(type)}」");
         switch (game.FocusDirectMenu)
         {
-            case DirectMenu.None: return $"{Key(SeatAction.ForgeMenu)} で錬成メニューを開こう";
+            case DirectMenu.None: return $"{ForgeKey} を押したままにして\n錬成のリングを開こう";
             case DirectMenu.ForgePlace: return $"{A("光っているマス")}を選んで {Key(SeatAction.Ok)} で置こう";
             case DirectMenu.Forge:
                 int pick = game.FocusForgeMenuIndex;
                 bool picked = pick >= 0 && game.ForgeRecipes[pick] != null && game.ForgeRecipes[pick].pieceType == type;
-                return picked ? $"{Key(SeatAction.Ok)} で{name}に決定！" : $"{MenuCycle} で{name}を選ぼう";
-            default: return $"{Key(SeatAction.Cancel)} で魔法メニューを閉じよう";
+                return picked ? $"{RingDecide()}{name}に決定！" : RingSelect(true, RecipeIndexOf(type), name);
+            default: return $"{Key(SeatAction.Cancel)} で魔法のリングを閉じよう";
         }
     };
 
     // 腕だめしの吹き出しは、戦うじゃまにならないように、始めだけ出す
     string AtFirst(string text) => director.StepSeconds < 5f ? text : "";
 
-    // 魔法メニューを開く → 閉じる（取り消す）
+    // 魔法のリングを開く → 閉じる（取り消す）
     TutorialStep OpenMagicStep() => new TutorialStep
     {
-        Text = () => $"{Key(SeatAction.MagicMenu)} を押して、{A("魔法メニュー")}を開こう。",
+        Text = () => $"{MagicKey} を{A("押したまま")}にして、{A("魔法のリング")}を開こう。",
         Allow = game.IsRealtime ? Free : (System.Func<MatchAction, bool>)null, Repeats = true, WaitsTurn = false, DoneText = "開いた！",
-        Done = () => game.FocusDirectMenu == DirectMenu.Magic, Hint = "魔法メニューを開いてみよう",
+        Done = () => game.FocusDirectMenu == DirectMenu.Magic, Hint = "魔法のリングを開いてみよう",
     };
 
     TutorialStep CloseMagicStep() => new TutorialStep
     {
-        Text = () => $"{MenuCycle} で魔法を選べます。\n\n使うのをやめたいときは {Key(SeatAction.Cancel)}。\n{A("取り消して")}、メニューを閉じてみよう。",
+        Text = () => $"{MagicKey} を押したまま {RingPick} で魔法を選び、離すと{A("決定")}です。\n\n使うのをやめたいときは {Key(SeatAction.Cancel)}（何も選ばずに離しても閉じる）。\n{A("取り消して")}、リングを閉じてみよう。",
         Guide = () => $"{Key(SeatAction.Cancel)} で{A("取り消して")}みよう",
         Allow = game.IsRealtime ? Free : (System.Func<MatchAction, bool>)null, Repeats = true, WaitsTurn = false, DoneText = "取り消せた！\nエナジーは減りません",
         Done = () => game.FocusDirectMenu == DirectMenu.None, Hint = "まだ使わずに、閉じてみよう",
     };
 
-    // 錬成メニューを開いて、type の駒を置く
+    // 錬成のリングを開いて、type の駒を置く
     TutorialStep ForgePlaceStep(PieceType type, System.Func<MatchAction, bool> where, string place, params Vector2Int[] cells) => new TutorialStep
     {
         Text = () => game.FocusDirectMenu == DirectMenu.ForgePlace
             ? $"{A("光っているマス")}に置けます。\n{place}\n\n{MoveOrKing} で選んで {Key(SeatAction.Ok)}。\n<size=85%>{Key(SeatAction.Cancel)}：駒の選び直し</size>"
-            : $"{A($"「{PieceNames.Full(type)}」")}（コスト {ForgeCost(type)}）を作って置こう。\n\n① {Key(SeatAction.ForgeMenu)}：錬成メニュー\n② {MenuCycle}：「{PieceNames.Full(type)}」を選ぶ\n③ {Key(SeatAction.Ok)}：決定 → 置くマスへ",
+            : $"{A($"「{PieceNames.Full(type)}」")}（コスト {ForgeCost(type)}）を作って置こう。\n\n① {ForgeKey} を押したままにする\n② {RingPick} で「{PieceNames.Full(type)}」を選ぶ\n③ {ForgeKey} を離す：決定 → 置くマスへ",
         Guide = ForgeGuide(type), Forge = new[] { type }, Ui = ForgeRow(type), Cells = cells, Repeats = true,
         Allow = a => (game.IsRealtime && a.type == MatchActionType.Move) || (a.type == MatchActionType.Drop && where(a)),
         Done = () => OnBoard(Me, type), DoneText = "置けた！", Hint = place,
@@ -299,7 +349,7 @@ public partial class TutorialLessons
 
     // 錬成できる特別な駒の一覧（この対局の錬成のレシピから。通常対局はふつうの将棋の駒・ボスの駒も錬成できるが、ここでは 4 種だけ）
     string ForgeLines() => string.Join("\n\n", game.ForgeRecipes.Where(r => r != null && (!game.IsVersus || RaidForge.Contains(r.pieceType))).Select(r => $"{A(r.label)}（{r.cost}）　{RaidForgeText(r)}"))
-        + "\n\n<size=85%>（　）はコスト。くわしい説明は、錬成メニューで駒を選ぶと出ます。</size>";
+        + "\n\n<size=85%>（　）はコスト。くわしい説明は、錬成のリングで駒を選ぶと出ます。</size>";
 
     // 討伐任務での錬成駒のひとこと説明
     string RaidForgeText(ForgeRecipe r)
@@ -328,7 +378,7 @@ public partial class TutorialLessons
             new TutorialStep
             {
                 BossActs = true, RealAllies = true, Magic = RaidMagic, Forge = RaidForge, Allow = a => a.type != MatchActionType.Snipe, Repeats = true,
-                Text = () => $"{A("赤鬼王を倒そう！")}\n残り HP：{A(BossHp.ToString())}\n\n<size=90%>{AttackKeys}＋方向：攻撃\n{Key(SeatAction.MagicMenu)}：魔法　／　{Key(SeatAction.ForgeMenu)}：錬成\n{P("赤いマス")}からは逃げる！</size>",
+                Text = () => $"{A("赤鬼王を倒そう！")}\n残り HP：{A(BossHp.ToString())}\n\n<size=90%>{AttackKeys}＋方向：攻撃\n{MagicKey}：魔法　／　{ForgeKey}：錬成\n{P("赤いマス")}からは逃げる！</size>",
                 Guide = () => AtFirst($"{A("赤鬼王を倒そう！")}\n{P("赤いマス")}からは逃げる！"),
                 Done = () => game.TutorialDefeated == Foe, DoneText = "討伐成功！",
             }));

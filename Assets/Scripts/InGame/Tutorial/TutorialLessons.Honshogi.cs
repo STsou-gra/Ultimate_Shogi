@@ -85,7 +85,7 @@ public partial class TutorialLessons
         c.Scenes.Add(Scene(() => TutorialBoard.Kings().Mine(PieceType.Pawn, 4, 3).WithHand(PieceType.GoldGeneral).WithHand(PieceType.Pawn).CursorAt(4, 4), Pages(
             Page("持ち駒を打つ", () =>
                 $"取った相手の駒は、{A("自分の「持ち駒」")}になります。動かす代わりに、空いているマスへ{A("打つ（置く）")}ことができます。\n\n" +
-                $"　{Key(SeatAction.ForgeMenu)} で錬成メニューを開く → {MenuCycle} で駒を選んで {Key(SeatAction.Ok)} → マスを選んで {Key(SeatAction.Ok)}\n" +
+                $"　{ForgeKey} を押したまま {RingPick} で駒を選んで離す → マスを選んで {Key(SeatAction.Ok)}\n" +
                 $"　持ち駒にある駒は、一覧に{A("「持駒×1」")}と出て、{A("エナジーなし")}で置けます。\n\n" +
                 $"{P("打てないマス")}\n" +
                 $"・{A("二歩")}：自分の歩（成っていないもの）がいる縦の列に、もう 1 枚の歩は打てない\n" +
@@ -94,7 +94,7 @@ public partial class TutorialLessons
                 $"・本番の対局では、{P($"第 {MatchConfig.EnemyZoneDropLockTurns} ターンまでは敵陣に打てません")}")),
             new TutorialStep
             {
-                Text = () => $"{Key(SeatAction.ForgeMenu)} でメニューを開き、持ち駒の{A("金")}か{A("歩")}を選んで {Key(SeatAction.Ok)}。\n光っているマスのどこかに打とう。\n\n<size=85%>やめるときは {Key(SeatAction.Cancel)}。</size>",
+                Text = () => $"{ForgeKey} を押したままにして、持ち駒の{A("金")}か{A("歩")}を選んで離す。\n光っているマスのどこかに打とう。\n\n<size=85%>やめるときは {Key(SeatAction.Cancel)}。</size>",
                 Guide = HandGuide(PieceType.GoldGeneral, "好きなマス"),
                 Allow = a => a.type == MatchActionType.Drop, Done = () => director.Did(MatchActionType.Drop) > 0, DoneText = "打てた！\n打つのも 1 回の行動です", Hint = "持ち駒を打ってみよう",
             }));
@@ -203,7 +203,7 @@ public partial class TutorialLessons
             },
             new TutorialStep
             {
-                Text = () => $"取った{A("金")}を、すぐに使おう。\n{Key(SeatAction.ForgeMenu)} でメニューを開いて「金」を選び、好きなマスに打とう。",
+                Text = () => $"取った{A("金")}を、すぐに使おう。\n{ForgeKey} を押したまま「金」を選んで離し、好きなマスに打とう。",
                 Guide = HandGuide(PieceType.GoldGeneral, "好きなマス"), Ui = ForgeRow(PieceType.GoldGeneral),
                 Allow = a => a.type == MatchActionType.Drop, Done = () => OnBoard(Me, PieceType.GoldGeneral), DoneText = "取った駒が味方になった！", Hint = "取った金を打とう",
             }));

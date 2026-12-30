@@ -12,12 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 45d5d662712d47e78efb74316efc3923, type: 3}
   m_Name: Preset_Balance
   m_EditorClassIdentifier: Assembly-CSharp::LoadoutPreset
-  displayName: "\u306f\u3058\u3081\u3066\u5411\u3051\u30fb\u30d0\u30e9\u30f3\u30b9"
+  displayName: "\u306F\u3058\u3081\u3066\u5411\u3051\u30FB\u30D0\u30E9\u30F3\u30B9"
   tagline: "\u76FE\u3067\u5B88\u3063\u3066\u5263\u3067\u653B\u3081\u3001\u5371\u306A\u304F\u306A\u3063\u305F\u3089\u30EF\u30FC\u30D7\u3002\u8FF7\u3063\u305F\u3089\u3053\u308C\uFF01"
   color: {r: 1, g: 0.83, b: 0, a: 1}
   skills:
   - {fileID: 11400000, guid: 1dca88a669bb42238dea23c8aae69d2a, type: 2}
   - {fileID: 11400000, guid: df5a56a85c9145e8b334f8beab581d05, type: 2}
   - {fileID: 11400000, guid: 327c9f1d48234a5193804ad1f457fd87, type: 2}
+  - {fileID: 11400000, guid: 390519ea16b24e799d2605589bced042, type: 2}
+  - {fileID: 11400000, guid: 36816592a5df4035b798fbc6493b0c3c, type: 2}
   - {fileID: 11400000, guid: 20ccaf518bcb4d6c889b9a64749af298, type: 2}
+  - {fileID: 11400000, guid: 42db904c4cbd43608fae2e07e40418ca, type: 2}
   - {fileID: 11400000, guid: 070b32585e5545fcac017d64d3b7f517, type: 2}

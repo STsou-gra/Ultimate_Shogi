@@ -156,8 +156,8 @@ public partial class TutorialLessons
                 Failed = () => !game.IsTimeStopped && !game.TutorialDefeated.HasValue && game.IsTutorialSettled ? "時間が動き出してしまった！　もう一度やってみよう。" : null,
             }));
         c.Scenes.Add(Scene(null, Pages(
-            RaidSkillPage("使える通常魔法", "（　）はコスト。編成で 3 つ選びます。", SkillRank.Normal),
-            RaidSkillPage("必殺魔法と超常魔法", "形勢をひっくり返す大技！　編成で 1 つずつ選びます。", SkillRank.Ultimate, SkillRank.Transcendent))));
+            RaidSkillPage("使える通常魔法", "（　）はコスト。編成できるのは、全部の魔法から 8 つまでです。", SkillRank.Normal),
+            RaidSkillPage("必殺魔法と超常魔法", "形勢をひっくり返す大技！　超常魔法を編成できるのは 1 つまでです。", SkillRank.Ultimate, SkillRank.Transcendent))));
         return c;
     }
 

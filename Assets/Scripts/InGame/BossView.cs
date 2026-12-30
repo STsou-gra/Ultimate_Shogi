@@ -852,7 +852,7 @@ public partial class BossView : MonoBehaviour
         sb.Append("<color=#B0B0BC>使える力：</color>持ち駒 ").Append(Mark(true))
           .Append("　錬成 ").Append(Mark(forge))
           .Append("　魔法 ").Append(Mark(someMagic)).Append('\n');
-        sb.Append("<color=#B0B0BC>持ち駒は、錬成メニューから置ける</color>");
+        sb.Append("<color=#B0B0BC>持ち駒は、錬成のリングから置ける</color>");
         SetInfo(sb.ToString());
         return true;
     }

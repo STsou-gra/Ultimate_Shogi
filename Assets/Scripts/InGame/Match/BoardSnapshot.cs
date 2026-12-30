@@ -201,6 +201,9 @@ public class SnapshotRecipe
 {
     public PieceType piece;
     public int cost;
+    public int owner = -1; // 錬成できる席（(int)PlayerType。-1 は両方）。通常対局は、席ごとに錬成駒を選ぶ
+
+    public bool IsFor(PlayerType side) => owner < 0 || owner == (int)side;
 }
 
 [System.Serializable]
@@ -863,7 +866,7 @@ public class BoardSnapshot
     string RecipesKey()
     {
         StringBuilder sb = new StringBuilder();
-        foreach (SnapshotRecipe r in recipes) sb.Append(r.piece).Append(':').Append(r.cost).Append(' ');
+        foreach (SnapshotRecipe r in recipes) sb.Append(r.piece).Append(':').Append(r.cost).Append(r.owner < 0 ? "" : "@" + r.owner).Append(' ');
         return sb.ToString();
     }
 

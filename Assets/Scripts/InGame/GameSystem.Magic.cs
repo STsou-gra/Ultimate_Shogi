@@ -450,7 +450,7 @@ public partial class GameSystem
             orient = $"\n向き: {(string.IsNullOrEmpty(label) ? (selection.Orient + 1).ToString() : label)}（R で切り替え）";
         }
         string blocked = preview != null && (preview.IsBlocked || (selection.IsAiming && preview.Area.Count == 0)) ? $"\n× {selection.BlockedText}" : "";
-        // 王将の直接操作（討伐任務）：魔法のボタン（X）で魔法メニューごと閉じる。範囲の向きは LB・RB
+        // 王将の直接操作（討伐任務）：魔法のボタン（X）で魔法のリングごと閉じる。範囲の向きは LB・RB
         string close = UsesDirectKing(Seat) && selection.Caster == null ? $" / 閉じる: {Seat.Keys.LabelOf(SeatAction.MagicMenu)}" : "";
         if (close.Length > 0 && orient.Length > 0 && Seat.Keys.ShowsPad) orient =orient.Replace("（R で切り替え）", $"（{Seat.Keys.MenuCycleLabel} で切り替え）");
         Hud.SetStatusText($"【{selection.Title}】 {prompt} (決定: F / 取消: Space{close}){orient}{blocked}");
@@ -780,7 +780,7 @@ public partial class GameSystem
             return;
         }
 
-        // 王将の直接操作（討伐任務）：魔法メニューで選んでいる枠は、名前を黄色にして少し大きくし、キーは「決定」のボタン
+        // 王将の直接操作（討伐任務）：魔法のリングで選んでいる枠は、名前を黄色にして少し大きくし、キーは「決定」のボタン
         int menuPick = FocusSkillMenuIndex;
         for (int i = 0; i < skillSlotUIs.Length; i++)
         {

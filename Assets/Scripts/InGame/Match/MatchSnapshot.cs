@@ -180,6 +180,8 @@ public class PlayerSnapshot
     public int energy;
     public List<HandCount> hand = new List<HandCount>();       // 持ち駒（PieceRules.HandOrder の順。0 枚の駒も書く）
     public List<string> loadout = new List<string>();          // 魔法の編成（SkillDeck の枠の順に SkillDefinition.Id。空の枠は ""）
+    public bool hasForgePicks;           // 通常対局の錬成駒を選んであるか（false なら全部の種類を錬成できる。SkillDeck.hasForgePicks）
+    public List<PieceType> forgePicks = new List<PieceType>();
     public bool transcendentUnlocked;    // 超常魔法が解放されたか
     public bool transcendentUsed;        // 超常魔法を使ったか
     public int worldEndSince = -1;       // 世界の終わりを発動したターン（合戦将棋型は対局の時間。未発動なら -1）
@@ -200,6 +202,7 @@ public class PlayerSnapshot
     {
         if (hand == null) hand = new List<HandCount>();
         if (loadout == null) loadout = new List<string>();
+        if (forgePicks == null) forgePicks = new List<PieceType>();
         if (fallenInitial == null) fallenInitial = new List<FallenSnapshot>();
     }
 }

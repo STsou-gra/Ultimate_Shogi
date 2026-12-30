@@ -102,6 +102,7 @@ public static class KifuSession
                 }
                 deck.skills.Add(skill);
             }
+            if (loadouts[i].hasForgePicks) deck.SetForge(loadouts[i].forgePicks);
             decks[i] = deck;
         }
         return decks;

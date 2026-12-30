@@ -5,7 +5,7 @@ using UnityEngine;
 //  ・駒の初期配置はいつもおまかせ配置（RaidRules.AutoFormation。コストの上限 50 なら本将棋の初期配置）
 //  ・loadout：魔法（通常 3・必殺 1・超常 1）。討伐任務で使える魔法（RaidRules.IsMagicUsable）だけ。揃っていなければランダム
 //  ・hardLoadout：難易度 HARD だけ別の魔法にするとき（天空要塞は、空を渡る翼と、空の敵を射る弓矢）。空なら loadout と同じ
-//  ・forgePicks：錬成駒（ボスの ForgeSlots 種まで。初期配置にある駒の種類は選んでも外す）
+//  ・forgePicks：錬成駒（RaidRules.ForgePickMax 種まで。足りなければ初期配置の駒の種類で埋める）
 // ExhibitionSetup.StartRaid が、これでボス選択の画面から対局へ直行する
 [System.Serializable]
 public class ExhibitionRaidBoss

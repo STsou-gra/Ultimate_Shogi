@@ -101,6 +101,11 @@ static partial class SnapshotSuite
         Check(f.forgePicks.Count == YOU.ForgeSlots && !f.forgePicks.Contains(PieceType.Pawn) && f.forgePicks[0] == PieceType.Bird,
               $"要塞の編成: 錬成駒は枠まで・いつも錬成できる歩は外す（{string.Join(",", f.forgePicks)}）");
 
+        RaidFormation free = RaidRules.KingStartFormation(new RaidFormation { freeForge = true, forgePicks = RaidRules.ForgePickTypes.Reverse().ToList() }, YOU);
+        Check(free.freeForge && free.forgePicks.Count == RaidRules.ForgePickMax && free.forgePicks[0] == PieceType.Pawn && free.forgePicks[1] == PieceType.Sniper && RaidRules.IsValid(free, YOU),
+              $"要塞の編成: 錬成駒 8 種のうち 2 種は歩・狙撃手（{string.Join(",", free.forgePicks)}）");
+        Check(!RaidRules.IsValid(new RaidFormation { pieces = free.pieces, freeForge = true, forgePicks = { PieceType.Bird } }, YOU), "要塞の編成: 歩・狙撃手がないと弾く");
+
         BoardSnapshot s = RaidY();
         Check(s.FortressFloor == 1 && s.boss.dormant && !s.boss.IsAlive && s.boss.hp == YOU.Hp, "要塞: 第 1 階層から・大魔王は眠っている");
         Check(s.pieces.Count(p => p.Owner == P1) == 1 && KingOf(s).x == 0 && KingOf(s).y == 4, "要塞: プレイヤーは王将 1 枚（5九）");

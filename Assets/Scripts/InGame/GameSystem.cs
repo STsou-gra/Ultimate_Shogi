@@ -431,7 +431,7 @@ public partial class GameSystem : MonoBehaviour
         // CPU の手番は人の操作を受け付けない（CPU は CpuPlayer が DispatchFromCpu で指す）
         if (IsCpuTurn) return;
 
-        // 王将の直接操作（討伐任務）：左スティックで王将・Y で錬成・X で魔法（GameSystem.DirectKing.cs）
+        // 王将の直接操作（討伐任務）：左スティックで王将・LB で魔法・RB で錬成（GameSystem.DirectKing.cs）
         if (UsesDirectKing(Seat))
         {
             HandleDirectKingInput();
@@ -478,7 +478,7 @@ public partial class GameSystem : MonoBehaviour
             }
         }
 
-        // 錬成・魔法は討伐任務のメニュー（Y で錬成・X で魔法 → LB・RB で選んで A。持ち駒も錬成メニューから置く）。駒はこの下のふつうの操作で動かす
+        // 錬成・魔法は討伐任務のメニュー（LB で魔法・RB で錬成のリング。持ち駒も錬成のリングから置く）。駒はこの下のふつうの操作で動かす
         if (UsesShogiRaidMenus(Seat) && !isSelectingHand && !isDroppingHand && HandleShogiRaidMenuInput()) return;
 
         if (IsSelectingSkillTarget)
@@ -594,10 +594,6 @@ public partial class GameSystem : MonoBehaviour
                 }
                 SetDarkOverlayActive(true);
             }
-            else if (keys.IsPressed(SeatAction.Snipe) && selectedPiece != null && PieceRules.IsSniper(selectedPiece.type))
-            {
-                BeginSnipe();
-            }
             else if (keys.IsPressed(SeatAction.Special) && selectedPiece != null)
             {
                 BeginSpecial();
@@ -662,18 +658,20 @@ public partial class GameSystem : MonoBehaviour
                 return;
             }
 
+            // 狙撃手は動けない：選んだらすぐ、撃つ相手を選ぶ（撃てる相手がいなければ、理由を出して選ばない）
+            if (piece != null && IsMyPiece(piece) && PieceRules.IsSniper(piece.type))
+            {
+                BeginSnipe(piece);
+                return;
+            }
+
             // 自分の駒なら選択
             if (piece != null && IsMyPiece(piece))
             {
                 selectedPiece = piece;
                 gameBoard.ActivePanel(GameHelper.CalcPanelNum(x, y)); // 選択した足元を光らせる
                 ShowMovablePanels(selectedPiece); // 移動可能なマスを光らせる
-                if (PieceRules.IsSniper(piece.type) && Hud != null)
-                {
-                    // 狙撃手は動けない。G・もう一度 F で狙撃の対象選択へ
-                    Hud.SetStatusText("【狙撃手】 狙撃: G / もう一度 F (取消: Space)");
-                }
-                else if (GetSpecialMove(piece) != null && Hud != null)
+                if (GetSpecialMove(piece) != null && Hud != null)
                 {
                     // 必殺技のある駒：移動回数と必殺技の状態（オーラが出ていれば E・「必殺技」ボタンで発動）
                     Hud.SetStatusText(SpecialStatusText(piece));
@@ -683,11 +681,6 @@ public partial class GameSystem : MonoBehaviour
                     Hud.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}】 無敵（残り {InvincibleRemaining(piece)} ターン）　移動範囲 2 倍・通ったマスも攻撃 (取消: Space)");
                 }
             }
-        }
-        else if (PieceRules.IsSniper(selectedPiece.type) && x == selectedPiece.X && y == selectedPiece.Y)
-        {
-            // 選んだ狙撃手の上でもう一度決定 → 狙撃
-            BeginSnipe();
         }
         else
         {

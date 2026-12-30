@@ -20,7 +20,7 @@ using System.Collections.Generic;
 //  ・第 4 階層：4七〜6九の 3×3 ＋ 4一・5一・6一。4八・5八・6八に門の番兵（動かない）。魔法の剣・ワープが使える。
 //    番兵は 3 体同時に（同じ tick に）倒さないと、空いた持ち場にすぐ現れ直す。3 体同時に倒すと門が開き、出口は 5一 だけ（ワープで飛ぶ）
 //  ・第 5 階層：9×9 の盤。大魔王が目を覚ます（BossEngine の攻撃：進撃・跳躍・斬り払い）。すべての力が使える。大魔王を倒せば討伐成功
-//  ・使える力：持ち駒を置く（錬成メニュー）はいつでも。錬成は第 3 階層から。魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて
+//  ・使える力：持ち駒を置く（錬成のリング）はいつでも。錬成は第 3 階層から。魔法は第 4 階層で剣・ワープだけ、第 5 階層ですべて
 //    （GameSystem・BoardSimulator の錬成・魔法の判定が FortressRules を見る）
 public static class FortressRules
 {
@@ -243,7 +243,7 @@ public static class FortressRules
         switch (floor)
         {
             case 1: return "魔法と錬成は、封印されている";
-            case 2: return "倒した番兵の歩を、錬成メニューから置ける";
+            case 2: return "倒した番兵の歩を、錬成のリングから置ける";
             case 3: return "錬成の封印が解けた！";
             case 4: return "魔法「剣」「ワープ」の封印が解けた！";
             case BossFloor: return $"すべての封印が解けた！ {def.PieceName}が目を覚ます";
