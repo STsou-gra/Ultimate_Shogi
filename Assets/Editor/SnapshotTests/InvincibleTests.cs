@@ -19,6 +19,7 @@ static partial class SnapshotSuite
         TestInvincibleCheck();
         TestInvincibleKassen();
         TestInvincibleRaid();
+        TestInvinciblePower();
         TestInvincibleState();
         TestInvincibleRandomRules(1500, new System.Random(11));
         TestInvinciblePlayouts(120, new System.Random(12));
@@ -373,6 +374,57 @@ static partial class SnapshotSuite
             s.MovePiece(king, wx - 1, wy);
             Check(BoardSimulator.Apply(s, KMv(P1, wx - 1, wy, wx, wy)) && !s.Contains(wall) && s.At(wx, wy) == king, "無敵（討伐）: 防壁を一撃で崩して入る");
         }
+    }
+
+    // 攻撃のダメージ 2 倍・王将の攻撃の間隔が半分（版 23 までの棋譜は、強くならない）
+    static void TestInvinciblePower()
+    {
+        (int damage, int cooldown) HitBoss(bool invincible, bool phalanx, bool old)
+        {
+            BoardSnapshot b = RaidWith((PieceType.King, 4, 3));
+            FreezeAi(b);
+            b.oldInvincible = old;
+            SnapshotPiece k = KingOf(b, P1);
+            if (invincible) Inv(k);
+            k.shield = k.phalanx = phalanx;
+            int before = b.boss.hp, now = b.clockTick;
+            Check(BoardSimulator.Apply(b, PMove(b, 4, 3, 4, 2)) && PAt(b, 4, 3) == k, "無敵（威力）: ボスを攻撃して跳ね返る");
+            return (before - b.boss.hp, k.cooldownUntil - now);
+        }
+        (int damage, int cooldown) normal = HitBoss(false, false, false), inv = HitBoss(true, false, false), both = HitBoss(true, true, false), past = HitBoss(true, false, true);
+        Check(normal == (1, 10), $"無敵（威力）: 前提は 1 ダメージ・10 tick（{normal}）");
+        Check(inv == (2, 5), $"無敵（威力）: ボスに 2 倍・間隔は半分（{inv}）");
+        Check(both == (4, 5), $"無敵（威力）: ファランクスとは、ダメージだけ重なる（{both}）");
+        Check(past == normal, $"無敵（威力）: 版 23 までの棋譜は強くならない（{past}）");
+
+        // HP のある巨人にも 2 倍（どちらの戦闘型でも）。盾は、1 回の攻撃を防いで割れるだけ
+        foreach (bool realtime in new[] { true, false })
+        {
+            string label = realtime ? "合戦将棋型" : "本将棋型";
+            foreach (bool old in new[] { false, true })
+            {
+                BoardSnapshot s = BattleBoard(realtime);
+                s.oldInvincible = old;
+                SnapshotPiece king = Inv(KingOf(s, P1));
+                SnapshotPiece g = Put(s, PieceType.Giant, P2, 3, 4);
+                g.hp = GiantRules.MaxHpOf(g.type);
+                int hp = g.hp, want = old ? 1 : 2;
+                Check(BoardSimulator.Apply(s, KMv(P1, 1, 4, 2, 4)) && hp - g.hp == want && king.x == 1, $"無敵（威力・{label}）: 巨人に {want} ダメージ（HP {hp} → {g.hp}）");
+            }
+            BoardSnapshot d = BattleBoard(realtime);
+            Inv(KingOf(d, P1));
+            SnapshotPiece gold = Put(d, PieceType.GoldGeneral, P2, 2, 4); gold.shield = true;
+            BoardSimulator.Apply(d, KMv(P1, 1, 4, 2, 4));
+            Check(d.Contains(gold) && !gold.shield, $"無敵（威力・{label}）: 盾は割れるだけ");
+        }
+
+        // 攻撃でない移動の間隔は変わらない。決まりは JSON に残る
+        BoardSnapshot w = BattleBoard(true);
+        SnapshotPiece walker = Inv(KingOf(w, P1));
+        BoardSimulator.Apply(w, KMv(P1, 1, 4, 2, 4));
+        Check(walker.cooldownUntil - w.clockTick == 6, $"無敵（威力）: ふつうの移動の間隔はそのまま（{walker.cooldownUntil - w.clockTick}）");
+        w.oldInvincible = true;
+        Check(BoardSnapshot.FromJson(w.ToJson()).oldInvincible, "無敵（威力）: 局面の JSON に決まりが残る");
     }
 
     static void TestInvincibleState()

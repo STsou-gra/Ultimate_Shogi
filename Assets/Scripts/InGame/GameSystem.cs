@@ -286,6 +286,7 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.OldSkyFloor3 = IsReplaying && replay.Kifu.OldSkyFloor3; // 版 19 まで：天空要塞の第 3 階層は「工」の字の床と巨天使 1 体
         match.Policy.OldGiantDamage = IsReplaying && replay.Kifu.OldGiantDamage; // 版 16 まで：敵の巨人型の駒は魔法でも HP -1
         match.Policy.KingBlastproof = IsReplaying && replay.Kifu.KingBlastproof; // 版 22 まで：討伐任務の王将は火薬を踏んでも HP が減らない
+        match.Policy.OldInvincible = IsReplaying && replay.Kifu.OldInvincible; // 版 23 まで：無敵の駒の攻撃は強くならない
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
         if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;
@@ -679,7 +680,7 @@ public partial class GameSystem : MonoBehaviour
                 }
                 if (PieceRules.IsInvincible(piece) && Hud != null && !IsRealtime)
                 {
-                    Hud.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}】 無敵（残り {InvincibleRemaining(piece)} ターン）　移動範囲 2 倍・通ったマスも攻撃 (取消: Space)");
+                    Hud.SetStatusText($"【{HandUIManager.GetJapaneseName(piece.type)}】 無敵（残り {InvincibleRemaining(piece)} ターン）　移動範囲 2 倍・攻撃力 {InvincibleRules.DamageRate} 倍・通ったマスも攻撃 (取消: Space)");
                 }
             }
         }
@@ -891,7 +892,7 @@ public partial class GameSystem : MonoBehaviour
             // 移動として数え（必殺技のチャージ）、攻撃したマスが敵陣なら成る（Prototype の play.js の attackBoss・movePiece）
             float bossReach = MoveArrivalDelay(piece) * 0.55f;
             if (magicFx != null) magicFx.Bounce(piece, targetX, targetY, bossReach);
-            DamageBoss(BossHit.OfPiece(piece.type, piece.isPromoted), new Vector2Int(targetX, targetY), bossReach);
+            DamageBoss(BossHit.OfPiece(piece.type, piece.isPromoted).ByInvincible(HasInvinciblePower(piece)), new Vector2Int(targetX, targetY), bossReach);
             if (promote) PromotePiece(piece);
             CountMove(piece);
             return ResolveKingLoss();
@@ -940,7 +941,7 @@ public partial class GameSystem : MonoBehaviour
             // 無敵の駒に攻撃すると、攻撃した駒が倒れる：倒れる前に跳ね返りを始めておく（取られた駒の写しが続きを演じる。MagicFx.ContinueBounce）
             bool reflected = PieceRules.RepelsAttack(targetPiece); // カウンターの反撃も同じ
             if (reflected && magicFx != null) magicFx.Bounce(piece, targetX, targetY, reach);
-            bool captured = CapturePiece(targetPiece, piece.player, piece);
+            bool captured = CaptureByMove(targetPiece, piece);
             captureFxDelay = 0f;
             if (!captured)
             {

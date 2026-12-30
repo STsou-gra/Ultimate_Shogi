@@ -21,6 +21,7 @@ public class InvincibleGuard
 //
 //  ・取り・消失・押し出し・ボスの攻撃を受けない（CapturePiece・VanishPiece・SpecialContext.Push・BossEngine.HitPiece）。攻撃した駒に返る（Reflect）
 //  ・移動すると、通ったマスにも攻撃が当たる（PassThrough。MovePieceCore から）。壁・防壁は一撃で壊し、炎上・落とし穴・ブラックホールは消す
+//  ・攻撃のダメージが 2 倍・王将の攻撃の間隔が半分（HasInvinciblePower・AttackIntervalDivisor）
 //  ・期限が来たら終わる（ExpireInvincible。炎上の鎮火と同じ所）
 // ここを変えたら、BoardSimulator.cs も同じように変えること
 public partial class GameSystem
@@ -78,6 +79,24 @@ public partial class GameSystem
             else CapturePiece(q, piece.player, piece);
         }
         captureFxDelay = before;
+    }
+
+    // 無敵で攻撃が強くなっている駒か（ダメージ 2 倍・間隔が半分・動くだけで体当たり。版 23 までの棋譜の再生では、強くならない）
+    bool HasInvinciblePower(GamePiece piece) => PieceRules.IsInvincible(piece) && !Policy.OldInvincible;
+
+    // 駒 piece の移動で、相手の駒 target を取る。無敵なら、HP のある巨人へのダメージが 2 倍になる（GiantDamageOf）。取れたら true
+    bool CaptureByMove(GamePiece target, GamePiece piece)
+    {
+        if (!HasInvinciblePower(piece)) return CapturePiece(target, piece.player, piece);
+        bool captured = false;
+        RunAsAttack(BossHit.OfPiece(piece.type, piece.isPromoted).ByInvincible(true), () => captured = CapturePiece(target, piece.player, piece));
+        return captured;
+    }
+
+    // 王将 king の攻撃の間隔を割る数（ファランクス・無敵なら半分。両方でも半分のまま）
+    int AttackIntervalDivisor(GamePiece king)
+    {
+        return Mathf.Max(CanBash(king) ? PhalanxRules.IntervalDivisor : 1, HasInvinciblePower(king) ? InvincibleRules.IntervalDivisor : 1);
     }
 
     // 無敵の駒 piece が (x, y) の壁・防壁を一撃で壊す（なければ何もしない）。

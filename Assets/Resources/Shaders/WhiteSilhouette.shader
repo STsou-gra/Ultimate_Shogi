@@ -59,7 +59,7 @@ Shader "UltimateShogi/WhiteSilhouette"
                 Varyings o;
                 o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
                 o.uv = v.uv;
-                o.color = v.color * _Color;
+                o.color = v.color * _Color * unity_SpriteColor; // SRP Batcher では、絵の色は頂点でなくこちらに入る
                 return o;
             }
 

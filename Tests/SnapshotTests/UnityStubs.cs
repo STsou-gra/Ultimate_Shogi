@@ -16,11 +16,18 @@ namespace UnityEngine
         public override int GetHashCode() => x * 31 + y;
         public static bool operator ==(Vector2Int a, Vector2Int b) => a.Equals(b);
         public static bool operator !=(Vector2Int a, Vector2Int b) => !a.Equals(b);
+        public static Vector2Int operator +(Vector2Int a, Vector2Int b) => new Vector2Int(a.x + b.x, a.y + b.y);
+        public static Vector2Int zero => new Vector2Int(0, 0);
         public override string ToString() => $"({x}, {y})";
     }
     public struct Vector2 { public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; } }
+    public struct Color { public float r, g, b, a; public Color(float r, float g, float b, float a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
     public static class Mathf
     {
+        public const float PI = (float)Math.PI;
+        public static float Sin(float v) => (float)Math.Sin(v);
+        public static float Cos(float v) => (float)Math.Cos(v);
+        public static int RoundToInt(float v) => (int)Math.Round(v);
         public static int Abs(int v) => Math.Abs(v);
         public static float Abs(float v) => Math.Abs(v);
         public static int Max(int a, int b) => Math.Max(a, b);
@@ -55,6 +62,8 @@ namespace UnityEngine
 
 public enum PieceType { King, Rook, Bishop, GoldGeneral, SilverGeneral, Knight, Lance, Pawn, Gunpowder, Sniper, Bird, Giant, Kooni, GunFu, GunJu, Bouheki, Banpei, BossAkaoni, BossDaishogun, BossMaou, BossHiryu, MoonGiant, MoonSword, MoonSniper, MoonShield, MoonSpear, MoonRyuou, MoonRyuma, MoonBit, MoonAkaoni, MoonDaishogun, MoonMaou, MoonHiryu, SkyAngel, SkySniper, SkyWarrior, SkyHisha, SkyKaku, SkyCherub }
 public enum PlayerType { Player1, Player2 }
+// RingMenu.cs が使う列挙（本体は InputSeat.cs。InputSystem に依存するので複製している。値を変えたらこちらも合わせる）
+public enum SeatAction { Up, Down, Left, Right, Ok, Cancel, Hand, Special, Release, Orient, NoPromote, ForgeMenu, MagicMenu, MenuPrev, MenuNext, ForgeRing, MagicRing, Attack }
 // MatchSnapshot.cs が使う列挙（本体は Match/TimeStopState.cs。Unity の型に依存するので複製している。値を変えたらこちらも合わせる。DefeatKind は MatchState.cs をそのまま使う）
 
 // GameObject の駒の代わり：動きの形は main の各駒のクラス（oracle）で判定する

@@ -153,7 +153,7 @@ public partial class BossIntroView
                 if ((int)step != r.Step)
                 {
                     r.Step = (int)step;
-                    Footstep(r);
+                    Footstep(r.Ground, packState == PackState.Run ? 0.35f : -0.3f); // 走ってくる間は、後ろ（盤の奥）へ残す
                 }
             }
             if (r.Hop > 0f)
@@ -170,24 +170,29 @@ public partial class BossIntroView
                 }
             }
 
-            r.Root.localPosition = new Vector3(r.Ground.x, r.Ground.y + lift, -0.05f);
-            r.Root.localRotation = Quaternion.Euler(0f, 0f, 180f + tilt); // 後手の駒と同じく、プレイヤー側へ向ける
-            r.Body.color = new Color(1f, 1f, 1f, alpha);
-            r.Shadow.transform.localPosition = new Vector3(r.Ground.x, r.Ground.y - 0.38f, -0.04f);
-            r.Shadow.color = new Color(0f, 0f, 0f, 0.6f * alpha * (1f - 0.5f * Mathf.Clamp01(lift)));
+            PlaceRunner(r, lift, tilt, alpha);
         }
     }
 
-    // 1 歩ごとの砂ぼこり（EX-HARD は足もとに短い電流も散る）
-    void Footstep(Runner r)
+    // 絵と影を、足もと（Ground）と跳ねている高さ（lift）に合わせて置く
+    static void PlaceRunner(Runner r, float lift, float tilt, float alpha)
     {
-        Vector2 foot = r.Ground + new Vector2(0f, packState == PackState.Run ? 0.35f : -0.3f); // 走ってくる間は、後ろ（盤の奥）へ残す
-        fx.Dust(foot, Ex ? 3 : 2, 0.38f);
+        r.Root.localPosition = new Vector3(r.Ground.x, r.Ground.y + lift, -0.05f);
+        r.Root.localRotation = Quaternion.Euler(0f, 0f, 180f + tilt); // 後手の駒と同じく、プレイヤー側へ向ける
+        r.Body.color = new Color(1f, 1f, 1f, alpha);
+        r.Shadow.transform.localPosition = new Vector3(r.Ground.x, r.Ground.y - 0.38f, -0.04f);
+        r.Shadow.color = new Color(0f, 0f, 0f, 0.6f * alpha * (1f - 0.5f * Mathf.Clamp01(lift)));
+    }
+
+    // 1 歩ごとの砂ぼこり（足もとから奥へ behind マスずらす。EX-HARD は足もとに短い電流も散る）
+    void Footstep(Vector2 ground, float behind)
+    {
+        fx.Dust(ground + new Vector2(0f, behind), Ex ? 3 : 2, 0.38f);
         if (!Ex) return;
         for (int i = 0; i < 2; i++)
         {
             float a = Random.value * Mathf.PI * 2f;
-            AddBolt(r.Ground, r.Ground + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(0.6f, 1.1f), 0.2f, 0.045f, 0.16f, BoltOrder);
+            AddBolt(ground, ground + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(0.6f, 1.1f), 0.2f, 0.045f, 0.16f, BoltOrder);
         }
     }
 }

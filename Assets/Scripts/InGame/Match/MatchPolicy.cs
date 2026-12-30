@@ -87,6 +87,8 @@ public class MatchPolicy
     public bool OldSkyFloor3 { get; set; }
     // 版 22 までの棋譜の再生：討伐任務の王将は、火薬のマスに入っても HP が減らない（KifuFile.KingBlastproof。今は HP -1：BossEngine.BlastKing）
     public bool KingBlastproof { get; set; }
+    // 版 23 までの棋譜の再生：無敵の駒の攻撃は強くならない（KifuFile.OldInvincible。今はダメージ 2 倍・間隔が半分：InvincibleRules）
+    public bool OldInvincible { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない
@@ -311,12 +313,12 @@ public class MatchPolicy
 
     // 行動した駒が次の行動をできるようになるまでの tick。kingAttack は王将の攻撃（ボス・相手の駒のいるマスへの移動）のあとか
     // （討伐任務は GameModeDef.KingAttackCooldownSec。ふつうの移動より短くはしない）
-    // phalanx：ファランクス状態の王将の攻撃か（間隔が半分になる。PhalanxRules）
-    public int CooldownTicksAfter(bool kingAttack, bool phalanx = false)
+    // divisor：王将の攻撃の間隔を割る数（ファランクス・無敵なら 2。GameSystem.AttackIntervalDivisor）
+    public int CooldownTicksAfter(bool kingAttack, int divisor = 1)
     {
         if (!IsRealtime || !kingAttack) return PieceCooldownTicks;
         int cd = System.Math.Max(PieceCooldownTicks, SecToTicks(Mode.KingAttackCooldownSec));
-        return phalanx && UsesBattleMagicRules ? System.Math.Max(1, cd / PhalanxRules.IntervalDivisor) : cd;
+        return divisor > 1 ? System.Math.Max(1, cd / divisor) : cd;
     }
 
     // 連打の間隔を付けない行動か：討伐任務の、時間が動き出す前（tick 0）の王将の移動（攻撃は除く）。

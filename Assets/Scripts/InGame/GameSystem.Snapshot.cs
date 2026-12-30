@@ -54,6 +54,7 @@ public partial class GameSystem
         s.oldGiantDamage = match.Policy.OldGiantDamage;
         s.oldSkyFloor3 = match.Policy.OldSkyFloor3;
         s.kingBlastproof = match.Policy.KingBlastproof;
+        s.oldInvincible = match.Policy.OldInvincible;
         s.meteors = MeteorStrike.CloneAll(match.Meteors);
         s.blackHoles = BlackHoleField.CloneAll(match.BlackHoles);
         s.delaysStrikes = match.Policy.DelaysStrikes;

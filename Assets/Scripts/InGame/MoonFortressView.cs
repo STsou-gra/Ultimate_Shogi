@@ -1021,6 +1021,7 @@ public class MoonFortressView : MonoBehaviour
                 fx.Shake(18f, 0.45f);
                 break;
             case BossEventType.MoonBody:
+                if (gameSystem.WantsBossIntro && b.Def != null && !b.Def.IsMoonBody) break; // 月王・天空王は、登場演出（BossIntroView）で現れる
                 fx.Shockwave(LocalOf(e.At), Theme, 8f, 0.6f);
                 fx.Spark(LocalOf(e.At), Theme, 1.6f, 20);
                 break;

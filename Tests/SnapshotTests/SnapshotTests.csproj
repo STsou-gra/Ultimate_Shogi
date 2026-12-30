@@ -9,6 +9,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward> <!-- .NET 8 の実行環境がなければ、入っている新しい版で動かす -->
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -52,6 +53,8 @@
     <Compile Include="../../Assets/Scripts/InGame/Match/FormationEditor.cs" Link="Game/FormationEditor.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/LoadoutDiagram.cs" Link="Game/LoadoutDiagram.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Skill/LoadoutPicks.cs" Link="Game/LoadoutPicks.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/Skill/SkillRank.cs" Link="Game/SkillRank.cs" />
+    <Compile Include="../../Assets/Scripts/InGame/RingMenu.cs" Link="Game/RingMenu.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BossEngine.cs" Link="Game/BossEngine.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/BoardSimulator.Boss.cs" Link="Game/BoardSimulator.Boss.cs" />
     <Compile Include="../../Assets/Scripts/InGame/Match/FortressEngine.cs" Link="Game/FortressEngine.cs" />

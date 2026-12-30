@@ -268,7 +268,7 @@ public partial class BossView
     // 浮いているぶんの見た目のずれ（画面の上方向。盤のローカル座標）
     Vector3 LiftOffset()
     {
-        float rise = (bossLift + hover) * 1.5f + IntroRise * introDrop;
+        float rise = (bossLift + hover) * 1.5f + IntroRise * introDrop + introWalk;
         if (rise <= 0f) return Vector3.zero;
         Camera cam = Camera.main;
         Vector3 up = root.InverseTransformDirection(cam != null ? cam.transform.up : Vector3.up);
@@ -498,6 +498,8 @@ public partial class BossView
         bool hidden = b.Def != null && b.Def.GroupId == BossDefs.Hiryu.Id;
         clubSr.color = new Color(1f, 1f, 1f, hidden ? alpha * Mathf.Clamp01(big * 3f) : alpha);
         if (small) clubSr.color = b.moon.skyFort > 0 ? new Color(1f, 0.93f, 0.68f, alpha) : new Color(0.45f, 1f, 0.94f, 0.92f * alpha); // 金色の剣・ホログラムの剣
+
+        if (inIntro) clubSr.color *= introTint;
 
         bool showTrail = trail > 0.01f;
         trailSr.gameObject.SetActive(showTrail);

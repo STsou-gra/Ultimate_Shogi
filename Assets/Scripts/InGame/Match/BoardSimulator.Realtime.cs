@@ -54,12 +54,12 @@ public static partial class BoardSimulator
     static int PieceCooldownTicks(BoardSnapshot s) => s.IsRealtime ? Ticks(s.Ruleset.PieceCooldownSec) : 0;
 
     // 行動した駒が次の行動をできるようになるまでの tick（MatchPolicy.CooldownTicksAfter）
-    static int CooldownTicksAfter(BoardSnapshot s, bool kingAttack, bool phalanx = false)
+    static int CooldownTicksAfter(BoardSnapshot s, bool kingAttack, int divisor = 1)
     {
         int cd = PieceCooldownTicks(s);
         if (!s.IsRealtime || !kingAttack) return cd;
         cd = System.Math.Max(cd, Ticks(s.Mode.KingAttackCooldownSec));
-        return phalanx ? System.Math.Max(1, cd / PhalanxRules.IntervalDivisor) : cd;
+        return divisor > 1 ? System.Math.Max(1, cd / divisor) : cd;
     }
 
     // 連打の間隔を付けない行動か（MatchPolicy.WaivesKingCooldown：討伐任務の、対局開始の演出の間の王将の移動）
@@ -111,12 +111,12 @@ public static partial class BoardSimulator
     }
 
     // 行動のあと（GameSystem.AfterRealtimeAction・Prototype の afterRealtimeAction）。piece は動いた駒（移動・必殺技・狙撃。なければ null）。
-    // kingAttack は王将の攻撃だったか（IsKingAttack。間隔が長くなる）
-    static void AfterRealtimeAction(BoardSnapshot s, SnapshotPiece piece, MatchActionType type, PlayerType me, bool kingAttack, bool phalanx = false)
+    // kingAttack は王将の攻撃だったか（IsKingAttack。間隔が長くなる）。divisor はその間隔を割る数（AttackIntervalDivisor）
+    static void AfterRealtimeAction(BoardSnapshot s, SnapshotPiece piece, MatchActionType type, PlayerType me, bool kingAttack, int divisor = 1)
     {
         bool forge = type == MatchActionType.Forge;
         s.moveNumber++;
-        int cd = CooldownTicksAfter(s, kingAttack, phalanx);
+        int cd = CooldownTicksAfter(s, kingAttack, divisor);
         if (piece != null && WaivesKingCooldown(s, type, piece.type, kingAttack)) cd = 0;
         if (cd > 0 && piece != null && s.Contains(piece)) piece.cooldownUntil = s.clockTick + cd;
 

@@ -321,6 +321,11 @@ public partial class BossView : MonoBehaviour
         float alpha = alive || dying ? 1f
             : deathTime >= 0f ? Mathf.MoveTowards(bossSr.color.a, 0f, Time.deltaTime * 8f)
             : Mathf.MoveTowards(bossSr.color.a, 0f, dt * 1.2f);
+        if (inIntro)
+        {
+            c *= introTint;
+            alpha *= introAlpha;
+        }
         c.a = alpha;
         bossSr.color = c;
         ApplyMotion(b, alpha);
@@ -455,7 +460,7 @@ public partial class BossView : MonoBehaviour
     void UpdateAims(BossState b, BossAiState ai, float pulse, float dt)
     {
         int n = 0, lines = 0;
-        if (gameSystem.IsInTurn)
+        if (gameSystem.IsInTurn && !inIntro)
         {
             if (b.hp > 0 && ai.phase == BossAiState.Telegraph && ai.aim.active && ai.aim.hasCell)
             {
@@ -514,7 +519,7 @@ public partial class BossView : MonoBehaviour
     void UpdateMinionArrows()
     {
         int n = 0;
-        if (gameSystem.IsInTurn)
+        if (gameSystem.IsInTurn && !inIntro)
         {
             gameBoard.Pieces(boardPieces);
             foreach (GamePiece p in boardPieces)

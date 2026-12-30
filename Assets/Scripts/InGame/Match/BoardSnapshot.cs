@@ -264,6 +264,8 @@ public class BoardSnapshot
     public bool oldSkyFloor3;
     // 討伐任務の王将が、火薬のマスに入っても HP が減らない決まりか（MatchPolicy.KingBlastproof。Prototype・版 22 までの棋譜）
     public bool kingBlastproof;
+    // 無敵の駒の攻撃が強くならない決まりか（MatchPolicy.OldInvincible。版 23 までの棋譜）
+    public bool oldInvincible;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);

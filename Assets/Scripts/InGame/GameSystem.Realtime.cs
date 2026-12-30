@@ -567,9 +567,9 @@ public partial class GameSystem
             }
             TimeStopState stopped = timeStop;
             bool kingAttack = plan.Action.type == MatchActionType.Move && (plan.Action.bash || IsKingAttack(plan.Piece, plan.Action.to.x, plan.Action.to.y));
-            bool phalanx = kingAttack && CanBash(plan.Piece); // 攻撃の間隔が半分になる
+            int divisor = kingAttack ? AttackIntervalDivisor(plan.Piece) : 1; // ファランクス・無敵なら、攻撃の間隔が半分になる
             ExecutePlan(plan);
-            AfterRealtimeAction(plan, stopped, kingAttack, phalanx);
+            AfterRealtimeAction(plan, stopped, kingAttack, divisor);
             boardChangedThisStep = true;
 
             // ハッシュはこの行動の処理が終わった直後（次の行動・次の tick の前）に取る（Prototype の RealtimeMatch.play の entry.hash）
@@ -614,11 +614,11 @@ public partial class GameSystem
     // 行動のあと（Prototype の afterRealtimeAction）：手数 → 連打の間隔 → 停止世界の回数（錬成は数えない）→ 勝敗 → 超常魔法の解放の判定。
     // 手番はないので交代しない。ファランクス・アンデッドの自動行動・世界の終わりは時間で進む（RealtimeTick）。
     // kingAttack は王将の攻撃だったか（IsKingAttack。討伐任務は間隔が長くなる）
-    // phalanx はそれがファランクス状態の攻撃だったか
-    void AfterRealtimeAction(ActionPlan plan, TimeStopState stopped, bool kingAttack, bool phalanx)
+    // divisor はその間隔を割る数（AttackIntervalDivisor）
+    void AfterRealtimeAction(ActionPlan plan, TimeStopState stopped, bool kingAttack, int divisor)
     {
         match.Turn.AdvanceMove();
-        int cd = Policy.CooldownTicksAfter(kingAttack, phalanx);
+        int cd = Policy.CooldownTicksAfter(kingAttack, divisor);
         if (plan.Piece != null && Policy.WaivesKingCooldown(plan.Action.type, plan.Piece.type, kingAttack)) cd = 0; // 対局開始の演出の間の王将の移動
         if (cd > 0 && plan.Piece != null && IsOnBoard(plan.Piece)) plan.Piece.cooldownUntilTick = match.Clock.Tick + cd;
 

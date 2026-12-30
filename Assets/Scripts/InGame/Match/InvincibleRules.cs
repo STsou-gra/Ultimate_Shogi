@@ -11,10 +11,16 @@ using System.Collections.Generic;
 //  ・通れないマス：自分の駒・ボス・破壊マスと空（翼の駒は通れる）・一撃では倒せない駒（盾・カウンター・無敵・HP が残る巨人・防壁に守られた駒）。
 //    そこへ止まる手は、ふつうの駒と同じく攻撃になる（防がれたら元のマスへ跳ね返る）
 //  ・ブラックホールの範囲（5×5）に入ると、飲み込まれずにブラックホールを消す
+//  ・攻撃（移動・シールドバッシュ）のダメージが DamageRate 倍になり、王将の攻撃の間隔が 1 / IntervalDivisor になる（ファランクスの間隔とは重ならない）。
+//    王将の直接操作では、攻撃のボタンを押さなくても、動くだけで体当たりになる（GameSystem.DirectKing.cs）。版 23 までの棋譜の再生では、強くならない
 public static class InvincibleRules
 {
     // 続くターン数（発動したターンを含めて数える。合戦将棋型は 1 ターン = RulesetDurations.BurnSecPerTurn 秒なので 10 秒）
     public const int Turns = 5;
+
+    // 攻撃のダメージの倍率と、王将の攻撃の間隔を割る数（合戦将棋型）
+    public const int DamageRate = 2;
+    public const int IntervalDivisor = 2;
 
     // 同じ動きを 2 回続けた先か（移動の形だけ。マスの状態・途中の駒は見ない）
     public static bool IsDoubleMove(PieceType type, PlayerType owner, bool promoted, int dx, int dy)

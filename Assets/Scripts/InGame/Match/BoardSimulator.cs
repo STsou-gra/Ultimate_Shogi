@@ -599,13 +599,14 @@ public static partial class BoardSimulator
     static void ApplyRealtime(BoardSnapshot s, MatchAction a, PlayerType me)
     {
         SnapshotPiece piece = null;
-        bool kingAttack = false, phalanx = false;
+        bool kingAttack = false;
+        int divisor = 1; // 王将の攻撃の間隔を割る数
         switch (a.type)
         {
             case MatchActionType.Move:
                 piece = s.At(a.from.x, a.from.y);
                 kingAttack = a.bash || IsKingAttack(s, piece, a.to.x, a.to.y);
-                phalanx = kingAttack && CanBash(s, piece);
+                if (kingAttack) divisor = AttackIntervalDivisor(s, piece);
                 ApplyMove(s, piece, a.to.x, a.to.y, a.promote, a.bash);
                 ResolveCounters(s);
                 break;
@@ -637,7 +638,7 @@ public static partial class BoardSimulator
                 ClearTimeStop(s);
                 break;
         }
-        AfterRealtimeAction(s, piece, a.type, me, kingAttack, phalanx);
+        AfterRealtimeAction(s, piece, a.type, me, kingAttack, divisor);
     }
 
     // 移動（GameSystem.ApplyMove と同じ）
@@ -658,7 +659,7 @@ public static partial class BoardSimulator
         {
             // 討伐任務：ボスのマスへの移動は攻撃。駒の種類のダメージを与えて、元のマスへ跳ね返る。
             // 移動として数え（必殺技のチャージ）、攻撃したマスが敵陣なら成る（Prototype の play.js の attackBoss・movePiece）
-            DamageBoss(s, BossHit.OfPiece(p.type, p.promoted), new MatchSquare(x, y));
+            DamageBoss(s, BossHit.OfPiece(p.type, p.promoted).ByInvincible(HasInvinciblePower(s, p)), new MatchSquare(x, y));
             if (promote) p.promoted = true;
             p.moveCount++;
             return;
@@ -692,7 +693,7 @@ public static partial class BoardSimulator
         {
             // 取りが防がれた（盾・カウンター）：元のマスへ跳ね返る。移動回数は数えない（手番は使う）。
             // 巨人への攻撃（HP が残って跳ね返った）は移動として数え、攻撃したマスが敵陣なら成る（Prototype の play.js の movePiece）
-            if (!Capture(s, target, p.Owner, p))
+            if (!CaptureByMove(s, target, p))
             {
                 if (target.IsGiant && s.Contains(p))
                 {
@@ -726,6 +727,24 @@ public static partial class BoardSimulator
             if (BoardSnapshot.Detonates(p, q)) Explode(s, c.x, c.y, null);
             else Capture(s, q, p.Owner, p);
         }
+    }
+
+    // 無敵で攻撃が強くなっている駒か（GameSystem.HasInvinciblePower）
+    static bool HasInvinciblePower(BoardSnapshot s, SnapshotPiece p) => p != null && p.IsInvincible && !s.oldInvincible;
+
+    // 駒 p の移動で、相手の駒 target を取る（GameSystem.CaptureByMove）。無敵なら、HP のある巨人へのダメージが 2 倍になる
+    static bool CaptureByMove(BoardSnapshot s, SnapshotPiece target, SnapshotPiece p)
+    {
+        if (!HasInvinciblePower(s, p)) return Capture(s, target, p.Owner, p);
+        bool captured = false;
+        RunAsAttack(s, BossHit.OfPiece(p.type, p.promoted).ByInvincible(true), () => captured = Capture(s, target, p.Owner, p));
+        return captured;
+    }
+
+    // 王将 king の攻撃の間隔を割る数（GameSystem.AttackIntervalDivisor。ファランクス・無敵なら半分。両方でも半分のまま）
+    static int AttackIntervalDivisor(BoardSnapshot s, SnapshotPiece king)
+    {
+        return System.Math.Max(CanBash(s, king) ? PhalanxRules.IntervalDivisor : 1, HasInvinciblePower(s, king) ? InvincibleRules.IntervalDivisor : 1);
     }
 
     // 無敵の駒 p が (x, y) の壁・防壁を一撃で壊す（なければ何もしない）

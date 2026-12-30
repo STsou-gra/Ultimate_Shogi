@@ -10,6 +10,7 @@ using UnityEngine.InputSystem;
 //    ボス・相手の駒のマスへは、A（キーボードは F・Space）を押しながら動かしたときだけ入る（体当たり）。押していなければ壁と同じで進めず、
 //    「A＋方向で攻撃！」の札を出す。攻撃のあとは間隔が長い（GameModeDef.KingAttackCooldownSec）。
 //    メニューの決定などで押した A は、一度離すまで攻撃にならない（InputSeat.AttackWaitsRelease）
+//    無敵の間は、A を押さなくても動くだけで体当たりになり、攻撃のあとの間隔も半分（InvincibleRules）
 //    斜めの先へ行けなければ、縦・横の向きを試す。王将の見た目は、1 マスを間隔の秒数で等速に滑らせる（続けて動くと途切れずに進む）
 //  ・RB（キーボード H）：錬成のリング。押したまま方向で駒を選んで離す → カーソルで盤全体からマスを選び、A で置く
 //    （「錬成」と「打つ」の 2 つの行動を続けて入れる。置けるマスは光る。B で駒の選び直し）
@@ -427,7 +428,8 @@ public partial class GameSystem
 
         // 画面の向き（右 +x・上 +y）→ 盤の向き（段 x は上が +、筋 y は右が +。合戦将棋型は盤を回さない）
         int dx = dir.y, dy = dir.x;
-        bool attack = s.Keys.AttackHeld && !s.AttackWaitsRelease && !isShowingOpening; // 対局開始の演出の間は攻撃できない
+        bool pressed = s.Keys.AttackHeld && !s.AttackWaitsRelease;
+        bool attack = (pressed || HasInvinciblePower(king)) && !isShowingOpening; // 無敵なら、動くだけで体当たり。対局開始の演出の間は攻撃できない
         bool enemyAhead = false;
         bool moved = TryStepKing(king, dx, dy, attack, ref enemyAhead);
         if (!moved && dx != 0 && dy != 0)
@@ -449,8 +451,8 @@ public partial class GameSystem
     }
 
     // 王将を 1 マス動かす（無敵の間は移動範囲が 2 倍なので、2 マス先へ行けるなら 2 マス）。
-    // 行き先（無敵なら途中のマスも）に敵（ボス・相手の駒）か壁があれば、attack（攻撃のボタンを押している）のときだけ動かす。
-    // 押していなくて止まったら enemyAhead を true にする
+    // 行き先（無敵なら途中のマスも）に敵（ボス・相手の駒）か壁があれば、attack（攻撃のボタンを押している・無敵）のときだけ動かす。
+    // attack でなくて止まったら enemyAhead を true にする
     bool TryStepKing(GamePiece king, int dx, int dy, bool attack, ref bool enemyAhead)
     {
         if (PieceRules.IsInvincible(king) && TryMoveKing(king, dx * 2, dy * 2, attack, ref enemyAhead)) return true;

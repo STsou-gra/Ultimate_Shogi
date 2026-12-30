@@ -60,7 +60,8 @@ public static partial class BoardSimulator
     }
 
     // GameSystem.WallDamageRate
-    static int WallDamageRate(BoardSnapshot s) => s.bossEffectActive && s.bossEffectHit.kind == BossHitKind.Bash ? PhalanxRules.DamageRate : 1;
+    static int WallDamageRate(BoardSnapshot s) => s.bossEffectActive && s.bossEffectHit.kind == BossHitKind.Bash
+        ? PhalanxRules.DamageRate * (s.bossEffectHit.invincible ? InvincibleRules.DamageRate : 1) : 1;
 
     // ------------------------------------------------------------
     //  ファランクス
@@ -103,9 +104,10 @@ public static partial class BoardSimulator
     // GameSystem.BashCells
     static void BashCells(BoardSnapshot s, SnapshotPiece king, List<MatchSquare> cells)
     {
-        RunAsAttack(s, BossHit.Bash, () =>
+        BossHit hit = BossHit.Bash.ByInvincible(HasInvinciblePower(s, king));
+        RunAsAttack(s, hit, () =>
         {
-            if (s.HasBoss) HitBossCells(s, cells, BossHit.Bash);
+            if (s.HasBoss) HitBossCells(s, cells, hit);
             List<SnapshotPiece> targets = PiecesIn(s, cells).FindAll(q => q.owner != king.owner);
             foreach (SnapshotPiece q in targets)
             {
@@ -118,7 +120,7 @@ public static partial class BoardSimulator
                 if (s.Contains(q) && PieceRules.IsExplosive(q.type)) Explode(s, q.x, q.y, null);
             }
             if (!s.Contains(king)) return;
-            foreach (MatchSquare c in cells) s.HitWall(c.x, c.y, PhalanxRules.DamageRate);
+            foreach (MatchSquare c in cells) s.HitWall(c.x, c.y, WallDamageRate(s));
         });
     }
 

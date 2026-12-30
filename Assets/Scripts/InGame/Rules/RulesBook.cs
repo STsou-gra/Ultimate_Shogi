@@ -245,7 +245,7 @@ public static class RulesBook
          .Text("ボスは盤のマスを占める（駒ではないので、取れない・押せない）。走り駒はボスで止まり、持ち駒はボスのマスに打てない。")
          .Text("持ち駒・錬成した駒は、開始直後から敵陣にも置ける（打ち込みの禁止がない）。")
          .Text("攻撃：駒をボスのマスへ動かすと攻撃になり、駒は元のマスへ戻る（移動として数える。攻撃したマスが敵陣なら成れる）。")
-         .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
+         .Text($"王将の攻撃（体当たり）：A を押しながら、ボスや敵の駒の方へ動かす。A を押していなければ敵のマスへは進まない（無敵の間は、押さなくても体当たりになる）。攻撃したあとは {GameModes.BossRaid.KingAttackCooldownSec:0.0} 秒動けない（ふつうの移動は {BattleRulesets.Kassen.PieceCooldownSec:0.0} 秒）。", 1)
          .Text($"駒のダメージ … 桂・銀・金 {RaidRules.PieceBossDamage(PieceType.GoldGeneral, false)}／角・飛・巨人 {RaidRules.PieceBossDamage(PieceType.Rook, false)}／ボスの駒 {RaidRules.PieceBossDamage(PieceType.BossAkaoni, false)}／そのほか {RaidRules.PieceBossDamage(PieceType.Pawn, false)}。成った駒は +1（{BossDefs.LevelNames(BossDefs.Akaoni)}には、王将とボスの駒以外の攻撃は {BossDefs.Akaoni.AllyPieceDamageCap} まで）", 2)
          .Text($"{Sp($"必殺技 {RaidRules.BossDamage(null, BossHit.OfSpecial(PieceType.Pawn))}・")}爆発 {RaidRules.BossDamage(null, BossHit.Explosion)}・狙撃 {RaidRules.BossDamage(null, BossHit.Snipe)}", 2)
          .Text($"魔法 … 剣 {RaidRules.MagicBossDamage("Sword")}・ボム {RaidRules.MagicBossDamage("Bomb")}・弓矢 {RaidRules.MagicBossDamage("Bow")}・隕石 {RaidRules.MagicBossDamage("Meteor")}・破壊砲 {RaidRules.MagicBossDamage("Cannon")}（1 回の技・魔法・爆発につき 1 回だけ当たる）・ブラックホール {RaidRules.MagicBossDamage(RaidRules.BlackHoleId)}（{MatchConfig.BlackHoleSec:0} 秒間、{MatchConfig.BlackHoleHitSec:0.0} 秒ごと）", 2)
@@ -716,7 +716,9 @@ public static class RulesBook
                 return shogi ? $"時間を止めて、{MatchConfig.TimeStopMoves} 回まで続けて行動できる"
                              : $"{BattleRulesets.Kassen.Durations.TimeStopSec:0} 秒間、時間を止めて自分だけ動ける";
             case "BlackHole": return "5×5 の駒を吸いこむ穴をあける" + (shogi || versus ? "" : "（ボスにもダメージを与え続ける）");
-            case "Invincible": return "王将がしばらく無敵。動ける範囲も 2 倍";
+            case "Invincible":
+                return shogi ? $"王将がしばらく無敵。動ける範囲と攻撃力も {InvincibleRules.DamageRate} 倍"
+                             : $"王将がしばらく無敵。動くだけで体当たり。動ける範囲と攻撃力も {InvincibleRules.DamageRate} 倍・間隔が半分";
             default: return null;
         }
     }
@@ -888,7 +890,9 @@ public static class RulesBook
          .Text("移動範囲が2倍になる：ふつうの動きに加えて、同じ動きを同じ向きに2回続けた先にも行ける。")
          .Text("動くと、通ったマスにも攻撃が当たる：相手の駒は全部取り、火薬は爆発させて通り抜ける。走り駒も、相手の駒を貫いて進む（桂馬は跳び越え、1回目に着地するマスにだけ当たる）。", 2)
          .Text("自分の駒・ボス・破壊されたマスと、盾・カウンター・無敵の駒や HP の残る巨人は通り抜けられない。移動先で防がれたら、元のマスへ跳ね返る。", 2)
-         .Text("壁・防壁は一撃で壊して、そのまま進む。炎上・落とし穴は、通ると消える。ブラックホールは、範囲に入るだけで消し飛ばす（無敵の駒の上には開けない）。");
+         .Text("壁・防壁は一撃で壊して、そのまま進む。炎上・落とし穴は、通ると消える。ブラックホールは、範囲に入るだけで消し飛ばす（無敵の駒の上には開けない）。")
+         .Text($"王将の攻撃が強くなる：体当たりのダメージが {InvincibleRules.DamageRate} 倍になる（魔法のダメージは変わらない。ファランクスの {PhalanxRules.DamageRate} 倍とは重なる）。")
+         .Text($"合戦将棋型・討伐任務では、攻撃のボタンを押さなくても、動いて当たるだけで体当たりになる。攻撃の間隔も半分（{GameModes.BossRaid.KingAttackCooldownSec / InvincibleRules.IntervalDivisor:0.00} 秒。ファランクスと一緒でも、これより短くはならない）。", 2);
     }
 
     static void TimeStopDetail(RulesPage p)

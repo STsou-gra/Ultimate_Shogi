@@ -448,6 +448,15 @@ public struct BossHit
     public bool promoted;      // Piece：成った駒か
     public string magic;       // Magic：魔法の Id（SkillDefinition.Id。RaidRules.MagicBossDamage の表を引く）
     public bool skyfall;       // 隕石：激突せずに空へ落ちていく途中で当たった（ダメージが SkyfallDamageRate 倍になり、気絶する）
+    public bool invincible;    // Piece・Bash：無敵の駒の攻撃（ダメージが InvincibleRules.DamageRate 倍になる）
+
+    // 同じ攻撃を、無敵の駒がしたもの（on が false なら、そのまま）
+    public BossHit ByInvincible(bool on)
+    {
+        BossHit hit = this;
+        hit.invincible = on;
+        return hit;
+    }
 
     public static BossHit OfPiece(PieceType type, bool promoted) => new BossHit { kind = BossHitKind.Piece, piece = type, promoted = promoted };
     public static BossHit OfSpecial(PieceType type) => new BossHit { kind = BossHitKind.Special, piece = type };

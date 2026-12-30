@@ -5,12 +5,15 @@ using DG.Tweening;
 
 // ボスの登場演出（討伐任務。流れはどのボスも同じで、ボスごとの演出を途中に足す。いつ流すかは GameSystem.Opening.cs）。
 //  1. HUD を隠し、盤を暗くする
-//  2. 盤の上のボス：画面の上から落ちてきて着地する（地上のボスは砂ぼこりと地割れ・空の上の飛竜は風だけ）
+//  2. 盤の上のボス：画面の上から落ちてきて着地する（砂ぼこりと地割れ）
 //     鬼王シリーズ：先に小鬼 6 体が逆ハの字で走ってきて、その真ん中に鬼王が降ってくる（BossIntroView.Oni.cs）
+//     大将軍：防壁の間から軍歩兵の大群が駆け込んで並び、その奥から大将軍がゆっくり歩いてくる。雄たけびは大号令（BossIntroView.Shogun.cs）
+//     飛竜：炎をまとって空の奥からほぼまっすぐ突っ込んできて、手前を飛び抜けてから、上からゆっくり降りてくる。雄たけびは咆哮（BossIntroView.Dragon.cs）
+//     要塞：大魔王は紫の闇の炎の中から・天空王は天の光に包まれて・月王は 1 ビットずつ現れる。3. はない（BossIntroView.Fortress.cs・BossIntroView.Moon.cs）
 //     棋士：棋士の駒が、白い光に包まれてランダムな順に置かれていき、最後に王将が置かれる
 //  3. 雄たけび：衝撃の輪と光の筋を何度もまき散らす
 //  4. 画面の下の帯にボスの名前（CutInEffect.PlayBossNameAsync）。帯が閉じたら HUD を戻して対局へ
-//  ・EX-HARD：盤の外を黒雲で埋め、赤みがかった白い光を差し込ませる。背景に黄緑の落雷、盤の上に電流、周りを走る黒雲を足し、衝撃も増やす
+//  ・EX-HARD（要塞のほか）：盤の外を黒雲で埋め、赤みがかった白い光を差し込ませる。背景に落雷（色は BoltColor）、盤の上に電流、周りを走る黒雲を足し、衝撃も増やす
 // 見た目だけ（対局の時間は止まっている。乱数は UnityEngine.Random で、対局の乱数は使わない）。時間は Time.timeScale に従う。
 // 流すたびに作り、終わったら自分で消える。ボスの体の動きは BossView.Intro.cs、部品（砂ぼこり・地割れ・揺れ）は Effect/BossAttackFx.cs
 public partial class BossIntroView : MonoBehaviour
@@ -27,7 +30,6 @@ public partial class BossIntroView : MonoBehaviour
     private const float ScreenHalfW = 10f;  // 覆う範囲（画面の端より少し広く）
     private const float ScreenHalfH = 5.6f;
 
-    private static readonly Color BoltColor = RuntimeUi.Hex(0xaeff00);   // EX-HARD の電流（飛竜 EX-HARD のオーラと同じ黄緑）
     private static readonly Color DoomLight = new Color(1f, 0.80f, 0.74f); // 世界の終わりのような、赤みがかった白い光
     private static readonly Color StormBack = new Color(0.030f, 0.026f, 0.036f);
 
@@ -39,6 +41,9 @@ public partial class BossIntroView : MonoBehaviour
     private int level;
     private int layer;
     private bool Ex => level == KishiLevels.ExHard;
+    private bool Stormy => Ex && !def.IsFortress; // 黒雲・落雷・差し込む光・盤の上の電流を出すか（要塞のボスは、それぞれの演出だけ）
+    // EX-HARD の電流・落雷の色：ボスのオーラの色（大将軍は紫・飛竜は黄緑）。オーラのないボスと、オーラの白い黒鬼王は黄緑
+    private Color BoltColor => RuntimeUi.Hex(def.AuraColor != 0 && !HasPack ? def.AuraColor : 0xaeff00);
 
     private float fade, fadeTo, fadeSpeed = 1f / FadeInSec;
     private bool stormy;                     // 落雷・電流を出している間
@@ -113,7 +118,9 @@ public partial class BossIntroView : MonoBehaviour
             foreach (BossView v in FindObjectsByType<BossView>(FindObjectsSortMode.None)) if (v.IsMain) bossView = v;
             if (bossView != null) bossView.BeginIntro();
         }
-        if (Ex) BuildStorm();
+        if (HasTroops) BuildTroops();
+        if (Stormy) BuildStorm();
+        if (IsDragon) BuildDragon();
         HideHud();
     }
 
@@ -121,6 +128,9 @@ public partial class BossIntroView : MonoBehaviour
     {
         Restore();
         if (whiteMaterial != null) Destroy(whiteMaterial);
+        if (bitMaterial != null) Destroy(bitMaterial);
+        if (flameMaterial != null) Destroy(flameMaterial);
+        if (flameInnerMaterial != null) Destroy(flameInnerMaterial);
     }
 
     // 隠したものを全部戻す（途中でやめたときも、ここで必ず戻る）
@@ -169,32 +179,40 @@ public partial class BossIntroView : MonoBehaviour
     //  流れ
     // ------------------------------------------------------------
 
-    // 演出を流し、帯が閉じるまで待つ（NORMAL・HARD は約 4 秒、EX-HARD は約 5 秒。鬼王シリーズは、小鬼が走ってくるぶん 1 秒ほど長い）
+    // 演出を流し、帯が閉じるまで待つ（NORMAL・HARD は約 4 秒、EX-HARD は約 5 秒。鬼王シリーズは 1 秒ほど・大将軍は 2 秒半ほど長い。飛竜は約 7 秒半（EX-HARD は約 8 秒半）。要塞は約 5〜6 秒）
     public async Awaitable PlayAsync(CancellationToken token)
     {
         HideHud(); // 用意したあとに作られた HUD も隠す
         try
         {
             fadeTo = 1f;
-            stormy = Ex;
-            if (Ex)
+            stormy = Stormy;
+            if (Stormy)
             {
                 fx.Shake(5f, 1f);
-                await Awaitable.WaitForSecondsAsync(HasPack ? 0.7f : 0.95f, token);
+                await Awaitable.WaitForSecondsAsync(HasPack || HasTroops || IsDragon ? 0.7f : 0.95f, token);
             }
             else await Awaitable.WaitForSecondsAsync(FadeInSec, token);
 
-            Vector2 center;
-            if (def.IsShogiBoss) center = await PlacePieces(token);
-            else center = await DropBoss(token);
+            if (def.IsFortress) await FortressEntrance(token);
+            else if (IsDragon) await DragonRoar(await DragonEntrance(token), token);
+            else
+            {
+                Vector2 center;
+                if (def.IsShogiBoss) center = await PlacePieces(token);
+                else if (HasTroops) center = await MarchIn(token);
+                else center = await DropBoss(token);
 
-            await Awaitable.WaitForSecondsAsync(0.4f, token);
-            Roar(center);
-            await Awaitable.WaitForSecondsAsync(Ex ? 0.75f : 0.5f, token);
+                await Awaitable.WaitForSecondsAsync(0.4f, token);
+                if (HasTroops) Command(center);
+                Roar(center);
+                await Awaitable.WaitForSecondsAsync(Ex ? 0.75f : 0.5f, token);
+            }
             if (HasPack) fx.After(LeaveAt, LeavePack);
+            if (HasTroops) fx.After(0.5f, HideTroops); // 跳ね終わったら、本物の駒に入れ替える
             string title = def.IsFortress ? $"{def.Name}の主" : def.Title;
             await CutInEffect.Instance.PlayBossNameAsync(title, def.PieceName, level > KishiLevels.Normal ? KishiLevels.Label(level) : "",
-                Ex ? BoltColor : RuntimeUi.Hex(0xffd54a), Ex, token);
+                IsMoonKing ? HoloCyan : Ex ? Color.Lerp(BoltColor, Color.white, HasTroops ? 0.35f : 0f) : IsDragon ? DragonAccent : RuntimeUi.Hex(0xffd54a), Stormy, token);
         }
         finally
         {
@@ -206,11 +224,12 @@ public partial class BossIntroView : MonoBehaviour
     void Finish()
     {
         if (this == null) return;
+        HideTroops();
         Restore();
         HidePack();
         stormy = false;
         fadeTo = 0f;
-        fadeSpeed = Ex ? 1.4f : 2.5f;
+        fadeSpeed = Stormy ? 1.4f : 2.5f;
         Destroy(gameObject, 1.2f);
     }
 
@@ -221,10 +240,8 @@ public partial class BossIntroView : MonoBehaviour
     async Awaitable<Vector2> DropBoss(CancellationToken token)
     {
         BossState b = gameSystem.Boss;
-        Vector2 a = GameHelper.CalcPanelLocation(b.x, b.y), c = GameHelper.CalcPanelLocation(b.x + b.h - 1, b.y + b.w - 1);
-        Vector2 center = (a + c) * 0.5f;
+        Vector2 center = CenterOf(b);
         float half = Mathf.Max(b.w, b.h) * 0.5f;
-        bool ground = !def.HasSky; // 飛竜は空の上にいるので、砂ぼこり・地割れは出さない
         if (bossView == null) return center;
         if (HasPack) await RunPack(center, token);
 
@@ -238,24 +255,14 @@ public partial class BossIntroView : MonoBehaviour
         KnockPack(center);
 
         Color color = RuntimeUi.Hex(def.Color);
-        if (ground)
-        {
-            fx.Landing(center, half, color);
-            fx.After(0.1f, () => fx.DustRing(center, half * 1.1f, 26, 9f));
-        }
-        else
-        {
-            fx.Flash(Color.white, 0.4f, 0.3f);
-            Ring(center, Color.white, 7f, 0.6f);
-            Ring(center, color, 5f, 0.45f);
-            fx.Shake(30f, 0.8f);
-        }
-        Streaks(center, half, ground ? 20 : 34, 5.5f, Color.white);
+        fx.Landing(center, half, color);
+        fx.After(0.1f, () => fx.DustRing(center, half * 1.1f, 26, 9f));
+        Streaks(center, half, 20, 5.5f, Color.white);
         if (Ex) LandingStrikes(center, half);
         return center;
     }
 
-    // EX-HARD：着地（王将が置かれた瞬間）に合わせて、周りへ黄緑の雷が落ちる
+    // EX-HARD：着地（王将が置かれた瞬間・大号令）に合わせて、周りへ雷が落ちる
     void LandingStrikes(Vector2 center, float half)
     {
         lightning = 1f;
@@ -293,8 +300,9 @@ public partial class BossIntroView : MonoBehaviour
                 Color c = Ex && n % 2 == 1 ? BoltColor : n % 2 == 1 ? DoomLight : Color.white;
                 Ring(center, c, Ex ? 11f : 8.5f, 0.6f);
                 Streaks(center, half, Ex ? 22 : 14, 7.5f, c);
-                if (!def.HasSky) fx.DustRing(center, half, Ex ? 9 : 6, 8f);
+                fx.DustRing(center, half, Ex ? 9 : 6, 8f);
                 CheerPack(n);
+                CheerTroops(n);
                 if (!Ex || n % 3 != 0) return;
                 lightning = Mathf.Max(lightning, 0.8f);
                 BackgroundStrike();
@@ -372,6 +380,8 @@ public partial class BossIntroView : MonoBehaviour
     void LateUpdate()
     {
         foreach (HiddenPiece h in pieces) if (!h.Shown && h.Piece != null) Hide(h);
+        LateUpdateFortress();
+        LateUpdateDragon();
     }
 
     static void Show(HiddenPiece h)
@@ -527,6 +537,7 @@ public partial class BossIntroView : MonoBehaviour
             sr.transform.localRotation = Quaternion.Euler(0f, 0f, at[i] * 1.6f);
             shafts.Add(sr);
         }
+        if (def.HasSky) BuildDarkSky();
     }
 
     Cloud NewCloud(int order, float size)
@@ -543,10 +554,16 @@ public partial class BossIntroView : MonoBehaviour
     {
         float dt = Time.deltaTime;
         fade = Mathf.MoveTowards(fade, fadeTo, dt * fadeSpeed);
-        dim.color = new Color(0f, 0f, 0f, (Ex ? 0.6f : 0.42f) * fade);
+        Color shade = DimColor;
+        shade.a *= fade;
+        dim.color = shade;
         UpdateBolts(dt);
         UpdatePack(dt);
-        if (!Ex) return;
+        UpdateTroops(dt);
+        UpdateFortress(dt);
+        UpdateDragon(dt);
+        UpdateMotes(dt);
+        if (!Stormy) return;
 
         lightning = Mathf.MoveTowards(lightning, 0f, dt * 3.5f);
         foreach (SpriteRenderer sr in storm)
@@ -561,7 +578,7 @@ public partial class BossIntroView : MonoBehaviour
             float x = c.Pos.x;
             if (c.Front) x = c.Pos.x = Mathf.Repeat(c.Pos.x + ScreenHalfW + 3f, (ScreenHalfW + 3f) * 2f) - ScreenHalfW - 3f;
             c.Sr.transform.localPosition = new Vector3(x, c.Pos.y + 0.12f * Mathf.Sin(Time.time * 0.8f + c.Phase), -0.03f);
-            // 雲の明るさ：ふだんは黒に近い灰（少し赤み）。落雷の瞬間は黄緑に照らされる
+            // 雲の明るさ：ふだんは黒に近い灰（少し赤み）。落雷の瞬間は雷の色に照らされる
             Color color = new Color(c.Shade * 1.12f, c.Shade * 0.98f, c.Shade * 1.05f);
             color = Color.Lerp(color, BoltColor * 0.55f, lightning * (c.Front ? 0.08f : 0.22f));
             color.a = c.Alpha * fade;
@@ -668,7 +685,7 @@ public partial class BossIntroView : MonoBehaviour
         }
     }
 
-    static void PaintBolt(Bolt b)
+    void PaintBolt(Bolt b)
     {
         float k = b.Age / b.Life;
         float a = Mathf.Clamp01((1f - k) * 1.8f) * (0.65f + 0.35f * Mathf.Sin(k * 38f)) * b.Strength; // またたきながら消える

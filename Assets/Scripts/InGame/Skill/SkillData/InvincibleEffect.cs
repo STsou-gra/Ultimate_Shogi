@@ -5,6 +5,7 @@ using UnityEngine;
 //  ・攻撃を受けない。攻撃したのが駒なら、その駒に返る（代わりに取られる）
 //  ・壁・防壁を一撃で壊し、ブラックホール・炎上・落とし穴を消す
 //  ・移動範囲が 2 倍になり（同じ動きを同じ向きに 2 回続けた先まで）、通ったマスの相手の駒にも攻撃が当たる
+//  ・攻撃のダメージが 2 倍・王将の攻撃の間隔が半分になり、王将の直接操作では、動くだけで体当たりになる
 // 決まりは Match/InvincibleRules.cs、盤面の処理は GameSystem.Invincible.cs
 [CreateAssetMenu(menuName = "UltimateShogi/Effects/Invincible")]
 public class InvincibleEffect : SkillEffect

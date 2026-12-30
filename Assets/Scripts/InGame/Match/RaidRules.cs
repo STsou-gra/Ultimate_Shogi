@@ -510,8 +510,13 @@ public static class RaidRules
         return skillId != null && MagicBossDamages.TryGetValue(skillId, out int damage) ? damage : 0;
     }
 
-    // 基本のダメージ（倍率をかける前）
+    // 基本のダメージ（ボスごとの倍率をかける前。無敵の駒の攻撃は InvincibleRules.DamageRate 倍）
     public static int BaseBossDamage(BossHit hit)
+    {
+        return KindBossDamage(hit) * (hit.invincible ? InvincibleRules.DamageRate : 1);
+    }
+
+    static int KindBossDamage(BossHit hit)
     {
         switch (hit.kind)
         {
@@ -549,12 +554,13 @@ public static class RaidRules
     // 敵の巨人型の駒が 1 回の攻撃で減る HP。攻撃力が決まっている魔法（MagicBossDamages）は攻撃力の半分（切り捨て・1 以上）、それ以外の攻撃は 1
     public static int GiantDamage(BossHit hit)
     {
+        if (hit.kind == BossHitKind.Piece) return hit.invincible ? InvincibleRules.DamageRate : 1; // 駒の攻撃は、種類によらず 1（無敵なら 2 倍）
         if (IsKingArt(hit)) return BaseBossDamage(hit); // シールドバッシュ・カウンターは、そのままのダメージ
         return hit.kind == BossHitKind.Magic ? System.Math.Max(1, BaseBossDamage(hit) / GiantMagicDivisor) : 1;
     }
 
-    // ファランクス・カウンターで強くなった王将の攻撃か（どのモードでも、巨人にそのままのダメージが入る）
-    public static bool IsKingArt(BossHit hit) => hit.kind == BossHitKind.Bash || hit.kind == BossHitKind.Counter;
+    // ファランクス・カウンター・無敵で強くなった攻撃か（どのモードでも、巨人に GiantDamage のダメージが入る）
+    public static bool IsKingArt(BossHit hit) => hit.kind == BossHitKind.Bash || hit.kind == BossHitKind.Counter || hit.invincible;
 
     // 攻撃の名前（ログ・ルール説明用）
     public static string HitLabel(BossHit hit)

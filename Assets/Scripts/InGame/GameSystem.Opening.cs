@@ -61,7 +61,7 @@ public partial class GameSystem
     }
 
     // ボスの登場演出を流す対局か
-    bool WantsBossIntro => !IsReplaying && !IsTutorial && (IsRaid || IsShogiBoss);
+    public bool WantsBossIntro => !IsReplaying && !IsTutorial && (IsRaid || IsShogiBoss);
 
     BossIntroView PrepareBossIntro()
     {

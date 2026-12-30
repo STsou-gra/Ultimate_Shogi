@@ -129,8 +129,9 @@ public partial class GameSystem
         }
     }
 
-    // 今の攻撃が壁・防壁に与えるダメージの倍率（シールドバッシュだけ 2 倍）
-    int WallDamageRate => bossEffectActive && bossEffectHit.kind == BossHitKind.Bash ? PhalanxRules.DamageRate : 1;
+    // 今の攻撃が壁・防壁に与えるダメージの倍率（シールドバッシュだけ 2 倍。無敵なら、さらに 2 倍）
+    int WallDamageRate => bossEffectActive && bossEffectHit.kind == BossHitKind.Bash
+        ? PhalanxRules.DamageRate * (bossEffectHit.invincible ? InvincibleRules.DamageRate : 1) : 1;
 
     // ------------------------------------------------------------
     //  ファランクス
@@ -179,9 +180,10 @@ public partial class GameSystem
         }
         float fxBefore = captureFxDelay;
         captureFxDelay = reach;
-        RunAsAttack(BossHit.Bash, () =>
+        BossHit hit = BossHit.Bash.ByInvincible(HasInvinciblePower(king));
+        RunAsAttack(hit, () =>
         {
-            HitBossCells(area, BossHit.Bash);
+            HitBossCells(area, hit);
             List<GamePiece> targets = PiecesIn(cells).FindAll(q => q.player != king.player);
             foreach (GamePiece q in targets)
             {
@@ -195,7 +197,7 @@ public partial class GameSystem
                 if (IsOnBoard(q) && PieceRules.IsExplosive(q.type)) Explode(q.X, q.Y, tl != null ? tl.Time : reach);
             }
             if (!IsOnBoard(king)) return;
-            foreach (Vector2Int c in area) HitWallCell(c.x, c.y, PhalanxAdvance.BashName, null, PhalanxRules.DamageRate);
+            foreach (Vector2Int c in area) HitWallCell(c.x, c.y, PhalanxAdvance.BashName, null, WallDamageRate);
         });
         captureFxDelay = fxBefore;
     }
