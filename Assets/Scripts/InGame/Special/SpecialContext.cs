@@ -246,6 +246,7 @@ public class SpecialContext
                 if (!IsAlive(p)) return false;
                 if (Board.HasPieceAt(tx, ty)) return null;
                 MoveData(p, tx, ty);
+                GameSystem.BlastKing(p);
                 return EnterCell(p, tx, ty);
             }
 

@@ -3,7 +3,9 @@ using UnityEngine;
 
 // 盤のカーソル。席（InputSeat）ごとに 1 つ。
 //  ・本将棋型：共通の席のカーソル 1 つ。手番が替わると盤が回るので、後手の手番は上下左右を逆にする
-//  ・合戦将棋型：先手・後手の席ごとに 1 つ（後手のカーソルは GameSystem が複製して色を変える）。盤は回らないので逆にしない
+//  ・合戦将棋型：先手・後手の席ごとに 1 つ（後手のカーソルは GameSystem が複製する）。盤は回らないので逆にしない
+// 見た目：黒いふちの付いた太いカギ型の枠。色は黄色（2 人が同時に操作する対局だけ、席ごとに水色・赤。SetColor）。
+// 選べるマス（緑の枠）と見分けられるように、駒より手前に出して、大きさをゆっくり脈打たせる（薄くはしない）
 // キーは席の割り当て（SeatKeys）を読む（パッドの十字キー・左スティックも）
 public class GameCursor : MonoBehaviour
 {
@@ -22,6 +24,75 @@ public class GameCursor : MonoBehaviour
         Seat = seat;
         seat.Cursor = this;
         UpdatePosition();
+    }
+
+    // ------------------------------------------------------------
+    //  見た目
+    // ------------------------------------------------------------
+
+    public static readonly Color DefaultColor = RuntimeUi.ArcadeYellow;
+    public static readonly Color SenteColor = RuntimeUi.Hex(0x4dd0ff); // 2 人が同時に操作する対局の先手（水色）
+    public static readonly Color GoteColor = RuntimeUi.Hex(0xff5a6e);  // 同じく後手（赤）
+
+    const int CursorOrder = 14;       // 駒（10・11）・盤上の枠（RuleHintView 12・チュートリアルの印 13）より手前、札（39・40）より奥
+    const float BaseSize = 1.03f;     // 1 マス = 1
+    const float PulseSize = 0.04f;
+    const float PulseSpeed = 6f;
+
+    static Sprite cursorSprite;
+    SpriteRenderer face;
+
+    void Awake()
+    {
+        face = GetComponent<SpriteRenderer>();
+        if (face == null) return;
+        if (cursorSprite == null) cursorSprite = CreateCursorSprite();
+        face.sprite = cursorSprite;
+        face.sortingOrder = CursorOrder;
+        SetColor(DefaultColor);
+        transform.localScale = Vector3.one * BaseSize;
+    }
+
+    public void SetColor(Color color)
+    {
+        if (face != null) face.color = color;
+    }
+
+    void LateUpdate()
+    {
+        if (face == null || hidden) return;
+        transform.localScale = Vector3.one * (BaseSize + PulseSize * Mathf.Sin(Time.unscaledTime * PulseSpeed));
+    }
+
+    // 四隅のカギ型（1 マス = 1 の大きさ）。中は白（SpriteRenderer の色が付く）、ふちは黒（色を掛けても黒のまま）
+    static Sprite CreateCursorSprite()
+    {
+        const int size = 128, arm = 46, thick = 17, line = 5; // 腕の長さ・太さ（ふちを含む）・ふちの太さ
+        Color32 clear = new Color32(0, 0, 0, 0), ink = new Color32(0, 0, 0, 255), fill = new Color32(255, 255, 255, 255);
+        Color32[] px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                // いちばん近い角からの距離（四隅とも同じ形）
+                int cx = Mathf.Min(x, size - 1 - x), cy = Mathf.Min(y, size - 1 - y);
+                bool shape = InBracket(cx, cy, arm, thick, 0);
+                px[y * size + x] = !shape ? clear : InBracket(cx, cy, arm, thick, line) ? fill : ink;
+            }
+        }
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.SetPixels32(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+    }
+
+    // 角から x・y の点が、カギ型を inset だけ内側へ縮めた形の中か
+    static bool InBracket(int x, int y, int arm, int thick, int inset)
+    {
+        if (x < inset || y < inset || x >= arm - inset || y >= arm - inset) return false;
+        return x < thick - inset || y < thick - inset;
     }
 
     void Start()

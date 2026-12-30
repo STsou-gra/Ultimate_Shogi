@@ -473,7 +473,7 @@ public partial class GameSystem
                 break;
             case BossEventType.KingHit:
                 // 画面には通知を出さない（ボスのパネルの王将の HP のバーが減って揺れる・盤に「-1」が出る。BossView）
-                Debug.Log($"[Boss] 王将が{(e.Attack == BossAttacks.BurnId ? "炎上マスに入った" : "ボスの攻撃を受けた")}（HP {Mathf.Max(0, e.Max - e.Hits)} / {e.Max}）");
+                Debug.Log($"[Boss] 王将が{(e.Attack == BossAttacks.BurnId ? "炎上マスに入った" : e.Attack == BossAttacks.BlastId ? "火薬を踏んだ" : "ボスの攻撃を受けた")}（HP {Mathf.Max(0, e.Max - e.Hits)} / {e.Max}）");
                 break;
             case BossEventType.Damaged:
                 if (e.Source.magic == RaidRules.BlackHoleId && e.Hp % 10 != 0) break; // 0.1 秒ごとに当たるので、10 ごとに出す

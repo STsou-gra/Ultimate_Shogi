@@ -27,7 +27,7 @@ public static class CounterRules
     // ボス・手下の攻撃のうち、反撃できないもの（遠くから撃つ・使った者が近くにいない範囲攻撃）
     static readonly HashSet<string> Ranged = new HashSet<string>
     {
-        BossAttacks.BurnId, "bow", "hiryuBreath", "moonBits", "moonLaser", "moonRay", "moonFire", "moonIce", "moonBolt", "skyBow",
+        BossAttacks.BurnId, BossAttacks.BlastId, "bow", "hiryuBreath", "moonBits", "moonLaser", "moonRay", "moonFire", "moonIce", "moonBolt", "skyBow",
         MinionRules.GunshotAttackId,
         MoonRules.OuterBit, MoonRules.Bomb, MoonRules.UnitSnipe, MoonRules.KingBit, MoonRules.Spawn,
         SkyRules.AngelBow, SkyRules.UnitSnipe, SkyRules.CherubShot, SkyRules.Spawn,

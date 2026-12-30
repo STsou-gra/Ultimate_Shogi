@@ -3,13 +3,13 @@ using UnityEngine;
 // ボスの登場演出（BossIntroView）の EX-HARD の空の画像（MagicSprites の続き。partial）
 public static partial class MagicSprites
 {
-    private static Sprite stormCloud, lightShaft, shockRing;
+    private static Sprite stormCloud, lightShaft, shockRing, softGlow;
 
     public static void PrewarmBossIntro(BossDef def)
     {
         _ = ShockRing;
         if (def == null || def.Level < KishiLevels.ExHard) return;
-        _ = StormCloud; _ = LightShaft;
+        _ = StormCloud; _ = LightShaft; _ = SoftGlow;
     }
 
     // 黒雲のかたまり（白。SpriteRenderer の色で暗くする。大きさは 1 マス）。もくもくした濃淡と、ちぎれた縁を付ける
@@ -26,6 +26,13 @@ public static partial class MagicSprites
         float a = Mathf.Clamp01((1f - r) * 2.1f + (n - 0.5f) * 1.7f) * Mathf.Clamp01((1f - r) * 5f);
         float shade = Mathf.Clamp01(0.35f + (n - 0.3f) * 1.6f + uy * 0.18f); // 上側が少し明るい
         return new Color(shade, shade, shade, a * a * (3f - 2f * a));
+    }, FilterMode.Bilinear));
+
+    // ふちの見えない柔らかい光（白。大きさは 1 マス）。大きく広げても、Glow のように輪郭が出ない
+    public static Sprite SoftGlow => softGlow != null ? softGlow : (softGlow = Make(128, 0.5f, (ux, uy) =>
+    {
+        float k = Mathf.Clamp01(1f - ux * ux - uy * uy);
+        return new Color(1f, 1f, 1f, k * k * k);
     }, FilterMode.Bilinear));
 
     // 雄たけびの衝撃の輪（白。半径 1 マス。外のふちがくっきりして、内側へ薄れる）

@@ -262,6 +262,8 @@ public class BoardSnapshot
     public bool oldGiantDamage;
     // 天空要塞の第 3 階層が、「工」の字の床と巨天使 1 体の決まりか（MatchPolicy.OldSkyFloor3。版 19 までの棋譜）
     public bool oldSkyFloor3;
+    // 討伐任務の王将が、火薬のマスに入っても HP が減らない決まりか（MatchPolicy.KingBlastproof。Prototype・版 22 までの棋譜）
+    public bool kingBlastproof;
 
     // by が type の駒を取ったときに得るエナジー（MatchPolicy.CaptureEnergy と同じ）
     public int CaptureEnergy(PlayerType by, PieceType type) => oldCaptureEnergy ? PieceValues.CapturerGain(type) : Mode.CaptureEnergy(by, type);

@@ -23,6 +23,7 @@ static partial class SnapshotSuite
         TestMoonSentinel();
         TestMoonSpinOnce();
         TestRaidKingFire();
+        TestRaidKingBlast();
         TestRaidGiantMagic();
         TestMoonKing();
         TestMoonOldKifu();
@@ -160,6 +161,64 @@ static partial class SnapshotSuite
         Step(old, 2, 4);
         Check(old.gameOver && BoardSimulator.RaidOutcomeOf(old) == RaidOutcome.KingLost, "炎と王将: 古い棋譜は消失する");
         Check(BoardSnapshot.FromJson(old.ToJson()).kingBurnsAway && !BoardSnapshot.FromJson(a.ToJson()).kingBurnsAway, "炎と王将: 局面の JSON に決まりが残る");
+    }
+
+    // 討伐任務の王将と火薬：自分から踏むと HP -1 で、消失せずにそのマスへ進む（版 22 までの棋譜は減らない）
+    static void TestRaidKingBlast()
+    {
+        BoardSnapshot Bomb(PlayerType owner)
+        {
+            BoardSnapshot s = SentinelAt(3);
+            StopMoon(s);
+            s.boss.x = 8;
+            s.boss.y = 0;
+            s.MovePiece(KingOf(s), 1, 4);
+            Put(s, PieceType.Gunpowder, owner, 2, 4);
+            return s;
+        }
+        void Step(BoardSnapshot s)
+        {
+            BoardSimulator.Advance(s, 20); // 連打の間隔が明けるまで
+            Check(BoardSimulator.Apply(s, KMv(P1, 1, 4, 2, 4)), "火薬と王将: 火薬のマスへ動ける");
+        }
+
+        foreach (PlayerType owner in new[] { P1, P2 })
+        {
+            BoardSnapshot a = Bomb(owner);
+            SnapshotPiece near = Put(a, PieceType.GoldGeneral, P1, 3, 4);
+            Step(a);
+            Check(!a.gameOver && At(KingOf(a)) == new MatchSquare(2, 4) && a.raid.kingHits == 1 && !a.Contains(near), $"火薬と王将: 踏むと HP -1 で、そのマスへ進む（{owner}・{a.raid.kingHits}）");
+        }
+
+        // 盾・カウンターでは防げず、盾は割れずに残る。無敵なら受けない
+        BoardSnapshot b = Bomb(P1);
+        KingOf(b).shield = true;
+        Step(b);
+        Check(b.raid.kingHits == 1 && KingOf(b).shield, $"火薬と王将: 盾があっても HP -1 で、盾は残る（{b.raid.kingHits}）");
+        BoardSnapshot v = Bomb(P1);
+        KingOf(v).invincibleUntil = Never;
+        Step(v);
+        Check(v.raid.kingHits == 0 && At(KingOf(v)) == new MatchSquare(2, 4), "火薬と王将: 無敵なら減らない");
+
+        // HP が残り 1 なら、踏むと負け
+        BoardSnapshot c = Bomb(P1);
+        c.raid.kingHits = MOON.KingMaxHits - 1;
+        Step(c);
+        Check(c.gameOver && BoardSimulator.RaidOutcomeOf(c) == RaidOutcome.KingHits, "火薬と王将: 残り HP 1 で踏むと負け");
+
+        // ほかの駒が踏んだ爆発に巻き込まれても減らない
+        BoardSnapshot d = Bomb(P1);
+        Put(d, PieceType.Pawn, P1, 1, 3);
+        d.MovePiece(d.At(2, 4), 2, 3);
+        BoardSimulator.Advance(d, 20);
+        Check(BoardSimulator.Apply(d, KMv(P1, 1, 3, 2, 3)) && d.At(2, 3) == null && d.raid.kingHits == 0, $"火薬と王将: 巻き込まれただけなら減らない（{d.raid.kingHits}）");
+
+        // 版 22 までの棋譜は減らない
+        BoardSnapshot old = Bomb(P1);
+        old.kingBlastproof = true;
+        Step(old);
+        Check(old.raid.kingHits == 0 && At(KingOf(old)) == new MatchSquare(2, 4), "火薬と王将: 古い棋譜は減らない");
+        Check(BoardSnapshot.FromJson(old.ToJson()).kingBlastproof && !BoardSnapshot.FromJson(b.ToJson()).kingBlastproof, "火薬と王将: 局面の JSON に決まりが残る");
     }
 
     // 討伐任務の敵の巨人型の駒：攻撃力が決まっている魔法は、攻撃力の半分（切り捨て）の HP が減る。ほかの攻撃・味方の駒は今までどおり 1

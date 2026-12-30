@@ -188,7 +188,7 @@ public static class RaidRulesBook
         switch (type)
         {
             case PieceType.Sniper: return "動けないが、どんなに遠くの敵も撃てる" + hit(RaidRules.SnipeBossDamage);
-            case PieceType.Gunpowder: return "駒が重なると、まわり 3×3 が大爆発" + hit(RaidRules.ExplosionBossDamage);
+            case PieceType.Gunpowder: return "駒が重なると、まわり 3×3 が大爆発" + hit(RaidRules.ExplosionBossDamage) + (shogi ? "" : "。王将が踏むと HP が 1 減る");
             case PieceType.Bird: return "前の 3 マスへ動ける。炎上や落とし穴、空の上も平気";
             case PieceType.Giant: return $"3×3 マスの大きな駒。前へ突進する。{GiantRules.MaxHp} 回攻撃されるまで倒れない";
             case PieceType.BossAkaoni:

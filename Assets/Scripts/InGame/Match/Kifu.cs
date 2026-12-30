@@ -152,7 +152,8 @@ public class KifuFile
     //        （形式は同じ）。版 20 までの基本対戦の棋譜は、以前の決まり（GameModes.VersusOld）のまま再生する
     // 版 22：錬成駒を 8 種まで自由に選ぶようになった（討伐任務は setup.freeForge。通常対局は loadouts の forgePicks）。魔法の枠も 8 つになった。
     //        版 21 までの棋譜は、初期配置の駒は自動で錬成でき、通常対局は全部の種類を錬成できるまま再生する
-    public const int Version = 22;
+    // 版 23：討伐任務の王将が自分から火薬のマスに入ると、HP が 1 減るようになった（形式は同じ）。版 22 までの棋譜は、減らないまま再生する
+    public const int Version = 23;
     public const int OldestVersion = 1;
 
     public string format = Format;
@@ -222,6 +223,8 @@ public class KifuFile
     public bool OldSkyFloor3 => version < 20;
     // 基本対戦が、討伐任務にそろえる前の決まりの棋譜か（版 20 まで。GameModes.VersusOld）
     public bool OldVersus => version < 21;
+    // 討伐任務の王将が、火薬のマスに入っても HP が減らない決まりの棋譜か（版 22 まで。MatchPolicy.KingBlastproof）
+    public bool KingBlastproof => version < 23;
     // この棋譜のボスの定義（討伐任務・棋士戦でなければ null）
     public BossDef BossDefinition => config != null ? BossDefs.ForKifu(config.boss, version) : null;
 

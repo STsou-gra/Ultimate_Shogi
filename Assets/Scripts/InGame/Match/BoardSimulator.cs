@@ -890,19 +890,26 @@ public static partial class BoardSimulator
         return res;
     }
 
-    // 火薬のマスに入る（GameSystem.EnterGunpowder と同じ）：爆発する。入った駒も吹き飛ぶ（王将は残ってそのマスへ進む）
+    // 火薬のマスに入る（GameSystem.EnterGunpowder と同じ）：爆発する。入った駒も吹き飛ぶ（王将は残ってそのマスへ進む。討伐任務なら HP が 1 減る）
     static void EnterGunpowder(BoardSnapshot s, SnapshotPiece p, int x, int y, bool promote)
     {
         Explode(s, x, y, p, p);
         if (s.Contains(p) && s.At(x, y) == null)
         {
             s.MovePiece(p, x, y);
+            BlastKing(s, p);
             if (EnterCell(s, p, x, y))
             {
                 if (promote) p.promoted = true;
                 p.moveCount++;
             }
         }
+    }
+
+    // 火薬のマスに入って爆発させた駒 p が討伐任務の王将なら、HP が 1 減る（GameSystem.BlastKing と同じ）
+    static void BlastKing(BoardSnapshot s, SnapshotPiece p)
+    {
+        if (p.type == PieceType.King && s.IsRaid && !s.kingBlastproof) BossEngine<SnapshotPiece>.BlastKing(BossHost(s), p);
     }
 
     // 打つ（GameSystem.DropPiece と同じ）

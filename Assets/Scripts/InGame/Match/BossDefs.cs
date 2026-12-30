@@ -547,10 +547,15 @@ public static class BossAttacks
     }
 
     public const string BurnId = "burn"; // 炎上マス（攻撃の定義はない。討伐任務の王将が入ったとき：BossEngine.BurnKing）
+    public const string BlastId = "blast"; // 火薬の爆発（攻撃の定義はない。討伐任務の王将が自分から火薬のマスに入ったとき：BossEngine.BlastKing）
+
+    // ボスの攻撃ではなく、王将が自分から受けたダメージか（炎上・火薬）。盾・カウンターでは防げない
+    public static bool IsSelfInflicted(string id) => id == BurnId || id == BlastId;
 
     public static string NameOf(string id)
     {
         if (id == BurnId) return "炎上";
+        if (id == BlastId) return "火薬の爆発";
         BossAttackDef a = ById(id);
         return a != null ? a.Name : "ボスの攻撃";
     }

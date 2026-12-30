@@ -85,6 +85,8 @@ public class MatchPolicy
     public bool OldGiantDamage { get; set; }
     // 版 19 までの棋譜の再生：天空要塞の第 3 階層は、「工」の字の床と巨天使 1 体（KifuFile.OldSkyFloor3。今は「王」の字と 4 体：SkyRules）
     public bool OldSkyFloor3 { get; set; }
+    // 版 22 までの棋譜の再生：討伐任務の王将は、火薬のマスに入っても HP が減らない（KifuFile.KingBlastproof。今は HP -1：BossEngine.BlastKing）
+    public bool KingBlastproof { get; set; }
     // owner が取った駒が持ち駒になるか（棋士戦のプレイヤーはならない）
     public bool CapturesGoToHand(PlayerType owner) => Mode.CapturesGoToHand(owner);
     // owner がエナジーを使う席か（表示だけ）。討伐任務のボス・棋士戦の棋士は使わないので、増えても見せない

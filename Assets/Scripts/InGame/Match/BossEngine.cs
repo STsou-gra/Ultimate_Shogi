@@ -1180,8 +1180,8 @@ public static class BossEngine<TPiece> where TPiece : class
         string result;
         if (PieceRules.IsExplosive(type)) result = BossEvent.Exploded;
         else if (h.IsInvincible(q)) result = BossEvent.Invincible;
-        else if (h.IsCountering(q) && attack != BossAttacks.BurnId) result = BossEvent.Countered; // 炎上は攻撃ではないので、受ける
-        else if (h.HasShield(q) && attack != BossAttacks.BurnId) result = BossEvent.Guarded; // 炎上は盾では防げない
+        else if (h.IsCountering(q) && !BossAttacks.IsSelfInflicted(attack)) result = BossEvent.Countered; // 炎上・踏んだ火薬は攻撃ではないので、受ける
+        else if (h.HasShield(q) && !BossAttacks.IsSelfInflicted(attack)) result = BossEvent.Guarded; // 炎上・踏んだ火薬は盾では防げない
         else if (PieceRules.IsGiant(type)) result = h.HpOf(q) > 1 ? BossEvent.Endured : BossEvent.Smashed;
         else if (type == PieceType.King && raid != null && raid.active) result = BossEvent.King;
         else result = BossEvent.Smashed;
@@ -1224,6 +1224,13 @@ public static class BossEngine<TPiece> where TPiece : class
     public static void BurnKing(IBossHost<TPiece> h, TPiece q, bool fromFire)
     {
         if (!fromFire) HitPiece(h, q, BossAttacks.BurnId);
+    }
+
+    // 討伐任務の王将 q が自分から火薬のマスに入って爆発させた：消失せず、HP が 1 減る（盾では防げず、盾は割れずに残る。無敵なら受けない）。
+    // ほかの駒が踏んだ・狙撃などで起きた爆発に巻き込まれただけなら呼ばない（今までどおり無傷）
+    public static void BlastKing(IBossHost<TPiece> h, TPiece q)
+    {
+        HitPiece(h, q, BossAttacks.BlastId);
     }
 
     // 攻撃の名前（ボスの攻撃は BossAttacks、手下の攻撃は MinionRules。なければ「ボスの攻撃」）

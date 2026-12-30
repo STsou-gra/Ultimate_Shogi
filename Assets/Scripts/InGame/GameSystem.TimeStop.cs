@@ -485,6 +485,7 @@ public partial class GameSystem
                 if (bomb != null) PieceHeldChanged?.Invoke(bomb, false, false);
                 // 範囲にいる駒（取られる予定で残っている駒・この火薬も含む）が消失する
                 Explode(e.At.x, e.At.y, tl.Time, null, HeldPieces(ts, e, bomb));
+                BlastKing(p); // 停止中に火薬を踏んだ王将
                 tl.Wait(0.6f);
                 return;
             }

@@ -53,6 +53,7 @@ public partial class GameSystem
         s.oldMoonSpin = match.Policy.OldMoonSpin;
         s.oldGiantDamage = match.Policy.OldGiantDamage;
         s.oldSkyFloor3 = match.Policy.OldSkyFloor3;
+        s.kingBlastproof = match.Policy.KingBlastproof;
         s.meteors = MeteorStrike.CloneAll(match.Meteors);
         s.blackHoles = BlackHoleField.CloneAll(match.BlackHoles);
         s.delaysStrikes = match.Policy.DelaysStrikes;

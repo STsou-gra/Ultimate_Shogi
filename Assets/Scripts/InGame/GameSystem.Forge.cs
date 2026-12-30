@@ -44,7 +44,7 @@ public partial class GameSystem
     public const float ExplosionFxDuration = 0.9f; // 爆発が始まってから手番が替わるまで
 
     // 火薬のマスに入る（Prototype の play.js の stepPiece）：重なった瞬間に爆発する。
-    // 取りではないので、エナジー・持ち駒化はなし。入った駒も吹き飛ぶ（王将だけは爆発に耐えて、そのマスに残る）。対局が終わったら true
+    // 取りではないので、エナジー・持ち駒化はなし。入った駒も吹き飛ぶ（王将だけは爆発に耐えて、そのマスに残る。討伐任務なら HP が 1 減る）。対局が終わったら true
     bool EnterGunpowder(GamePiece piece, int x, int y, bool promote)
     {
         Explode(x, y, MoveArrivalDelay(piece), piece, arriving: piece);
@@ -56,6 +56,7 @@ public partial class GameSystem
             piece.X = x;
             piece.Y = y;
             AnimatePieceMove(piece, GameHelper.CalcPanelLocation(x, y));
+            BlastKing(piece);
             if (EnterCell(piece, x, y))
             {
                 if (promote) PromotePiece(piece);
@@ -63,6 +64,14 @@ public partial class GameSystem
             }
         }
         return ResolveKingLoss();
+    }
+
+    // 火薬のマスに入って爆発させた駒 piece が討伐任務の王将なら、HP が 1 減る（BossEngine.BlastKing）。
+    // 時間停止中は爆発が予定になるので、ここでは減らさず、時間が動き出して爆発したときに呼ぶ（ResolveTimeStopPending）
+    public void BlastKing(GamePiece piece)
+    {
+        if (timeStop != null || piece == null || piece.type != PieceType.King) return;
+        if (IsRaid && bossHost != null && !Policy.KingBlastproof) BossEngine<GamePiece>.BlastKing(bossHost, piece);
     }
 
     // 駒 piece が (x, y) に入ると、火薬の爆発で吹き飛ぶか（成りの確認を出さないために使う）

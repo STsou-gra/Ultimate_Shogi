@@ -3,16 +3,17 @@ using System.Threading;
 using UnityEngine;
 using DG.Tweening;
 
-// ボスの登場演出（討伐任務。どのボスも同じ流れ。いつ流すかは GameSystem.Opening.cs）。
+// ボスの登場演出（討伐任務。流れはどのボスも同じで、ボスごとの演出を途中に足す。いつ流すかは GameSystem.Opening.cs）。
 //  1. HUD を隠し、盤を暗くする
 //  2. 盤の上のボス：画面の上から落ちてきて着地する（地上のボスは砂ぼこりと地割れ・空の上の飛竜は風だけ）
+//     鬼王シリーズ：先に小鬼 6 体が逆ハの字で走ってきて、その真ん中に鬼王が降ってくる（BossIntroView.Oni.cs）
 //     棋士：棋士の駒が、白い光に包まれてランダムな順に置かれていき、最後に王将が置かれる
 //  3. 雄たけび：衝撃の輪と光の筋を何度もまき散らす
 //  4. 画面の下の帯にボスの名前（CutInEffect.PlayBossNameAsync）。帯が閉じたら HUD を戻して対局へ
 //  ・EX-HARD：盤の外を黒雲で埋め、赤みがかった白い光を差し込ませる。背景に黄緑の落雷、盤の上に電流、周りを走る黒雲を足し、衝撃も増やす
 // 見た目だけ（対局の時間は止まっている。乱数は UnityEngine.Random で、対局の乱数は使わない）。時間は Time.timeScale に従う。
 // 流すたびに作り、終わったら自分で消える。ボスの体の動きは BossView.Intro.cs、部品（砂ぼこり・地割れ・揺れ）は Effect/BossAttackFx.cs
-public class BossIntroView : MonoBehaviour
+public partial class BossIntroView : MonoBehaviour
 {
     // 描画順（駒・ボスは 10、跳んでいるボスは 120、光の粒は 200）
     private const int DimOrder = 7;
@@ -168,7 +169,7 @@ public class BossIntroView : MonoBehaviour
     //  流れ
     // ------------------------------------------------------------
 
-    // 演出を流し、帯が閉じるまで待つ（NORMAL・HARD は約 4 秒、EX-HARD は約 5 秒）
+    // 演出を流し、帯が閉じるまで待つ（NORMAL・HARD は約 4 秒、EX-HARD は約 5 秒。鬼王シリーズは、小鬼が走ってくるぶん 1 秒ほど長い）
     public async Awaitable PlayAsync(CancellationToken token)
     {
         HideHud(); // 用意したあとに作られた HUD も隠す
@@ -179,7 +180,7 @@ public class BossIntroView : MonoBehaviour
             if (Ex)
             {
                 fx.Shake(5f, 1f);
-                await Awaitable.WaitForSecondsAsync(0.95f, token);
+                await Awaitable.WaitForSecondsAsync(HasPack ? 0.7f : 0.95f, token);
             }
             else await Awaitable.WaitForSecondsAsync(FadeInSec, token);
 
@@ -190,6 +191,7 @@ public class BossIntroView : MonoBehaviour
             await Awaitable.WaitForSecondsAsync(0.4f, token);
             Roar(center);
             await Awaitable.WaitForSecondsAsync(Ex ? 0.75f : 0.5f, token);
+            if (HasPack) fx.After(LeaveAt, LeavePack);
             string title = def.IsFortress ? $"{def.Name}の主" : def.Title;
             await CutInEffect.Instance.PlayBossNameAsync(title, def.PieceName, level > KishiLevels.Normal ? KishiLevels.Label(level) : "",
                 Ex ? BoltColor : RuntimeUi.Hex(0xffd54a), Ex, token);
@@ -205,6 +207,7 @@ public class BossIntroView : MonoBehaviour
     {
         if (this == null) return;
         Restore();
+        HidePack();
         stormy = false;
         fadeTo = 0f;
         fadeSpeed = Ex ? 1.4f : 2.5f;
@@ -223,6 +226,7 @@ public class BossIntroView : MonoBehaviour
         float half = Mathf.Max(b.w, b.h) * 0.5f;
         bool ground = !def.HasSky; // 飛竜は空の上にいるので、砂ぼこり・地割れは出さない
         if (bossView == null) return center;
+        if (HasPack) await RunPack(center, token);
 
         for (float t = 0f; t < DropSec; t += Time.deltaTime)
         {
@@ -231,6 +235,7 @@ public class BossIntroView : MonoBehaviour
             await Awaitable.NextFrameAsync(token);
         }
         bossView.LandIntro();
+        KnockPack(center);
 
         Color color = RuntimeUi.Hex(def.Color);
         if (ground)
@@ -289,6 +294,7 @@ public class BossIntroView : MonoBehaviour
                 Ring(center, c, Ex ? 11f : 8.5f, 0.6f);
                 Streaks(center, half, Ex ? 22 : 14, 7.5f, c);
                 if (!def.HasSky) fx.DustRing(center, half, Ex ? 9 : 6, 8f);
+                CheerPack(n);
                 if (!Ex || n % 3 != 0) return;
                 lightning = Mathf.Max(lightning, 0.8f);
                 BackgroundStrike();
@@ -508,10 +514,10 @@ public class BossIntroView : MonoBehaviour
             c.Alpha = Random.Range(0.35f, 0.6f);
             c.Shade = 0.03f;
         }
-        // 雲の切れ間から差す光
-        skyGlow = NewSprite("DoomGlow", MagicSprites.Glow, StormOrder);
-        skyGlow.transform.localPosition = new Vector3(0f, ScreenHalfH, -0.03f);
-        skyGlow.transform.localScale = new Vector3(17f, 6f, 1f);
+        // 雲の切れ間から差す光（黒雲（z = -0.03）の後ろから漏れるように、少し奥に置く）
+        skyGlow = NewSprite("DoomGlow", MagicSprites.SoftGlow, StormOrder);
+        skyGlow.transform.localPosition = new Vector3(0f, ScreenHalfH - 0.4f, -0.025f);
+        skyGlow.transform.localScale = new Vector3(20f, 7.5f, 1f);
         float[] at = { -7.2f, -3.1f, 0.6f, 3.9f, 7.6f };
         for (int i = 0; i < at.Length; i++)
         {
@@ -539,6 +545,7 @@ public class BossIntroView : MonoBehaviour
         fade = Mathf.MoveTowards(fade, fadeTo, dt * fadeSpeed);
         dim.color = new Color(0f, 0f, 0f, (Ex ? 0.6f : 0.42f) * fade);
         UpdateBolts(dt);
+        UpdatePack(dt);
         if (!Ex) return;
 
         lightning = Mathf.MoveTowards(lightning, 0f, dt * 3.5f);
@@ -561,7 +568,7 @@ public class BossIntroView : MonoBehaviour
             c.Sr.color = color;
         }
         float flicker = 0.85f + 0.15f * Mathf.Sin(Time.time * 2.3f);
-        skyGlow.color = new Color(DoomLight.r, DoomLight.g * 0.82f, DoomLight.b * 0.76f, 0.5f * fade * flicker);
+        skyGlow.color = new Color(DoomLight.r, DoomLight.g, DoomLight.b, 0.5f * fade * flicker);
         for (int i = 0; i < shafts.Count; i++)
             shafts[i].color = new Color(DoomLight.r, DoomLight.g, DoomLight.b, (0.13f + 0.05f * Mathf.Sin(Time.time * 1.7f + i * 1.9f)) * fade);
 

@@ -182,7 +182,7 @@ public class GameTickEffects : MonoBehaviour
         UpdateSideGlows(frozen, dt);
         if (!frozen) UpdatePieces(dt, pulse);
 
-        // 移動先ハイライト・カーソルの明滅
+        // 移動先ハイライトの明滅（カーソルは薄くなると見失うので、明滅させない。GameCursor が大きさを脈打たせる）
         float hlAlpha = 0.75f + 0.25f * Mathf.Sin(t * 6f);
         for (int i = 0; i < highlightSprites.Count; i++)
         {
@@ -746,12 +746,6 @@ public class GameTickEffects : MonoBehaviour
             {
                 foreach (SpriteRenderer sr in panel.GetComponentsInChildren<SpriteRenderer>(true)) AddHighlight(sr);
             }
-        }
-
-        // カーソル（合戦将棋型は先手・後手の 2 つ）
-        foreach (GameCursor cursor in FindObjectsByType<GameCursor>(FindObjectsSortMode.None))
-        {
-            foreach (SpriteRenderer sr in cursor.GetComponentsInChildren<SpriteRenderer>(true)) AddHighlight(sr);
         }
     }
 

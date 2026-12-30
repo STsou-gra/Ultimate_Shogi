@@ -152,14 +152,18 @@ public partial class GameSystem
         if (HasCpu) focusSide = BoardZones.Opponent(cpuSide.Value); // 操作中の席は人の席
         if (IsRaid) focusSide = PlayerType.Player1;
 
-        // 先手の席はシーンのカーソル、後手の席は複製したカーソル（色を変える）
+        // 先手の席はシーンのカーソル、後手の席は複製したカーソル
         sceneCursor.Bind(this, realtimeSeats[0]);
         GameObject copy = Instantiate(sceneCursor.gameObject, sceneCursor.transform.parent);
         copy.name = sceneCursor.gameObject.name + " (後手)";
         GameCursor goteCursor = copy.GetComponent<GameCursor>();
         goteCursor.Bind(this, realtimeSeats[1]);
-        TintCursor(sceneCursor, new Color(0.55f, 0.75f, 1f, 1f));  // 先手：青み（陣営オーラと同じ系統の色）
-        TintCursor(goteCursor, new Color(1f, 0.55f, 0.6f, 1f));    // 後手：赤み
+        if (SplitsHud)
+        {
+            // 2 人が同時に操作する：カーソルが 2 つ出るので、席の色で見分ける（1 人で操作するとき（チュートリアルも）は、どちらも黄色のまま）
+            sceneCursor.SetColor(GameCursor.SenteColor);
+            goteCursor.SetColor(GameCursor.GoteColor);
+        }
         sceneCursor.SetPosition(2, 4);
         goteCursor.SetPosition(6, 4);
         foreach (InputSeat s in realtimeSeats) SetDirectCursorVisible(s, false); // カーソルはマスを選ぶときだけ出す
@@ -185,15 +189,6 @@ public partial class GameSystem
         }
         else Debug.Log($"{Policy.Ruleset.Name}：先手 {SeatKeys.Labels(SeatKeys.KassenSente.Up, SeatKeys.KassenSente.Left, SeatKeys.KassenSente.Down, SeatKeys.KassenSente.Right)}・" +
                   $"後手 {SeatKeys.Labels(SeatKeys.KassenGote.Up, SeatKeys.KassenGote.Left, SeatKeys.KassenGote.Down, SeatKeys.KassenGote.Right)} で同時に操作する");
-    }
-
-    static void TintCursor(GameCursor cursor, Color color)
-    {
-        if (cursor == null) return;
-        foreach (SpriteRenderer sr in cursor.GetComponentsInChildren<SpriteRenderer>(true))
-        {
-            sr.color = new Color(sr.color.r * color.r, sr.color.g * color.g, sr.color.b * color.b, sr.color.a);
-        }
     }
 
     // 合戦将棋型の始まり（DecideTurn から）：手番の始まりの処理（ターン数・エナジー +1・詰み・千日手）はない

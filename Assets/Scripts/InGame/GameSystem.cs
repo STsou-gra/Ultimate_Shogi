@@ -285,6 +285,7 @@ public partial class GameSystem : MonoBehaviour
         match.Policy.OldMoonSpin = IsReplaying && replay.Kifu.OldMoonSpin; // 版 15 まで：旋回突撃が踏んだ駒に 2 回当たる
         match.Policy.OldSkyFloor3 = IsReplaying && replay.Kifu.OldSkyFloor3; // 版 19 まで：天空要塞の第 3 階層は「工」の字の床と巨天使 1 体
         match.Policy.OldGiantDamage = IsReplaying && replay.Kifu.OldGiantDamage; // 版 16 まで：敵の巨人型の駒は魔法でも HP -1
+        match.Policy.KingBlastproof = IsReplaying && replay.Kifu.KingBlastproof; // 版 22 まで：討伐任務の王将は火薬を踏んでも HP が減らない
         if (Cells != null) Cells.WallsUnbreakable = match.Policy.UnbreakableWalls;
         if (Cells != null) Cells.SkyActsAsGround = match.Policy.SkyActsAsGround;
         if (Cells != null) Cells.BlackHoles = match.BlackHoles;

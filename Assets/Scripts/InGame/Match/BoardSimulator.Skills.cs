@@ -341,6 +341,7 @@ public static partial class BoardSimulator
                 if (!s.Contains(p)) return false;
                 if (s.At(tx, ty) != null) return null;
                 s.MovePiece(p, tx, ty);
+                BlastKing(s, p);
                 return EnterCell(s, p, tx, ty);
             }
             if (!Capture(s, target, p.Owner, p)) return s.Contains(p) ? (bool?)null : false; // 無敵の駒を攻撃したら、反射で自分が消えることがある
